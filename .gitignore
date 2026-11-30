@@ -11,3 +11,6 @@ node_modules/
 .env
 .env.*
 .DS_Store
+
+# Email template generation scratch dir (npm run gen:emails)
+/web/.email-gen/

@@ -39,6 +39,16 @@ jobs:
           npm run lint
           npm test
           npm run build
+      - name: Email templates are up to date
+        working-directory: web
+        run: |
+          npm run gen:emails
+          cd ..
+          if ! git diff --exit-code -- internal/mail/templates; then
+            echo "internal/mail/templates is stale; regenerate with 'npm run gen:emails' in web/ and commit the result"
+            git diff -- internal/mail/templates
+            exit 1
+          fi
       - name: Go checks
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }

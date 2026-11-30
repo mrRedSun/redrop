@@ -108,7 +108,8 @@
     },
     {
       "files": [
-        "src/components/ui/**"
+        "src/components/ui/**",
+        "emails/**"
       ],
       "rules": {
         "react/only-export-components": "off"
