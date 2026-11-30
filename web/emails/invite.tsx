@@ -49,11 +49,6 @@ export const InviteEmail = () => (
           {t('{{.Link}}')}
         </Link>
       </Text>
-      {t('{{if .Inviter}}')}
-      <Text className="m-0 text-[12px] leading-[20px] text-[#737373]">
-        Invited by {t('{{.Inviter}}')}.
-      </Text>
-      {t('{{end}}')}
     </Section>
   </EmailLayout>
 )
