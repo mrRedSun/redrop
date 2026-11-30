@@ -52,6 +52,11 @@ func TestInviteEmailRenders(t *testing.T) {
 			if got := strings.Contains(html, "Invited by"); got != tc.inviter {
 				t.Fatalf("inviter block present = %v, want %v", got, tc.inviter)
 			}
+			if tc.inviter && strings.Count(html, "Invited by") != 1 {
+				// The inviter line must appear exactly once: above the note,
+				// not repeated under the button.
+				t.Fatalf("inviter line appears %d times, want exactly 1", strings.Count(html, "Invited by"))
+			}
 			if got := strings.Contains(html, "Hi\n") || strings.Contains(html, "Welcome aboard\n"); got != tc.note {
 				t.Fatalf("note block present = %v, want %v", got, tc.note)
 			}
