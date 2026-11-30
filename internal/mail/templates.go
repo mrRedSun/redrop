@@ -1,25 +1,78 @@
 package mail
 
 import (
+	"bytes"
+	"embed"
 	"fmt"
+	"html/template"
 	"net/url"
 	"strings"
 	"time"
 )
 
-// Templates for the two kinds of mail redrop sends. Every untrusted or
-// user-supplied value, including link attributes, goes through esc. Links
-// must also be absolute HTTP(S) URLs; HTML escaping alone cannot make a
-// javascript: URL safe.
+// Templates for the messages redrop sends. The HTML bodies live in
+// templates/*.html: they are authored as React Email components in
+// web/emails/ (shadcn-style design, inline styles only, no images, remote
+// fonts, stylesheets or tracking) and exported with
+// `npm run gen:emails` in web/ — the export step writes the Go
+// html/template actions into the static HTML. Go builds and tests never
+// need Node: the exported files are committed.
+//
+// html/template contextual escaping replaces the manual esc() the string
+// builders used. That does not make a javascript: URL safe, so links still
+// go through validLink before any template runs.
+
+//go:embed templates/invite.html templates/alert.html templates/test.html
+var templateFS embed.FS
+
+// templates is the parsed set. It is built once at init; a parse failure
+// is a programming error that must stop the process, not degrade mail to
+// plain text.
+var templates = map[string]*template.Template{}
+
+func init() {
+	for _, name := range []string{"invite", "alert", "test"} {
+		src, err := templateFS.ReadFile("templates/" + name + ".html")
+		if err != nil {
+			panic("mail: reading embedded template: " + err.Error())
+		}
+		t, err := template.New(name).Parse(string(src))
+		if err != nil {
+			panic("mail: parsing embedded template: " + err.Error())
+		}
+		templates[name] = t
+	}
+}
+
+// render executes one template. Errors are impossible in practice: every
+// field is pre-rendered to a string and the template set parsed at init.
+func render(name string, data any) (string, error) {
+	var b bytes.Buffer
+	if err := templates[name].Execute(&b, data); err != nil {
+		return "", fmt.Errorf("rendering %s template: %w", name, err)
+	}
+	return b.String(), nil
+}
 
 // InviteEmail is the message sent for an invite. The link is the one-time
-// URL; the note and inviter are admin-supplied but still escaped.
+// URL; the note and inviter are admin-supplied but still escaped by the
+// template.
 type InviteEmail struct {
 	Link    string
 	Note    string
 	Inviter string
 	Expires time.Time
 	Role    string
+}
+
+// inviteEmailData carries the pre-rendered strings the template shows.
+// humanTime and humanDuration keep the wording of the plain-text part.
+type inviteEmailData struct {
+	Link    string
+	Note    string
+	Inviter string
+	Expires string
+	Admin   bool
 }
 
 // Render returns the two bodies of the invite email.
@@ -42,8 +95,16 @@ func (e InviteEmail) Render() (Message, error) {
 		"The link expires "+humanTime(e.Expires)+". It can only be used once.",
 		"If you were not expecting this, ignore this message.",
 	), "\n")
-	link := esc(e.Link)
-	htmlBody := wrapHTML("You are invited", inviteHTML(e, link))
+	htmlBody, err := render("invite", inviteEmailData{
+		Link:    e.Link,
+		Note:    note,
+		Inviter: e.Inviter,
+		Expires: humanTime(e.Expires),
+		Admin:   e.Role == "admin",
+	})
+	if err != nil {
+		return Message{}, err
+	}
 	return Message{Subject: subject, Text: text, HTML: htmlBody}, nil
 }
 
@@ -56,26 +117,6 @@ func inviterLine(inviter, note string) string {
 		parts = append(parts, "Note: "+note)
 	}
 	return strings.Join(parts, " ")
-}
-
-func inviteHTML(e InviteEmail, link string) string {
-	var b strings.Builder
-	b.WriteString("<p>Someone has invited you to redrop, a self-hosted artifact sharing server.</p>\n")
-	if e.Inviter != "" || e.Note != "" {
-		b.WriteString("<p>")
-		if e.Inviter != "" {
-			b.WriteString("Invited by <strong>" + esc(e.Inviter) + "</strong>. ")
-		}
-		if e.Note != "" {
-			b.WriteString("Note: " + esc(e.Note))
-		}
-		b.WriteString("</p>\n")
-	}
-	b.WriteString("<p>Open this one-time link to create your account:</p>\n")
-	b.WriteString("<p><a href=\"" + link + "\">" + link + "</a></p>\n")
-	b.WriteString("<p class=\"muted\">The link expires " + esc(humanTime(e.Expires)) + " and can only be used once.</p>\n")
-	b.WriteString("<p class=\"muted\">If you were not expecting this, ignore this message.</p>\n")
-	return b.String()
 }
 
 // ReportAlert is one line of a batched report alert.
@@ -96,6 +137,24 @@ type AlertEmail struct {
 	Interval time.Duration
 }
 
+// reportAlertData is one row of the digest list. Source is already the
+// reader-facing wording, so the template only escapes it.
+type reportAlertData struct {
+	ID       string
+	Category string
+	Source   string
+	Created  string
+}
+
+// alertEmailData carries the digest fields the template shows.
+type alertEmailData struct {
+	QueueURL string
+	Reports  []reportAlertData
+	Count    int
+	Plural   bool
+	Interval string
+}
+
 // Render returns the digest bodies.
 func (e AlertEmail) Render() (Message, error) {
 	if !validLink(e.QueueURL) {
@@ -111,8 +170,10 @@ func (e AlertEmail) Render() (Message, error) {
 	}
 	subject := fmt.Sprintf("redrop: %d new abuse report%s", n, pluralS)
 	var lines []string
+	rows := make([]reportAlertData, 0, n)
 	for _, r := range e.Reports {
 		lines = append(lines, "  - "+describeReport(r))
+		rows = append(rows, reportAlertData{ID: r.ID, Category: r.Category, Source: reportSource(r), Created: r.Created.UTC().Format("2006-01-02 15:04")})
 	}
 	text := strings.Join(nonEmpty(
 		fmt.Sprintf("%d new report%s since the last alert:", n, pluralS),
@@ -123,43 +184,46 @@ func (e AlertEmail) Render() (Message, error) {
 		"",
 		"At most one alert per "+humanDuration(e.Interval)+".",
 	), "\n")
-	var b strings.Builder
-	b.WriteString(fmt.Sprintf("<p>%d new report%s since the last alert:</p>\n<ul>\n", n, pluralS))
-	for _, r := range e.Reports {
-		b.WriteString("<li>" + esc(describeReport(r)) + "</li>\n")
+	htmlBody, err := render("alert", alertEmailData{
+		QueueURL: e.QueueURL,
+		Reports:  rows,
+		Count:    n,
+		Plural:   n != 1,
+		Interval: humanDuration(e.Interval),
+	})
+	if err != nil {
+		return Message{}, err
 	}
-	b.WriteString("</ul>\n")
-	b.WriteString("<p><a href=\"" + esc(e.QueueURL) + "\">Open the moderation queue</a></p>\n")
-	b.WriteString("<p class=\"muted\">At most one alert per " + esc(humanDuration(e.Interval)) + ".</p>\n")
-	return Message{Subject: subject, Text: text, HTML: wrapHTML("Abuse report alert", b.String())}, nil
+	return Message{Subject: subject, Text: text, HTML: htmlBody}, nil
 }
 
 // TestEmail is the mail-test command's message.
 func TestEmail(serverName string) Message {
-	return Message{
-		Subject: "redrop mail test",
-		Text: strings.Join(nonEmpty(
-			"This is a test message from redrop.",
-			"If you can read this, outbound mail works on server "+serverName+".",
-		), "\n"),
-		HTML: wrapHTML("Mail test", "<p>This is a test message from redrop.</p>\n<p>If you can read this, outbound mail works on server "+esc(serverName)+".</p>\n"),
+	text := strings.Join(nonEmpty(
+		"This is a test message from redrop.",
+		"If you can read this, outbound mail works on server "+serverName+".",
+	), "\n")
+	htmlBody, err := render("test", map[string]string{"ServerName": serverName})
+	if err != nil {
+		// The template parses at init and holds one action; a failure here
+		// cannot happen. Fall back to the text-only message rather than
+		// dropping the test.
+		return Message{Subject: "redrop mail test", Text: text}
 	}
+	return Message{Subject: "redrop mail test", Text: text, HTML: htmlBody}
 }
 
 // describeReport is the one line about a report: never its text.
 func describeReport(r ReportAlert) string {
-	src := "visitor report"
-	if r.Source == "system" {
-		src = "upload flag"
-	}
-	return fmt.Sprintf("%s, %s, filed %s UTC (report %s)", r.Category, src, r.Created.UTC().Format("2006-01-02 15:04"), r.ID)
+	return fmt.Sprintf("%s, %s, filed %s UTC (report %s)", r.Category, reportSource(r), r.Created.UTC().Format("2006-01-02 15:04"), r.ID)
 }
 
-// wrapHTML frames a body with the minimal document redrop sends.
-func wrapHTML(title, body string) string {
-	return "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>" + esc(title) + "</title>\n" +
-		"<style>\nbody{font-family:system-ui,sans-serif;max-width:36em;margin:2em auto;padding:0 1em;color:#111}\n" +
-		".muted{color:#666;font-size:0.9em}\n</style>\n</head>\n<body>\n" + body + "</body>\n</html>\n"
+// reportSource is the reader-facing name of a report's origin.
+func reportSource(r ReportAlert) string {
+	if r.Source == "system" {
+		return "upload flag"
+	}
+	return "visitor report"
 }
 
 func validLink(link string) bool {
