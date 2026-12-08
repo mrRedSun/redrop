@@ -569,7 +569,7 @@ func TestTunnelRefusals(t *testing.T) {
 	ctx := context.Background()
 	views, yes, spa := 1, true, true
 	for name, req := range map[string]*api.UpdateArtifactRequest{
-		"view limit": {MaxViews: &views}, "SPA": {SPA: &spa}, "older versions": {OldVersions: &yes},
+		"view limit": {MaxViews: &views}, "SPA": {SPA: &spa}, "older versions": {OldVersions: &yes}, "browse files": {BrowseFiles: &yes},
 	} {
 		if _, err := f.c.UpdateArtifact(ctx, a.ID, req); client.StatusOf(err) != http.StatusBadRequest {
 			t.Errorf("%s on a tunnel: %v", name, err)

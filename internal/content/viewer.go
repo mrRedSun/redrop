@@ -43,6 +43,7 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 	}
 	data.Info = panelFor(info, r.URL)
 	data.Info.Feedback = h.sharing.FeedbackOpen(a)
+	data.Info.Browse = h.browseLink(r.Context(), a, snap, "")
 	// Live reload is for the current version only; a page rendered while no
 	// lease is held never opens the stream.
 	data.Info.Live = data.Notice.Shown == 0 && h.sharing.Live(a)
@@ -88,6 +89,7 @@ type panelData struct {
 	Download  bool   // the panel offers the end-to-end encrypted file for download
 	Report    string // the report form for this page, on the app origin
 	Live      bool   // the viewer page opens the live reload stream
+	Browse    string // the code browser view of the version's files, "" for none
 }
 
 type revisionRow struct {

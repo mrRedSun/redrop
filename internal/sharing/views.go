@@ -40,6 +40,7 @@ type ArtifactMeta struct {
 	InfoButton     bool   // effective: the artifact's setting or the server default
 	OldVersions    bool   // viewers may open older versions
 	Feedback       bool   // viewers may leave comments (the owner's setting)
+	BrowseFiles    bool   // viewers may browse a bundle with an entry page (the owner's setting)
 	E2E            bool   // end-to-end encrypted: the server stores only ciphertext
 	Online         bool   // a tunnel whose redrop tunnel is connected
 }
@@ -133,7 +134,7 @@ func (s *Service) meta(a *store.Artifact, now time.Time) ArtifactMeta {
 		HasPassword: a.PasswordHash != "", MaxViews: a.MaxViews, Views: a.Views, Previews: a.Previews,
 		LastViewedAt: a.LastViewedAt, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, ExpiresAt: a.ExpiresAt,
 		PurgeAt: s.purgeAt(a, status), TokenName: a.TokenName, InfoButton: s.infoButton(a), OldVersions: a.OldVersions, Feedback: a.Feedback,
-		RevokedByAdmin: a.AdminRevoked, E2E: a.E2E, Online: s.tunnelOnline(a),
+		BrowseFiles: a.BrowseFiles, RevokedByAdmin: a.AdminRevoked, E2E: a.E2E, Online: s.tunnelOnline(a),
 	}
 }
 

@@ -36,6 +36,20 @@ export function closure(manifest: Manifest, entry: string, lazy: boolean): Set<s
   return seen
 }
 
+// workerClosure is the set of chunks a dedicated worker loads under its own
+// response policy: its static imports, and with lazy its dynamic imports.
+export function workerClosure(manifest: Manifest, worker: string, lazy: boolean): Set<string> {
+  const seen = new Set<string>()
+  const visit = (file: string) => {
+    if (seen.has(file)) return
+    seen.add(file)
+    const r = manifest.assets[file]!
+    for (const dep of [...r.imports, ...(lazy ? r.dynamicImports : [])]) visit(dep)
+  }
+  visit(worker)
+  return seen
+}
+
 export const stylesOf = (manifest: Manifest, files: Iterable<string>): string[] =>
   [...files].filter(f => manifest.assets[f]?.type === 'style').sort()
 

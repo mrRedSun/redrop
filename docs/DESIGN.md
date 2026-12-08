@@ -140,9 +140,10 @@ Every content response sets:
   `Permissions-Policy`.
 
 Paths under `/__redrop/` are reserved for redrop (gate, preview, viewer
-assets, share build assets, icons, older versions' files under `/__redrop/v/<N>/`, and the
-feedback endpoint, see [Viewer feedback](#viewer-feedback)) and cannot be
-uploaded.
+assets, share build assets, icons, older versions' files under `/__redrop/v/<N>/`, the
+feedback endpoint, see [Viewer feedback](#viewer-feedback), and the code
+browser's `/__redrop/browse/` and `/__redrop/source/`, see
+[Code browser](#code-browser)) and cannot be uploaded.
 
 A request path that starts with `//`, or with a backslash after the first
 slash (`/\`), gets the identical miss before gates, view counting and
@@ -189,7 +190,9 @@ without configuration or state. The manifest lists every file with its type
 and its static, lazy, stylesheet and worker dependencies. Filenames are
 restricted to `assets/<name>-<hash>.js|css`, every dependency must be a
 listed file of the right type, and every file must be reachable from an
-entry.
+entry. Dedicated module workers are named in the manifest's `workers` map
+(format version 2), never entries: a page reaches one only through its
+entry's worker edge.
 
 * A file is served only when the request path is exactly
   `/__redrop/assets/<name>-<hash>.<ext>` for a listed file: no percent
@@ -210,14 +213,22 @@ entry.
 * All page CSS comes from the build: no page has a `<style>` element or a
   `style` attribute. Each page kind loads exactly one stylesheet, linked
   with its entry: `card` (tokens, recipes and card rules), `file` (card,
-  info panel and player) or `viewer` (frame and info panel). Card and frame
+  info panel and player), `browse` (card, info panel and code browser) or
+  `viewer` (frame and info panel). Card and frame
   documents never share layout rules. No lazy chunk carries CSS, so Vite's
   preload helper never injects a stylesheet at run time; the build check
   rejects one that does, and stylesheets that reference anything remote,
   protocol-relative or imported.
+* Only an entry that starts workers gets `worker-src`: each worker's exact
+  URL and its static imports, which browsers fetch with the page's policy
+  as worker requests. A worker's own response replaces `default-src 'none'`
+  with a `script-src` listing exactly the chunks it may import, static and
+  lazy, on the request's own origin (nothing for any other Host header), so
+  it can load its grammar chunks and connect nowhere. These workers are
+  never service workers; the service-worker ban still applies.
 * The dashboard build is never served on content hosts.
 
-Five entries exist, and every build must contain all of them:
+Six entries exist, and every build must contain all of them:
 
 * `page`, on the content apex: a small optional theme switch, hidden
   without JavaScript. Its stylesheet is the card stylesheet, which pages
@@ -239,6 +250,10 @@ Five entries exist, and every build must contain all of them:
   import, which imports nothing, so it evaluates before every other chunk
   the entry loads; the build check enforces this. It uses the viewer
   stylesheet, like `frame`.
+* `browse`, on the code browser: folder expansion, the file view's tools,
+  and the Markdown sanitizer as a lazy chunk. It starts the `highlight` and
+  `markdown` workers. No other entry loads highlighting or Markdown code;
+  `npm run check:share` enforces that and the workers' gzip budgets.
 
 Each enhancement mounts on one redrop-owned part of the page, decodes the
 data attributes it needs first (and stays unmounted when they do not
@@ -258,10 +273,11 @@ these profiles (`internal/content/csp.go`); `<o>` is the page's origin and
 | File/media | file page | `script-src` the file entry, its imports and lazy media chunk, `style-src` the file stylesheet, `img-src`, `media-src` and `frame-src 'self'`, `connect-src <o>/__redrop/feedback` with feedback only, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
 | Plain frame | plaintext viewer page | `script-src` the frame entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src` the enabled feedback and live endpoints, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Encrypted frame | end-to-end encrypted viewer page | `script-src` the encrypted entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src <o>/__redrop/v/` plus feedback when enabled, `worker-src <o>/__redrop/e2e-sw.js`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+| Code browser | `/__redrop/browse/` views | `script-src` the browse entry, its imports and lazy sanitizer chunk, `style-src` the browse stylesheet, `img-src 'self'`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/__redrop/browse/ <o>/__redrop/source/` plus feedback when enabled, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
 | Intake/helper | `<app>/e/<slug>`, `<o>/__redrop/e2e-intake` | `script-src` its one script, `style-src` the card stylesheet (`<app>/e2e/intake.css` on the app origin), `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 
-The gate, file, viewer, listing and helper pages list their files on the
-artifact's own origin. A miss or message on an artifact host lists the card
+The gate, file, viewer, code browser, listing and helper pages list their
+files on the artifact's own origin. A miss or message on an artifact host lists the card
 stylesheet's exact path on `<scheme>://*.<content domain>` instead: misses
 must look identical on every artifact host, valid slug or not, so their
 policy names no host. The value comes from configuration, never from the
@@ -328,7 +344,9 @@ anyway. Look-alikes were already possible.
   * With the info button off, they are served **directly**, as before the
     frame existed.
   * `file` artifacts always get redrop's **file page**, which renders the
-    info panel natively when the button is on.
+    info panel natively when the button is on. A text file's page shows the
+    beginning of the file within the share-preview SSR budget (128 KiB and
+    2,000 lines), and nothing for binary or invalid UTF-8 content.
 * **Which requests get the viewer page.** Only `Sec-Fetch-Dest: document`
   for a framed artifact without a direct-view choice. Everything else gets
   the stored bytes, untouched, with the blob ETag, exactly as before:
@@ -555,6 +573,116 @@ within 250 ms rather than at once.
 * Blobs are content-addressed (SHA-256) and reference counted, so versions and
   identical files are deduplicated on disk. Quota counts logical bytes of all
   retained versions.
+
+### Code browser
+
+The code browser is redrop's own view of a plaintext snapshot's stored
+files ([share-frontend.md](design/share-frontend.md), "Code browsing
+contract"). It never changes what an artifact URL answers: `/`, an HTML
+entry, `/README.md` and every raw file keep their uploaded response, and
+the browser's routes resolve stored files directly, never a bundle entry,
+index page or SPA fallback.
+
+* **Routes.** `/__redrop/browse/<path>` shows a directory (a trailing slash,
+  or the root) or a file; `/__redrop/source/<path>?redrop-version=N` streams
+  a file's text. Paths are built and parsed by one helper
+  (`sharing.BuildPreviewPath`/`ParsePreviewPath`): one decoding, no dot,
+  empty, encoded-slash, backslash, control or reserved-prefix segments, and
+  no literal `%HH` in a name. A stored file whose name the helper refuses is
+  listed with a raw link only. A directory named without its slash
+  redirects to it, keeping the query and, in the browser, the fragment.
+* **Who may browse.** The code browser shows every stored name, so it is open
+  only where names are not secret already. A snapshot that is a single file
+  (an `html` or `file` version), or a bundle whose root `/` is a directory
+  listing (no entry, or an entry that is not stored), is always browsable:
+  the listing shows those names anyway. A bundle with an entry page (a site
+  with `index.html` or `--entry`) is closed: its files that no page links to
+  (source maps, config backups, `.env`) stay undiscoverable. Its owner may
+  open it with the per-artifact setting **Allow browsing files**
+  (`browse_files` in the API and database, `--browse-files` /
+  `--no-browse-files` on `share`, `update` and `set`; off by default and for
+  every artifact that existed before it). The rule is decided per request
+  for the snapshot shown (`sharing.BrowseOpen`), so a change applies at once
+  to every version, and an older listing version stays browsable while a
+  newer site version is closed. A closed snapshot answers browse pages,
+  README previews, `?redrop-format=tree` and the source stream with the
+  uniform miss, and no page links "Browse files". End-to-end encrypted
+  artifacts and tunnels refuse the setting.
+* **Access.** Both routes run after the same artifact decision as content:
+  end-to-end encrypted artifacts, tunnels, unknown or unavailable links,
+  snapshots closed to browsing, malformed paths, missing files and
+  directories, bad cursors and closed or malformed versions all get the
+  uniform miss. A gated link shows its gate before any of these, so a closed
+  code browser looks the same as an open one until the link is unlocked. `redrop-version=N` follows
+  `?redrop-version` on artifact pages: the current version, or an older one
+  while viewers may open older versions. A gated link shows its gate to a
+  document request; *Open* returns to the browse view (the gate's `next`
+  accepts browse paths) and the browser keeps its `#L10` fragment. Typed
+  fetches of a gated link get `403` with no gate page and no gate
+  impression.
+* **Counting.** A top-level browse visit counts like any page under the
+  usual rule. The folder column's JSON listing
+  (`?redrop-format=tree`) and the source stream never count.
+* **Pages.** Breadcrumbs; a folder column (a collapsible `details`, closed by
+  the script on narrow screens, so it is the `Files` disclosure above the
+  document) with the parent folder and the current directory's rows;
+  directories first, then bytewise names, at most 200 rows per page with
+  ordinary next-page links; text type labels with decorative icons. A file
+  shows numbered lines with `id="L<n>"` anchors within 128 KiB and 2,000
+  lines, cut on UTF-8 boundaries with an explicit truncation or partial-line
+  label, and explicit empty and binary states. Line endings stay in the
+  DOM exactly (a CR is written as `&#13;`), so copied text matches the file.
+  A README below a listing is `README.md`, else the bytewise-first
+  `readme.md` ignoring ASCII case, else `README.txt`, as escaped source.
+  Bundle listings and bundle viewer panels link "Browse files" when the
+  snapshot is open to browsing. The page has the
+  strict code browser profile (see "Share build assets"): its stylesheet
+  comes from the build, and neither the highlighter's spans nor the
+  sanitized Markdown (which never keeps a `style` attribute) need inline
+  styles. The info panel appears as on file pages; feedback from a
+  browse view is filed against the artifact path it shows.
+* **Source endpoint.** `text/plain; charset=utf-8`, `nosniff`,
+  `Cache-Control: private, no-cache`, `Content-Security-Policy:
+  default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`,
+  no CORS. The ETag is the stored file's hash; a request's `If-Match` must
+  name it exactly or it gets `412`. Every request repeats the access and
+  version decision, so a page whose version stops being viewable reads no
+  further; an ETag is not a grant. The body is the file's text within 8 MiB
+  and 20,000 lines. Binary or invalid UTF-8 found before the first byte is
+  sent is `415`; after it, or on a read error, the response is aborted so it
+  never looks complete. A slow reader is cut off after two minutes.
+* **Script.** Without JavaScript the page is complete apart from range
+  selection, loading more lines and rendered Markdown. With it: `#L10` and
+  `#L10-L20` selection (click, Shift-click and a typed `Lines` field),
+  copy file (only when the whole file is loaded, otherwise "Copy loaded
+  text"), copy lines and links (a version-pinned link only while older
+  versions are viewable, with a note that it is revocable), wrap (off for
+  code, on for prose; the one stored preference), "Show more lines"
+  (streams the snapshot once and appends 2,000 lines per action), folder
+  expansion (at most two open requests per tab), and bidi/control-character
+  warnings that never alter copied text. Highlighting runs in the
+  `highlight` worker on sources up to 256 KiB with lines up to 16 KiB,
+  within 200 ms after the worker is ready; the worker is terminated on
+  timeout and the page builds text nodes and allowlisted spans from verified
+  token spans, never HTML. Any failure leaves plain source.
+* **Markdown.** A `.md` file view and a README offer rendered and source
+  views as real links (`?redrop-view=rendered|source`, rendered by default).
+  The page always holds the escaped source; the script replaces it with a
+  rendering parsed by the `markdown` worker (raw HTML off, 512 KiB, 50,000
+  nodes, 500 ms after ready) and sanitized with DOMPurify before
+  insertion. The rendered HTML may be at most 8 characters per source
+  character plus 64 Ki characters, checked in the worker, again when the
+  page decodes its reply and, against the budget of a 512 KiB source,
+  before the sanitizer parses it: one long reference URL repeated by many
+  short references would otherwise turn a small source into megabytes of
+  HTML. Over the bound the escaped source stays. Links resolve within the snapshot to browse views that keep
+  the version; images show only when they name an image file of the same
+  snapshot (the page lists up to 1,000); external images and active schemes
+  are dropped. A `#L` fragment keeps the source view.
+
+Every limit above comes from `web/design/preview-policy.json`, which
+generates both `sharing.DefaultSharePreviewPolicy` and the frontend's
+`PREVIEW_LIMITS`; the build fails on drift.
 
 ## Viewer feedback
 
@@ -1576,6 +1704,12 @@ quota, and isolation boundaries. The trade-off is that direct API uploads are
 not automatically rendered and older CLIs keep their previous behavior. Rendering
 is deterministic for a given source, bundle layout, and CLI build. There are no
 network lookups or timestamps in the output.
+
+Separately, the [code browser](#code-browser) previews raw `.md` files and
+READMEs inside stored artifacts in the visitor's browser. That preview never
+replaces a stored file or a CLI-rendered page, and shares the malicious-input
+corpus (`web/share/markdown/testdata/malicious-inputs.json`) with this
+renderer's tests.
 
 ### Publishing contract
 

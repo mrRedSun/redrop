@@ -2,14 +2,13 @@ import createDOMPurify, { type WindowLike } from 'dompurify'
 import { PREVIEW_LIMITS, utf8Bytes } from '../code/policy'
 import { createHeadingIds, isHeadingNamespace, type HeadingIds } from './headings'
 import { codeLanguageFromClass, markdownSanitizerConfig } from './policy'
+import { MAX_MARKDOWN_HTML } from './protocol'
 import { isValidLocation, resolveMarkdownUrl, type MarkdownLocation } from './urls'
 
 /** `NodeFilter.SHOW_ALL`, spelled out so this module needs no global `NodeFilter`. */
 const SHOW_ALL = 0xffffffff
 /** Every rendered link carries these, local or external. */
 const LINK_REL = 'noopener noreferrer nofollow'
-/** Generous bound on worker output before any DOM parsing, derived from the source cap. */
-const MAX_HTML_BYTES = PREVIEW_LIMITS.markdownBytes * 32
 
 export interface MarkdownSanitizeContext extends MarkdownLocation {
   /** Namespaces generated heading IDs, e.g. one value per displayed document. */
@@ -91,7 +90,8 @@ function confineImages(fragment: DocumentFragment, context: MarkdownSanitizeCont
  * `window` is the page's own window (or a test DOM), so DOMPurify parses with the browser's parser.
  */
 export function sanitizeMarkdown(html: string, window: WindowLike, context: MarkdownSanitizeContext): MarkdownSanitizeResult {
-  if (html.length > MAX_HTML_BYTES || utf8Bytes(html) > MAX_HTML_BYTES) return { ok: false, reason: 'output-too-large' }
+  // Worker output is bounded before any DOM parsing, by the budget of the largest source.
+  if (html.length > MAX_MARKDOWN_HTML || utf8Bytes(html) > MAX_MARKDOWN_HTML) return { ok: false, reason: 'output-too-large' }
   if (!isValidLocation(context) || !isHeadingNamespace(context.namespace)) return { ok: false, reason: 'invalid-context' }
   try {
     const purifier = createDOMPurify(window)

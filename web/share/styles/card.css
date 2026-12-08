@@ -194,3 +194,21 @@ body {
 [data-share-theme][hidden] {
   display: none;
 }
+/* Breadcrumbs above listings and code browser views (layout.html). */
+.rd-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rd-space-1);
+  margin: 0 0 var(--rd-space-3);
+  padding: 0;
+  list-style: none;
+  font-size: var(--rd-text-sm);
+}
+.rd-crumbs li {
+  overflow-wrap: anywhere;
+}
+.rd-crumbs li + li::before {
+  content: "/";
+  margin-inline-end: var(--rd-space-1);
+  color: var(--rd-muted-foreground);
+}

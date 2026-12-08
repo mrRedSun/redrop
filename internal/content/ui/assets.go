@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"sort"
 )
 
@@ -27,15 +28,25 @@ const (
 	FrameEntry     = "frame"     // the plaintext viewer page
 	FileEntry      = "file"      // the file page, with the lazily loaded media player
 	EncryptedEntry = "encrypted" // the end-to-end encrypted viewer page
+	BrowseEntry    = "browse"    // the code browser, which starts the preview workers
 )
 
-var requiredEntries = []string{PageEntry, GateEntry, FrameEntry, FileEntry, EncryptedEntry}
+// Worker names. The code browser entry starts both.
+const (
+	HighlightWorker = "highlight" // syntax highlighting, with lazy grammar chunks
+	MarkdownWorker  = "markdown"  // Markdown parsing for the rendered preview
+)
 
-// asset is one validated file, ready to serve.
+var requiredEntries = []string{PageEntry, GateEntry, FrameEntry, FileEntry, EncryptedEntry, BrowseEntry}
+
+// asset is one validated file, ready to serve. imports is set on workers
+// only: the URL paths of every chunk the worker may import, for its policy.
 type asset struct {
-	body []byte
-	mime string
-	etag string
+	body    []byte
+	mime    string
+	etag    string
+	worker  bool
+	imports []string
 }
 
 // Assets is a validated build. It is immutable after Load.
@@ -98,12 +109,31 @@ func readAssets(root fs.FS, m manifest) (map[string]asset, error) {
 		}
 		sum := sha256.Sum256(body)
 		files[assetURL(file)] = asset{
-			body: body,
-			mime: mimeType(r.Type),
-			etag: `"` + hex.EncodeToString(sum[:]) + `"`,
+			body:    body,
+			mime:    mimeType(r.Type),
+			etag:    `"` + hex.EncodeToString(sum[:]) + `"`,
+			worker:  r.Type == typeWorker,
+			imports: workerImports(m, file, r),
 		}
 	}
 	return files, nil
+}
+
+// workerImports is the sorted closure of a worker's module imports, without
+// the worker itself; nil for other assets.
+func workerImports(m manifest, file string, r record) []string {
+	if r.Type != typeWorker {
+		return nil
+	}
+	var out []string
+	m.walk(file, workerEdges, func(dep string, _ record) bool {
+		if dep != file {
+			out = append(out, assetURL(dep))
+		}
+		return true
+	})
+	sort.Strings(out)
+	return out
 }
 
 // readBounded reads name, failing rather than truncating above limit.
@@ -135,7 +165,10 @@ type Entry struct {
 	CSS     []string // stylesheets loaded with the entry
 	Scripts []string // script-src: the entry, its imports and lazy chunks
 	Styles  []string // style-src: every stylesheet any of those can load
-	Workers []string // worker-src: dedicated workers; none are built yet
+	// Workers is worker-src: the dedicated workers the entry starts and their
+	// static imports. A module worker's static imports are fetched with the
+	// page's policy as worker requests; its dynamic imports, with its own.
+	Workers []string
 }
 
 // StylesOnly is e without its scripts: the stylesheet of a page that runs
@@ -172,9 +205,13 @@ func (a *Assets) Entry(name string) Entry {
 	a.manifest.walk(file, allEdges, func(file string, r record) bool {
 		switch r.Type {
 		case typeWorker:
-			// A worker's own imports are limited by its response policy,
-			// not the document's script-src.
-			e.Workers = append(e.Workers, assetURL(file))
+			// A worker's imports are never the document's scripts: its
+			// static module graph is worker-src, and its lazy chunks are
+			// limited by its own response policy.
+			a.manifest.walk(file, staticEdges, func(dep string, _ record) bool {
+				e.Workers = append(e.Workers, assetURL(dep))
+				return true
+			})
 			return false
 		case typeStyle:
 			e.Styles = append(e.Styles, assetURL(file))
@@ -183,8 +220,19 @@ func (a *Assets) Entry(name string) Entry {
 		}
 		return true
 	})
-	for _, list := range [][]string{e.CSS, e.Scripts, e.Styles, e.Workers} {
+	e.Workers = slices.Compact(slices.Sorted(slices.Values(e.Workers)))
+	for _, list := range [][]string{e.CSS, e.Scripts, e.Styles} {
 		sort.Strings(list)
 	}
 	return e
+}
+
+// Worker returns the URL path of the named dedicated worker. Worker names are
+// compile-time constants, so an unknown name is a programming error.
+func (a *Assets) Worker(name string) string {
+	file, ok := a.manifest.Workers[name]
+	if !ok {
+		panic("share assets: unknown worker " + name)
+	}
+	return assetURL(file)
 }

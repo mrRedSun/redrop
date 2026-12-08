@@ -54,7 +54,7 @@ await test('insertion limits: HTML size, DOM node count and context', () => {
   assert(within.ok)
   assert.equal(within.nodeCount, 50_000)
   assert.deepEqual(sanitizeMarkdown('<br>'.repeat(50_001), testWindow, context), { ok: false, reason: 'too-many-nodes' })
-  assert.deepEqual(sanitizeMarkdown('x'.repeat(512 * 1024 * 32 + 1), testWindow, context), { ok: false, reason: 'output-too-large' })
+  assert.deepEqual(sanitizeMarkdown('x'.repeat(8 * 512 * 1024 + 64 * 1024 + 1), testWindow, context), { ok: false, reason: 'output-too-large' })
   const invalidContexts = [
     { ...context, namespace: 'bad space' }, { ...context, namespace: '' }, { ...context, version: 0 },
     { ...context, version: 1.5 }, { ...context, path: '../bad' }, { ...context, path: '__redrop/x' }, { ...context, path: '/abs.md' },

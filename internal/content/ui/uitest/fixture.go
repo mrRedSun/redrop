@@ -8,12 +8,14 @@ import (
 )
 
 // FS mirrors the real build's shape: one stylesheet per page kind (the page
-// and gate entries share the card stylesheet), a shared panel chunk and the
-// file entry's lazy media chunk.
+// and gate entries share the card stylesheet), a shared panel chunk, the
+// file entry's lazy media chunk, and the browse entry's two named workers
+// with a shared static import and a lazy grammar chunk.
 func FS() fs.FS {
 	return fstest.MapFS{
-		"manifest.json": {Data: []byte(`{"version":1,` +
-			`"entries":{"page":"assets/page-12345678.js","gate":"assets/gate-12345678.js","frame":"assets/frame-12345678.js","file":"assets/file-12345678.js","encrypted":"assets/encrypted-12345678.js"},` +
+		"manifest.json": {Data: []byte(`{"version":2,` +
+			`"entries":{"page":"assets/page-12345678.js","gate":"assets/gate-12345678.js","frame":"assets/frame-12345678.js","file":"assets/file-12345678.js","encrypted":"assets/encrypted-12345678.js","browse":"assets/browse-12345678.js"},` +
+			`"workers":{"highlight":"assets/highlight-worker-12345678.js","markdown":"assets/markdown-worker-12345678.js"},` +
 			`"assets":{"assets/page-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":["assets/card-12345678.css"],"workers":[]},` +
 			`"assets/gate-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":["assets/card-12345678.css"],"workers":[]},` +
 			`"assets/card-12345678.css":{"type":"style","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
@@ -23,17 +25,31 @@ func FS() fs.FS {
 			`"assets/file-12345678.css":{"type":"style","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
 			`"assets/encrypted-12345678.js":{"type":"script","imports":["assets/panel-12345678.js"],"dynamicImports":[],"css":["assets/frame-12345678.css"],"workers":[]},` +
 			`"assets/panel-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
-			`"assets/media-12345678.js":{"type":"script","imports":["assets/panel-12345678.js"],"dynamicImports":[],"css":[],"workers":[]}}}`)},
-		"assets/page-12345678.js":      {Data: []byte(`document.documentElement.dataset.fixture = "true";`)},
-		"assets/gate-12345678.js":      {Data: []byte(`document.documentElement.dataset.gate = "true";`)},
-		"assets/card-12345678.css":     {Data: []byte(`.card { max-width: 420px }`)},
-		"assets/frame-12345678.js":     {Data: []byte(`import "./panel-12345678.js";`)},
-		"assets/frame-12345678.css":    {Data: []byte(`.rd-frame { border: 0 }`)},
-		"assets/file-12345678.js":      {Data: []byte(`import "./panel-12345678.js";`)},
-		"assets/file-12345678.css":     {Data: []byte(`.rd-controls { display: flex }`)},
-		"assets/encrypted-12345678.js": {Data: []byte(`import "./panel-12345678.js";`)},
-		"assets/panel-12345678.js":     {Data: []byte(`export const panel = true;`)},
-		"assets/media-12345678.js":     {Data: []byte(`export const media = true;`)},
+			`"assets/media-12345678.js":{"type":"script","imports":["assets/panel-12345678.js"],"dynamicImports":[],"css":[],"workers":[]},` +
+			`"assets/browse-12345678.js":{"type":"script","imports":["assets/panel-12345678.js"],"dynamicImports":["assets/render-12345678.js"],"css":["assets/browse-12345678.css"],"workers":["assets/highlight-worker-12345678.js","assets/markdown-worker-12345678.js"]},` +
+			`"assets/browse-12345678.css":{"type":"style","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
+			`"assets/render-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
+			`"assets/highlight-worker-12345678.js":{"type":"worker","imports":["assets/policy-12345678.js"],"dynamicImports":["assets/go-12345678.js"],"css":[],"workers":[]},` +
+			`"assets/markdown-worker-12345678.js":{"type":"worker","imports":["assets/policy-12345678.js"],"dynamicImports":[],"css":[],"workers":[]},` +
+			`"assets/policy-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
+			`"assets/go-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]}}}`)},
+		"assets/page-12345678.js":             {Data: []byte(`document.documentElement.dataset.fixture = "true";`)},
+		"assets/gate-12345678.js":             {Data: []byte(`document.documentElement.dataset.gate = "true";`)},
+		"assets/card-12345678.css":            {Data: []byte(`.card { max-width: 420px }`)},
+		"assets/frame-12345678.js":            {Data: []byte(`import "./panel-12345678.js";`)},
+		"assets/frame-12345678.css":           {Data: []byte(`.rd-frame { border: 0 }`)},
+		"assets/file-12345678.js":             {Data: []byte(`import "./panel-12345678.js";`)},
+		"assets/file-12345678.css":            {Data: []byte(`.rd-controls { display: flex }`)},
+		"assets/encrypted-12345678.js":        {Data: []byte(`import "./panel-12345678.js";`)},
+		"assets/panel-12345678.js":            {Data: []byte(`export const panel = true;`)},
+		"assets/media-12345678.js":            {Data: []byte(`export const media = true;`)},
+		"assets/browse-12345678.js":           {Data: []byte(`import "./panel-12345678.js";`)},
+		"assets/browse-12345678.css":          {Data: []byte(`.rd-browse { display: grid }`)},
+		"assets/render-12345678.js":           {Data: []byte(`export const render = true;`)},
+		"assets/highlight-worker-12345678.js": {Data: []byte(`import "./policy-12345678.js";`)},
+		"assets/markdown-worker-12345678.js":  {Data: []byte(`import "./policy-12345678.js";`)},
+		"assets/policy-12345678.js":           {Data: []byte(`export const policy = 1;`)},
+		"assets/go-12345678.js":               {Data: []byte(`export default function go() {}`)},
 		// The end-to-end security scripts, served at stable URLs.
 		"security/e2e-sw.js":     {Data: []byte(`self.fixtureWorker = true;`)},
 		"security/e2e-intake.js": {Data: []byte(`window.fixtureIntake = true;`)},

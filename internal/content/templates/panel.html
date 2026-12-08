@@ -18,7 +18,8 @@ state shows the panel with or without JS (web/share/styles/panel.css). */}}
 {{end}}</ul>
 {{if .Download}}<button type="button" id="rd-e2e-download" class="rd-e2e-download" hidden>Download the file</button>
 {{end}}
-{{if and .Revisions (not .Tunnel)}}<h3>Versions</h3>
+{{with .Browse}}<p class="rd-browse-files"><a href="{{.}}">Browse files</a></p>
+{{end}}{{if and .Revisions (not .Tunnel)}}<h3>Versions</h3>
 <ol class="rd-revs">{{range .Revisions}}
 <li data-rev="{{.Number}}"{{if .Viewing}} aria-current="page"{{end}}>{{if and .Href (not .Viewing)}}<a href="{{.Href}}">Version {{.Number}}</a>{{else}}Version {{.Number}}{{end}}{{if .Current}} <span class="rd-tag">current</span>{{end}}{{if and .Viewing (not .Current)}} <span class="rd-tag">viewing</span>{{end}} · <span data-rel="{{iso .Published}}">{{utc .Published}}</span>{{with .Note}}<span class="rd-note">{{.}}</span>{{end}}</li>{{end}}
 </ol>{{end}}

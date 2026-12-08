@@ -19,13 +19,26 @@ const entries = {
   // The end-to-end encrypted viewer page. Its worker, intake and helper are
   // classic scripts at stable URLs, built by scripts/build-security.ts.
   encrypted: path.resolve(root, 'share/entries/encrypted.ts'),
+  browse: path.resolve(root, 'share/entries/browse.ts'), // the code browser
 }
 
-type AssetRecord = { type: 'script' | 'style'; imports: string[]; dynamicImports: string[]; css: string[]; workers: string[] }
+// Dedicated module workers, built as separate inputs so their imports are
+// ordinary manifest chunks. Go names each in the page that starts it and
+// serves it with a policy listing exactly its own imports.
+const workers = {
+  highlight: path.resolve(root, 'share/code/highlight-worker.ts'),
+  markdown: path.resolve(root, 'share/markdown/markdown-worker.ts'),
+}
+// The entries whose pages may start each worker: their worker-src.
+const workerUsers: Record<string, (keyof typeof workers)[]> = { browse: ['highlight', 'markdown'] }
+const workerInput = (name: string) => `${name}-worker`
 
-function chunkRecord(chunk: Rollup.OutputChunk): AssetRecord {
+type AssetType = 'script' | 'style' | 'worker'
+type AssetRecord = { type: AssetType; imports: string[]; dynamicImports: string[]; css: string[]; workers: string[] }
+
+function chunkRecord(chunk: Rollup.OutputChunk, type: AssetType): AssetRecord {
   return {
-    type: 'script',
+    type,
     imports: chunk.imports,
     dynamicImports: chunk.dynamicImports,
     css: [...(chunk.viteMetadata?.importedCss ?? [])],
@@ -52,18 +65,26 @@ function shareManifest(): Plugin {
     generateBundle: { order: 'post', handler(_options, bundle) {
       assertShareModules([...this.getModuleIds()], root)
       const manifestEntries: Record<string, string> = {}
+      const manifestWorkers: Record<string, string> = {}
       const assets: Record<string, AssetRecord> = {}
+      const workerNames = new Map(Object.keys(workers).map(name => [workerInput(name), name]))
       for (const [file, item] of Object.entries(bundle)) {
         if (item.type === 'chunk') {
-          if (item.isEntry) manifestEntries[item.name] = file
-          assets[file] = chunkRecord(item)
+          const worker = item.isEntry ? workerNames.get(item.name) : undefined
+          if (worker) manifestWorkers[worker] = file
+          else if (item.isEntry) manifestEntries[item.name] = file
+          assets[file] = chunkRecord(item, worker ? 'worker' : 'script')
+          if (worker && assets[file].css.length) this.error(`Worker ${worker} imports CSS`)
         } else if (file.endsWith('.css')) {
           assets[file] = styleRecord()
         } else {
           this.error(`Unexpected share asset: ${file}`)
         }
       }
-      const source = JSON.stringify({ version: 1, entries: manifestEntries, assets }, null, 2) + '\n'
+      for (const [entry, names] of Object.entries(workerUsers)) {
+        assets[manifestEntries[entry]!]!.workers = names.map(name => manifestWorkers[name]!)
+      }
+      const source = JSON.stringify({ version: 2, entries: manifestEntries, workers: manifestWorkers, assets }, null, 2) + '\n'
       this.emitFile({ type: 'asset', fileName: 'manifest.json', source })
     } },
   }
@@ -81,7 +102,7 @@ export default defineConfig({
     // helper injecting a lazy chunk's CSS; check-share forbids lazy CSS.
     modulePreload: false,
     rollupOptions: {
-      input: entries,
+      input: { ...entries, ...Object.fromEntries(Object.entries(workers).map(([name, file]) => [workerInput(name), file])) },
       output: {
         entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',

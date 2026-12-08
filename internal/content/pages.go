@@ -2,6 +2,7 @@ package content
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"fmt"
 	"html/template"
@@ -32,9 +33,11 @@ type pages struct {
 
 func newPages(cfg *config.Config, assets *ui.Assets) *pages {
 	t := template.Must(template.New("").Funcs(template.FuncMap{
-		"bytes": humanBytes,
-		"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-		"utc":   func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
+		"bytes":    humanBytes,
+		"icon":     func(name string) string { return iconPaths[name] },
+		"baseName": baseName,
+		"iso":      func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"utc":      func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
 	}).ParseFS(templateFS, "templates/*.html"))
 	return &pages{assets: assets, cfg: cfg, tmpl: t, embedders: srcSelf + " " + cfg.PublicOrigin()}
 }
@@ -178,7 +181,7 @@ type fileData struct {
 // version's files are served ("" for the current version); self is this
 // origin, where the file entry is listed. The entry's lazy media chunk is in
 // the policy on every file page; it is only requested on media previews.
-func (p *pages) fileViewer(w http.ResponseWriter, sh *sharing.Service, f *store.File, self, base string, info *sharing.ViewerInfo, feedback bool, report string) {
+func (p *pages) fileViewer(ctx context.Context, w http.ResponseWriter, sh *sharing.Service, f *store.File, self, base string, info *sharing.ViewerInfo, feedback bool, report string) {
 	ct := f.ContentType
 	raw := selfRef(base + "/" + url.PathEscape(f.Path))
 	d := fileData{Name: f.Path, Type: strings.Split(ct, ";")[0], Actions: fileActions{Raw: raw, Download: raw + "?download"}, Size: f.Size}
@@ -192,8 +195,10 @@ func (p *pages) fileViewer(w http.ResponseWriter, sh *sharing.Service, f *store.
 	case strings.HasPrefix(ct, "application/pdf"):
 		d.PDF = true
 	case strings.HasPrefix(ct, "text/") || strings.HasPrefix(ct, "application/json") || strings.HasPrefix(ct, "application/xml"):
-		if text, truncated, ok := sh.TextPreview(f, maxInlineText); ok {
-			d.Text, d.Truncated = text, truncated
+		// The SSR budget of the share-preview policy. A read error or a
+		// binary prefix shows no preview; Open raw and Download remain.
+		if preview, err := sh.PreviewText(ctx, f); err == nil && preview.State == sharing.PreviewText {
+			d.Text, d.Truncated = preview.Text, preview.Truncated
 		}
 	}
 	if info != nil {
@@ -217,13 +222,11 @@ type listItem struct {
 	IsDir      bool
 }
 
-// crumb is one folder above a listing; the current folder has no Href.
-type crumb struct{ Name, Href string }
-
 type listingData struct {
 	Dir    string // "" for the root, else "dir/"
 	Crumbs []crumb
 	Items  []listItem
+	Browse string // the code browser view of this folder, "" for none
 }
 
 // breadcrumbs are the folders from the root down to dir ("a/b/"), each
@@ -245,8 +248,9 @@ func breadcrumbs(dir string) []crumb {
 	return crumbs
 }
 
-// listing renders a directory of an artifact on origin self.
-func (p *pages) listing(w http.ResponseWriter, self, dir string, entries []sharing.DirEntry) {
+// listing renders a directory of an artifact on origin self; browse is its
+// code browser view, "" when it has none. Its rows stay raw file links.
+func (p *pages) listing(w http.ResponseWriter, self, dir string, entries []sharing.DirEntry, browse string) {
 	items := make([]listItem, 0, len(entries))
 	for _, e := range entries {
 		it := listItem{Name: e.Name, Href: url.PathEscape(e.Name), Size: e.Size, IsDir: e.IsDir}
@@ -257,7 +261,7 @@ func (p *pages) listing(w http.ResponseWriter, self, dir string, entries []shari
 		items = append(items, it)
 	}
 	styles := p.cardStyles()
-	page := pageData{layout{Title: "Files", IconBase: artifactIcons}.loads(styles), listingData{Dir: dir, Crumbs: breadcrumbs(dir), Items: items}}
+	page := pageData{layout{Title: "Files", IconBase: artifactIcons}.loads(styles), listingData{Dir: dir, Crumbs: breadcrumbs(dir), Items: items, Browse: browse}}
 	p.render(w, http.StatusOK, "listing.html", page, neutralPolicy(self, styles, p.embedders))
 }
 

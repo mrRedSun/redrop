@@ -122,6 +122,26 @@ func encryptedPolicy(origin string, e ui.Entry, navigable string, connect []stri
 		add("frame-ancestors", srcNone).String()
 }
 
+// browsePolicy is the code browser's: the browse entry with its lazy
+// sanitizer chunk, worker-src naming exactly its dedicated workers and their
+// static imports (a module worker's static graph is fetched under the page's
+// policy), the snapshot's images on this origin for rendered Markdown, and
+// connect-src naming the two typed preview prefixes, and feedback when the
+// form is shown.
+func browsePolicy(origin string, e ui.Entry, feedback bool, ancestors string) string {
+	connect := []string{origin + reservedPrefix + browseRoutePrefix, origin + reservedPrefix + sourceRoutePrefix}
+	if feedback {
+		connect = append(connect, origin+feedbackPath)
+	}
+	return newCSP().entry(origin, e).
+		add("img-src", srcSelf).
+		add("worker-src", exact(origin, e.Workers)...).
+		add("connect-src", connect...).
+		add("form-action", srcNone).
+		add("base-uri", srcNone).
+		add("frame-ancestors", ancestors).String()
+}
+
 // intakePolicy is the policy of the key intake page on the app origin and
 // of its helper on an artifact origin: one exact script and one exact
 // stylesheet, never framed.

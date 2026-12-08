@@ -91,3 +91,48 @@ func (s *Store) DirectoryPage(ctx context.Context, artifactID string, version in
 	}
 	return out, rows.Err()
 }
+
+// FileFold returns the bytewise-first file directly in dir whose name equals
+// name ASCII case-insensitively (SQLite's lower() folds ASCII only, so the
+// match is deterministic), or ErrNotFound. dir is "" or ends in "/", like
+// DirectoryPage's, and name holds no "/".
+func (s *Store) FileFold(ctx context.Context, artifactID string, version int, dir, name string) (*File, error) {
+	query := `SELECT path, blob, size, content_type FROM files
+		WHERE artifact_id = ?1 AND version = ?2 %RANGE% AND lower(substr(path, length(?3) + 1)) = lower(?4)
+		ORDER BY path COLLATE BINARY LIMIT 1`
+	args := []any{artifactID, version, dir, name}
+	rangeSQL := ""
+	if dir != "" {
+		rangeSQL = `AND path >= ?3 AND path < ?5`
+		args = append(args, directoryUpperBound(dir))
+	}
+	var f File
+	err := s.DB.QueryRowContext(ctx, strings.Replace(query, "%RANGE%", rangeSQL, 1), args...).Scan(&f.Path, &f.Blob, &f.Size, &f.ContentType)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return &f, nil
+}
+
+// ImagePaths returns at most limit paths of a version's files with an image
+// content type, in bytewise path order.
+func (s *Store) ImagePaths(ctx context.Context, artifactID string, version, limit int) ([]string, error) {
+	if limit < 1 {
+		return nil, errors.New("image path limit must be positive")
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT path FROM files WHERE artifact_id = ? AND version = ? AND content_type LIKE 'image/%'
+		ORDER BY path COLLATE BINARY LIMIT ?`, artifactID, version, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}

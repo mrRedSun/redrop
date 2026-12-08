@@ -44,7 +44,8 @@ login and logout refuse a config file that is a symlink (exit 2); pass
 
     redrop share PATH [--ttl 7d] [--title T] [--once | --max-views N]
                       [--password-generate | --password-file F]
-                      [--no-info] [--old-versions] [--feedback] [--e2e] [--json]
+                      [--no-info] [--old-versions] [--feedback]
+                      [--browse-files] [--e2e] [--json]
 
 PATH decides the kind (override with --as html|file|bundle):
 
@@ -212,6 +213,13 @@ the upload, share and update start over once, then fail with exit code 1.
   leads to the current version; relative links stay in the older one.
 - Feedback: --feedback (on share, update, or set) adds a comment form to the
   info panel; --no-feedback (the default) closes it. See "Feedback" below.
+- Browse files: viewers of a single file or of a folder without a start page
+  can open "Browse files" (/__redrop/browse/): file names, source views and
+  READMEs. Those names are not secret, the listing shows them anyway. A
+  site (a bundle with an index.html or --entry page) keeps it closed, so
+  files its pages never link to (source maps, backups, .env) can't be
+  found. --browse-files (on share, update, or set) opens it for every
+  version at once; --no-browse-files (the default) closes it again.
 - Links are unguessable, not indexed (noindex + robots.txt), and send no
   Referer to third parties. Unknown, expired, used-up and revoked links all
   answer the same "Not found", and clients that hit many of them are
@@ -260,7 +268,7 @@ keep the link working; a lost link and key mean lost content.
   rollback, --old-versions, the info button, and --feedback. Feedback
   comments are NOT encrypted: their text, page path and quoted text reach
   the server in plaintext.
-- Stops working: --spa (refused), live reload, file listings for folders without an
+- Stops working: --spa and --browse-files (refused), live reload, file listings for folders without an
   index.html (use --entry), the dashboard preview and file names, the
   server's <title> detection (the dashboard shows the ID unless you pass
   --title; --title and --note are stored in plaintext), and seeking in
@@ -295,7 +303,7 @@ keep the link working; a lost link and key mean lost content.
     redrop set ID|URL --ttl 30d | --password-generate | --no-password |
                      --max-views 3 | --unlimited | --reset-views | --title T |
                      --info | --no-info | --old-versions | --no-old-versions |
-                     --feedback | --no-feedback
+                     --feedback | --no-feedback | --browse-files | --no-browse-files
     redrop revoke ID|URL      # disable now (restore with: redrop restore ID)
     redrop rotate ID|URL      # new link; the old one stops working
     redrop versions ID|URL    # history

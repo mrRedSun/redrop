@@ -412,6 +412,9 @@ func TestE2EVersionsKeepTheLinkAndTheRules(t *testing.T) {
 	if _, err := c.UpdateArtifact(ctx, a.ID, &api.UpdateArtifactRequest{SPA: &spa}); client.StatusOf(err) != 400 {
 		t.Fatalf("turning SPA on: %v", err)
 	}
+	if _, err := c.UpdateArtifact(ctx, a.ID, &api.UpdateArtifactRequest{BrowseFiles: &spa}); client.StatusOf(err) != 400 {
+		t.Fatalf("turning browse files on: %v", err)
+	}
 	vs, err := c.ListVersions(ctx, a.ID)
 	if err != nil || len(vs) != 4 || !vs[0].E2E || !vs[3].E2E {
 		t.Fatalf("versions: %+v %v", vs, err)
@@ -439,6 +442,16 @@ func TestE2EVersionsKeepTheLinkAndTheRules(t *testing.T) {
 		if client.StatusOf(err) != 400 {
 			t.Errorf("reservation %s: %v", name, err)
 		}
+	}
+	// The server never sees an encrypted artifact's names: browse_files is refused.
+	f := writeFile(t, dir, "raw.bin", encryptedBundle(t, key, res.ID, 1))
+	upID, upSum, err := c.UploadFileFor(ctx, f, client.UploadTarget{E2E: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.CreateArtifact(ctx, &api.CreateArtifactRequest{BrowseFiles: true, PublishRequest: api.PublishRequest{UploadID: upID, SHA256: upSum, Kind: api.KindBundle,
+		E2E: &api.E2EPublish{KeyCheck: key.Check(res.ID), Version: 1, Reservation: res.Token}}}); client.StatusOf(err) != 400 {
+		t.Errorf("create with browse_files: %v", err)
 	}
 }
 

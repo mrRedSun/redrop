@@ -39,7 +39,7 @@ func TestManifestValidation(t *testing.T) {
 		{"unknown field", func(f fstest.MapFS) { f["manifest.json"].Data = []byte(`{"unexpected":true}`) }},
 		{"trailing data", func(f fstest.MapFS) { f["manifest.json"].Data = append(f["manifest.json"].Data, []byte(` {}`)...) }},
 		{"unsupported version", func(f fstest.MapFS) {
-			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"version":1`, `"version":2`))
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"version":2`, `"version":1`))
 		}},
 		{"missing file", func(f fstest.MapFS) { delete(f, "assets/page-12345678.js") }},
 		{"missing security script", func(f fstest.MapFS) { delete(f, "security/e2e-sw.js") }},
@@ -64,6 +64,24 @@ func TestManifestValidation(t *testing.T) {
 		}},
 		{"style entry", func(f fstest.MapFS) {
 			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"page":"assets/page-12345678.js"`, `"page":"assets/page-12345678.css"`, 1))
+		}},
+		{"missing browse entry", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"browse":"assets/browse-12345678.js"`, `"other":"assets/browse-12345678.js"`))
+		}},
+		{"unnamed worker", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"markdown":"assets/markdown-worker-12345678.js"`, `"markdown":"assets/highlight-worker-12345678.js"`))
+		}},
+		{"worker names a script", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"markdown":"assets/markdown-worker-12345678.js"`, `"markdown":"assets/panel-12345678.js"`))
+		}},
+		{"invalid worker name", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"markdown":"assets/markdown`, `"Mark down":"assets/markdown`))
+		}},
+		{"worker with stylesheet", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"assets/markdown-worker-12345678.js":{"type":"worker","imports":["assets/policy-12345678.js"],"dynamicImports":[],"css":[]`, `"assets/markdown-worker-12345678.js":{"type":"worker","imports":["assets/policy-12345678.js"],"dynamicImports":[],"css":["assets/page-12345678.css"]`))
+		}},
+		{"worker edge to a script", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"workers":["assets/highlight-worker-12345678.js",`, `"workers":["assets/panel-12345678.js",`))
 		}},
 		{"unreachable file", func(f fstest.MapFS) {
 			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"css":["assets/frame-12345678.css"]`, `"css":[]`))
@@ -115,7 +133,7 @@ func TestExactAssets(t *testing.T) {
 	for _, method := range []string{"GET", "HEAD"} {
 		r := httptest.NewRequest(method, entry.Script, nil)
 		w := httptest.NewRecorder()
-		if !a.Serve(w, r) || w.Code != 200 || w.Header().Get("Location") != "" {
+		if !a.Serve(w, r, "") || w.Code != 200 || w.Header().Get("Location") != "" {
 			t.Fatal(w)
 		}
 		if method == "HEAD" && w.Body.Len() != 0 {
@@ -126,13 +144,13 @@ func TestExactAssets(t *testing.T) {
 		}
 		r.Header.Set("If-None-Match", w.Header().Get("ETag"))
 		w = httptest.NewRecorder()
-		if !a.Serve(w, r) || w.Code != 304 || w.Body.Len() != 0 {
+		if !a.Serve(w, r, "") || w.Code != 304 || w.Body.Len() != 0 {
 			t.Fatal("conditional response")
 		}
 	}
 	for _, target := range []string{"/__redrop/assets/", "/__redrop/assets/missing-12345678.js", "/__redrop/assets/../page-12345678.js", "/__redrop/assets/%70age-12345678.js", "/__redrop/assets/page-12345678.js?x", "/__redrop/assets/page-12345678.js/", "/assets/page-12345678.js", "/__redrop/assets/index.html"} {
 		w := httptest.NewRecorder()
-		if a.Serve(w, httptest.NewRequest("GET", target, nil)) || w.Body.Len() != 0 || len(w.Header()) != 0 {
+		if a.Serve(w, httptest.NewRequest("GET", target, nil), "") || w.Body.Len() != 0 || len(w.Header()) != 0 {
 			t.Fatalf("not an exact lookup: %s", target)
 		}
 	}
@@ -176,6 +194,7 @@ func TestManifestDependencyClosure(t *testing.T) {
 	assets["assets/lazy-12345678.css"] = map[string]any{"type": "style"}
 	// A worker's own imports belong to the worker policy, not the page's.
 	assets["assets/lazy-12345678.js"].(map[string]any)["workers"] = []string{"assets/worker-12345678.js"}
+	m["workers"].(map[string]any)["extra"] = "assets/worker-12345678.js"
 	assets["assets/worker-12345678.js"] = map[string]any{"type": "worker", "imports": []string{"assets/grammar-12345678.js"}}
 	assets["assets/grammar-12345678.js"] = map[string]any{"type": "script"}
 	for name, body := range map[string]string{
@@ -196,7 +215,7 @@ func TestManifestDependencyClosure(t *testing.T) {
 		CSS:     []string{"/__redrop/assets/card-12345678.css"},
 		Scripts: []string{"/__redrop/assets/lazy-12345678.js", "/__redrop/assets/page-12345678.js"},
 		Styles:  []string{"/__redrop/assets/card-12345678.css", "/__redrop/assets/lazy-12345678.css"},
-		Workers: []string{"/__redrop/assets/worker-12345678.js"},
+		Workers: []string{"/__redrop/assets/grammar-12345678.js", "/__redrop/assets/worker-12345678.js"},
 	}
 	if got := a.Entry("page"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("closure and tags:\n got %+v\nwant %+v", got, want)
@@ -216,7 +235,7 @@ func TestSecurityScripts(t *testing.T) {
 			t.Fatalf("%s: %+v", name, s)
 		}
 		for _, target := range []string{ui.Prefix + name, ui.Prefix + "../security/" + name, "/__redrop/security/" + name} {
-			if w := httptest.NewRecorder(); a.Serve(w, httptest.NewRequest("GET", target, nil)) {
+			if w := httptest.NewRecorder(); a.Serve(w, httptest.NewRequest("GET", target, nil), "") {
 				t.Fatalf("%s served as a share asset", target)
 			}
 		}
@@ -227,4 +246,55 @@ func TestSecurityScripts(t *testing.T) {
 		}
 	}()
 	a.Security("viewer.js")
+}
+
+// TestWorkerPolicy checks a dedicated worker's response policy: exactly its
+// own imports on the request's origin, nothing for any other asset, and
+// nothing at all without a valid origin.
+func TestWorkerPolicy(t *testing.T) {
+	a, err := ui.Load(uitest.FS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := a.Worker(ui.HighlightWorker)
+	if worker != "/__redrop/assets/highlight-worker-12345678.js" || a.Worker(ui.MarkdownWorker) != "/__redrop/assets/markdown-worker-12345678.js" {
+		t.Fatal(worker)
+	}
+	// Each worker and its static imports, which browsers check against the
+	// page's worker-src; not its lazy grammar chunk.
+	if got := a.Entry(ui.BrowseEntry).Workers; !reflect.DeepEqual(got, []string{worker, a.Worker(ui.MarkdownWorker), "/__redrop/assets/policy-12345678.js"}) {
+		t.Fatalf("browse worker-src %v", got)
+	}
+	for _, name := range []string{ui.PageEntry, ui.GateEntry, ui.FrameEntry, ui.FileEntry, ui.EncryptedEntry} {
+		if got := a.Entry(name).Workers; len(got) != 0 {
+			t.Fatalf("%s starts workers %v", name, got)
+		}
+	}
+	const origin = "http://abc.usercontent.example:8080"
+	serve := func(path, origin string) string {
+		w := httptest.NewRecorder()
+		if !a.Serve(w, httptest.NewRequest("GET", path, nil), origin) || w.Code != 200 {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+		return w.Header().Get("Content-Security-Policy")
+	}
+	want := "default-src 'none'; script-src " + origin + "/__redrop/assets/go-12345678.js " + origin + "/__redrop/assets/policy-12345678.js; base-uri 'none'; frame-ancestors 'none'"
+	if got := serve(worker, origin); got != want {
+		t.Fatalf("worker policy\n got %s\nwant %s", got, want)
+	}
+	const closed = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+	for _, bad := range []string{"", "http://evil.example; script-src *", "javascript:alert(1)", "https://UPPER.example", "https://a.example/path"} {
+		if got := serve(worker, bad); got != closed {
+			t.Fatalf("origin %q: %s", bad, got)
+		}
+	}
+	if got := serve("/__redrop/assets/browse-12345678.js", origin); got != closed {
+		t.Fatalf("document script policy %s", got)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("unknown worker name accepted")
+		}
+	}()
+	a.Worker("other")
 }

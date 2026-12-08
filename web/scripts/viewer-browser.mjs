@@ -181,7 +181,10 @@ async function nativeFallback(browser) {
   for (const mode of ['no JS', 'failed media chunk']) {
     const ctx = await context(browser, { javaScriptEnabled: mode !== 'no JS' })
     try {
-      const media = [...closure(manifest.entries.file, true)].filter(f => !closure(manifest.entries.file, false).has(f))
+      // The lazy closure is the media chunk and the shared chunks it imports
+      // (the icon builder); failing the media chunk itself fails the player.
+      const lazy = [...closure(manifest.entries.file, true)].filter(f => !closure(manifest.entries.file, false).has(f))
+      const media = lazy.filter(f => /^assets\/media-/.test(f))
       if (mode === 'failed media chunk') {
         assert.equal(media.length, 1, 'one lazy media chunk')
         await ctx.route('**' + assetURL(media[0]), route => route.abort())

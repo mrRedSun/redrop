@@ -104,3 +104,63 @@ func TestVersionNumbersNeverReused(t *testing.T) {
 		t.Fatalf("after deleting v3, next version = %d (%v), want 4", n, err)
 	}
 }
+
+// TestBrowseFilesMigration: artifacts from before the setting keep a bundle
+// with an entry page closed to browsing; new and updated ones store the
+// owner's choice.
+func TestBrowseFilesMigration(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "t.db")
+	old, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, m := range migrations[:10] {
+		if _, err := old.Exec(m); err != nil {
+			t.Fatalf("migration %d: %v", i+1, err)
+		}
+	}
+	if _, err := old.Exec(`PRAGMA user_version = 10;
+		INSERT INTO users (id, username, display_name, password_hash, role, quota_bytes, created_at) VALUES ('u', 'alice', '', '', 'admin', 0, 1);
+		INSERT INTO artifacts (id, slug, user_id, title, current_version, created_at, updated_at) VALUES ('a', 's', 'u', 'site', 1, 1, 1);
+		INSERT INTO versions (artifact_id, number, kind, size, files, entry, note, created_at) VALUES ('a', 1, 'bundle', 3, 1, 'index.html', '', 42);`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var v int
+	if err := db.DB.QueryRow("PRAGMA user_version").Scan(&v); err != nil || v != 11 {
+		t.Fatalf("user_version %d, %v", v, err)
+	}
+	if a, err := db.ArtifactByID(ctx, "a"); err != nil || a.BrowseFiles {
+		t.Fatalf("migrated artifact: browse files %v, %v", a.BrowseFiles, err)
+	}
+	id, err := db.CreateArtifact(ctx, &NewArtifact{UserID: "u", BrowseFiles: true}, &NewVersion{Kind: "bundle", Entry: "index.html"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := db.ArtifactByID(ctx, id); !b.BrowseFiles {
+		t.Fatal("created with browse files on: stored off")
+	}
+	on, off := true, false
+	for _, want := range []*bool{&on, &off} {
+		if err := db.UpdateArtifact(ctx, "a", ArtifactUpdate{BrowseFiles: want}); err != nil {
+			t.Fatal(err)
+		}
+		if a, _ := db.ArtifactByID(ctx, "a"); a.BrowseFiles != *want {
+			t.Fatalf("updated to %v: stored %v", *want, a.BrowseFiles)
+		}
+	}
+	// An update that leaves it out keeps it.
+	if err := db.UpdateArtifact(ctx, id, ArtifactUpdate{Feedback: &on}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := db.ArtifactByID(ctx, id); !b.BrowseFiles {
+		t.Fatal("an unrelated update cleared browse files")
+	}
+}

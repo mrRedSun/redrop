@@ -31,10 +31,13 @@ func (l PreviewLimits) validate() error {
 // docs/design/share-frontend.md ("Source, lines, and large files"). These are
 // preview budgets, not upload limits. The policy is fixed rather than operator
 // configuration: change it only together with that document and its tests.
-// Frontend adapters consume the policy instead of choosing limits themselves.
+// web/design/preview-policy.json is its single source: npm run gen:policy in
+// web/ generates DefaultSharePreviewPolicy (preview_policy_gen.go) and the
+// frontend's PREVIEW_LIMITS from it, and the build fails on drift.
 //
-// The Go side enforces SSR, Enhanced and DirectoryEntries. The frontend enforces
-// the remaining fields; worker deadlines start after worker readiness.
+// The Go side enforces SSR, Enhanced, DirectoryEntries and MarkdownImages. The
+// frontend enforces the remaining fields; worker deadlines start after worker
+// readiness.
 type SharePreviewPolicy struct {
 	// SSR bounds the server-rendered source preview.
 	SSR PreviewLimits
@@ -42,6 +45,8 @@ type SharePreviewPolicy struct {
 	Enhanced PreviewLimits
 	// LinesPerAction is the most lines one enhancement action may append.
 	LinesPerAction int
+	// SelectedLines is the most lines one #L10-L20 selection may cover.
+	SelectedLines int
 	// DirectoryEntries is the most entries in one directory response.
 	DirectoryEntries int
 	// DirectoryRequests is the most open enhancement requests per tab.
@@ -52,28 +57,20 @@ type SharePreviewPolicy struct {
 	HighlightTokenSpans int
 	HighlightDeadline   time.Duration
 	// Markdown keeps source when the input or rendered output exceeds these.
-	MarkdownBytes       int64
-	MarkdownOutputNodes int
-	MarkdownDeadline    time.Duration
-}
-
-// DefaultSharePreviewPolicy returns the policy by value, so callers cannot
-// mutate a process-wide default.
-func DefaultSharePreviewPolicy() SharePreviewPolicy {
-	return SharePreviewPolicy{
-		SSR:                 PreviewLimits{Bytes: 128 << 10, Lines: 2_000},
-		Enhanced:            PreviewLimits{Bytes: 8 << 20, Lines: 20_000},
-		LinesPerAction:      2_000,
-		DirectoryEntries:    200,
-		DirectoryRequests:   2,
-		HighlightBytes:      256 << 10,
-		HighlightLineBytes:  16 << 10,
-		HighlightTokenSpans: 100_000,
-		HighlightDeadline:   200 * time.Millisecond,
-		MarkdownBytes:       512 << 10,
-		MarkdownOutputNodes: 50_000,
-		MarkdownDeadline:    500 * time.Millisecond,
-	}
+	// Rendered HTML may be at most MarkdownHTMLPerSource characters per
+	// source character plus MarkdownHTMLSlack, so a short source that repeats
+	// one long URL can't render to megabytes.
+	MarkdownBytes         int64
+	MarkdownOutputNodes   int
+	MarkdownHTMLPerSource int
+	MarkdownHTMLSlack     int
+	MarkdownDeadline      time.Duration
+	// MarkdownImages bounds the snapshot image files rendered Markdown may show.
+	MarkdownImages int
+	// WorkerStart bounds a preview worker's loading, before its deadline starts.
+	WorkerStart time.Duration
+	// SourceFetch bounds one source or tree request in the browser.
+	SourceFetch time.Duration
 }
 
 // Validate rejects any policy that is not the documented one, including the

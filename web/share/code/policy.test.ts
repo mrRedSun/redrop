@@ -16,7 +16,14 @@ await test('preview thresholds are pinned and independent of upload limits', () 
     highlightDeadlineMs: 200,
     markdownBytes: 512 * 1024,
     markdownNodes: 50_000,
+    markdownHtmlPerSource: 8,
+    markdownHtmlSlack: 64 * 1024,
     markdownDeadlineMs: 500,
+    markdownImages: 1_000,
+    workerStartMs: 5_000,
+    sourceFetchMs: 30_000,
+    directoryEntries: 200,
+    directoryRequests: 2,
   })
   assert(Object.isFrozen(PREVIEW_LIMITS))
 })

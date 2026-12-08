@@ -36,8 +36,6 @@ import (
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
-const maxInlineText = 1 << 20
-
 // maxMissClients bounds the miss limiter's memory (roughly 100 bytes each).
 const maxMissClients = 100_000
 
@@ -233,6 +231,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.live(w, r, a)
 		case strings.HasPrefix(rest, versionPrefix):
 			h.serveOldVersion(w, r, a, strings.TrimPrefix(rest, versionPrefix))
+		case strings.HasPrefix(rest, browseRoutePrefix):
+			h.browse(w, r, a)
+		case strings.HasPrefix(rest, sourceRoutePrefix):
+			h.source(w, r, a)
 		default:
 			h.miss(w, r)
 		}
@@ -309,9 +311,19 @@ func (h *Handler) serveShareAsset(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w)
 		return
 	}
-	if h.pages.assets == nil || !h.pages.assets.Serve(w, r) {
+	if h.pages.assets == nil || !h.pages.assets.Serve(w, r, h.requestOrigin(r)) {
 		h.notFound(w, r)
 	}
+}
+
+// requestOrigin is the origin of a request to the content apex or an artifact
+// host, as the browser serializes it, or "" for any other Host header.
+func (h *Handler) requestOrigin(r *http.Request) string {
+	host := strings.ToLower(r.Host)
+	if _, ok := h.label(r); !ok || strings.HasSuffix(host, ".") {
+		return ""
+	}
+	return h.cfg.ContentURL.Scheme + "://" + host
 }
 
 func (h *Handler) setHeaders(w http.ResponseWriter) {
@@ -594,9 +606,9 @@ func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.
 			v := h.sharing.ViewerInfo(r.Context(), a, snap)
 			info = &v
 		}
-		h.pages.fileViewer(w, h.sharing, t.File, h.selfOrigin(a), base, info, info != nil && h.sharing.FeedbackOpen(a), h.pages.reportLink(h.selfOrigin(a)+selfRef(r.URL.RequestURI())))
+		h.pages.fileViewer(r.Context(), w, h.sharing, t.File, h.selfOrigin(a), base, info, info != nil && h.sharing.FeedbackOpen(a), h.pages.reportLink(h.selfOrigin(a)+selfRef(r.URL.RequestURI())))
 	case sharing.TargetListing:
-		h.pages.listing(w, h.selfOrigin(a), t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir))
+		h.pages.listing(w, h.selfOrigin(a), t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir), h.browseLink(r.Context(), a, snap, t.Dir))
 	case sharing.TargetRedirect:
 		redirect(w, r, base+t.Location, http.StatusMovedPermanently)
 	default:
@@ -744,9 +756,13 @@ func (h *Handler) favicon(w http.ResponseWriter, r *http.Request, slug string) {
 	brand.Serve(w, r, strings.TrimPrefix(r.URL.Path, "/"), cacheFallbackIcon)
 }
 
-// safeNext only allows same-host relative paths outside the reserved space.
+// safeNext only allows same-host relative paths outside the reserved space,
+// and code browser views, so a gate returns to the view it interrupted.
 func safeNext(p string) string {
-	if p == "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") || strings.HasPrefix(p, "/"+api.ReservedPrefix) {
+	if p == "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+		return "/"
+	}
+	if strings.HasPrefix(p, "/"+api.ReservedPrefix) && !browseNext(p) {
 		return "/"
 	}
 	return p

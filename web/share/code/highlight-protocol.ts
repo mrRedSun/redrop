@@ -26,10 +26,16 @@ export const HIGHLIGHT_FAILURES = [
   'too-many-spans',
   'invalid-output',
   'lexer-failed',
+  'grammar-unavailable',
 ] as const
 export type HighlightFailure = typeof HIGHLIGHT_FAILURES[number]
 
+/**
+ * The worker answers a request with `ready` once its grammar is loaded, then with the result.
+ * The caller's execution deadline starts at `ready`, so loading never counts against it.
+ */
 export type HighlightResponse =
+  | { readonly type: 'ready'; readonly id: number }
   | { readonly type: 'result'; readonly id: number; readonly spans: readonly TokenSpan[] }
   | { readonly type: 'error'; readonly id: number; readonly reason: HighlightFailure }
 
@@ -98,6 +104,7 @@ export function verifyTokenSpans(value: unknown, source: string): CodecResult<re
 /** Validate an untrusted worker reply to `request`. Stale or mismatched job ids are rejected. */
 export function decodeHighlightResponse(value: unknown, request: HighlightRequest): CodecResult<HighlightResponse> {
   if (!isRecord(value) || value.id !== request.id) return { ok: false, reason: 'invalid-output' }
+  if (value.type === 'ready') return { ok: true, value: { type: 'ready', id: request.id } }
   if (value.type === 'error' && isHighlightFailure(value.reason)) {
     return { ok: true, value: { type: 'error', id: request.id, reason: value.reason } }
   }

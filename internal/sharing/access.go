@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path"
 	"regexp"
@@ -335,10 +336,8 @@ func (s *Service) ResolvePath(ctx context.Context, snap Snapshot, urlPath string
 	p := strings.TrimPrefix(path.Clean(urlPath), "/")
 	trailing := strings.HasSuffix(urlPath, "/")
 	if p == "" || p == "." {
-		if snap.Entry != "" {
-			if f := s.fileAt(ctx, snap, snap.Entry); f != nil {
-				return Target{Kind: TargetFile, File: f}
-			}
+		if f, _ := s.rootEntry(ctx, snap); f != nil {
+			return Target{Kind: TargetFile, File: f}
 		}
 		return Target{Kind: TargetListing}
 	}
@@ -365,6 +364,37 @@ func (s *Service) ResolvePath(ctx context.Context, snap Snapshot, urlPath string
 	return Target{}
 }
 
+// rootEntry is the entry page a bundle's root serves, or nil when its root
+// is a directory listing: no entry, or an entry file that is not stored.
+func (s *Service) rootEntry(ctx context.Context, snap Snapshot) (*store.File, error) {
+	if snap.Entry == "" {
+		return nil, nil
+	}
+	f, err := s.db.FileAt(ctx, snap.ArtifactID, snap.Version, snap.Entry)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	return f, err
+}
+
+// BrowseOpen reports whether viewers may see snap's file names in the code
+// browser (DESIGN.md "Code browser"). The names of a single-file artifact,
+// or of a bundle whose root is already a directory listing, are not secret,
+// so those are always open. A bundle with an entry page keeps its unlinked
+// files undiscoverable unless the owner turned on browse_files. Encrypted
+// snapshots and tunnels have no names the server can show. A storage error
+// answers closed.
+func (s *Service) BrowseOpen(ctx context.Context, a *store.Artifact, snap Snapshot) bool {
+	switch {
+	case snap.E2E || IsTunnel(a):
+		return false
+	case a.BrowseFiles || snap.Kind != api.KindBundle:
+		return true
+	}
+	entry, err := s.rootEntry(ctx, snap)
+	return err == nil && entry == nil
+}
+
 // OpenBlob opens stored content for streaming.
 func (s *Service) OpenBlob(f *store.File) (*os.File, error) {
 	fh, err := s.blobs.Open(f.Blob)
@@ -373,24 +403,6 @@ func (s *Service) OpenBlob(f *store.File) (*os.File, error) {
 		return nil, apperr.Internal(err)
 	}
 	return fh, nil
-}
-
-// TextPreview is the legacy file-page adapter. It honors smaller max values,
-// but never exceeds the SSR policy. New callers should use PreviewText for
-// explicit empty/binary states, partial-line metadata and context cancellation.
-func (s *Service) TextPreview(f *store.File, max int64) (text string, truncated, ok bool) {
-	fh, err := s.blobs.Open(f.Blob)
-	if err != nil {
-		return "", false, false
-	}
-	defer fh.Close()
-	limits := DefaultSharePreviewPolicy().SSR
-	limits.Bytes = min(max, limits.Bytes)
-	preview, err := ReadTextPreview(context.Background(), fh, limits)
-	if err != nil || (preview.State != PreviewText && preview.State != PreviewEmpty) {
-		return "", false, false
-	}
-	return preview.Text, preview.Truncated, true
 }
 
 // DirEntry is one row of a directory listing.

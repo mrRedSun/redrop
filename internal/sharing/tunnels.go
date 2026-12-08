@@ -107,6 +107,8 @@ func tunnelPatch(p Patch) error {
 		return apperr.Invalid("a tunnel has no single-page-app setting; the app answers every path")
 	case p.OldVersions != nil && *p.OldVersions:
 		return apperr.Invalid("a tunnel has no older versions")
+	case p.BrowseFiles != nil && *p.BrowseFiles:
+		return apperr.Invalid("a tunnel has no stored files to browse")
 	}
 	return nil
 }

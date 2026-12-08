@@ -1,6 +1,6 @@
 # Share frontend design
 
-Status: PRs 1 to 4 and 7 implemented on `feat/media-player`, with the code-browser backend groundwork and the code and Markdown modules of PRs 5 and 6; PRs 5, 6 and 8 otherwise remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
+Status: PRs 1 to 7 implemented on `feat/media-player`; PR 8 (e2e browsing) remains planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
 
 PR 1 uses `web/design/tokens.json`, the offline `gen-tokens.mjs` generator,
 shared `rd-*` CSS recipes and generated browser/email adapters. The existing
@@ -105,6 +105,62 @@ entry removes when it runs: a failed entry or chunk no longer leaves a
 blank page. That path cannot strip a key-like fragment typed on the
 content origin, because no script runs there and the strict profile has
 no inline script.
+
+PRs 5 and 6 add the code browser described in DESIGN.md "Code browser":
+gated `/__redrop/browse/` and `/__redrop/source/` routes, the `browse`
+entry, and the `highlight` and `markdown` dedicated module workers, which
+the share manifest (now format version 2) names in a `workers` map. The
+preview limits moved to `web/design/preview-policy.json`, which generates
+both the Go policy and `PREVIEW_LIMITS`. Choices made while building it,
+each the safest reading of this document:
+
+- `worker-src` lists each worker and its static imports, not only the
+  worker URL: browsers fetch a module worker's static graph with the page's
+  policy as worker requests (verified in Chromium). The worker's own
+  response policy lists every chunk it may import, so its lazy grammar
+  chunks load under it. The code profile also allows the `markdown` worker.
+- `connect-src` names the two reserved preview prefixes
+  (`/__redrop/browse/`, `/__redrop/source/`) rather than one URL per file,
+  plus feedback when enabled. Both are typed same-origin endpoints.
+- Folder expansion uses the browse route's JSON form
+  (`?redrop-format=tree`) instead of a third route. It is gated like the
+  page and never counts.
+- A worker is started per job and terminated when the job ends, so no
+  worker outlives its deadline and no grammar cache is kept between jobs.
+- "A deterministic case-insensitive `.md` match" for READMEs means a name
+  equal to `readme.md` ignoring ASCII case, bytewise first.
+- The info panel (with feedback, filed against the artifact path the view
+  shows) appears on browse pages as it does on file pages.
+- The CLI renderer drops a rejected image with its alt text, where the
+  preview keeps the alt text; the Go corpus test checks every other shared
+  expectation and leaves the CLI output unchanged.
+- After the phase 5+6 security review, the owner decided that file names
+  are browsable by default only where they were listed already: a site
+  (a bundle with an entry page) needs "Allow browsing files" (`browse_files`).
+  See "Code browsing contract" below.
+- The same review bounded rendered Markdown HTML by the source's length
+  (`markdownHtmlPerSource` and `markdownHtmlSlack` in the preview policy),
+  in the worker and again in the page, instead of 32 times the source cap.
+
+The browser gate covers worker cancellation and timeouts through blocked
+worker and chunk requests; the deadline and termination themselves are
+unit-tested with a manual clock, since a real lexer cannot be made to
+overrun deterministically.
+
+PRs 5 and 6 landed after PR 4 and PR 7, so the code browser uses PR 4's
+shared layout and partials (`document-start`, `version-notice`,
+`breadcrumbs`, `brand-footer`) and a strict profile of its own
+(`browsePolicy` in `internal/content/csp.go`): the browse entry's exact
+scripts and one stylesheet (`web/share/styles/pages/browse.css`: card,
+panel and browser rules; breadcrumbs moved to the card rules, which
+listings share), `worker-src` naming exactly the two workers and their
+static imports, `connect-src` naming the browse and source prefixes plus
+feedback when enabled, and no `'unsafe-inline'`, hash or nonce. Neither
+the highlighter's token spans nor DOMPurify's output needs inline styles:
+the sanitizer forbids `style` attributes and the page builds spans with
+classes only. The manifest is format version 2 with all six entries and
+the `workers` map; the encrypted entry's guard-first chunk rule and
+`check-security.mjs` are unchanged.
 
 ## Decision
 
@@ -228,6 +284,8 @@ Keep the default file artifact page at `/`. Add an explicit `Browse files` link 
 
 Do not turn `/app.ts`, `/README.md`, or a bundle's `/` into a code page. Frames, subresources, raw API clients, HTML entry points, and CLI-generated Markdown continue to get the uploaded response. Directory listings without an entry may use the new shared listing layout, but their file links still identify raw versus browser destinations explicitly.
 
+File names in an artifact that already lists them are not secret; a site's unlinked files are. The code browser shows every stored name, so it is open by default only for a snapshot that is a single file (`html` or `file`) or a bundle whose `/` is already a directory listing (no entry, or an entry that is not stored), the exact rule `ResolvePath` uses for `/`. A bundle with an entry page stays closed, so its source maps, config backups and `.env` files remain undiscoverable, unless its owner turns on the per-artifact setting "Allow browsing files" (`browse_files` in the database and API, `--browse-files` on `redrop share`, `update` and `set`, a switch in the dashboard's artifact settings; off by default and for every existing artifact). The setting is read per request for the snapshot shown, so toggling it takes effect at once for every version. A closed snapshot answers browse pages, README previews, tree JSON and the source endpoint with the uniform miss, and no viewer panel or listing links "Browse files". End-to-end encrypted artifacts and tunnels refuse the setting.
+
 The browser route is dispatched after the same artifact access decision as content. Add it deliberately to reserved routing, not the public asset path. Unknown, unavailable, unauthorized-version, and malformed routes retain uniform misses. A top-level browser visit uses the existing counting rule; tree/source fetches do not count or record gate impressions. Document gate redirects preserve the browser destination and line fragment.
 
 Desktop layout has a collapsible folder navigation column and a file document. Mobile uses a `Files` disclosure above the document. Render breadcrumbs, parent link, directories-first rows, size/type text, and an explicit active file. Icons are local decorative SVGs beside textual labels, not the only indication of file type. Use nested lists and native disclosures rather than an ARIA tree unless the full tree keyboard model is implemented.
@@ -243,7 +301,7 @@ Below a directory listing show a bounded README preview. Prefer exact `README.md
 | SSR preview | Up to 128 KiB and 2,000 logical lines. Empty UTF-8 files render an explicit empty state. Cut on valid UTF-8 boundaries and show partial-line/truncation labels. |
 | Enhanced preview | User-triggered streaming up to 8 MiB or 20,000 lines, whichever comes first. Append at most 2,000 lines per action. Cancel the stream on navigation, cap, or timeout. Beyond the cap offer raw/download, never a silent partial copy. |
 | Highlighting | Files up to 256 KiB, individual lines at most 16 KiB, at most 100,000 token spans, and a 200 ms worker execution deadline after readiness. Exceeding a bound leaves escaped plain source. No whole-file highlighting for larger inputs. |
-| Rendered Markdown | Up to 512 KiB and a bounded 50,000-node output. Over the limit keep source. Bound parsing and token-policy checks in a cancellable worker with a 500 ms job deadline after readiness. Final DOM sanitization runs before insertion and must meet the main-thread budget. |
+| Rendered Markdown | Up to 512 KiB and a bounded 50,000-node output, and HTML of at most 8 characters per source character plus 64 Ki characters (token counts ignore attribute length, so one long reference URL repeated would otherwise amplify a small source). Over the limit keep source. Bound parsing and token-policy checks in a cancellable worker with a 500 ms job deadline after readiness. Final DOM sanitization runs before insertion and must meet the main-thread budget. |
 | Directory work | At most 200 entries per response; no recursive first-load query. Bound open enhancement requests to two per tab. |
 
 These are proposed preview limits, not upload limits. Declare and validate them in one documented share-preview policy. The first implementation can keep them fixed; do not add operator tuning without a demonstrated need. Tests pin all thresholds and UTF-8/newline boundary behaviour.

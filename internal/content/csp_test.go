@@ -78,6 +78,12 @@ func TestPageProfiles(t *testing.T) {
 	fileScripts := func(o string) string {
 		return asset(o, "file-12345678.js") + " " + asset(o, "media-12345678.js") + " " + asset(o, "panel-12345678.js")
 	}
+	browseScripts := func(o string) string {
+		return asset(o, "browse-12345678.js") + " " + asset(o, "panel-12345678.js") + " " + asset(o, "render-12345678.js")
+	}
+	browseWorkers := func(o string) string {
+		return asset(o, "highlight-worker-12345678.js") + " " + asset(o, "markdown-worker-12345678.js") + " " + asset(o, "policy-12345678.js")
+	}
 	for _, tc := range []struct {
 		name, host, target string
 		document           bool
@@ -105,6 +111,12 @@ func TestPageProfiles(t *testing.T) {
 			"default-src 'none'; script-src " + asset(e, "encrypted-12345678.js") + " " + asset(e, "panel-12345678.js") + "; style-src " + asset(e, "frame-12345678.css") + "; img-src 'self'; frame-src 'self' https:; connect-src " + e + "/__redrop/v/; worker-src " + e + "/__redrop/e2e-sw.js; " + tail + "frame-ancestors 'none'"},
 		{"listing", strings.Repeat("r", 26) + ".usercontent.example", "/docs/", false, 200,
 			"default-src 'none'; style-src " + asset(r, "card-12345678.css") + "; img-src 'self'; " + tail + embed},
+		{"code browser folder", strings.Repeat("r", 26) + ".usercontent.example", "/__redrop/browse/docs/", true, 200,
+			"default-src 'none'; script-src " + browseScripts(r) + "; style-src " + asset(r, "browse-12345678.css") + "; img-src 'self'; worker-src " + browseWorkers(r) + "; connect-src " + r + "/__redrop/browse/ " + r + "/__redrop/source/; " + tail + embed},
+		{"code browser file", strings.Repeat("r", 26) + ".usercontent.example", "/__redrop/browse/docs/guide/a.txt", true, 200,
+			"default-src 'none'; script-src " + browseScripts(r) + "; style-src " + asset(r, "browse-12345678.css") + "; img-src 'self'; worker-src " + browseWorkers(r) + "; connect-src " + r + "/__redrop/browse/ " + r + "/__redrop/source/; " + tail + embed},
+		{"code browser with feedback", strings.Repeat("k", 26) + ".usercontent.example", "/__redrop/browse/notes.txt", true, 200,
+			"default-src 'none'; script-src " + browseScripts(k) + "; style-src " + asset(k, "browse-12345678.css") + "; img-src 'self'; worker-src " + browseWorkers(k) + "; connect-src " + k + "/__redrop/browse/ " + k + "/__redrop/source/ " + k + "/__redrop/feedback; " + tail + embed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := page(h, tc.host, tc.target, tc.document)

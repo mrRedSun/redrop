@@ -216,7 +216,7 @@ test('CSS adapters select system dark without JS and preserve dashboard class se
 })
 
 test('source consumers contain no copied palette or artifact reset', async () => {
-  for (const name of ['share/styles/card.css', 'share/styles/frame.css', 'share/styles/panel.css', 'share/styles/media.css', 'shared/ui/recipes.css', 'src/index.css', 'emails/layout.tsx', 'emails/invite.tsx', 'emails/alert.tsx', 'emails/test.tsx']) {
+  for (const name of ['share/styles/card.css', 'share/styles/frame.css', 'share/styles/panel.css', 'share/styles/media.css', 'share/styles/browse.css', 'shared/ui/recipes.css', 'src/index.css', 'emails/layout.tsx', 'emails/invite.tsx', 'emails/alert.tsx', 'emails/test.tsx']) {
     const source = await readFile(path.join(web, name), 'utf8')
     assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|oklch\(|rgba?\(/i, name)
     if (name.endsWith('.css') && name !== 'src/index.css') {
@@ -229,6 +229,7 @@ test('source consumers contain no copied palette or artifact reset', async () =>
 test('each page stylesheet only imports, in order, tokens, recipes and its layout parts', async () => {
   const pages = path.join(web, 'share/styles/pages')
   const expected = {
+    'browse.css': ['card.css', 'panel.css', 'browse.css'],
     'card.css': ['card.css'],
     'file.css': ['card.css', 'panel.css', 'media.css'],
     'viewer.css': ['frame.css', 'panel.css'],

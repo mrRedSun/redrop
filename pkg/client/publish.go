@@ -387,6 +387,9 @@ type PublishOptions struct {
 	OldVersions bool
 	// Feedback lets viewers leave comments from the info panel.
 	Feedback bool
+	// BrowseFiles lets viewers browse every file of a bundle with an entry
+	// page. Single files and bundles without one always list their files.
+	BrowseFiles bool
 }
 
 // Share prepares, uploads, and publishes a new artifact. If the source
@@ -399,7 +402,7 @@ func (c *Client) Share(ctx context.Context, src *Source, opts PublishOptions, pr
 	return c.CreateArtifact(ctx, &api.CreateArtifactRequest{
 		PublishRequest: u.request(src),
 		Title:          opts.Title, TTL: opts.TTL, Password: opts.Password, MaxViews: opts.MaxViews,
-		InfoButton: opts.InfoButton, OldVersions: opts.OldVersions, Feedback: opts.Feedback,
+		InfoButton: opts.InfoButton, OldVersions: opts.OldVersions, Feedback: opts.Feedback, BrowseFiles: opts.BrowseFiles,
 	})
 }
 
@@ -417,6 +420,33 @@ type VersionOptions struct {
 	InfoButton  *bool
 	OldVersions *bool
 	Feedback    *bool
+	BrowseFiles *bool
+}
+
+// request is the settings change opts make, or nil when they change nothing.
+func (opts VersionOptions) request() *api.UpdateArtifactRequest {
+	if opts.InfoButton == nil && opts.OldVersions == nil && opts.Feedback == nil && opts.BrowseFiles == nil {
+		return nil
+	}
+	return &api.UpdateArtifactRequest{InfoButton: opts.InfoButton, OldVersions: opts.OldVersions, Feedback: opts.Feedback, BrowseFiles: opts.BrowseFiles}
+}
+
+// applyOnce returns a function that saves opts on artifactID the first time
+// it is called, and reports whether they were saved.
+func (c *Client) applyOnce(ctx context.Context, artifactID string, opts VersionOptions) (apply func() error, applied func() bool) {
+	done := false
+	apply = func() error {
+		req := opts.request()
+		if done || req == nil {
+			return nil
+		}
+		if _, err := c.UpdateArtifact(ctx, artifactID, req); err != nil {
+			return err
+		}
+		done = true
+		return nil
+	}
+	return apply, func() bool { return done }
 }
 
 // ErrSettingsOnly reports that VersionOptions were saved but the new version
@@ -433,17 +463,7 @@ func (e *ErrSettingsOnly) Unwrap() error { return e.Err }
 // the source changes while it is read, it is prepared and uploaded once
 // more; opts are applied only once.
 func (c *Client) UpdateWithOptions(ctx context.Context, artifactID string, src *Source, opts VersionOptions, progress Progress) (*api.Artifact, error) {
-	applied := false
-	apply := func() error {
-		if applied || (opts.InfoButton == nil && opts.OldVersions == nil && opts.Feedback == nil) {
-			return nil
-		}
-		if _, err := c.UpdateArtifact(ctx, artifactID, &api.UpdateArtifactRequest{InfoButton: opts.InfoButton, OldVersions: opts.OldVersions, Feedback: opts.Feedback}); err != nil {
-			return err
-		}
-		applied = true
-		return nil
-	}
+	apply, applied := c.applyOnce(ctx, artifactID, opts)
 	u, err := retrySourceChange(func() (*upload, error) {
 		return c.prepareAndUpload(ctx, src, UploadTarget{ArtifactID: artifactID}, progress, apply)
 	})
@@ -454,7 +474,7 @@ func (c *Client) UpdateWithOptions(ctx context.Context, artifactID string, src *
 			return a, nil
 		}
 	}
-	if applied {
+	if applied() {
 		return nil, &ErrSettingsOnly{Err: err}
 	}
 	return nil, err
