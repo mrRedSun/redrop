@@ -872,7 +872,8 @@ any URL the visitor opened; the viewer can't remove that.
      the slug, counts no view and opens no gate. It is never cached
      (`no-store`), framed (`frame-ancestors 'none'`) or referred
      (`no-referrer`); its policy allows only its own script
-     (`/e2e/intake.js`, the decryptor and the intake) and its pinned style.
+     (`/e2e/intake.js`, built from `web/share/security-core`) and its
+     pinned style.
      It has `Cross-Origin-Opener-Policy: same-origin-allow-popups`, which
      cuts any window that opened it and keeps only the popup it opens
      itself. Logs redact the slug in `/e/` paths like a token.
@@ -973,8 +974,13 @@ any URL the visitor opened; the viewer can't remove that.
     but code the artifact left outside them (a frame inside a shadow root
     of the viewer's page, a popup holding a reference, a timer it set on
     the viewer's window) could see the new URL, which since the intake
-    moved can hold the key only if the visitor typed it there. Firefox
-    and Safari were not tested.
+    moved can hold the key only if the visitor typed it there. A
+    cross-engine browser test (`TestE2EBrowser`) checks address rewrites,
+    fragment changes and Navigation API navigations by the artifact in
+    Chromium and WebKit: each is cancelled, unseen by a later capturing
+    listener, and ends the artifact. The pinned Playwright Firefox lacks
+    the Navigation API, so there the viewer opens nothing (below); Safari
+    itself was not tested.
   * The viewer's own address updates go through the guard, which knows
     each by the exact URL it goes to, not by a flag, and hides it from
     later listeners too. So a write the artifact makes while one is
@@ -1114,8 +1120,9 @@ segment  = AES-256-GCM ciphertext of up to 65536 plaintext bytes, then its 16-by
   `application/octet-stream`. It can't check the rest: only a key holder
   can.
 * **Implementations:** `internal/e2e` (Go: the CLI encrypts, tests
-  decrypt) and `internal/content/static/e2e.js` (browser and Node:
-  decrypt, manifest, path resolution). `internal/e2e/testdata/vectors.json`
+  decrypt) and `web/share/security-core` (strict TypeScript for browsers,
+  and Node for `scripts/e2e-decrypt.mjs`: decrypt, manifest, path
+  resolution). `internal/e2e/testdata/vectors.json`
   holds vectors produced by the Go encryptor with fixed randomness; a Go
   test keeps the file current, and the web test suite decrypts every
   vector with the JavaScript code and checks that tampered variants fail.
@@ -1201,8 +1208,10 @@ something that answers requests on that origin. The options:
 **Decision: bundles are supported, through redrop's own service worker.**
 The design stays within the rules of "Viewer frame":
 
-* **It is redrop's script**, `/__redrop/e2e-sw.js` (the shared
-  `e2e.js` followed by the worker), served only on the host of an
+* **It is redrop's script**, `/__redrop/e2e-sw.js` (one self-contained
+  classic script built from `web/share/security-core`; its URL, scope and
+  messages are stable, so a worker registered by an earlier release is
+  replaced in place), served only on the host of an
   end-to-end artifact, only after that artifact's gates, with
   `Cache-Control: no-cache`. Every other content host, and every other
   service worker script request, still gets `404`. Artifacts still can't
@@ -1251,14 +1260,17 @@ counting. It differs from the plain viewer:
   the key check as data attributes. The artifact ID is needed for the
   authenticated data; an ID grants nothing without the owner's token.
   This is the one exception to "the panel never shows IDs".
-* Its script (`viewer.js`, with `e2e.js`) adopts the intake `CryptoKey`
+* Its script (the share build's `encrypted` entry, whose first module
+  installs the navigation guard) adopts the intake `CryptoKey`
   as described in "Where the key goes in the browser", or reads a key
   stored on an earlier visit. It checks the key and decrypts the
   manifest (which checks the content before anything is framed, and gives
   the tab title), registers the worker, gives it the key, and only then
   points the frame at `/__redrop/v/<N>/<page>`. The
-  CSP adds `e2e.js` to `script-src`, `worker-src` for the worker script
-  and `connect-src` for `/__redrop/v/`, nothing else.
+  CSP lists exactly the entry's files in `script-src`, the worker script in
+  `worker-src` and `/__redrop/v/` in `connect-src`, nothing else. Without
+  JavaScript the page says that opening it needs JavaScript and frames
+  nothing.
 * **A fragment the visitor changes** (an edited address, a pasted full
   link) reloads the viewer while no frame exists yet, for example while it
   shows "the key is missing", and the reloaded page reads it. Once the

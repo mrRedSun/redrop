@@ -17,6 +17,24 @@ CDP screenshot runner. Only the content apex loads the build, for an
 optional theme switch. Its `style-src` keeps `'unsafe-inline'` for the
 layout's inline stylesheet until PR 4 moves page CSS into the build.
 
+PR 7 moves the encrypted viewer to `web/share/security-core` (strict
+TypeScript, importing only its own modules) and retires
+`internal/content/static/e2e*.js` and `viewer.js`. The encrypted viewer page
+loads the manifest's `encrypted` entry; its first import installs the
+navigation guard at module evaluation, before the frame has a src. Shared
+chunks the entry imports (the panel's) evaluate first, but they are inert
+and no artifact code can run yet. The UI gets an `EncryptedSession` (title
+and a decrypting download), never the `CryptoKey`. The worker, the
+app-origin intake and its helper are built by `web/scripts/build-security.ts`
+as self-contained classic scripts in `dist/security/`, outside the manifest,
+and Go serves them at their unchanged URLs: a registered service worker
+updates only at its registration URL, and the intake pages pin one classic
+script by exact path. Their gates, caching and CSPs, including the worker
+response's, are unchanged. `scripts/e2e-upgrade.sh` checks upgrade and
+rollback against a worker registered by an earlier release, and
+`TestE2EBrowser` covers the no-JS, storage-failure and cross-engine guard
+cases.
+
 ## Decision
 
 Keep Go `html/template` rendering and add small, typed TypeScript enhancements built in `web/`. Share design tokens, CSS recipes, icons, and pure utilities with the dashboard and emails. Do not load React, the dashboard router, its authenticated API client, or its Effect runtime into share pages.
