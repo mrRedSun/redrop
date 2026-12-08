@@ -12,8 +12,6 @@ const tokens = JSON.parse(await readFile(path.join(web, 'design/tokens.json'), '
 const generatedFiles = [
   'shared/tokens.css',
   'shared/email-tokens.ts',
-  '../internal/content/templates/style.css',
-  '../internal/content/static/viewer.css',
 ]
 
 const consumerDirectories = [
@@ -50,7 +48,7 @@ function assertTokenUsage(css, sources) {
   }
 }
 
-test('generated browser, mail and Go adapters have no drift and retain generated headers', async () => {
+test('generated browser and mail adapters have no drift and retain generated headers', async () => {
   await generate(true)
   assert.equal(browserCSS(tokens), browserCSS(structuredClone(tokens)))
   for (const name of generatedFiles) {
@@ -189,7 +187,7 @@ test('usage checks catch removed tokens without duplicating their names in valid
 })
 
 test('usage diagnostics name the source, line and unknown variable including fallback references', () => {
-  for (const name of ['share/styles/page.css', 'src/index.css', 'templates/file.html', 'emails/layout.tsx']) {
+  for (const name of ['share/styles/card.css', 'src/index.css', 'templates/file.html', 'emails/layout.tsx']) {
     assert.throws(() => assertTokenUsage(browserCSS(tokens), [{
       name,
       content: '/* fixture */\na { color: var( --rd-foreground, var(--rd-missing)); }',
@@ -203,7 +201,7 @@ test('usage diagnostics name the source, line and unknown variable including fal
 test('player runtime properties match their CSS consumers outside the design-token namespace', async () => {
   const sources = ['share/media/layout.ts', 'share/media/view.ts', '../internal/content/static/viewer.js']
   const script = (await Promise.all(sources.map(name => readFile(path.join(web, name), 'utf8')))).join('\n')
-  const css = await readFile(path.join(web, 'share/styles/viewer.css'), 'utf8')
+  const css = await readFile(path.join(web, 'share/styles/media.css'), 'utf8')
   assert.doesNotMatch(script, /setProperty\(['"]--rd-/, 'runtime state must not masquerade as a design token')
   const properties = [...script.matchAll(/setProperty\('(--viewer-[\w-]+)'/g)]
   assert.equal(properties.length, 2)
@@ -218,12 +216,30 @@ test('CSS adapters select system dark without JS and preserve dashboard class se
 })
 
 test('source consumers contain no copied palette or artifact reset', async () => {
-  for (const name of ['share/styles/page.css', 'share/styles/viewer.css', 'shared/ui/recipes.css', 'src/index.css', 'emails/layout.tsx', 'emails/invite.tsx', 'emails/alert.tsx', 'emails/test.tsx']) {
+  for (const name of ['share/styles/card.css', 'share/styles/frame.css', 'share/styles/panel.css', 'share/styles/media.css', 'shared/ui/recipes.css', 'src/index.css', 'emails/layout.tsx', 'emails/invite.tsx', 'emails/alert.tsx', 'emails/test.tsx']) {
     const source = await readFile(path.join(web, name), 'utf8')
     assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|oklch\(|rgba?\(/i, name)
     if (name.endsWith('.css') && name !== 'src/index.css') {
       assert.doesNotMatch(source, /@import|@apply|--rd-(?:background|foreground):/)
       assert.doesNotMatch(source, /:\s+(?:has|not|is)\(/, 'pseudo-class formatting must preserve selector syntax')
     }
+  }
+})
+
+test('each page stylesheet only imports, in order, tokens, recipes and its layout parts', async () => {
+  const pages = path.join(web, 'share/styles/pages')
+  const expected = {
+    'card.css': ['card.css'],
+    'file.css': ['card.css', 'panel.css', 'media.css'],
+    'viewer.css': ['frame.css', 'panel.css'],
+  }
+  assert.deepEqual((await readdir(pages)).sort(), Object.keys(expected).sort())
+  for (const [name, parts] of Object.entries(expected)) {
+    const source = await readFile(path.join(pages, name), 'utf8')
+    const imports = [...source.matchAll(/^@import '([^']+)';$/gm)].map(match => match[1])
+    assert.deepEqual(imports, ['../../../shared/tokens.css', '../../../shared/ui/recipes.css', ...parts.map(part => '../' + part)], name)
+    // Card and frame documents never share layout rules.
+    assert.ok(!(parts.includes('card.css') && parts.includes('frame.css')), name)
+    assert.equal(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^@import '[^']+';$/gm, '').trim(), '', `${name} holds only imports`)
   }
 })

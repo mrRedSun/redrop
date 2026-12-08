@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { build } from 'vite'
 import { launchOptions } from './browser-launch.ts'
 import { assertShareModules } from './share-graph.ts'
+import { FORBIDDEN_STYLE, lazyStyles } from './share-rules.mjs'
 import { toggleTheme } from '../share/theme.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -58,4 +59,28 @@ test('CHROMIUM selects the executable and turns its sandbox on', () => {
     headless: true, timeout: 30000, executablePath: '/opt/chromium-sandboxed', chromiumSandbox: true,
   })
   assert.deepEqual(launchOptions('firefox', { CHROMIUM: '/opt/chromium-sandboxed' }), { headless: true, timeout: 30000 })
+})
+
+test('share stylesheets may not reference remote, protocol-relative or imported files', () => {
+  for (const bad of ['a{background:url(https://example.com/x.png)}', 'a{background:url(HTTP://example.com/x)}', 'a{background:url(//example.com/x)}', '@import "x.css";', '@IMPORT url(x.css);', '/*# sourceMappingURL=x.map */']) {
+    assert.match(bad, FORBIDDEN_STYLE, bad)
+  }
+  assert.doesNotMatch(':root{--rd-foreground:#0a0a0a}a{color:var(--rd-link)}', FORBIDDEN_STYLE)
+})
+
+test('a lazy chunk carrying CSS is reported, eager CSS is not', () => {
+  const record = (more = {}) => ({ type: 'script', imports: [], dynamicImports: [], css: [], workers: [], ...more })
+  const style = { type: 'style', imports: [], dynamicImports: [], css: [], workers: [] }
+  const manifest = {
+    assets: {
+      'assets/entry.js': record({ css: ['assets/entry.css'], dynamicImports: ['assets/lazy.js'] }),
+      'assets/lazy.js': record({ imports: ['assets/shared.js'] }),
+      'assets/shared.js': record({ css: ['assets/lazy.css', 'assets/entry.css'] }),
+      'assets/entry.css': style,
+      'assets/lazy.css': style,
+    },
+  }
+  assert.deepEqual(lazyStyles(manifest, 'assets/entry.js'), ['assets/lazy.css'])
+  manifest.assets['assets/shared.js'].css = ['assets/entry.css']
+  assert.deepEqual(lazyStyles(manifest, 'assets/entry.js'), [])
 })

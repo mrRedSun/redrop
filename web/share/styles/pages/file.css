@@ -1,0 +1,6 @@
+/* Stylesheet of the file page: a card with the info panel and the media player. */
+@import '../../../shared/tokens.css';
+@import '../../../shared/ui/recipes.css';
+@import '../card.css';
+@import '../panel.css';
+@import '../media.css';

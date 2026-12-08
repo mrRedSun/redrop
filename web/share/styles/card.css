@@ -1,4 +1,7 @@
-/* Source for the generated Go page stylesheet. */
+/* Card documents: the apex, gates, messages, listings and the file page.
+   Element rules are scoped to the card with :where(), which keeps their
+   specificity, so the info panel (rendered after the card) and the viewer
+   never inherit them. */
 * {
   box-sizing: border-box;
 }
@@ -25,16 +28,16 @@ body {
 .wide {
   max-width: 960px;
 }
-h1 {
+:where(.card) h1 {
   font-size: var(--rd-text-lg);
   margin: 0 0 6px;
   word-break: break-word;
 }
-p {
+:where(.card) p {
   margin: 0 0 16px;
   color: var(--rd-muted-foreground);
 }
-input {
+:where(.card) input {
   width: 100%;
   padding: 10px 12px;
   border-radius: var(--rd-radius);
@@ -44,7 +47,7 @@ input {
   font: inherit;
   margin-bottom: 12px;
 }
-button,.btn {
+:where(.card) button,.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -155,7 +158,7 @@ button,.btn {
   height: 75vh;
   border: 0;
 }
-pre {
+:where(.card) pre {
   margin: 0;
   padding: 16px;
   overflow: auto;
@@ -183,4 +186,11 @@ pre {
 .files span {
   color: var(--rd-muted-foreground);
   font-size: var(--rd-text-sm);
+}
+/* The apex's optional theme switch, shown by the page entry. */
+[data-share-theme] {
+  margin-block-start: var(--rd-space-4);
+}
+[data-share-theme][hidden] {
+  display: none;
 }

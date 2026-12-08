@@ -1,0 +1,5 @@
+/* Stylesheet of the viewer page: the artifact frame and the info panel. */
+@import '../../../shared/tokens.css';
+@import '../../../shared/ui/recipes.css';
+@import '../frame.css';
+@import '../panel.css';

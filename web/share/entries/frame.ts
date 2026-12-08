@@ -2,6 +2,7 @@
 // info panel, address-bar following, feedback and live reload. Encrypted
 // viewer pages load the legacy /__redrop/viewer.js instead and never this.
 // The page lives as long as its features, so their disposers are not kept.
+import '../styles/pages/viewer.css'
 import { followFrame, type FollowedFrame } from '../frame/follow.ts'
 import { browserTimers } from '../lifecycle.ts'
 import { mountLive } from '../live/index.ts'

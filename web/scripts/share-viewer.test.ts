@@ -3,6 +3,7 @@
 // tests ported to the typed modules; the encrypted viewer's legacy script
 // keeps its own suite (viewer-e2e.test.ts).
 import '../share/page-data.test'
+import '../share/gate/fragment.test'
 import '../share/panel/panel.test'
 import '../share/frame/follow.test'
 import '../share/feedback/form.test'

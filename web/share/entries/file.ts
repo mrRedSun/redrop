@@ -1,6 +1,7 @@
 // Entry for redrop's file page: the info panel (when shown) and, on media
 // previews only, the lazily loaded media player. Without JS, or if the media
 // chunk fails, the page keeps its native preview and controls.
+import '../styles/pages/file.css'
 import { browserTimers } from '../lifecycle.ts'
 import { decodeMedia } from '../page-data.ts'
 import { mountPanelFeatures } from '../panel/index.ts'

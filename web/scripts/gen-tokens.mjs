@@ -215,20 +215,12 @@ function emailModule(tokens) {
   ].join('\n')
 }
 
-async function shareCSS(css, name) {
-  const recipes = await readFile(path.join(web, 'shared/ui/recipes.css'), 'utf8')
-  const page = await readFile(path.join(web, 'share/styles', name), 'utf8')
-  return [css, recipes, page].join('\n')
-}
-
 export async function generate(check = false) {
   const tokens = validate(JSON.parse(await readFile(path.join(web, 'design/tokens.json'), 'utf8')))
   const css = browserCSS(tokens)
   const outputs = {
     'shared/tokens.css': css,
     'shared/email-tokens.ts': emailModule(tokens),
-    '../internal/content/templates/style.css': await shareCSS(css, 'page.css'),
-    '../internal/content/static/viewer.css': await shareCSS(css, 'viewer.css'),
   }
   for (const [name, content] of Object.entries(outputs)) {
     const file = path.resolve(web, name)

@@ -12,7 +12,8 @@ const outDir = path.resolve(root, '../internal/content/ui/dist')
 
 // Explicit entries. Go selects one by name for each page kind.
 const entries = {
-  page: path.resolve(root, 'share/entries/page.ts'), // the content apex
+  page: path.resolve(root, 'share/entries/page.ts'), // the content apex; its stylesheet styles every card page
+  gate: path.resolve(root, 'share/entries/gate.ts'), // the gate: fragment-preserving Open
   frame: path.resolve(root, 'share/entries/frame.ts'), // the plaintext viewer page
   file: path.resolve(root, 'share/entries/file.ts'), // the file page
 }
@@ -42,7 +43,10 @@ function shareManifest(): Plugin {
       rmSync(path.join(outDir, 'assets'), { recursive: true, force: true })
       rmSync(path.join(outDir, 'manifest.json'), { force: true })
     },
-    generateBundle(_options, bundle) {
+    // After Vite's own bundle hooks, which drop chunks holding only CSS
+    // (such as the card stylesheet shared by the page and gate entries) and
+    // move that CSS onto their importers.
+    generateBundle: { order: 'post', handler(_options, bundle) {
       assertShareModules([...this.getModuleIds()], root)
       const manifestEntries: Record<string, string> = {}
       const assets: Record<string, AssetRecord> = {}
@@ -58,7 +62,7 @@ function shareManifest(): Plugin {
       }
       const source = JSON.stringify({ version: 1, entries: manifestEntries, assets }, null, 2) + '\n'
       this.emitFile({ type: 'asset', fileName: 'manifest.json', source })
-    },
+    } },
   }
 }
 
@@ -70,7 +74,9 @@ export default defineConfig({
     outDir,
     emptyOutDir: false, // keep the tracked embed placeholder
     cssCodeSplit: true,
-    modulePreload: false, // Go emits the tags; no runtime preload or style injection
+    // Go emits the tags, so no JS preloads. This does not stop Vite's preload
+    // helper injecting a lazy chunk's CSS; check-share forbids lazy CSS.
+    modulePreload: false,
     rollupOptions: {
       input: entries,
       output: {

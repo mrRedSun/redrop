@@ -1,7 +1,9 @@
-import '../styles/enhancement.css'
+import '../styles/pages/card.css'
 
-// Only the content apex uses this entry during the build migration. Neither
-// artifacts nor the legacy viewer/security bootstrap depend on this module.
+// Entry for the content apex: the card stylesheet and an optional theme
+// switch. Pages that run no script (messages, listings, the e2e intake
+// helper) link only this entry's stylesheet. Neither artifacts nor the
+// legacy viewer/security bootstrap depend on this module.
 const button = document.querySelector<HTMLButtonElement>('[data-share-theme]')
 if (button) {
   button.hidden = false
