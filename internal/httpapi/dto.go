@@ -19,7 +19,7 @@ func artifactMetaDTO(m sharing.ArtifactMeta) api.Artifact {
 		HasPassword: m.HasPassword, MaxViews: m.MaxViews, Views: m.Views, Previews: m.Previews,
 		LastViewedAt: m.LastViewedAt, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt, ExpiresAt: m.ExpiresAt,
 		PurgeAt: m.PurgeAt, TokenName: m.TokenName, InfoButton: m.InfoButton,
-		OldVersions: m.OldVersions, Feedback: m.Feedback, RevokedByAdmin: m.RevokedByAdmin, E2E: m.E2E, Online: m.Online,
+		OldVersions: m.OldVersions, Feedback: m.Feedback, BrowseFiles: m.BrowseFiles, RevokedByAdmin: m.RevokedByAdmin, E2E: m.E2E, Online: m.Online,
 	}
 }
 
@@ -127,11 +127,11 @@ func reservationDTO(r sharing.Reservation) api.ArtifactReservation {
 }
 
 func settingsFromRequest(r api.CreateArtifactRequest) sharing.Settings {
-	return sharing.Settings{Title: r.Title, TTL: r.TTL, Password: r.Password, MaxViews: r.MaxViews, InfoButton: r.InfoButton, OldVersions: r.OldVersions, Feedback: r.Feedback}
+	return sharing.Settings{Title: r.Title, TTL: r.TTL, Password: r.Password, MaxViews: r.MaxViews, InfoButton: r.InfoButton, OldVersions: r.OldVersions, Feedback: r.Feedback, BrowseFiles: r.BrowseFiles}
 }
 
 func patchFromRequest(r api.UpdateArtifactRequest) sharing.Patch {
-	return sharing.Patch{Title: r.Title, TTL: r.TTL, Password: r.Password, MaxViews: r.MaxViews, ResetViews: r.ResetViews, Revoked: r.Revoked, SPA: r.SPA, InfoButton: r.InfoButton, OldVersions: r.OldVersions, Feedback: r.Feedback}
+	return sharing.Patch{Title: r.Title, TTL: r.TTL, Password: r.Password, MaxViews: r.MaxViews, ResetViews: r.ResetViews, Revoked: r.Revoked, SPA: r.SPA, InfoButton: r.InfoButton, OldVersions: r.OldVersions, Feedback: r.Feedback, BrowseFiles: r.BrowseFiles}
 }
 
 func userPatchFromRequest(r api.AdminUpdateUserRequest) accounts.UserPatch {

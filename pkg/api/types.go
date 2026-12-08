@@ -206,6 +206,7 @@ type CreateArtifactRequest struct {
 	InfoButton  *bool  `json:"info_button,omitempty" description:"Show the info button (and the viewer frame for HTML); omitted uses the server default"`
 	OldVersions bool   `json:"viewer_old_versions,omitempty" description:"Let viewers open older versions from the info panel (default false)"`
 	Feedback    bool   `json:"feedback,omitempty" description:"Let viewers leave comments from the info panel (default false; needs the info button)"`
+	BrowseFiles bool   `json:"browse_files,omitempty" description:"Let viewers browse every file of a bundle that has an entry page (default false). Single files and bundles without an entry page always list their files. Not for end-to-end encrypted artifacts"`
 }
 
 type UpdateArtifactRequest struct {
@@ -219,6 +220,7 @@ type UpdateArtifactRequest struct {
 	InfoButton  *bool   `json:"info_button,omitempty" description:"Show the info button (and the viewer frame for HTML)"`
 	OldVersions *bool   `json:"viewer_old_versions,omitempty" description:"Let viewers open older versions from the info panel"`
 	Feedback    *bool   `json:"feedback,omitempty" description:"Let viewers leave comments from the info panel (needs the info button)"`
+	BrowseFiles *bool   `json:"browse_files,omitempty" description:"Let viewers browse every file of a bundle that has an entry page, in every version, from now on. Single files and bundles without an entry page always list their files. Not for end-to-end encrypted artifacts or tunnels"`
 }
 
 type Version struct {
@@ -261,6 +263,7 @@ type Artifact struct {
 	InfoButton    bool       `json:"info_button" description:"Whether pages show the info button and HTML opens in the viewer frame (the artifact's setting or the server default)"`
 	OldVersions   bool       `json:"viewer_old_versions" description:"Whether viewers can open older versions from the info panel"`
 	Feedback      bool       `json:"feedback" description:"Whether viewers can leave comments from the info panel (only while the info button is shown)"`
+	BrowseFiles   bool       `json:"browse_files" description:"Whether viewers can browse every file of a bundle that has an entry page (the owner's setting). Single files and bundles without an entry page always list their files"`
 	// RevokedByAdmin is set when an administrator revoked the artifact.
 	RevokedByAdmin bool `json:"revoked_by_admin" description:"An administrator revoked it (status revoked); only an administrator can restore it"`
 	E2E            bool `json:"e2e" description:"End-to-end encrypted: the server stores only ciphertext and the link's key is not in url"`
