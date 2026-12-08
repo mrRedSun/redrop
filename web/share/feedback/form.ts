@@ -21,6 +21,9 @@ export interface FeedbackOptions {
   frame: QuotedFrame | null // the viewer's artifact frame; null on the file page
   win: Selectable // this page's window, quoted when there is no frame
   location: FrameLocation // this page's address
+  // page maps a redrop-owned view (the code browser) back to the artifact
+  // page it shows; without it the address bar is the page.
+  page?: () => string
   fetch: typeof fetch
   timers: Timers
 }
@@ -81,7 +84,7 @@ export function mountFeedback(options: FeedbackOptions): Dispose {
       }
     }
     const version = decodeVersion(data.form.getAttribute('data-version')) ?? data.version
-    return { page: currentAddress(location), version }
+    return { page: options.page?.() ?? currentAddress(location), version }
   }
 
   const submit = async () => {

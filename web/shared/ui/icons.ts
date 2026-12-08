@@ -22,6 +22,13 @@ export const ICONS = {
   fullscreen: [line('M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5')],
   exitFullscreen: [line('M3 8h5V3M21 8h-5V3M8 21v-5H3M16 21v-5h5')],
   help: [line('M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9.1 8a3 3 0 0 1 5.8 1c0 2-3 3-3 3v1M12 17h.01')],
+  // File-type icons. The code browser's Go templates draw the same paths
+  // (internal/content/browse_view.go), checked by a Go test against this file.
+  folder: [line('M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z')],
+  file: [line('M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5')],
+  code: [line('M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5M10 12l-2 2 2 2M14 12l2 2-2 2')],
+  document: [line('M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5M9 13h6M9 17h6')],
+  image: [line('M4 4h16v16H4ZM4 16l5-5 4 4 2-2 5 5M15 9h.01')],
 } as const satisfies Record<string, readonly IconPath[]>
 
 export type IconName = keyof typeof ICONS

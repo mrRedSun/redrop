@@ -22,18 +22,28 @@ const Prefix = "/__redrop/assets/"
 // Entry names. Go selects one per page kind, and every build must contain
 // all of them, so a page never lacks its entry at run time.
 const (
-	PageEntry  = "page"  // the content apex
-	FrameEntry = "frame" // the plaintext viewer page; encrypted pages keep viewer.js
-	FileEntry  = "file"  // the file page, with the lazily loaded media player
+	PageEntry   = "page"   // the content apex
+	FrameEntry  = "frame"  // the plaintext viewer page; encrypted pages keep viewer.js
+	FileEntry   = "file"   // the file page, with the lazily loaded media player
+	BrowseEntry = "browse" // the code browser, which starts the preview workers
 )
 
-var requiredEntries = []string{PageEntry, FrameEntry, FileEntry}
+// Worker names. The code browser entry starts both.
+const (
+	HighlightWorker = "highlight" // syntax highlighting, with lazy grammar chunks
+	MarkdownWorker  = "markdown"  // Markdown parsing for the rendered preview
+)
 
-// asset is one validated file, ready to serve.
+var requiredEntries = []string{PageEntry, FrameEntry, FileEntry, BrowseEntry}
+
+// asset is one validated file, ready to serve. imports is set on workers
+// only: the URL paths of every chunk the worker may import, for its policy.
 type asset struct {
-	body []byte
-	mime string
-	etag string
+	body    []byte
+	mime    string
+	etag    string
+	worker  bool
+	imports []string
 }
 
 // Assets is a validated build. It is immutable after Load.
@@ -91,12 +101,31 @@ func readAssets(root fs.FS, m manifest) (map[string]asset, error) {
 		}
 		sum := sha256.Sum256(body)
 		files[assetURL(file)] = asset{
-			body: body,
-			mime: mimeType(r.Type),
-			etag: `"` + hex.EncodeToString(sum[:]) + `"`,
+			body:    body,
+			mime:    mimeType(r.Type),
+			etag:    `"` + hex.EncodeToString(sum[:]) + `"`,
+			worker:  r.Type == typeWorker,
+			imports: workerImports(m, file, r),
 		}
 	}
 	return files, nil
+}
+
+// workerImports is the sorted closure of a worker's module imports, without
+// the worker itself; nil for other assets.
+func workerImports(m manifest, file string, r record) []string {
+	if r.Type != typeWorker {
+		return nil
+	}
+	var out []string
+	m.walk(file, workerEdges, func(dep string, _ record) bool {
+		if dep != file {
+			out = append(out, assetURL(dep))
+		}
+		return true
+	})
+	sort.Strings(out)
+	return out
 }
 
 // readBounded reads name, failing rather than truncating above limit.
@@ -128,7 +157,7 @@ type Entry struct {
 	CSS     []string // stylesheets loaded with the entry
 	Scripts []string // script-src: the entry, its imports and lazy chunks
 	Styles  []string // style-src: every stylesheet any of those can load
-	Workers []string // worker-src: dedicated workers; none are built yet
+	Workers []string // worker-src: the dedicated workers the entry starts
 }
 
 // Entry returns the named entry's tags and policy sources. Entry names are
@@ -163,4 +192,14 @@ func (a *Assets) Entry(name string) Entry {
 		sort.Strings(list)
 	}
 	return e
+}
+
+// Worker returns the URL path of the named dedicated worker. Worker names are
+// compile-time constants, so an unknown name is a programming error.
+func (a *Assets) Worker(name string) string {
+	file, ok := a.manifest.Workers[name]
+	if !ok {
+		panic("share assets: unknown worker " + name)
+	}
+	return assetURL(file)
 }

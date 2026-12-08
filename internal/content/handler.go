@@ -277,9 +277,19 @@ func (h *Handler) serveShareAsset(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w)
 		return
 	}
-	if h.pages.assets == nil || !h.pages.assets.Serve(w, r) {
+	if h.pages.assets == nil || !h.pages.assets.Serve(w, r, h.requestOrigin(r)) {
 		h.pages.notFound(w)
 	}
+}
+
+// requestOrigin is the origin of a request to the content apex or an artifact
+// host, as the browser serializes it, or "" for any other Host header.
+func (h *Handler) requestOrigin(r *http.Request) string {
+	host := strings.ToLower(r.Host)
+	if _, ok := h.label(r); !ok || strings.HasSuffix(host, ".") {
+		return ""
+	}
+	return h.cfg.ContentURL.Scheme + "://" + host
 }
 
 func (h *Handler) setHeaders(w http.ResponseWriter) {

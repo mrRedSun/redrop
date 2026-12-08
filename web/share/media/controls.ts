@@ -1,11 +1,10 @@
 // DOM creation for the player's controls. Every control is a real button,
 // range input or select with a text label; icons are decorative SVG built
 // from the shared icon data. Nothing here listens or reads media state.
-import { ICONS, ICON_ATTRIBUTES, type IconName } from '../../shared/ui/icons.ts'
+import { iconElement } from '../../shared/ui/icon-element.ts'
+import type { IconName } from '../../shared/ui/icons.ts'
 import { SHORTCUT_HELP, VIDEO_SHORTCUT_HELP } from './shortcuts.ts'
 import { SPEEDS } from './state.ts'
-
-const SVG = 'http://www.w3.org/2000/svg'
 
 export function element<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const e = doc.createElement(tag)
@@ -26,20 +25,7 @@ export function setPressed(target: Element, value: boolean): void {
   target.setAttribute('aria-pressed', String(value))
 }
 
-function icon(doc: Document, name: IconName): SVGSVGElement {
-  const svg = doc.createElementNS(SVG, 'svg')
-  for (const [key, value] of Object.entries(ICON_ATTRIBUTES)) svg.setAttribute(key, value)
-  for (const path of ICONS[name]) {
-    const p = doc.createElementNS(SVG, 'path')
-    p.setAttribute('d', path.d)
-    if (path.fill) {
-      p.setAttribute('fill', 'currentColor')
-      p.setAttribute('stroke', 'none')
-    }
-    svg.appendChild(p)
-  }
-  return svg
-}
+const icon = (doc: Document, name: IconName): SVGSVGElement => iconElement(doc, name)
 
 // labelIconButton sets a button's accessible name, tooltip and icon. The
 // icon is rebuilt only when it changes.

@@ -11,13 +11,15 @@ import (
 )
 
 // manifestVersion is the format written by web/vite.share.config.ts.
-const manifestVersion = 1
+// Version 2 added named dedicated workers.
+const manifestVersion = 2
 
 // Bounds on a build. They stop a corrupt or hostile build from becoming an
 // unbounded allocation; a real build is far below each of them.
 const (
 	maxManifestBytes = 1 << 20
 	maxEntries       = 32
+	maxWorkers       = 8
 	maxAssets        = 256
 	maxAssetBytes    = 4 << 20
 	maxBuildBytes    = 32 << 20
@@ -48,10 +50,13 @@ type record struct {
 	Workers        []string `json:"workers"`        // dedicated worker scripts
 }
 
-// manifest maps entry names to entry chunks, and every file to its record.
+// manifest maps entry names to entry chunks, worker names to dedicated
+// worker scripts, and every file to its record. A worker is no entry: a page
+// reaches it only through its entry's workers edge.
 type manifest struct {
 	Version int               `json:"version"`
 	Entries map[string]string `json:"entries"`
+	Workers map[string]string `json:"workers"`
 	Assets  map[string]record `json:"assets"`
 }
 
@@ -92,12 +97,36 @@ func (m manifest) validate() error {
 			return fmt.Errorf("entry %q must name a listed script", name)
 		}
 	}
+	if err := m.validateWorkers(); err != nil {
+		return err
+	}
 	for file, r := range m.Assets {
 		if err := m.validateRecord(file, r); err != nil {
 			return err
 		}
 	}
 	return m.validateReachable()
+}
+
+// validateWorkers checks that worker names and worker assets correspond one
+// to one, so every worker Go serves has a name a page can select.
+func (m manifest) validateWorkers() error {
+	if len(m.Workers) > maxWorkers {
+		return fmt.Errorf("manifest has %d workers, want at most %d", len(m.Workers), maxWorkers)
+	}
+	named := map[string]bool{}
+	for name, file := range m.Workers {
+		if !entryPattern.MatchString(name) || m.Assets[file].Type != typeWorker || named[file] {
+			return fmt.Errorf("worker %q must name a distinct listed worker", name)
+		}
+		named[file] = true
+	}
+	for file, r := range m.Assets {
+		if r.Type == typeWorker && !named[file] {
+			return fmt.Errorf("worker asset %q has no worker name", file)
+		}
+	}
+	return nil
 }
 
 func (m manifest) validateRecord(file string, r record) error {
@@ -109,6 +138,10 @@ func (m manifest) validateRecord(file string, r record) error {
 	}
 	if r.Type == typeStyle && len(r.Imports)+len(r.DynamicImports)+len(r.CSS)+len(r.Workers) != 0 {
 		return fmt.Errorf("stylesheet %q lists dependencies", file)
+	}
+	// A worker has no document to style and starts no workers of its own.
+	if r.Type == typeWorker && len(r.CSS)+len(r.Workers) != 0 {
+		return fmt.Errorf("worker %q lists stylesheets or workers", file)
 	}
 	for _, edge := range []struct {
 		deps []string
@@ -159,6 +192,10 @@ func mimeType(t string) string {
 	}
 	return "text/javascript; charset=utf-8"
 }
+
+// workerEdges are the module imports a worker loads under its own response
+// policy: static and lazy, never stylesheets or other workers.
+func workerEdges(r record) [][]string { return [][]string{r.Imports, r.DynamicImports} }
 
 // edges selects which dependency lists a walk follows.
 type edges func(record) [][]string
