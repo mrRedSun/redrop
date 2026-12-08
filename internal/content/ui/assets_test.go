@@ -42,6 +42,9 @@ func TestManifestValidation(t *testing.T) {
 			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"version":1`, `"version":2`))
 		}},
 		{"missing file", func(f fstest.MapFS) { delete(f, "assets/page-12345678.js") }},
+		{"missing security script", func(f fstest.MapFS) { delete(f, "security/e2e-sw.js") }},
+		{"empty security script", func(f fstest.MapFS) { f["security/e2e-helper.js"].Data = nil }},
+		{"oversized security script", func(f fstest.MapFS) { f["security/e2e-intake.js"].Data = make([]byte, (4<<20)+1) }},
 		{"empty file", func(f fstest.MapFS) { f["assets/page-12345678.js"].Data = nil }},
 		{"oversized file", func(f fstest.MapFS) { f["assets/page-12345678.js"].Data = make([]byte, (4<<20)+1) }},
 		{"missing dependency", func(f fstest.MapFS) {
@@ -164,4 +167,30 @@ func TestManifestDependencyClosure(t *testing.T) {
 	if got := a.Entry("page"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("closure and tags:\n got %+v\nwant %+v", got, want)
 	}
+}
+
+// Security scripts are loaded by name only and never served as share assets:
+// their stable URLs belong to the content and intake handlers.
+func TestSecurityScripts(t *testing.T) {
+	a, err := ui.Load(uitest.FS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{ui.WorkerScript, ui.IntakeScript, ui.HelperScript} {
+		s := a.Security(name)
+		if len(s.Body) == 0 || !strings.HasPrefix(s.ETag, `"`) {
+			t.Fatalf("%s: %+v", name, s)
+		}
+		for _, target := range []string{ui.Prefix + name, ui.Prefix + "../security/" + name, "/__redrop/security/" + name} {
+			if w := httptest.NewRecorder(); a.Serve(w, httptest.NewRequest("GET", target, nil)) {
+				t.Fatalf("%s served as a share asset", target)
+			}
+		}
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("an unknown security script name must panic")
+		}
+	}()
+	a.Security("viewer.js")
 }

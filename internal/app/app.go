@@ -155,7 +155,7 @@ func New(cfg *config.Config, log *slog.Logger, opts Options) (*App, error) {
 	api.Mount("/install.ps1", installers.ServeHTTP)
 	api.Mount("/download/{file}", installers.ServeHTTP)
 	api.Mount("/robots.txt", content.RobotsTxt)
-	intake := content.NewIntake(cfg)
+	intake := content.NewIntake(cfg, assets)
 	api.Mount(apitypes.E2EIntakePrefix+"{slug}", intake.Page)
 	api.Mount(apitypes.E2EIntakePrefix+"{slug}/{$}", intake.Page)
 	api.Mount("/e2e/intake.js", intake.Script)

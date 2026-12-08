@@ -1,13 +1,14 @@
 package content
 
 import (
-	"embed"
+	"bytes"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
@@ -17,48 +18,41 @@ import (
 // "Viewing"). The server holds only ciphertext objects. Every top-level page
 // load gets the decrypting viewer page; ciphertext lives at
 // /__redrop/v/<N>/<object>; redrop's service worker, served here only for
-// these artifacts, decrypts the frame's requests in the browser.
-
-//go:embed static/e2e.js static/e2e-sw.js
-var e2eFS embed.FS
+// these artifacts, decrypts the frame's requests in the browser. The browser
+// code is web/share/security-core, built into the share build: the viewer
+// page's "encrypted" entry, and the worker as a classic script at its stable
+// registration URL.
 
 const (
-	e2eJS         = reservedPrefix + "e2e.js"    // the decryptor, on every content host like viewer.js
-	e2eWorkerPath = reservedPrefix + "e2e-sw.js" // the worker, on end-to-end artifacts' hosts only
-	// paramE2E marks the live viewer's address (viewer.js keeps it), so a
-	// full link differs from it by more than the fragment. It is never part
-	// of the artifact's own page.
+	// e2eWorkerPath is the worker's registration URL, on end-to-end
+	// artifacts' hosts only. Workers registered in visitors' browsers update
+	// in place at this URL, so it never changes.
+	e2eWorkerPath = reservedPrefix + "e2e-sw.js"
+	// paramE2E marks the live viewer's address (the encrypted entry keeps
+	// it), so a full link differs from it by more than the fragment. It is
+	// never part of the artifact's own page.
 	paramE2E = "redrop-e2e"
 )
 
-// e2eWorker is the service worker script: the decryptor, then the worker.
-var e2eWorker = func() viewerAsset {
-	lib, err := e2eFS.ReadFile("static/e2e.js")
-	if err != nil {
-		panic(err)
-	}
-	sw, err := e2eFS.ReadFile("static/e2e-sw.js")
-	if err != nil {
-		panic(err)
-	}
-	return newViewerAsset(append(append(lib, '\n'), sw...), "text/javascript; charset=utf-8")
-}()
-
 // e2eWorkerScript serves the worker on the host of an end-to-end encrypted
 // artifact, after its gates. Every other host gets the 404 every service
-// worker script request gets.
+// worker script request gets, and so does every host without a share build
+// (offline administration, which serves no pages). It keeps the content
+// host's "private, no-cache": the browser revalidates the worker on every
+// update check, so a new release replaces registered workers.
 func (h *Handler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
-	if !a.E2E || sharing.IsTunnel(a) {
+	if !a.E2E || sharing.IsTunnel(a) || h.pages.assets == nil {
 		h.pages.notFound(w)
 		return
 	}
 	if _, ok := h.admit(w, r, a); !ok {
 		return
 	}
+	script := h.pages.assets.Security(ui.WorkerScript)
 	hd := w.Header()
-	hd.Set("Content-Type", e2eWorker.contentType)
-	hd.Set("ETag", e2eWorker.etag)
-	http.ServeContent(w, r, "", time.Time{}, strings.NewReader(string(e2eWorker.body)))
+	hd.Set("Content-Type", "text/javascript; charset=utf-8")
+	hd.Set("ETag", script.ETag)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(script.Body))
 }
 
 // serveE2E answers a path of an end-to-end encrypted link outside the
@@ -147,8 +141,11 @@ func (h *Handler) e2eViewer(w http.ResponseWriter, r *http.Request, a *store.Art
 	if data.Info.Feedback {
 		connect += " " + self + feedbackPath
 	}
-	csp := legacyViewerPolicy(self, []string{e2eJS},
+	// script-src is exactly the encrypted entry's files; worker-src exactly
+	// the worker's stable URL.
+	entry := h.pages.entry(ui.EncryptedEntry)
+	csp := entryPolicy(self, self+viewerCSS, entry,
 		"img-src 'self'", "frame-src 'self' "+navigable, connect, "worker-src "+self+e2eWorkerPath,
 		"form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'")
-	h.pages.renderWithCSP(w, http.StatusOK, "viewer.html", a.Title, serverIcons, data, csp)
+	h.pages.renderAssets(w, http.StatusOK, "viewer.html", a.Title, serverIcons, data, csp, entry)
 }

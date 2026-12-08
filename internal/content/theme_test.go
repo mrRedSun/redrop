@@ -26,7 +26,7 @@ import (
 
 func TestSharedStyleHashes(t *testing.T) {
 	cfg := &config.Config{PublicURL: &url.URL{Scheme: "https", Host: "redrop.example.com"}, ContentURL: &url.URL{Scheme: "https", Host: "usercontent.example"}}
-	i := NewIntake(cfg)
+	i := NewIntake(cfg, nil)
 	for _, name := range []string{"intake.html", "e2e-intake.html"} {
 		w := httptest.NewRecorder()
 		slug := "amber-unsafe-quilt-river"

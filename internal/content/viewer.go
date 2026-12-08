@@ -19,10 +19,10 @@ import (
 // artifact's origin. It frames the artifact from the same origin and owns the
 // info button outside the frame. It runs no inline script: a plaintext
 // viewer's behaviour is the share build's frame entry; an end-to-end
-// encrypted viewer's is the legacy /__redrop/viewer.js with e2e.js (see
-// e2e.go). Both look like /__redrop/viewer.css.
+// encrypted viewer's is its encrypted entry (see e2e.go). Both look like
+// /__redrop/viewer.css.
 
-//go:embed static/viewer.js static/viewer.css static/e2e.js
+//go:embed static/viewer.css
 var viewerFS embed.FS
 
 type viewerAsset struct {
@@ -38,20 +38,17 @@ func newViewerAsset(b []byte, contentType string) viewerAsset {
 
 var viewerAssets = func() map[string]viewerAsset {
 	out := map[string]viewerAsset{}
-	for name, ct := range map[string]string{"viewer.js": "text/javascript; charset=utf-8", "viewer.css": "text/css; charset=utf-8", "e2e.js": "text/javascript; charset=utf-8"} {
+	for name, ct := range map[string]string{"viewer.css": "text/css; charset=utf-8"} {
 		b, err := viewerFS.ReadFile("static/" + name)
 		if err != nil {
 			panic(err)
 		}
 		out[reservedPrefix+name] = newViewerAsset(b, ct)
 	}
-	// The intake helper's script (intake.go), served like these.
-	out[helperScriptPath] = helperScript
 	return out
 }()
 
-// serveViewerAsset serves the viewer's static script and stylesheet on any
-// content host, before any lookup: they never depend on an artifact.
+// serveViewerAsset serves the viewer's static stylesheet on any content host, before any lookup: they never depend on an artifact.
 func serveViewerAsset(w http.ResponseWriter, r *http.Request) bool {
 	a, ok := viewerAssets[r.URL.Path]
 	if !ok || (r.Method != http.MethodGet && r.Method != http.MethodHead) {

@@ -1,5 +1,5 @@
 {
-  "comment": "Link fragments and paths for the key-attempt rule (DESIGN.md \"Keys and links\"). internal/e2e (SplitFragment, KeyAttempt, HasEncodedFragment) and the viewer's e2e.js (splitFragment, keyAttempt, hasEncodedFragment), and QueryKeyAttempt / queryKeyAttempt for the queries, are both tested against every case. Edit by hand.",
+  "comment": "Link fragments and paths for the key-attempt rule (DESIGN.md \"Keys and links\"). internal/e2e (SplitFragment, KeyAttempt, HasEncodedFragment) and the viewer's web/share/security-core/fragment.ts (splitFragment, keyAttempt, hasEncodedFragment), and QueryKeyAttempt / queryKeyAttempt for the queries, are both tested against every case. Edit by hand.",
   "key": "GdqNb0gHozULQzBY7iF_9EnR7Vc_WlGkh087DmLiW2I",
   "fragments": [
     {

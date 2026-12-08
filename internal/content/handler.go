@@ -134,7 +134,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, ui.Prefix):
 		h.serveShareAsset(w, r)
 		return
-	case h.serveServerIcon(w, r) || serveViewerAsset(w, r):
+	case h.serveServerIcon(w, r) || serveViewerAsset(w, r) || h.serveHelperScript(w, r):
 		return
 	}
 	slug, ok := h.slug(r)

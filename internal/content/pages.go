@@ -36,14 +36,9 @@ type pages struct {
 	pageDirectives []string
 }
 
-// The viewer's static files, served on every content host. viewer.css
-// styles every viewer and file page until page CSS moves into the share
-// build; viewer.js is the legacy script, loaded only by the end-to-end
-// encrypted viewer page (see static/viewer.js).
-const (
-	viewerJS  = reservedPrefix + "viewer.js"
-	viewerCSS = reservedPrefix + "viewer.css"
-)
+// The viewer's static stylesheet, served on every content host. It styles
+// every viewer and file page until page CSS moves into the share build.
+const viewerCSS = reservedPrefix + "viewer.css"
 
 // pagePolicy builds the Content-Security-Policy of a server page without
 // scripts: nothing by default, style-src from styles, then directives.
@@ -53,18 +48,6 @@ func pagePolicy(styles string, directives ...string) string {
 		parts = append(parts, "style-src "+styles)
 	}
 	return strings.Join(append(parts, directives...), "; ")
-}
-
-// legacyViewerPolicy is the policy of the end-to-end encrypted viewer page:
-// the viewer's legacy script and stylesheet pinned to their paths on self
-// (this origin), after the given reserved scripts.
-func legacyViewerPolicy(self string, scripts []string, directives ...string) string {
-	src := "script-src"
-	for _, s := range scripts {
-		src += " " + self + s
-	}
-	src += " " + self + viewerJS
-	return pagePolicy(self+viewerCSS, append([]string{src}, directives...)...)
 }
 
 // entryPolicy is the policy of a page that loads a share build entry from
