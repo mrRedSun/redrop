@@ -250,6 +250,9 @@ function buildPlayer(scope: Scope, data: MediaPageData, media: HTMLMediaElement,
   media.controls = false
   layout.setMode(layout.mode())
   metadata()
+  // The player is loaded lazily: the media may have failed before its
+  // error listener existed.
+  if (media.error) say(MESSAGES.media)
 
   // sampleFrameRate measures a constant frame rate from a bounded run of
   // presented frames while the video plays (see state.ts).

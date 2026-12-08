@@ -55,12 +55,13 @@ function fakeClock() {
   }
 }
 
-function page(opts: { start?: string; src?: string; navigation?: boolean } = {}) {
-  const { start = '/', src = '/', navigation = false } = opts
+function page(opts: { start?: string; src?: string; navigation?: boolean; loaded?: string } = {}) {
+  const { start = '/', src = '/', navigation = false, loaded } = opts
   const top = new URL(start, ORIGIN)
   const location = { origin: ORIGIN, pathname: top.pathname, search: top.search, hash: top.hash }
   const frameListeners: Record<string, Listener[]> = {}
-  let win: FrameWindow | null = null
+  // loaded: the frame's document finished loading before the script ran.
+  let win: FrameWindow | null = loaded ? new FrameWindow(loaded, navigation) : null
   const crossOrigin = () => !win || win.location.origin !== ORIGIN
   const guard = () => { if (crossOrigin()) throw new Error('SecurityError: cross-origin frame') }
   const frame = {
@@ -304,4 +305,14 @@ await test('version URL mapping: frame paths to address bar addresses', () => {
   assert.equal(frameVersion('/__redrop/v/12/x'), 12)
   assert.equal(frameVersion('/x'), null)
   assert.equal(frameVersion('/__redrop/v/99999999999999999999/x'), null)
+})
+
+await test('a frame that loaded before the script mounted is followed at once', () => {
+  for (const navigation of [false, true]) {
+    const p = page({ navigation, start: '/', loaded: '/docs/a.html' })
+    assert.deepEqual(p.replaced, ['/docs/a.html'])
+    p.historyChange('/docs/a.html#later')
+    p.clock.tick(POLL_MS)
+    assert.deepEqual(p.replaced, ['/docs/a.html', '/docs/a.html#later'])
+  }
 })

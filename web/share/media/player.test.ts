@@ -160,6 +160,17 @@ await test('failure messages: blocked playback and media errors', async () => {
   })
 })
 
+await test('media that failed before the player loaded shows the failure message', async () => {
+  const page = testPage(html('video', 'video'))
+  try {
+    const media = page.doc.querySelector('video')!
+    playable(media)
+    Object.defineProperty(media, 'error', { get: () => ({ code: 4 }) })
+    mountMedia(decodeMedia(page.doc)!, { win: page.win, timers: fakeTimers(), panel: null })
+    assert.equal(page.doc.querySelector('.rd-media-status')?.textContent, MESSAGES.media)
+  } finally { page.restore() }
+})
+
 await test('a failed mount leaves the native controls and no partial player', async () => {
   const page = testPage(html('video', 'video'))
   try {
