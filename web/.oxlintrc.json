@@ -50,6 +50,17 @@
       }
     },
     {
+      "files": ["share/security-core/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [{
+            "group": ["../*", "../**", "@/**", "**/src/**", "react", "react-dom", "react-dom/**", "react-router", "effect", "effect/**", "@effect/**", "markdown-it", "markdown-it/**", "dompurify", "highlight.js", "highlight.js/**"],
+            "message": "security-core imports only its own modules: no UI, Markdown, highlighting, media, analytics or dashboard code. The security build also checks resolved modules."
+          }]
+        }]
+      }
+    },
+    {
       "files": [
         "src/features/*/endpoints.ts",
         "src/api/**",

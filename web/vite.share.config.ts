@@ -15,6 +15,9 @@ const entries = {
   page: path.resolve(root, 'share/entries/page.ts'), // the content apex
   frame: path.resolve(root, 'share/entries/frame.ts'), // the plaintext viewer page
   file: path.resolve(root, 'share/entries/file.ts'), // the file page
+  // The end-to-end encrypted viewer page. Its worker, intake and helper are
+  // classic scripts at stable URLs, built by scripts/build-security.ts.
+  encrypted: path.resolve(root, 'share/entries/encrypted.ts'),
 }
 
 type AssetRecord = { type: 'script' | 'style'; imports: string[]; dynamicImports: string[]; css: string[]; workers: string[] }
