@@ -110,12 +110,15 @@ export function followFrame(frame: FollowedFrame, host: FrameHost): Dispose {
     if (host.doc.visibilityState === 'visible') follow()
     else stop()
   })
+  // The server never sees the fragment: hand it to the frame. Read it first:
+  // following a document that already loaded replaces the address bar with
+  // the frame's address, which has no fragment yet.
+  const fragment = host.location.hash
   // The module may run after the frame's first document has loaded, whose
   // load event it then missed: follow whatever document is there now. The
   // initial about:blank maps to no address, and its window is replaced, with
   // a load event, when the artifact arrives.
   follow()
-  // The server never sees the fragment: hand it to the frame.
-  if (host.location.hash) frame.src = frame.getAttribute('src') + host.location.hash
+  if (fragment) frame.src = frame.getAttribute('src') + fragment
   return scope.dispose
 }

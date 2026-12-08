@@ -268,6 +268,13 @@ await test('the visitor\'s fragment is handed to the frame', () => {
   assert.deepEqual(p.replaced, [])
 })
 
+await test('the visitor\'s fragment reaches a frame that loaded before the script mounted', () => {
+  const p = page({ start: '/guide.html#install', src: '/guide.html', loaded: '/guide.html' })
+  assert.equal(p.frame.src, '/guide.html#install', 'following the loaded frame first must not drop the fragment')
+  p.fire('hashchange', '/guide.html#install')
+  assert.equal(p.replaced.at(-1), '/guide.html#install')
+})
+
 await test('dispose removes the page and frame listeners, the poller and the document listeners', () => {
   for (const navigation of [false, true]) {
     const p = page({ navigation })
