@@ -10,14 +10,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
 // The viewer page (DESIGN.md "Viewer frame") is redrop's own page on the
 // artifact's origin. It frames the artifact from the same origin and owns the
-// info button outside the frame. It runs no inline script: its behaviour is
-// the static /__redrop/viewer.js, its look /__redrop/viewer.css.
+// info button outside the frame. It runs no inline script: a plaintext
+// viewer's behaviour is the share build's frame entry; an end-to-end
+// encrypted viewer's is the legacy /__redrop/viewer.js with e2e.js (see
+// e2e.go). Both look like /__redrop/viewer.css.
 
 //go:embed static/viewer.js static/viewer.css static/e2e.js
 var viewerFS embed.FS
@@ -92,7 +95,8 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 	self := h.selfOrigin(a)
 	data.Info.Report = h.pages.reportLink(self + selfRef(r.URL.RequestURI()))
 	// frame-src also governs where the frame may navigate, so it allows the
-	// web at large; the viewer itself loads nothing but its own two files.
+	// web at large; the viewer itself loads only viewer.css and the frame
+	// entry's exact files.
 	navigable := "https:"
 	if h.cfg.ContentURL.Scheme == "http" {
 		navigable = "http: https:"
@@ -109,8 +113,9 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 	if len(connect) > 0 {
 		directives = append(directives, "connect-src "+strings.Join(connect, " "))
 	}
-	csp := pagePolicy(self, "", directives...)
-	h.pages.renderWithCSP(w, http.StatusOK, "viewer.html", a.Title, serverIcons, data, csp)
+	entry := h.pages.entry(ui.FrameEntry)
+	csp := entryPolicy(self, self+viewerCSS, entry, directives...)
+	h.pages.renderAssets(w, http.StatusOK, "viewer.html", a.Title, serverIcons, data, csp, entry)
 }
 
 type viewerData struct {

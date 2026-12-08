@@ -3,7 +3,7 @@
 <h2>{{.Title}}</h2>
 <ul class="rd-facts">
 {{if .Tunnel}}<li>Live app, served from the sharer's computer while they keep it running</li>
-{{else}}{{if .Live}}<li id="rd-live" class="rd-live" data-src="/__redrop/live" data-version="{{.Version}}" hidden><span class="rd-dot" aria-hidden="true"></span>Live: this page reloads when a new version is published</li>
+{{else}}{{if .Live}}<li id="rd-live" class="rd-live" data-version="{{.Version}}" hidden><span class="rd-dot" aria-hidden="true"></span>Live: this page reloads when a new version is published</li>
 {{end}}<li id="rd-shown">Version {{.Version}}, published <span data-rel="{{iso .Published}}">{{utc .Published}}</span><small data-abs="{{iso .Published}}"></small></li>
 {{end}}<li>{{with .ExpiresAt}}<span data-expires="{{iso .}}">Expires {{utc .}}</span><small data-abs="{{iso .}}"></small>{{else}}Never expires{{end}}</li>
 {{if eq .MaxViews 1}}<li>One-time link: this was the only view.</li>

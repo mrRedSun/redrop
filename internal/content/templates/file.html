@@ -1,4 +1,4 @@
-{{template "head" .}}<link rel="stylesheet" href="/__redrop/viewer.css"><script src="/__redrop/viewer.js" defer></script>
+{{template "head" .}}<link rel="stylesheet" href="/__redrop/viewer.css">
 {{with .Data}}{{if .OldVersion}}<div class="rd-bar" role="status">Viewing version {{.OldVersion}} of {{.Info.Latest}} · <a href="{{.Latest}}">Back to latest</a></div>{{end}}{{end}}<main class="card wide" data-file-viewer>
 {{with .Data}}
 <div class="row">

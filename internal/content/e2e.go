@@ -147,7 +147,7 @@ func (h *Handler) e2eViewer(w http.ResponseWriter, r *http.Request, a *store.Art
 	if data.Info.Feedback {
 		connect += " " + self + feedbackPath
 	}
-	csp := pagePolicyScripts(self, "", []string{e2eJS},
+	csp := legacyViewerPolicy(self, []string{e2eJS},
 		"img-src 'self'", "frame-src 'self' "+navigable, connect, "worker-src "+self+e2eWorkerPath,
 		"form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'")
 	h.pages.renderWithCSP(w, http.StatusOK, "viewer.html", a.Title, serverIcons, data, csp)

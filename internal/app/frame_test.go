@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
 )
@@ -68,7 +69,8 @@ func TestViewerFrame(t *testing.T) {
 		t.Fatalf("frame src %q, want the same path and query", src)
 	}
 	csp := r.Header.Get("Content-Security-Policy")
-	for _, want := range []string{"default-src 'none'", "script-src " + self + "/__redrop/viewer.js;", "style-src " + self + "/__redrop/viewer.css;",
+	entry := fixtureEntry(t, ui.FrameEntry)
+	for _, want := range []string{"default-src 'none'", "script-src " + cspSources(self, entry.Scripts) + ";", "style-src " + self + "/__redrop/viewer.css;",
 		"frame-src 'self' http: https:", "frame-ancestors 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("viewer CSP lacks %q: %s", want, csp)
@@ -77,7 +79,7 @@ func TestViewerFrame(t *testing.T) {
 	if strings.Contains(csp, "unsafe-inline") || r.Header.Get("Vary") != "Sec-Fetch-Dest" {
 		t.Errorf("viewer headers: CSP %q Vary %q", csp, r.Header.Get("Vary"))
 	}
-	if strings.Count(b, "<script") != strings.Count(b, "<script src=") || strings.Contains(b, "<h1>plan</h1>") {
+	if !externalScriptsOnly(b) || !strings.Contains(b, `<script type="module" src="`+entry.Script+`"></script>`) || strings.Contains(b, "viewer.js") || strings.Contains(b, "<h1>plan</h1>") {
 		t.Error("viewer page has inline script or artifact content")
 	}
 	if !strings.Contains(b, `allow="fullscreen; clipboard-write"`) || !strings.Contains(b, `id="rd-info"`) {
@@ -357,10 +359,11 @@ func TestFilePagePanel(t *testing.T) {
 	a := shareFile(t, c, "notes.txt", "hello notes", client.PublishOptions{})
 	r, b := h.page("GET", a.URL, "/", nav)
 	expectStatus(t, r, 200, "file page")
-	if !strings.Contains(b, `id="rd-info"`) || !strings.Contains(b, `<script src="/__redrop/viewer.js"`) || strings.Contains(b, "rd-frame") {
+	entry := fixtureEntry(t, ui.FileEntry)
+	if !strings.Contains(b, `id="rd-info"`) || !strings.Contains(b, `<script type="module" src="`+entry.Script+`"></script>`) || strings.Contains(b, "rd-frame") {
 		t.Fatal("file page panel missing, or framed")
 	}
-	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src "+strings.TrimSuffix(a.URL, "/")+"/__redrop/viewer.js") {
+	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src "+cspSources(strings.TrimSuffix(a.URL, "/"), entry.Scripts)+";") {
 		t.Errorf("file page CSP %q", csp)
 	}
 	if _, raw := h.page("GET", a.URL, "/notes.txt", nav); raw != "hello notes" {

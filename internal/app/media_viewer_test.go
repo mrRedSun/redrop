@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
 	"golang.org/x/net/html"
@@ -44,7 +45,7 @@ func TestFileMediaViewer(t *testing.T) {
 				}
 
 				t.Run("template", func(t *testing.T) {
-					assertFileViewerAssets(t, doc)
+					assertFileViewerAssets(t, doc, fixtureEntry(t, ui.FileEntry))
 					main := fileViewerElements(doc, func(n *html.Node) bool { return n.Data == "main" })
 					if len(main) != 1 {
 						t.Fatalf("file viewer main elements = %d, want 1", len(main))
@@ -120,7 +121,7 @@ func TestFileMediaViewer(t *testing.T) {
 				})
 
 				t.Run("policy", func(t *testing.T) {
-					assertFileViewerPolicy(t, r.Header.Get("Content-Security-Policy"), strings.TrimSuffix(a.URL, "/"))
+					assertFileViewerPolicy(t, r.Header.Get("Content-Security-Policy"), strings.TrimSuffix(a.URL, "/"), fixtureEntry(t, ui.FileEntry))
 				})
 				t.Run("raw-bytes", func(t *testing.T) {
 					var etag string
@@ -171,18 +172,21 @@ func fileViewerElements(root *html.Node, match func(*html.Node) bool) []*html.No
 	return found
 }
 
-func assertFileViewerAssets(t *testing.T, doc *html.Node) {
+// assertFileViewerAssets checks that the file page loads exactly the file
+// entry, as one external module script, plus viewer.css and the entry's
+// stylesheets.
+func assertFileViewerAssets(t *testing.T, doc *html.Node, entry ui.Entry) {
 	t.Helper()
 	scripts := fileViewerElements(doc, func(n *html.Node) bool { return n.Data == "script" })
 	if len(scripts) != 1 {
-		t.Errorf("script elements = %d, want only the existing viewer asset once", len(scripts))
+		t.Errorf("script elements = %d, want only the file entry once", len(scripts))
 	}
 	for _, script := range scripts {
-		if src, _ := fileViewerAttr(script, "src"); src != "/__redrop/viewer.js" {
-			t.Errorf("script source = %q, want /__redrop/viewer.js", src)
+		if src, _ := fileViewerAttr(script, "src"); src != entry.Script {
+			t.Errorf("script source = %q, want %s", src, entry.Script)
 		}
-		if _, deferScript := fileViewerAttr(script, "defer"); !deferScript {
-			t.Error("viewer script lacks defer")
+		if kind, _ := fileViewerAttr(script, "type"); kind != "module" {
+			t.Error("file entry is not a module script")
 		}
 		if script.FirstChild != nil {
 			t.Error("file viewer has inline script content")
@@ -192,13 +196,16 @@ func assertFileViewerAssets(t *testing.T, doc *html.Node) {
 		rel, _ := fileViewerAttr(n, "rel")
 		return n.Data == "link" && slices.Contains(strings.Fields(rel), "stylesheet")
 	})
-	if len(styles) != 1 {
-		t.Errorf("linked stylesheets = %d, want only the existing viewer asset once", len(styles))
-	}
+	want := append([]string{"/__redrop/viewer.css"}, entry.CSS...)
+	var got []string
 	for _, style := range styles {
-		if href, _ := fileViewerAttr(style, "href"); href != "/__redrop/viewer.css" {
-			t.Errorf("stylesheet URL = %q, want /__redrop/viewer.css", href)
-		}
+		href, _ := fileViewerAttr(style, "href")
+		got = append(got, href)
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("stylesheets = %v, want %v", got, want)
 	}
 	for _, element := range fileViewerElements(doc, func(*html.Node) bool { return true }) {
 		for _, attr := range element.Attr {
@@ -209,7 +216,7 @@ func assertFileViewerAssets(t *testing.T, doc *html.Node) {
 	}
 }
 
-func assertFileViewerPolicy(t *testing.T, policy, origin string) {
+func assertFileViewerPolicy(t *testing.T, policy, origin string, entry ui.Entry) {
 	t.Helper()
 	directives := make(map[string][]string)
 	for directive := range strings.SplitSeq(policy, ";") {
@@ -224,8 +231,8 @@ func assertFileViewerPolicy(t *testing.T, policy, origin string) {
 	}
 	for name, want := range map[string][]string{
 		"default-src": {"'none'"},
-		"script-src":  {origin + "/__redrop/viewer.js"},
-		"style-src":   {"'unsafe-inline'", origin + "/__redrop/viewer.css"},
+		"script-src":  strings.Fields(cspSources(origin, entry.Scripts)),
+		"style-src":   append([]string{"'unsafe-inline'", origin + "/__redrop/viewer.css"}, strings.Fields(cspSources(origin, entry.Styles))...),
 		"img-src":     {"'self'"},
 		"media-src":   {"'self'"},
 		"base-uri":    {"'none'"},
@@ -246,7 +253,7 @@ func assertFileViewerPolicy(t *testing.T, policy, origin string) {
 			if source == "'none'" {
 				continue
 			}
-			if strings.HasPrefix(name, "script-src-") && source == origin+"/__redrop/viewer.js" {
+			if strings.HasPrefix(name, "script-src-") && slices.Contains(entry.Scripts, strings.TrimPrefix(source, origin)) {
 				continue
 			}
 			if strings.HasPrefix(name, "style-src-") && (source == "'unsafe-inline'" || source == origin+"/__redrop/viewer.css") {

@@ -8,9 +8,11 @@
 <title>{{.Title}}</title>
 <link rel="icon" href="/__redrop/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/__redrop/viewer.css">
-{{if .Data.E2E}}<script src="/__redrop/e2e.js" defer></script>
-{{end}}<script src="/__redrop/viewer.js" defer></script>
-</head>
+{{if .Data.E2E}}{{/* Encrypted viewing keeps the legacy scripts until its own migration. */}}<script src="/__redrop/e2e.js" defer></script>
+<script src="/__redrop/viewer.js" defer></script>
+{{else}}{{range .Assets.CSS}}<link rel="stylesheet" href="{{.}}">
+{{end}}{{with .Assets.Script}}<script type="module" src="{{.}}"></script>
+{{end}}{{end}}</head>
 <body class="rd-viewer">
 {{with .Data}}{{if .OldVersion}}<div class="rd-bar" role="status">Viewing version {{.OldVersion}} of {{.Info.Latest}} · <a href="{{.Latest}}">Back to latest</a></div>
 {{end}}{{with $e := .E2E}}<iframe id="rd-frame" class="rd-frame" data-e2e data-src="{{$.Data.FrameSrc}}" data-artifact="{{$e.Artifact}}" data-version="{{$e.Version}}" data-current="{{$e.Current}}" data-key-check="{{$e.KeyCheck}}" title="{{$.Data.Info.Title}}" allow="fullscreen; clipboard-write"></iframe>

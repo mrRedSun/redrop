@@ -88,7 +88,9 @@ func TestThemeBrowser(t *testing.T) {
 			return
 		}
 		directives := []string{"img-src 'self'", "media-src 'self'", "frame-src 'self'", "form-action 'self'", "base-uri 'none'", "frame-ancestors 'none'"}
-		policy := pagePolicy(server.URL, "'unsafe-inline'", directives...)
+		fileEntry, frameEntry := p.entry(ui.FileEntry), p.entry(ui.FrameEntry)
+		filePolicy := entryPolicy(server.URL, "'unsafe-inline' "+server.URL+viewerCSS, fileEntry, directives...)
+		framePolicy := entryPolicy(server.URL, server.URL+viewerCSS, frameEntry, directives...)
 		info := panelFor(sharing.ViewerInfo{Title: "Shared fixture", Version: 1, Current: 1, Published: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}, &url.URL{Path: "/"})
 		switch r.URL.Path {
 		case "/fixtures/apex":
@@ -103,9 +105,9 @@ func TestThemeBrowser(t *testing.T) {
 			if strings.HasSuffix(r.URL.Path, "audio") {
 				d.Text, d.Audio, d.Type, d.Raw = "", true, "audio/wav", "/fixtures/raw.wav"
 			}
-			p.renderWithCSP(w, 200, "file.html", "Fixture", "", d, policy)
+			p.renderAssets(w, 200, "file.html", "Fixture", "", d, filePolicy, fileEntry)
 		case "/fixtures/frame":
-			p.renderWithCSP(w, 200, "viewer.html", "Fixture", "", viewerData{FrameSrc: "/fixtures/artifact", Panel: true, Info: info}, pagePolicy(server.URL, "", directives...))
+			p.renderAssets(w, 200, "viewer.html", "Fixture", "", viewerData{FrameSrc: "/fixtures/artifact", Panel: true, Info: info}, framePolicy, frameEntry)
 		case "/fixtures/artifact":
 			w.Header().Set("Content-Type", "text/html")
 			fmt.Fprint(w, "<!doctype html><title>Uploaded bytes</title><p>Unmodified artifact document</p>")

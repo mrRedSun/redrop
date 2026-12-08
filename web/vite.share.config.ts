@@ -11,7 +11,11 @@ const root = import.meta.dirname
 const outDir = path.resolve(root, '../internal/content/ui/dist')
 
 // Explicit entries. Go selects one by name for each page kind.
-const entries = { page: path.resolve(root, 'share/entries/page.ts') }
+const entries = {
+  page: path.resolve(root, 'share/entries/page.ts'), // the content apex
+  frame: path.resolve(root, 'share/entries/frame.ts'), // the plaintext viewer page
+  file: path.resolve(root, 'share/entries/file.ts'), // the file page
+}
 
 type AssetRecord = { type: 'script' | 'style'; imports: string[]; dynamicImports: string[]; css: string[]; workers: string[] }
 

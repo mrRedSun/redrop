@@ -36,38 +36,59 @@ type pages struct {
 	pageDirectives []string
 }
 
-// The viewer's static files, served on every content host.
+// The viewer's static files, served on every content host. viewer.css
+// styles every viewer and file page until page CSS moves into the share
+// build; viewer.js is the legacy script, loaded only by the end-to-end
+// encrypted viewer page (see static/viewer.js).
 const (
 	viewerJS  = reservedPrefix + "viewer.js"
 	viewerCSS = reservedPrefix + "viewer.css"
 )
 
-// pagePolicy builds the Content-Security-Policy of a server page: nothing
-// by default, style-src from styles, then directives. With self (this
-// origin) set, it also allows the viewer's script and stylesheet, pinned to
-// their paths on that origin.
-func pagePolicy(self, styles string, directives ...string) string {
-	return pagePolicyScripts(self, styles, nil, directives...)
-}
-
-// pagePolicyScripts is pagePolicy that also allows the given reserved
-// scripts on this origin, before the viewer's.
-func pagePolicyScripts(self, styles string, scripts []string, directives ...string) string {
+// pagePolicy builds the Content-Security-Policy of a server page without
+// scripts: nothing by default, style-src from styles, then directives.
+func pagePolicy(styles string, directives ...string) string {
 	parts := []string{"default-src 'none'"}
-	if self != "" {
-		styles = strings.TrimSpace(styles + " " + self + viewerCSS)
-	}
 	if styles != "" {
 		parts = append(parts, "style-src "+styles)
 	}
-	if self != "" {
-		src := "script-src"
-		for _, s := range scripts {
-			src += " " + self + s
-		}
-		parts = append(parts, src+" "+self+viewerJS)
-	}
 	return strings.Join(append(parts, directives...), "; ")
+}
+
+// legacyViewerPolicy is the policy of the end-to-end encrypted viewer page:
+// the viewer's legacy script and stylesheet pinned to their paths on self
+// (this origin), after the given reserved scripts.
+func legacyViewerPolicy(self string, scripts []string, directives ...string) string {
+	src := "script-src"
+	for _, s := range scripts {
+		src += " " + self + s
+	}
+	src += " " + self + viewerJS
+	return pagePolicy(self+viewerCSS, append([]string{src}, directives...)...)
+}
+
+// entryPolicy is the policy of a page that loads a share build entry from
+// origin: style-src is styles plus the entry's stylesheets, and script-src
+// lists exactly the entry's scripts, lazy chunks included. Without a build
+// (offline administration) the page has no script-src and runs no script.
+func entryPolicy(origin, styles string, entry ui.Entry, directives ...string) string {
+	styles = strings.TrimSpace(styles + exactSources(origin, entry.Styles))
+	if len(entry.Scripts) > 0 {
+		directives = append([]string{"script-src" + exactSources(origin, entry.Scripts)}, directives...)
+	}
+	return pagePolicy(styles, directives...)
+}
+
+// exactSources lists URL paths as CSP sources on origin, one exact URL each
+// and never 'self', a directory or a wildcard. Each item starts with a
+// space. Paths come from a validated manifest, which admits no character
+// that could end a source or a directive.
+func exactSources(origin string, paths []string) string {
+	var b strings.Builder
+	for _, path := range paths {
+		b.WriteString(" " + origin + path)
+	}
+	return b.String()
 }
 
 func newPages(cfg *config.Config, assets *ui.Assets) *pages {
@@ -87,8 +108,8 @@ func newPages(cfg *config.Config, assets *ui.Assets) *pages {
 		cfg:            cfg,
 		tmpl:           t,
 		css:            template.CSS(css),
-		csp:            pagePolicy("", "'unsafe-inline'", directives...),
-		gateCSP:        pagePolicy("", "'unsafe-inline'", gate...),
+		csp:            pagePolicy("'unsafe-inline'", directives...),
+		gateCSP:        pagePolicy("'unsafe-inline'", gate...),
 		pageDirectives: directives,
 	}
 }
@@ -134,8 +155,18 @@ func (p *pages) renderWithCSP(w http.ResponseWriter, status int, name, title, ic
 	p.renderAssets(w, status, name, title, icons, data, csp, ui.Entry{})
 }
 
+// entry returns a share build entry's tags and policy sources, or no entry
+// when the handler has no build (offline administration, which serves no
+// pages): the page then loads no script, as before the share build.
+func (p *pages) entry(name string) ui.Entry {
+	if p.assets == nil {
+		return ui.Entry{}
+	}
+	return p.assets.Entry(name)
+}
+
 // renderAssets writes a server page that loads a share build entry. csp must
-// allow the entry; see apex.
+// allow the entry; see entryPolicy.
 func (p *pages) renderAssets(w http.ResponseWriter, status int, name, title, icons string, data any, csp string, assets ui.Entry) {
 	var buf bytes.Buffer
 	if err := p.tmpl.ExecuteTemplate(&buf, name, pageData{Title: title, CSS: p.css, IconBase: icons, Data: data, Assets: assets}); err != nil {
@@ -196,7 +227,9 @@ type fileData struct {
 // fileViewer renders redrop's own page for a file artifact, with the info
 // panel rendered natively when info is set. base is where the shown
 // version's files are served ("" for the current version); self is this
-// origin, for the policy that allows the viewer's script and stylesheet.
+// origin, for the policy that allows the file entry and viewer.css. The
+// entry's lazy media chunk is in the policy on every file page; it is only
+// requested on media previews.
 func (p *pages) fileViewer(w http.ResponseWriter, sh *sharing.Service, f *store.File, self, base string, info *sharing.ViewerInfo, feedback bool, report string) {
 	ct := f.ContentType
 	raw := selfRef(base + "/" + url.PathEscape(f.Path))
@@ -219,7 +252,8 @@ func (p *pages) fileViewer(w http.ResponseWriter, sh *sharing.Service, f *store.
 	if feedback {
 		directives = append(directives[:len(directives):len(directives)], feedbackConnect(self))
 	}
-	csp := pagePolicy(self, "'unsafe-inline'", directives...)
+	entry := p.entry(ui.FileEntry)
+	csp := entryPolicy(self, "'unsafe-inline' "+self+viewerCSS, entry, directives...)
 	if info != nil {
 		// The file page lives at "/" only; its version links point there.
 		panel := panelFor(*info, &url.URL{Path: "/"})
@@ -230,7 +264,7 @@ func (p *pages) fileViewer(w http.ResponseWriter, sh *sharing.Service, f *store.
 			d.OldVersion = info.Version
 		}
 	}
-	p.renderWithCSP(w, http.StatusOK, "file.html", f.Path, artifactIcons, d, csp)
+	p.renderAssets(w, http.StatusOK, "file.html", f.Path, artifactIcons, d, csp, entry)
 }
 
 type listItem struct {
@@ -269,23 +303,9 @@ func (p *pages) apex(w http.ResponseWriter) {
 	entry := p.assets.Entry(ui.PageEntry)
 	// The layout's inline <style> needs 'unsafe-inline' until page CSS
 	// moves into the build in the strict-CSP phase.
-	styles := "'unsafe-inline'" + p.exactSources(entry.Styles)
-	scripts := "script-src" + p.exactSources(entry.Scripts)
-	csp := pagePolicy("", styles, append([]string{scripts}, p.pageDirectives...)...)
-	p.renderAssets(w, http.StatusOK, "apex.html", "redrop", "/", data, csp, entry)
-}
-
-// exactSources lists URL paths as CSP sources on the content apex origin,
-// one exact URL each and never 'self', a directory or a wildcard. Each item
-// starts with a space. Paths come from a validated manifest, which admits
-// no character that could end a source or a directive.
-func (p *pages) exactSources(paths []string) string {
 	origin := p.cfg.ContentURL.Scheme + "://" + p.cfg.ContentURL.Host
-	var b strings.Builder
-	for _, path := range paths {
-		b.WriteString(" " + origin + path)
-	}
-	return b.String()
+	csp := entryPolicy(origin, "'unsafe-inline'", entry, p.pageDirectives...)
+	p.renderAssets(w, http.StatusOK, "apex.html", "redrop", "/", data, csp, entry)
 }
 
 func humanBytes(n int64) string {

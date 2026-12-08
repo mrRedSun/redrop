@@ -82,8 +82,10 @@ func (m manifest) validate() error {
 	if len(m.Assets) == 0 || len(m.Assets) > maxAssets {
 		return fmt.Errorf("manifest has %d assets, want 1 to %d", len(m.Assets), maxAssets)
 	}
-	if _, ok := m.Entries[PageEntry]; !ok {
-		return fmt.Errorf("required entry %q is missing", PageEntry)
+	for _, name := range requiredEntries {
+		if _, ok := m.Entries[name]; !ok {
+			return fmt.Errorf("required entry %q is missing", name)
+		}
 	}
 	for name, file := range m.Entries {
 		if !entryPattern.MatchString(name) || m.Assets[file].Type != typeScript {

@@ -19,8 +19,15 @@ var dist embed.FS
 // Prefix is the reserved content-origin path of every share asset.
 const Prefix = "/__redrop/assets/"
 
-// PageEntry is the entry every build must contain.
-const PageEntry = "page"
+// Entry names. Go selects one per page kind, and every build must contain
+// all of them, so a page never lacks its entry at run time.
+const (
+	PageEntry  = "page"  // the content apex
+	FrameEntry = "frame" // the plaintext viewer page; encrypted pages keep viewer.js
+	FileEntry  = "file"  // the file page, with the lazily loaded media player
+)
+
+var requiredEntries = []string{PageEntry, FrameEntry, FileEntry}
 
 // asset is one validated file, ready to serve.
 type asset struct {

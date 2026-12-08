@@ -4,9 +4,12 @@ import assert from 'node:assert/strict'
 import { gzipSync } from 'node:zlib'
 import { expect } from '@playwright/test'
 import { localContext, recordViolationEvents, watchCSP } from './browser-harness.mjs'
-import { ASSET_PREFIX as PREFIX, BUDGET, assetURL, manifest } from './share-build.mjs'
+import { ASSET_PREFIX as PREFIX, BUDGET, assetURL, closure, manifest } from './share-build.mjs'
 
-const filesOfType = type => Object.keys(manifest.assets).filter(file => manifest.assets[file].type === type)
+// The apex loads the page entry: its closure, lazy chunks included, is the
+// exact policy and the complete cold load.
+const apexFiles = closure(manifest.entries.page, true)
+const filesOfType = type => [...apexFiles].filter(file => manifest.assets[file].type === type)
 
 // directive returns one CSP directive's sources, or undefined if absent.
 function directive(csp, name) {
@@ -17,7 +20,7 @@ function directive(csp, name) {
   return undefined
 }
 
-// The apex policy lists exactly the build's files, each as one full URL.
+// The apex policy lists exactly the page entry's files, each as one full URL.
 function assertExactPolicy(csp, base) {
   assert.match(csp, /^default-src 'none';/)
   const scripts = filesOfType('script').map(file => base + assetURL(file))
@@ -72,14 +75,14 @@ async function coldLoadSizes(responses) {
   const seen = new Set()
   for (const response of responses) {
     const file = 'assets/' + new URL(response.url()).pathname.slice(PREFIX.length)
-    assert.ok(manifest.assets[file], `unlisted asset response ${file}`)
+    assert.ok(apexFiles.has(file), `asset outside the page entry ${file}`)
     assert.equal(seen.has(file), false, `duplicate cold request ${file}`)
     seen.add(file)
     assert.equal(response.status(), 200)
     assert.equal(response.headers()['x-content-type-options'], 'nosniff')
     sizes[manifest.assets[file].type] += gzipSync(await response.body(), { level: 9 }).length
   }
-  assert.equal(seen.size, Object.keys(manifest.assets).length, 'entry, lazy chunk and stylesheet all loaded')
+  assert.equal(seen.size, apexFiles.size, 'entry, lazy chunk and stylesheet all loaded')
   assert.ok(sizes.script <= BUDGET.script, `cold JS ${sizes.script} exceeds ${BUDGET.script} gzip bytes`)
   assert.ok(sizes.style <= BUDGET.style, `cold CSS ${sizes.style} exceeds ${BUDGET.style} gzip bytes`)
   return sizes
