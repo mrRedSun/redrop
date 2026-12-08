@@ -1,11 +1,10 @@
 # syntax=docker/dockerfile:1.7
 # Multi-arch image: build stages run on the build platform and cross-compile.
-
-ARG GO_VERSION=1.26
-ARG NODE_VERSION=24
+# Base images are pinned by tag and multi-arch index digest; Dependabot
+# proposes updates to both together.
 
 # --- Dashboard and separate share build (both embedded into the server) ---
-FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine AS web
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -15,7 +14,7 @@ COPY internal/content/ui/dist/.gitkeep /src/internal/content/ui/dist/.gitkeep
 RUN npm run build
 
 # --- Go module cache shared by the CLI and server stages ---
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS gobase
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:7092ef53ed1c692a612acc4547cd4f7779deff8936f5e12bd0da12e61fc06b95 AS gobase
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -54,7 +53,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
  && mkdir -p /out/data
 
 # --- Runtime: distroless, non-root ---
-FROM gcr.io/distroless/static-debian13:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="redrop" \
       org.opencontainers.image.description="Self-hosted sharing for agent artifacts" \
