@@ -5,6 +5,10 @@
 // reference (in url(), image-set() or anywhere else), an import, or a map.
 export const FORBIDDEN_STYLE = /https?:|\/\/|@import|sourceMappingURL/i
 
+// Module syntax a classic script cannot run: an import or export statement,
+// a dynamic import or import.meta.
+export const CLASSIC_FORBIDDEN = /(^|[;}\s])(import|export)\b|\bimport\s*\(|import\.meta/
+
 // closure is the set of manifest files an entry chunk loads: its static
 // imports and stylesheets, and with lazy its dynamic imports too. Go derives
 // each page's tags and CSP from the same walk.

@@ -125,6 +125,7 @@ type gateData struct {
 	Next      string // where Open returns to
 	Action    string
 	Report    string
+	Script    string // the gate entry, run as a classic script after the form
 }
 
 // gate never reveals the artifact title or kind (link previews see it too).
@@ -140,7 +141,8 @@ func (p *pages) gate(w http.ResponseWriter, self string, status int, a *store.Ar
 		Report: p.reportLink(self + selfRef(next)),
 	}
 	entry := p.entry(ui.GateEntry)
-	page := pageData{layout{Title: "Shared link", IconBase: serverIcons}.loads(entry), data}
+	data.Script = entry.Script
+	page := pageData{layout{Title: "Shared link", IconBase: serverIcons}.loads(entry.StylesOnly()), data}
 	p.render(w, status, "gate.html", page, gatePolicy(self, entry, p.embedders))
 }
 

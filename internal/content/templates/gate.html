@@ -4,11 +4,14 @@
 {{if .Error}}<div class="err" role="alert">{{.Error}}</div>
 {{end}}{{/* data-keep-fragment: the gate entry copies the link's fragment (an
 end-to-end link's key, or a page's own #part) onto the action as the form
-submits, so the redirect after Open keeps it. */}}<form method="post" action="{{.Action}}" data-keep-fragment>
+submits, so the redirect after Open keeps it. The entry is a classic script
+right after the form, which runs before the parser goes on, so no submit can
+come before it (check-share keeps the entry free of imports and exports). */}}<form method="post" action="{{.Action}}" data-keep-fragment>
 <input type="hidden" name="next" value="{{.Next}}">
 {{if .Password}}<input class="rd-field" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" autofocus required>
 {{end}}<button type="submit" class="rd-button">Open</button>
 </form>
-<p class="meta report"><a href="{{.Report}}" target="_blank" rel="noopener noreferrer">Report abuse</a></p>
+{{with .Script}}<script src="{{.}}"></script>
+{{end}}<p class="meta report"><a href="{{.Report}}" target="_blank" rel="noopener noreferrer">Report abuse</a></p>
 {{template "brand-footer"}}</main>
 {{end}}{{template "document-end"}}

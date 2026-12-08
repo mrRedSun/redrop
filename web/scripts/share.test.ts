@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { build } from 'vite'
 import { launchOptions } from './browser-launch.ts'
 import { assertShareModules } from './share-graph.ts'
-import { FORBIDDEN_STYLE, lazyStyles } from './share-rules.mjs'
+import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, lazyStyles } from './share-rules.mjs'
 import { toggleTheme } from '../share/theme.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -83,4 +83,9 @@ test('a lazy chunk carrying CSS is reported, eager CSS is not', () => {
   assert.deepEqual(lazyStyles(manifest, 'assets/entry.js'), ['assets/lazy.css'])
   manifest.assets['assets/shared.js'].css = ['assets/entry.css']
   assert.deepEqual(lazyStyles(manifest, 'assets/entry.js'), [])
+})
+
+test('classic-script check rejects module syntax only', () => {
+  for (const bad of ['import{a}from"./x.js";a()', 'export{a}', 'x();import"./y.js"', 'import("./z.js")', 'new URL("x",import.meta.url)']) assert.match(bad, CLASSIC_FORBIDDEN, bad)
+  assert.doesNotMatch('/* empty css */function e(e,t){for(let n of e.querySelectorAll(`form[data-keep-fragment]`)){}}e(document,window.location);', CLASSIC_FORBIDDEN)
 })

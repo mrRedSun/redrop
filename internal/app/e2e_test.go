@@ -802,7 +802,7 @@ func TestGateScriptIsExact(t *testing.T) {
 	expectStatus(t, r, 200, "gate")
 	html := body(r)
 	gate := fixtureEntry(t, ui.GateEntry)
-	if strings.Count(html, "<script") != 1 || !strings.Contains(html, `<script type="module" src="`+gate.Script+`"></script>`) || !strings.Contains(html, "data-keep-fragment") {
+	if strings.Count(html, "<script") != 1 || !strings.Contains(html, "</form>\n<script src=\""+gate.Script+"\"></script>") || !strings.Contains(html, "data-keep-fragment") {
 		t.Fatalf("gate script: %s", html)
 	}
 	origin := strings.TrimSuffix(a.URL, "/")

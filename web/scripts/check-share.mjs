@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import { BUDGET, closure, dist, manifest } from './share-build.mjs'
-import { FORBIDDEN_STYLE, lazyStyles, stylesOf } from './share-rules.mjs'
+import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, lazyStyles, stylesOf } from './share-rules.mjs'
 
 // Text no share script may contain: remote code, the dashboard API, bundled
 // packages, source maps or eval-dependent code.
@@ -50,8 +50,10 @@ for (const [name, entry] of Object.entries(manifest.entries)) {
   assert.equal(styles(closure(entry, false)).length, 1, `${name} has one stylesheet`)
 }
 // The gate loads its own script and the card stylesheet, nothing else: no
-// viewer, panel, media or preload code.
+// viewer, panel, media or preload code. Go runs it as a classic script
+// right after the form, so it must not be a module.
 assert.deepEqual([...closure(manifest.entries.gate, true)].sort(), [manifest.entries.gate, ...styles(closure(manifest.entries.page, false))].sort(), 'the gate closure')
+assert.doesNotMatch(await readFile(new URL(manifest.entries.gate, dist), 'utf8'), CLASSIC_FORBIDDEN, 'the gate entry runs as a classic script')
 
 // The media player is file-page only: no other entry can load it.
 const media = Object.keys(manifest.assets).filter(file => /^assets\/media-/.test(file))
