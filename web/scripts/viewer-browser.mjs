@@ -128,9 +128,8 @@ async function viewerGate(browser) {
     // and the next version arrives over it.
     await control('restart')
     await expect.poll(() => page.evaluate(() => document.getElementById('rd-live').hidden)).toBe(true)
-    const restarted = Date.now()
+    // The delay itself is pinned by the live unit tests (RECONNECT_MS).
     await expect.poll(() => page.evaluate(() => document.getElementById('rd-live').hidden), { timeout: 35_000 }).toBe(false)
-    assert.ok(Date.now() - restarted >= 24_000, 'the reconnect waits for its delay')
     await control('publish')
     await expect(frame.locator('p')).toContainText('version 3')
 
