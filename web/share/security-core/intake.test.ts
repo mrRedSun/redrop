@@ -42,7 +42,7 @@ function intakePage(fragment: string, opts: { blocked?: boolean; search?: string
   const everything = () => JSON.stringify(calls, (_k, v) => (v instanceof CryptoKey ? '[CryptoKey]' : v))
   const els = {
     'rd-intake': new El({ 'data-content': opts.content ?? CONTENT + '/' }),
-    'rd-intake-msg': new El(), 'rd-intake-open': new El(), 'rd-intake-note': new El(),
+    'rd-intake-msg': new El(), 'rd-intake-open': new El(), 'rd-intake-note': new El(), 'rd-intake-actions': new El(),
   }
   const listeners: Listener[] = []
   const popup = { postMessage: (m: unknown, origin: string) => calls.push(['popup.postMessage', [m, origin]]) }
@@ -56,7 +56,7 @@ function intakePage(fragment: string, opts: { blocked?: boolean; search?: string
     open: (...a: unknown[]) => { calls.push(['window.open', a]); return opts.blocked ? null : popup },
   }
   startIntake(win as unknown as IntakeWindow, {
-    page: els['rd-intake'], message: els['rd-intake-msg'], button: els['rd-intake-open'], note: els['rd-intake-note'],
+    page: els['rd-intake'], message: els['rd-intake-msg'], button: els['rd-intake-open'], note: els['rd-intake-note'], actions: els['rd-intake-actions'],
   } as unknown as IntakeElements)
   const message = (data: unknown, origin = CONTENT, source: unknown = popup) => { for (const fn of listeners) fn({ data, origin, source }) }
   const settled = async () => { for (let i = 0; i < 200 && els['rd-intake-open'].hidden && !els['rd-intake-msg'].textContent; i++) await new Promise((r) => setTimeout(r, 5)) }
@@ -68,6 +68,7 @@ await test('intake: the key leaves the address bar first, and only a non-extract
   assert.deepEqual(p.calls[0], ['history.replaceState', ['/e/amber-otter-quilt-river']], 'the first thing the script does')
   await p.settled()
   assert.equal(p.els['rd-intake-open'].hidden, false, p.els['rd-intake-msg'].textContent)
+  assert.equal(p.els['rd-intake-actions'].hidden, false, 'the button\'s paragraph shows too')
   p.els['rd-intake-open'].click()
   assert.deepEqual(p.calls.find((c) => c[0] === 'window.open'), ['window.open', [CONTENT + '/__redrop/e2e-intake', '_blank', 'popup,width=480,height=320']])
   // Messages from anywhere but the popup on the artifact's origin are ignored.
@@ -94,6 +95,7 @@ await test('intake: a damaged or missing key opens nothing; a blocked window say
     await p.settled()
     assert.match(p.els['rd-intake-msg'].textContent, /damaged/, frag)
     assert.equal(p.els['rd-intake-open'].hidden, true)
+    assert.equal(p.els['rd-intake-actions'].hidden, true)
     assert.equal(p.calls[0][0], 'history.replaceState')
   }
   const missing = intakePage('')

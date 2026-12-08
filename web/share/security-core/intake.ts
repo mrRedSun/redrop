@@ -62,6 +62,9 @@ export interface IntakeElements {
   message: { textContent: string | null } | null
   button: { hidden: HTMLElement['hidden']; disabled: boolean; addEventListener(type: 'click', fn: () => void): void } | null
   note: { hidden: HTMLElement['hidden'] } | null
+  // The button's paragraph. The shared stylesheet displays every button,
+  // hidden or not, so the button is hidden through its paragraph.
+  actions: { hidden: HTMLElement['hidden'] } | null
 }
 
 // artifactOrigin returns the origin of an artifact address "<origin>/", or
@@ -89,10 +92,10 @@ export function startIntake(win: IntakeWindow, els: IntakeElements): void {
   const say = (text: string) => {
     if (els.message) els.message.textContent = text
   }
-  const { page, button, note } = els
+  const { page, button, note, actions } = els
   // The artifact's address, as Go renders it: an HTTP(S) origin and "/".
   const contentOrigin = artifactOrigin(page?.getAttribute('data-content') ?? null)
-  if (!button || !note || contentOrigin === null) {
+  if (!button || !note || !actions || contentOrigin === null) {
     say(INTAKE_TEXT.unavailable)
     return
   }
@@ -147,6 +150,7 @@ export function startIntake(win: IntakeWindow, els: IntakeElements): void {
   importKey(parts.key).then(k => {
     key = k
     button.hidden = false
+    actions.hidden = false
     note.hidden = false
   }, () => say(INTAKE_TEXT.damaged))
 }

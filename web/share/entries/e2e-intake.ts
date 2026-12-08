@@ -9,4 +9,5 @@ startIntake(window as unknown as IntakeWindow, {
   message: document.getElementById('rd-intake-msg'),
   button: document.getElementById('rd-intake-open') as HTMLButtonElement | null,
   note: document.getElementById('rd-intake-note'),
+  actions: document.getElementById('rd-intake-actions'),
 })
