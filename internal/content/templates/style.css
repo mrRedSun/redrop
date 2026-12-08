@@ -19,6 +19,10 @@ button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6p
 .preview{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg)}
 .preview.pad{padding:16px}.preview audio{width:100%}
 .preview img,.preview video{display:block;max-width:100%;margin:0 auto}
+/* Fit remains usable without JavaScript or the enhanced player stylesheet. */
+.rd-visual{display:flex;align-items:center;justify-content:center;min-height:160px}
+.rd-visual img,.rd-visual video{max-height:max(160px,calc(100vh - 240px));max-height:max(160px,calc(100dvh - 240px));object-fit:contain}
+@media(max-width:600px){body:has([data-media]){padding:16px}body:has([data-media]) .card{padding:12px}body:has([data-media]) .row{gap:8px;margin-bottom:10px}.rd-visual img,.rd-visual video{max-height:max(160px,calc(100vh - 280px));max-height:max(160px,calc(100dvh - 280px))}}
 .preview iframe{width:100%;height:75vh;border:0}
 pre{margin:0;padding:16px;overflow:auto;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:75vh;white-space:pre-wrap;word-break:break-word}
 .files{list-style:none;margin:0;padding:0}

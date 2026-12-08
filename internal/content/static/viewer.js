@@ -183,6 +183,369 @@
     form.hidden = false
   }
 
+  // ---- single-file media ----
+  // These controls belong to redrop's file page, never an artifact frame.
+  var preview = doc.querySelectorAll('[data-file-viewer] [data-media]')[0]
+  if (preview) fileMedia(preview)
+
+  function fileMedia(preview) {
+    var card = preview.closest('[data-file-viewer]'), media = preview.querySelector('video,audio,img')
+    var image = media.tagName === 'IMG', video = media.tagName === 'VIDEO'
+    var mode = 'fit', previousFit = 'fit', storageKey = 'redrop-media-mode'
+    var tools = element('div', 'rd-media-tools'), info = doc.getElementById('rd-media-info')
+    var choices = {}, controls = null, stage = preview
+    doc.body.classList.add('rd-file-media')
+    tools.setAttribute('role', 'group')
+    tools.setAttribute('aria-label', 'Media size')
+    card.insertBefore(tools, preview)
+    function element(tag, cls, text) {
+      var e = doc.createElement(tag)
+      if (cls) e.className = cls
+      if (text) e.textContent = text
+      return e
+    }
+    function button(parent, label, text, action) {
+      var b = element('button', '', text)
+      b.type = 'button'
+      b.setAttribute('aria-label', label)
+      b.title = label
+      b.addEventListener('click', action)
+      parent.appendChild(b)
+      return b
+    }
+    function label(b, name, text) {
+      b.setAttribute('aria-label', name)
+      b.title = name
+      if (text) b.textContent = text
+    }
+    function pressed(b, value) { b.setAttribute('aria-pressed', String(value)) }
+    function setMode(value) {
+      mode = value
+      if (value !== 'actual') previousFit = value
+      card.setAttribute('data-media-mode', value)
+      Object.keys(choices).forEach(function (key) { pressed(choices[key], key === value) })
+      if (image) {
+        media.setAttribute('aria-label', mode === 'actual' ? 'Zoom out' : 'Zoom to actual size')
+        pressed(media, mode === 'actual')
+      }
+      stage.scrollLeft = stage.scrollTop = 0
+      try { localStorage.setItem(storageKey, value) } catch { /* Storage is optional. */ }
+      fit()
+    }
+    ;[['fit', 'Fit'], ['actual', 'Actual size'], ['theater', 'Theater']].forEach(function (entry) {
+      choices[entry[0]] = button(tools, entry[1], entry[1], function () { setMode(entry[0]) })
+    })
+    try {
+      var saved = localStorage.getItem(storageKey)
+      if (Object.prototype.hasOwnProperty.call(choices, saved)) mode = saved
+    } catch { /* Render normally when storage is blocked. */ }
+    // CSS provides the no-JS height. Measure the actual wrapped title, mode
+    // row and controls after enhancement, including an older-version banner.
+    function fit() {
+      var bottom = parseFloat(getComputedStyle(doc.body).paddingBottom) + parseFloat(getComputedStyle(card).paddingBottom)
+      var foot = card.querySelector('.foot')
+      if (foot) bottom += foot.getBoundingClientRect().height + parseFloat(getComputedStyle(foot).marginTop)
+      var height = Math.max(160, window.innerHeight - preview.getBoundingClientRect().top - window.scrollY - bottom - 2)
+      preview.style.setProperty('--rd-media-height', height + 'px')
+    }
+    window.addEventListener('resize', fit)
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', fit)
+    if (window.ResizeObserver) {
+      var observer = new ResizeObserver(fit)
+      observer.observe(tools)
+      observer.observe(card.querySelector('.row'))
+    }
+    if (image) {
+      function imageInfo() {
+        if (media.naturalWidth) info.textContent = ' · ' + media.naturalWidth + ' × ' + media.naturalHeight
+        fit()
+      }
+      var drag = null, moved = false
+      function zoom() { setMode(mode === 'actual' ? previousFit : 'actual') }
+      media.tabIndex = 0
+      media.setAttribute('role', 'button')
+      media.draggable = false
+      media.addEventListener('click', function () { if (!moved) zoom() })
+      media.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoom() }
+      })
+      stage.addEventListener('pointerdown', function (e) {
+        moved = false
+        if (mode !== 'actual' || !e.isPrimary || e.button !== 0) return
+        drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop }
+        stage.setPointerCapture(e.pointerId)
+      })
+      stage.addEventListener('pointermove', function (e) {
+        if (!drag) return
+        if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 5) moved = true
+        stage.scrollLeft = drag.left - (e.clientX - drag.x)
+        stage.scrollTop = drag.top - (e.clientY - drag.y)
+      })
+      stage.addEventListener('pointerup', function (e) {
+        // Capturing on the stage retargets click away from the image.
+        if (drag && !moved) zoom()
+        drag = null
+        if (stage.hasPointerCapture(e.pointerId)) stage.releasePointerCapture(e.pointerId)
+      })
+      stage.addEventListener('pointercancel', function () { drag = null; moved = true })
+      media.addEventListener('load', imageInfo)
+      imageInfo()
+      setMode(mode)
+      return
+    }
+
+    var help = element('dialog', 'rd-shortcuts')
+    if (typeof help.showModal !== 'function') { setMode(mode); return }
+    function time(n) {
+      if (!isFinite(n) || n < 0) return '0:00'
+      n = Math.floor(n)
+      var seconds = String(n % 60).padStart(2, '0'), minutes = Math.floor(n / 60)
+      return minutes >= 60 ? Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0') + ':' + seconds : minutes + ':' + seconds
+    }
+    function duration() { return isFinite(media.duration) && media.duration > 0 ? media.duration : 0 }
+    function seek(n) {
+      if (duration()) media.currentTime = Math.min(duration(), Math.max(0, n))
+      wake()
+    }
+    function play() {
+      if (media.paused) {
+        var promise = media.play()
+        if (promise) promise.catch(function () { status.textContent = 'Playback could not start. Try Play again or open the raw file.' })
+      } else media.pause()
+    }
+    var frameRate = 30, measuredFPS = false
+    function step(direction) {
+      media.pause()
+      seek(media.currentTime + direction / frameRate)
+    }
+    function volume(n) {
+      media.volume = Math.max(0, Math.min(1, n))
+      if (media.volume > 0) media.muted = false
+    }
+    function mute() { media.muted = !media.muted }
+    function fullscreen() {
+      var promise
+      if (doc.fullscreenElement) promise = doc.exitFullscreen()
+      else if (preview.requestFullscreen) promise = preview.requestFullscreen()
+      else if (media.webkitEnterFullscreen) { media.webkitEnterFullscreen(); return }
+      if (promise) promise.catch(function () { status.textContent = 'Fullscreen is not available here.' })
+    }
+    preview.classList.add('rd-player')
+    if (video) {
+      stage = element('div', 'rd-stage')
+      preview.insertBefore(stage, media)
+      stage.appendChild(media)
+      media.addEventListener('click', play)
+    }
+    controls = element('div', 'rd-controls')
+    controls.setAttribute('role', 'group')
+    controls.setAttribute('aria-label', 'Playback controls')
+    var timeline = element('div', 'rd-timeline'), buffered = element('div', 'rd-buffered')
+    var seekBar = element('input', 'rd-seek'), tooltip = element('output', 'rd-seek-tip')
+    seekBar.type = 'range'
+    seekBar.min = '0'; seekBar.max = '100'; seekBar.step = '0.01'; seekBar.value = '0'
+    seekBar.setAttribute('aria-label', 'Seek')
+    tooltip.hidden = true
+    timeline.appendChild(buffered)
+    timeline.appendChild(seekBar)
+    timeline.appendChild(tooltip)
+    controls.appendChild(timeline)
+    var transport = element('div', 'rd-transport'), extra = element('div', 'rd-extra')
+    var playButton = button(transport, 'Play', '▶', play)
+    var clock = element('span', 'rd-clock', '0:00 / 0:00')
+    transport.appendChild(clock)
+    var muteButton = button(transport, 'Mute', 'Sound', mute)
+    var volumeBar = element('input', 'rd-volume')
+    volumeBar.type = 'range'; volumeBar.min = '0'; volumeBar.max = '1'; volumeBar.step = '0.05'; volumeBar.value = String(media.volume)
+    volumeBar.setAttribute('aria-label', 'Volume')
+    volumeBar.addEventListener('input', function () { volume(Number(volumeBar.value)) })
+    transport.appendChild(volumeBar)
+    var speed = element('select', 'rd-speed')
+    speed.setAttribute('aria-label', 'Playback speed')
+    ;[0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].forEach(function (rate) {
+      var option = element('option', '', rate + '×')
+      option.value = String(rate); option.selected = rate === 1
+      speed.appendChild(option)
+    })
+    speed.addEventListener('change', function () { media.playbackRate = Number(speed.value) })
+    extra.appendChild(speed)
+    var loopButton = button(extra, 'Loop', 'Loop', function () { media.loop = !media.loop; pressed(loopButton, media.loop) })
+    pressed(loopButton, media.loop)
+    if (video) {
+      button(extra, 'Previous frame', '‹|', function () { step(-1) })
+      button(extra, 'Next frame', '|›', function () { step(1) })
+      if (doc.pictureInPictureEnabled && media.requestPictureInPicture) {
+        var pip = button(extra, 'Picture in picture', 'PiP', function () {
+          var promise = doc.pictureInPictureElement ? doc.exitPictureInPicture() : media.requestPictureInPicture()
+          promise.catch(function () { status.textContent = 'Picture in picture is not available here.' })
+        })
+        media.addEventListener('enterpictureinpicture', function () { pressed(pip, true) })
+        media.addEventListener('leavepictureinpicture', function () { pressed(pip, false) })
+        pressed(pip, false)
+      }
+      if (doc.fullscreenEnabled || media.webkitEnterFullscreen) {
+        var full = button(extra, 'Enter fullscreen', '', fullscreen)
+        var icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        icon.setAttribute('viewBox', '0 0 24 24')
+        icon.setAttribute('width', '20'); icon.setAttribute('height', '20')
+        icon.setAttribute('aria-hidden', 'true')
+        var path = doc.createElementNS('http://www.w3.org/2000/svg', 'path')
+        path.setAttribute('d', 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5')
+        path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '2')
+        icon.appendChild(path); full.appendChild(icon)
+        doc.addEventListener('fullscreenchange', function () {
+          label(full, doc.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen')
+          pressed(full, !!doc.fullscreenElement)
+          fit()
+        })
+      }
+    }
+    help.setAttribute('aria-labelledby', 'rd-shortcuts-title')
+    var helpTitle = element('h2', '', 'Keyboard shortcuts')
+    helpTitle.id = 'rd-shortcuts-title'
+    help.appendChild(helpTitle)
+    var helpText = element('p', '', 'Space / K: play or pause\nJ / L: back or forward 10 seconds\n← / →: back or forward 5 seconds\n↑ / ↓: volume\nM: mute\n0–9: seek to 0–90%\nT: theater\n?: shortcuts\nEsc: close')
+    if (video) helpText.textContent += '\n, / .: previous or next frame (30 fps fallback)\nF: fullscreen'
+    help.appendChild(helpText)
+    var closeHelp = button(help, 'Close shortcuts', 'Close', function () { help.close() })
+    var helpButton = button(tools, 'Keyboard shortcuts', '?', toggleHelp)
+    helpButton.className = 'rd-help-button'
+    function toggleHelp() { if (help.open) help.close(); else { help.showModal(); closeHelp.focus() } }
+    preview.appendChild(help)
+    controls.appendChild(transport)
+    controls.appendChild(extra)
+    preview.appendChild(controls)
+    var status = element('div', 'rd-media-status')
+    status.setAttribute('role', 'status')
+    preview.after(status)
+    var hideTimer = 0
+    function wake() {
+      clearTimeout(hideTimer)
+      preview.classList.remove('rd-controls-hidden')
+      if (video && !media.paused) hideTimer = setTimeout(function () {
+        if (!controls.contains(doc.activeElement) && !help.open) preview.classList.add('rd-controls-hidden')
+      }, 2500)
+    }
+    preview.addEventListener('pointermove', wake)
+    preview.addEventListener('pointerdown', wake)
+    preview.addEventListener('focusin', wake)
+    preview.addEventListener('focusout', wake)
+    media.addEventListener('play', function () { status.textContent = ''; update(); wake() })
+    media.addEventListener('pause', function () { update(); wake() })
+    media.addEventListener('ended', function () { update(); wake() })
+    media.addEventListener('error', function () { status.textContent = 'This media could not be played. Try Open raw or Download.'; wake() })
+    var scrubbing = false
+    seekBar.addEventListener('pointerdown', function () { scrubbing = true })
+    seekBar.addEventListener('pointercancel', function () { scrubbing = false })
+    window.addEventListener('pointerup', function () { scrubbing = false })
+    seekBar.addEventListener('input', function () { seek(Number(seekBar.value)); update() })
+    timeline.addEventListener('pointermove', function (e) {
+      if (!duration()) return
+      var rect = seekBar.getBoundingClientRect(), ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+      tooltip.textContent = time(ratio * duration())
+      tooltip.style.left = Math.max(24, Math.min(rect.width - 24, ratio * rect.width)) + 'px'
+      tooltip.hidden = false
+    })
+    timeline.addEventListener('pointerleave', function () { tooltip.hidden = true })
+    function update() {
+      var total = duration(), current = media.currentTime || 0
+      seekBar.disabled = !total
+      seekBar.max = String(total || 100)
+      if (!scrubbing) seekBar.value = String(current)
+      seekBar.setAttribute('aria-valuenow', String(current))
+      seekBar.setAttribute('aria-valuetext', time(current) + ' of ' + time(total))
+      clock.textContent = time(current) + ' / ' + time(total)
+      label(playButton, media.paused ? 'Play' : 'Pause', media.paused ? '▶' : 'Ⅱ')
+      pressed(muteButton, media.muted)
+      label(muteButton, media.muted ? 'Unmute' : 'Mute', media.muted ? 'Muted' : 'Sound')
+      volumeBar.value = String(media.muted ? 0 : media.volume)
+      volumeBar.setAttribute('aria-valuenow', volumeBar.value)
+      volumeBar.setAttribute('aria-valuetext', Math.round(Number(volumeBar.value) * 100) + '%')
+      speed.value = String(media.playbackRate)
+    }
+    function progress() {
+      // Render each buffered island, not a misleading single contiguous bar.
+      buffered.replaceChildren()
+      if (!duration()) return
+      for (var i = 0; i < media.buffered.length; i++) {
+        var range = element('span')
+        range.style.left = (media.buffered.start(i) / duration() * 100) + '%'
+        range.style.width = ((media.buffered.end(i) - media.buffered.start(i)) / duration() * 100) + '%'
+        buffered.appendChild(range)
+      }
+    }
+    function metadata() {
+      info.textContent = (video && media.videoWidth ? ' · ' + media.videoWidth + ' × ' + media.videoHeight : '') + (duration() ? ' · ' + time(duration()) : '') + (measuredFPS ? ' · ' + Math.round(frameRate * 10) / 10 + ' fps' : '')
+      update(); progress(); fit()
+    }
+    ;['timeupdate', 'volumechange', 'ratechange', 'seeked'].forEach(function (name) { media.addEventListener(name, update) })
+    ;['loadedmetadata', 'durationchange', 'resize'].forEach(function (name) { media.addEventListener(name, metadata) })
+    media.addEventListener('progress', progress)
+    // A bounded sample of consecutive decoded frames costs no polling or
+    // metadata fetch. Do not report a rate for irregular/variable-rate media.
+    if (video && media.requestVideoFrameCallback) {
+      var frameCallback = 0, lastFrame = null, samples = [], sampled = 0
+      function sampleFrame(now, data) {
+        frameCallback = 0
+        if (media.paused || sampled >= 12 || measuredFPS) return
+        sampled++
+        if (lastFrame && data.presentedFrames > lastFrame.presentedFrames) {
+          var delta = (data.mediaTime - lastFrame.mediaTime) / (data.presentedFrames - lastFrame.presentedFrames)
+          if (delta > 1 / 121 && delta < 1 / 4) samples.push(1 / delta)
+          else samples = []
+        }
+        lastFrame = data
+        if (samples.length >= 6 && Math.max.apply(null, samples) - Math.min.apply(null, samples) < 0.1) {
+          frameRate = samples.reduce(function (sum, n) { return sum + n }, 0) / samples.length
+          measuredFPS = true
+          metadata()
+          return
+        }
+        if (sampled < 12) frameCallback = media.requestVideoFrameCallback(sampleFrame)
+      }
+      media.addEventListener('play', function () {
+        if (!frameCallback && !measuredFPS && sampled < 12) frameCallback = media.requestVideoFrameCallback(sampleFrame)
+      })
+      media.addEventListener('pause', function () {
+        if (frameCallback && media.cancelVideoFrameCallback) media.cancelVideoFrameCallback(frameCallback)
+        frameCallback = 0; lastFrame = null; samples = []
+      })
+      media.addEventListener('seeking', function () { lastFrame = null; samples = [] })
+    }
+    doc.addEventListener('keydown', function (e) {
+      if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return
+      var target = e.target
+      if (target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return
+      if (help.open) { if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); help.close() }; return }
+      if (panel && panel.matches(':popover-open')) return
+      // Keep native Space/Enter activation on focused buttons and links.
+      if ((e.key === ' ' || e.key === 'Enter') && target.closest('button,a')) return
+      var key = e.key.toLowerCase(), handled = true
+      if (e.repeat && (key === 'k' || key === ' ' || key === 'f' || key === 'm' || key === 't' || key === '?')) { e.preventDefault(); return }
+      switch (key) {
+        case ' ': case 'k': play(); break
+        case 'j': seek(media.currentTime - 10); break
+        case 'l': seek(media.currentTime + 10); break
+        case 'arrowleft': seek(media.currentTime - 5); break
+        case 'arrowright': seek(media.currentTime + 5); break
+        case 'arrowup': volume(media.volume + 0.05); break
+        case 'arrowdown': volume(media.volume - 0.05); break
+        case 'm': mute(); break
+        case ',': if (video) step(-1); else handled = false; break
+        case '.': if (video) step(1); else handled = false; break
+        case 'f': if (video) fullscreen(); else handled = false; break
+        case 't': setMode(mode === 'theater' ? 'fit' : 'theater'); break
+        case '?': toggleHelp(); break
+        default: if (/^[0-9]$/.test(key)) seek(duration() * Number(key) / 10); else handled = false
+      }
+      if (handled) { e.preventDefault(); wake() }
+    })
+    // Remove native controls only after the complete replacement is attached.
+    media.controls = false
+    setMode(mode)
+    metadata()
+  }
+
   // ---- the address bar follows the frame ----
   // The frame is on this origin, so its location is read directly after
   // every load and every same-document URL change inside it (a fragment,

@@ -205,7 +205,11 @@ func (p *pages) fileViewer(w http.ResponseWriter, sh *sharing.Service, f *store.
 			d.Text, d.Truncated = text, truncated
 		}
 	}
-	csp := p.csp
+	directives := p.pageDirectives
+	if feedback {
+		directives = append(directives[:len(directives):len(directives)], feedbackConnect(self))
+	}
+	csp := pagePolicy(self, "'unsafe-inline'", directives...)
 	if info != nil {
 		// The file page lives at "/" only; its version links point there.
 		panel := panelFor(*info, &url.URL{Path: "/"})
@@ -215,11 +219,6 @@ func (p *pages) fileViewer(w http.ResponseWriter, sh *sharing.Service, f *store.
 		if info.Version != info.Current {
 			d.OldVersion = info.Version
 		}
-		directives := p.pageDirectives
-		if feedback {
-			directives = append(directives[:len(directives):len(directives)], feedbackConnect(self))
-		}
-		csp = pagePolicy(self, "'unsafe-inline'", directives...)
 	}
 	p.renderWithCSP(w, http.StatusOK, "file.html", f.Path, artifactIcons, d, csp)
 }
