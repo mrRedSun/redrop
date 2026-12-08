@@ -193,9 +193,14 @@ func mimeType(t string) string {
 	return "text/javascript; charset=utf-8"
 }
 
-// workerEdges are the module imports a worker loads under its own response
-// policy: static and lazy, never stylesheets or other workers.
+// workerEdges are the module imports a worker may load: static and lazy,
+// never stylesheets or other workers. Its response policy lists them all,
+// whichever policy a browser applies to static imports.
 func workerEdges(r record) [][]string { return [][]string{r.Imports, r.DynamicImports} }
+
+// staticEdges are a module's static imports: a module worker's static graph
+// is fetched as worker requests under the starting page's worker-src.
+func staticEdges(r record) [][]string { return [][]string{r.Imports} }
 
 // edges selects which dependency lists a walk follows.
 type edges func(record) [][]string

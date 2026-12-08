@@ -184,7 +184,7 @@ func TestManifestDependencyClosure(t *testing.T) {
 		CSS:     []string{"/__redrop/assets/page-12345678.css"},
 		Scripts: []string{"/__redrop/assets/lazy-12345678.js", "/__redrop/assets/page-12345678.js"},
 		Styles:  []string{"/__redrop/assets/lazy-12345678.css", "/__redrop/assets/page-12345678.css"},
-		Workers: []string{"/__redrop/assets/worker-12345678.js"},
+		Workers: []string{"/__redrop/assets/grammar-12345678.js", "/__redrop/assets/worker-12345678.js"},
 	}
 	if got := a.Entry("page"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("closure and tags:\n got %+v\nwant %+v", got, want)
@@ -203,7 +203,9 @@ func TestWorkerPolicy(t *testing.T) {
 	if worker != "/__redrop/assets/highlight-worker-12345678.js" || a.Worker(ui.MarkdownWorker) != "/__redrop/assets/markdown-worker-12345678.js" {
 		t.Fatal(worker)
 	}
-	if got := a.Entry(ui.BrowseEntry).Workers; !reflect.DeepEqual(got, []string{worker, a.Worker(ui.MarkdownWorker)}) {
+	// Each worker and its static imports, which browsers check against the
+	// page's worker-src; not its lazy grammar chunk.
+	if got := a.Entry(ui.BrowseEntry).Workers; !reflect.DeepEqual(got, []string{worker, a.Worker(ui.MarkdownWorker), "/__redrop/assets/policy-12345678.js"}) {
 		t.Fatalf("browse worker-src %v", got)
 	}
 	for _, name := range []string{ui.PageEntry, ui.FrameEntry, ui.FileEntry} {

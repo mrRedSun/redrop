@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"sort"
 )
 
@@ -157,7 +158,10 @@ type Entry struct {
 	CSS     []string // stylesheets loaded with the entry
 	Scripts []string // script-src: the entry, its imports and lazy chunks
 	Styles  []string // style-src: every stylesheet any of those can load
-	Workers []string // worker-src: the dedicated workers the entry starts
+	// Workers is worker-src: the dedicated workers the entry starts and their
+	// static imports. A module worker's static imports are fetched with the
+	// page's policy as worker requests; its dynamic imports, with its own.
+	Workers []string
 }
 
 // Entry returns the named entry's tags and policy sources. Entry names are
@@ -177,9 +181,13 @@ func (a *Assets) Entry(name string) Entry {
 	a.manifest.walk(file, allEdges, func(file string, r record) bool {
 		switch r.Type {
 		case typeWorker:
-			// A worker's own imports are limited by its response policy,
-			// not the document's script-src.
-			e.Workers = append(e.Workers, assetURL(file))
+			// A worker's imports are never the document's scripts: its
+			// static module graph is worker-src, and its lazy chunks are
+			// limited by its own response policy.
+			a.manifest.walk(file, staticEdges, func(dep string, _ record) bool {
+				e.Workers = append(e.Workers, assetURL(dep))
+				return true
+			})
 			return false
 		case typeStyle:
 			e.Styles = append(e.Styles, assetURL(file))
@@ -188,7 +196,8 @@ func (a *Assets) Entry(name string) Entry {
 		}
 		return true
 	})
-	for _, list := range [][]string{e.CSS, e.Scripts, e.Styles, e.Workers} {
+	e.Workers = slices.Compact(slices.Sorted(slices.Values(e.Workers)))
+	for _, list := range [][]string{e.CSS, e.Scripts, e.Styles} {
 		sort.Strings(list)
 	}
 	return e
