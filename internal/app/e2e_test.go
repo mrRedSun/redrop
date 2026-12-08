@@ -890,8 +890,13 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 	if r.Header.Get("Cache-Control") != "no-store" || !strings.Contains(b, `data-app="http://app.test"`) || !strings.Contains(b, `<script src="/__redrop/e2e-intake.js"></script>`) {
 		t.Fatalf("helper: %v %s", r.Header, b)
 	}
-	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src http://"+slug+".content.test/__redrop/e2e-intake.js;") || !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(csp, "unsafe") {
-		t.Fatalf("helper CSP %q", csp)
+	helperStyle := b[strings.Index(b, "<style>")+len("<style>") : strings.Index(b, "</style>")]
+	helperSum := sha256.Sum256([]byte(helperStyle))
+	helperPolicy := "default-src 'none'; script-src http://" + slug + ".content.test/__redrop/e2e-intake.js; style-src 'sha256-" + base64.StdEncoding.EncodeToString(helperSum[:]) + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	// Compare the whole allowlist and style hash. A word slug may contain
+	// "unsafe", which is not an unsafe CSP keyword inside an exact URL.
+	if csp := r.Header.Get("Content-Security-Policy"); csp != helperPolicy {
+		t.Fatalf("helper CSP %q, want %q", csp, helperPolicy)
 	}
 	for _, leak := range []string{a.ID, "Plans title", a.E2EKeyCheck, "password"} {
 		if strings.Contains(b, leak) {
