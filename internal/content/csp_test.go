@@ -83,6 +83,8 @@ func TestPageProfiles(t *testing.T) {
 	}{
 		{"apex", "usercontent.example", "/", false, 200,
 			"default-src 'none'; script-src " + asset(apex, "page-12345678.js") + "; style-src " + asset(apex, "card-12345678.css") + "; img-src 'self'; " + tail + embed},
+		{"apex miss", "usercontent.example", "/__redrop/missing", false, 404,
+			"default-src 'none'; style-src " + asset(apex, "card-12345678.css") + "; img-src 'self'; " + tail + embed},
 		// Misses name no host: one artifact-host source with the exact path.
 		{"artifact host miss", "zzzzzzzzzzzzzzzzzzzzzzzzzz.usercontent.example", "/", true, 404,
 			"default-src 'none'; style-src " + asset("https://*.usercontent.example", "card-12345678.css") + "; img-src 'self'; " + tail + embed},

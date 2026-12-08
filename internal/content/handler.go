@@ -294,9 +294,10 @@ func redirect(w http.ResponseWriter, r *http.Request, ref string, code int) {
 }
 
 // isServiceWorkerScript reports a request for a service worker's script
-// (registration or update check).
+// (registration or update check). Header values compare case-insensitively,
+// so a client that re-cases them cannot slip past the ban.
 func isServiceWorkerScript(r *http.Request) bool {
-	return r.Header.Get("Sec-Fetch-Dest") == "serviceworker" || r.Header.Get("Service-Worker") == "script"
+	return strings.EqualFold(r.Header.Get("Sec-Fetch-Dest"), "serviceworker") || strings.EqualFold(r.Header.Get("Service-Worker"), "script")
 }
 
 // serveShareAsset answers every request below ui.Prefix, on every content
@@ -752,8 +753,15 @@ func safeNext(p string) string {
 }
 
 // serveApex answers the bare content domain: landing page, robots,
-// security.txt, installers.
+// security.txt, installers. redrop's reserved space is answered earlier
+// (assets, icons, viewer scripts); anything else in it, such as
+// "/__redrop//assets/x" or a dot segment, is the uniform not found page,
+// never the installers' mux, which would redirect it to a cleaned path.
 func (h *Handler) serveApex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/"+api.ReservedPrefix || strings.HasPrefix(r.URL.Path, reservedPrefix) {
+		h.notFound(w, r)
+		return
+	}
 	switch r.URL.Path {
 	case "/":
 		h.pages.apex(w)
