@@ -546,10 +546,29 @@ index page or SPA fallback.
   no literal `%HH` in a name. A stored file whose name the helper refuses is
   listed with a raw link only. A directory named without its slash
   redirects to it, keeping the query and, in the browser, the fragment.
+* **Who may browse.** The code browser shows every stored name, so it is open
+  only where names are not secret already. A snapshot that is a single file
+  (an `html` or `file` version), or a bundle whose root `/` is a directory
+  listing (no entry, or an entry that is not stored), is always browsable:
+  the listing shows those names anyway. A bundle with an entry page (a site
+  with `index.html` or `--entry`) is closed: its files that no page links to
+  (source maps, config backups, `.env`) stay undiscoverable. Its owner may
+  open it with the per-artifact setting **Allow browsing files**
+  (`browse_files` in the API and database, `--browse-files` /
+  `--no-browse-files` on `share`, `update` and `set`; off by default and for
+  every artifact that existed before it). The rule is decided per request
+  for the snapshot shown (`sharing.BrowseOpen`), so a change applies at once
+  to every version, and an older listing version stays browsable while a
+  newer site version is closed. A closed snapshot answers browse pages,
+  README previews, `?redrop-format=tree` and the source stream with the
+  uniform miss, and no page links "Browse files". End-to-end encrypted
+  artifacts and tunnels refuse the setting.
 * **Access.** Both routes run after the same artifact decision as content:
   end-to-end encrypted artifacts, tunnels, unknown or unavailable links,
-  malformed paths, missing files and directories, bad cursors and closed or
-  malformed versions all get the uniform miss. `redrop-version=N` follows
+  snapshots closed to browsing, malformed paths, missing files and
+  directories, bad cursors and closed or malformed versions all get the
+  uniform miss. A gated link shows its gate before any of these, so a closed
+  code browser looks the same as an open one until the link is unlocked. `redrop-version=N` follows
   `?redrop-version` on artifact pages: the current version, or an older one
   while viewers may open older versions. A gated link shows its gate to a
   document request; *Open* returns to the browse view (the gate's `next`
@@ -570,8 +589,8 @@ index page or SPA fallback.
   DOM exactly (a CR is written as `&#13;`), so copied text matches the file.
   A README below a listing is `README.md`, else the bytewise-first
   `readme.md` ignoring ASCII case, else `README.txt`, as escaped source.
-  Bundle listings without an index and bundle viewer panels link
-  "Browse files". The info panel appears as on file pages; feedback from a
+  Bundle listings and bundle viewer panels link "Browse files" when the
+  snapshot is browsable. The info panel appears as on file pages; feedback from a
   browse view is filed against the artifact path it shows.
 * **Source endpoint.** `text/plain; charset=utf-8`, `nosniff`,
   `Cache-Control: private, no-cache`, `Content-Security-Policy:
@@ -602,7 +621,12 @@ index page or SPA fallback.
   The page always holds the escaped source; the script replaces it with a
   rendering parsed by the `markdown` worker (raw HTML off, 512 KiB, 50,000
   nodes, 500 ms after ready) and sanitized with DOMPurify before
-  insertion. Links resolve within the snapshot to browse views that keep
+  insertion. The rendered HTML may be at most 8 characters per source
+  character plus 64 Ki characters, checked in the worker, again when the
+  page decodes its reply and, against the budget of a 512 KiB source,
+  before the sanitizer parses it: one long reference URL repeated by many
+  short references would otherwise turn a small source into megabytes of
+  HTML. Over the bound the escaped source stays. Links resolve within the snapshot to browse views that keep
   the version; images show only when they name an image file of the same
   snapshot (the page lists up to 1,000); external images and active schemes
   are dropped. A `#L` fragment keeps the source view.
