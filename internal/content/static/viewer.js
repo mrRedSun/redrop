@@ -193,10 +193,12 @@
     var image = media.tagName === 'IMG', video = media.tagName === 'VIDEO'
     var mode = 'fit', previousFit = 'fit', storageKey = 'redrop-media-mode'
     var tools = element('div', 'rd-media-tools'), info = doc.getElementById('rd-media-info')
+    var sizes = element('div', 'rd-size-options')
     var choices = {}, controls = null, stage = preview
     doc.body.classList.add('rd-file-media')
-    tools.setAttribute('role', 'group')
-    tools.setAttribute('aria-label', 'Media size')
+    sizes.setAttribute('role', 'group')
+    sizes.setAttribute('aria-label', 'Media size')
+    tools.appendChild(sizes)
     card.insertBefore(tools, preview)
     function element(tag, cls, text) {
       var e = doc.createElement(tag)
@@ -213,10 +215,31 @@
       parent.appendChild(b)
       return b
     }
-    function label(b, name, text) {
+    function label(b, name, icon, shortcut) {
       b.setAttribute('aria-label', name)
-      b.title = name
-      if (text) b.textContent = text
+      b.title = name + (shortcut ? ' (' + shortcut + ')' : '')
+      if (b.getAttribute('data-icon') === icon) return
+      var svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('viewBox', '0 0 24 24')
+      svg.setAttribute('width', '20'); svg.setAttribute('height', '20')
+      svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false')
+      svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor')
+      svg.setAttribute('stroke-width', '1.8')
+      svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round')
+      Object.keys(icons[icon]).forEach(function (kind) {
+        var path = doc.createElementNS('http://www.w3.org/2000/svg', 'path')
+        path.setAttribute('d', icons[icon][kind])
+        if (kind === 'fill') { path.setAttribute('fill', 'currentColor'); path.setAttribute('stroke', 'none') }
+        svg.appendChild(path)
+      })
+      b.replaceChildren(svg)
+      b.setAttribute('data-icon', icon)
+    }
+    function iconButton(parent, name, icon, shortcut, action) {
+      var b = button(parent, name, '', action)
+      b.className = 'rd-icon-button'
+      label(b, name, icon, shortcut)
+      return b
     }
     function pressed(b, value) { b.setAttribute('aria-pressed', String(value)) }
     function setMode(value) {
@@ -233,8 +256,9 @@
       fit()
     }
     ;[['fit', 'Fit'], ['actual', 'Actual size'], ['theater', 'Theater']].forEach(function (entry) {
-      choices[entry[0]] = button(tools, entry[1], entry[1], function () { setMode(entry[0]) })
+      choices[entry[0]] = button(sizes, entry[1], entry[1], function () { setMode(entry[0]) })
     })
+    choices.theater.title = 'Theater (T)'
     try {
       var saved = localStorage.getItem(storageKey)
       if (Object.prototype.hasOwnProperty.call(choices, saved)) mode = saved
@@ -296,6 +320,19 @@
 
     var help = element('dialog', 'rd-shortcuts')
     if (typeof help.showModal !== 'function') { setMode(mode); return }
+    var icons = {
+      play: { fill: 'M8 5v14l11-7Z' },
+      pause: { fill: 'M6 5h4v14H6ZM14 5h4v14h-4Z' },
+      sound: { line: 'M11 4 6 8H3v8h3l5 4ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14' },
+      muted: { line: 'M11 4 6 8H3v8h3l5 4ZM16 9l6 6M22 9l-6 6' },
+      previous: { fill: 'M18 5 7 12l11 7Z', line: 'M5 5v14' },
+      next: { fill: 'M6 5v14l11-7Z', line: 'M19 5v14' },
+      loop: { line: 'M17 2l4 4-4 4M21 6H7a4 4 0 0 0-4 4M7 22l-4-4 4-4M3 18h14a4 4 0 0 0 4-4' },
+      pip: { line: 'M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z', fill: 'M12 12h6v6h-6Z' },
+      fullscreen: { line: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5' },
+      exitFullscreen: { line: 'M3 8h5V3M21 8h-5V3M8 21v-5H3M16 21v-5h5' },
+      help: { line: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9.1 8a3 3 0 0 1 5.8 1c0 2-3 3-3 3v1M12 17h.01' },
+    }
     function time(n) {
       if (!isFinite(n) || n < 0) return '0:00'
       n = Math.floor(n)
@@ -351,10 +388,10 @@
     timeline.appendChild(tooltip)
     controls.appendChild(timeline)
     var transport = element('div', 'rd-transport'), extra = element('div', 'rd-extra')
-    var playButton = button(transport, 'Play', '▶', play)
+    var playButton = iconButton(transport, 'Play', 'play', 'Space / K', play)
     var clock = element('span', 'rd-clock', '0:00 / 0:00')
     transport.appendChild(clock)
-    var muteButton = button(transport, 'Mute', 'Sound', mute)
+    var muteButton = iconButton(transport, 'Mute', 'sound', 'M', mute)
     var volumeBar = element('input', 'rd-volume')
     volumeBar.type = 'range'; volumeBar.min = '0'; volumeBar.max = '1'; volumeBar.step = '0.05'; volumeBar.value = String(media.volume)
     volumeBar.setAttribute('aria-label', 'Volume')
@@ -362,6 +399,7 @@
     transport.appendChild(volumeBar)
     var speed = element('select', 'rd-speed')
     speed.setAttribute('aria-label', 'Playback speed')
+    speed.title = 'Playback speed'
     ;[0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].forEach(function (rate) {
       var option = element('option', '', rate + '×')
       option.value = String(rate); option.selected = rate === 1
@@ -369,13 +407,13 @@
     })
     speed.addEventListener('change', function () { media.playbackRate = Number(speed.value) })
     extra.appendChild(speed)
-    var loopButton = button(extra, 'Loop', 'Loop', function () { media.loop = !media.loop; pressed(loopButton, media.loop) })
+    var loopButton = iconButton(extra, 'Loop', 'loop', '', function () { media.loop = !media.loop; pressed(loopButton, media.loop) })
     pressed(loopButton, media.loop)
     if (video) {
-      button(extra, 'Previous frame', '‹|', function () { step(-1) })
-      button(extra, 'Next frame', '|›', function () { step(1) })
+      iconButton(extra, 'Previous frame', 'previous', ',', function () { step(-1) })
+      iconButton(extra, 'Next frame', 'next', '.', function () { step(1) })
       if (doc.pictureInPictureEnabled && media.requestPictureInPicture) {
-        var pip = button(extra, 'Picture in picture', 'PiP', function () {
+        var pip = iconButton(extra, 'Picture in picture', 'pip', '', function () {
           var promise = doc.pictureInPictureElement ? doc.exitPictureInPicture() : media.requestPictureInPicture()
           promise.catch(function () { status.textContent = 'Picture in picture is not available here.' })
         })
@@ -384,17 +422,9 @@
         pressed(pip, false)
       }
       if (doc.fullscreenEnabled || media.webkitEnterFullscreen) {
-        var full = button(extra, 'Enter fullscreen', '', fullscreen)
-        var icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
-        icon.setAttribute('viewBox', '0 0 24 24')
-        icon.setAttribute('width', '20'); icon.setAttribute('height', '20')
-        icon.setAttribute('aria-hidden', 'true')
-        var path = doc.createElementNS('http://www.w3.org/2000/svg', 'path')
-        path.setAttribute('d', 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5')
-        path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '2')
-        icon.appendChild(path); full.appendChild(icon)
+        var full = iconButton(extra, 'Enter fullscreen', 'fullscreen', 'F', fullscreen)
         doc.addEventListener('fullscreenchange', function () {
-          label(full, doc.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen')
+          label(full, doc.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen', doc.fullscreenElement ? 'exitFullscreen' : 'fullscreen', 'F')
           pressed(full, !!doc.fullscreenElement)
           fit()
         })
@@ -408,8 +438,8 @@
     if (video) helpText.textContent += '\n, / .: previous or next frame (30 fps fallback)\nF: fullscreen'
     help.appendChild(helpText)
     var closeHelp = button(help, 'Close shortcuts', 'Close', function () { help.close() })
-    var helpButton = button(tools, 'Keyboard shortcuts', '?', toggleHelp)
-    helpButton.className = 'rd-help-button'
+    var helpButton = iconButton(tools, 'Keyboard shortcuts', 'help', '?', toggleHelp)
+    helpButton.classList.add('rd-help-button')
     function toggleHelp() { if (help.open) help.close(); else { help.showModal(); closeHelp.focus() } }
     preview.appendChild(help)
     controls.appendChild(transport)
@@ -455,9 +485,10 @@
       seekBar.setAttribute('aria-valuenow', String(current))
       seekBar.setAttribute('aria-valuetext', time(current) + ' of ' + time(total))
       clock.textContent = time(current) + ' / ' + time(total)
-      label(playButton, media.paused ? 'Play' : 'Pause', media.paused ? '▶' : 'Ⅱ')
+      label(playButton, media.paused ? 'Play' : 'Pause', media.paused ? 'play' : 'pause', 'Space / K')
       pressed(muteButton, media.muted)
-      label(muteButton, media.muted ? 'Unmute' : 'Mute', media.muted ? 'Muted' : 'Sound')
+      label(muteButton, media.muted ? 'Unmute' : 'Mute', media.muted || media.volume === 0 ? 'muted' : 'sound', 'M')
+      timeline.style.setProperty('--rd-played', (total ? Math.min(100, Math.max(0, current / total * 100)) : 0) + '%')
       volumeBar.value = String(media.muted ? 0 : media.volume)
       volumeBar.setAttribute('aria-valuenow', volumeBar.value)
       volumeBar.setAttribute('aria-valuetext', Math.round(Number(volumeBar.value) * 100) + '%')
