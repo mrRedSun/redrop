@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import { BUDGET, closure, dist, manifest } from './share-build.mjs'
-import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, lazyStyles, stylesOf } from './share-rules.mjs'
+import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, lazyStyles, stylesOf } from './share-rules.ts'
 
 // Text no share script may contain: remote code, the dashboard API, bundled
 // packages, source maps or eval-dependent code.

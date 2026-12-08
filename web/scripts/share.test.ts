@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { build } from 'vite'
 import { launchOptions } from './browser-launch.ts'
 import { assertShareModules } from './share-graph.ts'
-import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, lazyStyles } from './share-rules.mjs'
+import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, lazyStyles, type AssetRecord, type Manifest } from './share-rules.ts'
 import { toggleTheme } from '../share/theme.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -69,9 +69,9 @@ test('share stylesheets may not reference remote, protocol-relative or imported 
 })
 
 test('a lazy chunk carrying CSS is reported, eager CSS is not', () => {
-  const record = (more = {}) => ({ type: 'script', imports: [], dynamicImports: [], css: [], workers: [], ...more })
-  const style = { type: 'style', imports: [], dynamicImports: [], css: [], workers: [] }
-  const manifest = {
+  const record = (more: Partial<AssetRecord> = {}): AssetRecord => ({ type: 'script', imports: [], dynamicImports: [], css: [], workers: [], ...more })
+  const style: AssetRecord = { type: 'style', imports: [], dynamicImports: [], css: [], workers: [] }
+  const manifest: Manifest = {
     assets: {
       'assets/entry.js': record({ css: ['assets/entry.css'], dynamicImports: ['assets/lazy.js'] }),
       'assets/lazy.js': record({ imports: ['assets/shared.js'] }),
@@ -81,7 +81,7 @@ test('a lazy chunk carrying CSS is reported, eager CSS is not', () => {
     },
   }
   assert.deepEqual(lazyStyles(manifest, 'assets/entry.js'), ['assets/lazy.css'])
-  manifest.assets['assets/shared.js'].css = ['assets/entry.css']
+  manifest.assets['assets/shared.js']!.css = ['assets/entry.css']
   assert.deepEqual(lazyStyles(manifest, 'assets/entry.js'), [])
 })
 
