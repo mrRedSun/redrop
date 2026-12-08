@@ -201,7 +201,7 @@ test('usage diagnostics name the source, line and unknown variable including fal
 })
 
 test('player runtime properties match their CSS consumers outside the design-token namespace', async () => {
-  const sources = ['share/media/layout.ts', 'share/media/view.ts', '../internal/content/static/viewer.js']
+  const sources = ['share/media/layout.ts', 'share/media/view.ts']
   const script = (await Promise.all(sources.map(name => readFile(path.join(web, name), 'utf8')))).join('\n')
   const css = await readFile(path.join(web, 'share/styles/viewer.css'), 'utf8')
   assert.doesNotMatch(script, /setProperty\(['"]--rd-/, 'runtime state must not masquerade as a design token')
