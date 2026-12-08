@@ -230,7 +230,7 @@ func TestBrowseDirectory(t *testing.T) {
 	}
 	csp := w.Header().Get("Content-Security-Policy")
 	self := "https://" + f.artifact("code").Slug + ".usercontent.example"
-	if got := directiveOf(csp, "worker-src"); strings.Join(got, " ") != self+"/__redrop/assets/highlight-worker-12345678.js "+self+"/__redrop/assets/markdown-worker-12345678.js" {
+	if got := directiveOf(csp, "worker-src"); strings.Join(got, " ") != self+"/__redrop/assets/highlight-worker-12345678.js "+self+"/__redrop/assets/markdown-worker-12345678.js "+self+"/__redrop/assets/policy-12345678.js" {
 		t.Fatalf("worker-src %v", got)
 	}
 	if got := directiveOf(csp, "script-src"); strings.Join(got, " ") != self+"/__redrop/assets/browse-12345678.js "+self+"/__redrop/assets/panel-12345678.js "+self+"/__redrop/assets/render-12345678.js" {

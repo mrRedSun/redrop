@@ -1,4 +1,4 @@
-{{define "icon"}}<svg class="rd-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="{{icon .}}"/></svg>{{end}}
+{{define "icon"}}<svg class="rd-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{icon .}}"/></svg>{{end}}
 {{- define "tree-row"}}<li{{if .IsDir}} data-tree-dir{{with .Tree}} data-tree-url="{{.}}"{{end}}{{end}}>{{template "icon" .Type.Icon}}{{if .Href}}<a href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}}{{if .IsDir}}/{{end}}</a>{{else if .Raw}}<a href="{{.Raw}}">{{.Name}}</a> <span class="rd-meta">raw file</span>{{else}}{{.Name}}{{if .IsDir}}/{{end}}{{end}}</li>{{end}}
 {{- define "readme"}}<section class="rd-readme" aria-labelledby="rd-readme-title" data-readme data-name="{{.Name}}" data-source="{{.Source}}" data-etag="{{.ETag}}" data-size="{{.Size}}"{{if .Complete}} data-complete{{end}}>
 <h2 id="rd-readme-title">{{template "icon" .Type.Icon}}{{if .Href}}<a href="{{.Href}}">{{baseName .Name}}</a>{{else}}{{baseName .Name}}{{end}}</h2>

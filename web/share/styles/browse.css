@@ -25,7 +25,7 @@ body:has(> .rd-browse) {
   vertical-align: -3px;
   margin-inline-end: var(--rd-space-1);
 }
-.rd-browse a {
+.rd-browse a:not(.btn) {
   color: var(--rd-link);
 }
 .rd-browse a:focus-visible,
@@ -268,6 +268,10 @@ body:has(> .rd-browse) {
   max-width: 100%;
 }
 .rd-source {
+  /* The region scrolls, not the pre: undo the page's generic pre rules. */
+  max-height: none;
+  overflow: visible;
+  word-break: normal;
   margin: 0;
   padding: var(--rd-space-2) 0;
   font: var(--rd-text-sm)/1.55 var(--rd-font-mono);
