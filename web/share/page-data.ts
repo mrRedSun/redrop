@@ -73,15 +73,20 @@ export function decodeLive(doc: Pick<Document, 'getElementById'>): LivePageData 
 }
 
 // The info button and its panel.
+// The info panel: its popover button, and the details toggle that stands in
+// for the button without the Popover API (templates/panel.html).
 export interface PanelPageData {
   button: HTMLButtonElement
+  toggle: HTMLDetailsElement
   panel: HTMLElement
 }
 
 export function decodePanel(doc: Pick<Document, 'getElementById' | 'querySelector'>): PanelPageData | null {
   const panel = byId(doc, 'rd-info', HTMLElement)
   const button = doc.querySelector('button[popovertarget="rd-info"]')
-  return panel && button instanceof HTMLButtonElement ? { button, panel } : null
+  const toggle = doc.querySelector('details.rd-info-toggle')
+  if (!panel || !(button instanceof HTMLButtonElement) || !(toggle instanceof HTMLDetailsElement)) return null
+  return { button, toggle, panel }
 }
 
 // The plaintext viewer's artifact frame. Encrypted pages carry data-e2e and

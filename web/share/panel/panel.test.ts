@@ -63,7 +63,7 @@ await test('times render once, tick only while the panel is open, and stop on di
 })
 
 await test('without the Popover API the panel is a toggled region with the same notifications', () => {
-  const page = testPage('<button popovertarget="rd-info">i</button><div id="rd-info" popover><a href="#">link</a></div><p id="outside">x</p>')
+  const page = testPage('<button popovertarget="rd-info">i</button><details class="rd-info-toggle"><summary>i</summary></details><div id="rd-info" popover><a href="#">link</a></div><p id="outside">x</p>')
   try {
     const data = decodePanel(page.doc)!
     assert.equal(typeof data.panel.showPopover, 'undefined', 'jsdom has no Popover API')
@@ -81,17 +81,29 @@ await test('without the Popover API the panel is a toggled region with the same 
     data.button.click()
     page.doc.getElementById('outside')!.dispatchEvent(new page.win.MouseEvent('pointerdown', { bubbles: true }))
     assert.equal(toggle.isOpen(), false, 'a click outside closes it')
-    assert.deepEqual(seen, [true, false, true, false])
+    assert.equal(data.toggle.open, false, 'the details toggle follows the button')
+    // The details toggle (what the page shows without the Popover API)
+    // reports through its native toggle event.
+    data.toggle.open = true
+    data.toggle.dispatchEvent(new page.win.Event('toggle'))
+    assert.equal(toggle.isOpen(), true)
+    assert.equal(data.panel.hidden, false)
+    assert.equal(data.button.getAttribute('aria-expanded'), 'true')
+    data.toggle.querySelector('summary')!.dispatchEvent(new page.win.MouseEvent('pointerdown', { bubbles: true }))
+    assert.equal(toggle.isOpen(), true, 'the summary is not outside the panel')
+    page.doc.dispatchEvent(new page.win.KeyboardEvent('keydown', { key: 'Escape' }))
+    assert.equal(data.toggle.open, false, 'Escape closes the details too')
+    assert.deepEqual(seen, [true, false, true, false, true, false])
     dispose()
     assert.equal(data.panel.hidden, false, 'dispose restores the server-rendered panel')
     assert.equal(data.button.hasAttribute('aria-expanded'), false)
     data.button.click()
-    assert.deepEqual(seen, [true, false, true, false])
+    assert.deepEqual(seen, [true, false, true, false, true, false])
   } finally { page.restore() }
 })
 
 await test('with the Popover API, native toggle events are reported', () => {
-  const page = testPage('<button popovertarget="rd-info">i</button><div id="rd-info" popover></div>')
+  const page = testPage('<button popovertarget="rd-info">i</button><details class="rd-info-toggle"><summary>i</summary></details><div id="rd-info" popover></div>')
   try {
     const data = decodePanel(page.doc)!
     data.panel.showPopover = () => {}

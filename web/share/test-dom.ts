@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom'
 const GLOBALS = [
   'Node', 'Element', 'HTMLElement', 'HTMLFormElement', 'HTMLTextAreaElement', 'HTMLInputElement',
   'HTMLButtonElement', 'HTMLIFrameElement', 'HTMLImageElement', 'HTMLMediaElement', 'HTMLVideoElement',
-  'HTMLAudioElement', 'HTMLDialogElement', 'Event', 'KeyboardEvent', 'MouseEvent',
+  'HTMLAudioElement', 'HTMLDialogElement', 'HTMLDetailsElement', 'Event', 'KeyboardEvent', 'MouseEvent',
 ] as const
 
 export interface TestPage {

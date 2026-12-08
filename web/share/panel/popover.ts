@@ -1,8 +1,9 @@
 // The info panel's open state. Browsers with the Popover API open it natively
 // through the button's popovertarget; this module only reports the native
-// toggle events. Without the API the panel would render permanently open, so
-// the fallback hides it and lets the button, Escape and outside clicks toggle
-// it, with the same notifications.
+// toggle events. Without the API, CSS swaps the button for a details toggle
+// that opens the panel without JS; the fallback here keeps the details, the
+// panel's hidden state (for browsers whose CSS can't tell) and the button in
+// step, and adds Escape and outside clicks, with the same notifications.
 import { Scope, type Dispose } from '../lifecycle.ts'
 import type { PanelPageData } from '../page-data.ts'
 
@@ -42,29 +43,34 @@ function nativePanel({ panel }: PanelPageData): MountedPanel {
   }
 }
 
-function fallbackPanel({ button, panel }: PanelPageData, doc: Document): MountedPanel {
+function fallbackPanel({ button, toggle: details, panel }: PanelPageData, doc: Document): MountedPanel {
   const scope = new Scope()
   const listeners = new Set<(open: boolean) => void>()
-  let open = false
-  const set = (next: boolean) => {
+  const summary = details.querySelector('summary')
+  let open = details.open
+  const sync = (next: boolean) => {
+    panel.hidden = !next
+    button.setAttribute('aria-expanded', String(next))
+    if (details.open !== next) details.open = next
     if (next === open) return
     open = next
-    panel.hidden = !open
-    button.setAttribute('aria-expanded', String(open))
     for (const fn of [...listeners]) fn(open)
   }
-  panel.hidden = true
-  button.setAttribute('aria-expanded', 'false')
+  sync(open)
   button.setAttribute('aria-controls', panel.id)
-  scope.listen(button, 'click', () => set(!open))
+  // A click on the summary toggles the details natively; its toggle event
+  // arrives after the change.
+  scope.listen(details, 'toggle', () => sync(details.open))
+  scope.listen(button, 'click', () => sync(!open))
   scope.listen(doc, 'keydown', (event: KeyboardEvent) => {
     if (!open || event.key !== 'Escape') return
-    set(false)
-    button.focus()
+    sync(false)
+    // Focus returns to whichever control the page shows.
+    ;(summary && summary.getClientRects().length > 0 ? summary : button).focus()
   })
   scope.listen(doc, 'pointerdown', (event: PointerEvent) => {
     const target = event.target
-    if (open && target instanceof Node && !panel.contains(target) && !button.contains(target)) set(false)
+    if (open && target instanceof Node && !panel.contains(target) && !button.contains(target) && !details.contains(target)) sync(false)
   })
   scope.add(() => {
     listeners.clear()

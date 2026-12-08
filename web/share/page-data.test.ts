@@ -40,11 +40,13 @@ await test('the feedback form decodes with its controls and versions, or not at 
 })
 
 await test('the live row, panel and frame decode; encrypted frames are not the plaintext entry\'s', () => {
-  const page = testPage(`<button popovertarget="rd-info">i</button><div id="rd-info" popover></div>
+  const page = testPage(`<button popovertarget="rd-info">i</button><details class="rd-info-toggle"><summary>i</summary></details><div id="rd-info" popover></div>
 <ul><li id="rd-live" data-version="4" hidden></li></ul><iframe id="rd-frame" src="/a.html"></iframe>`)
   try {
     assert.equal(decodeLive(page.doc)?.version, 4)
     assert.ok(decodePanel(page.doc))
+    page.doc.querySelector('details')!.remove()
+    assert.equal(decodePanel(page.doc), null, 'the panel needs its details fallback')
     assert.equal(decodePlainFrame(page.doc)?.getAttribute('src'), '/a.html')
     page.doc.getElementById('rd-live')!.setAttribute('data-version', 'NaN')
     assert.equal(decodeLive(page.doc), null)
