@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/e2e"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
@@ -787,9 +788,9 @@ func TestE2EFragmentsAreNeverLogged(t *testing.T) {
 }
 
 // M1 of review 33: the gate keeps the link's fragment through Open. Its one
-// inline script is pinned by hash in the gate's policy, and the served
-// script is exactly the hashed one.
-func TestGateScriptIsPinned(t *testing.T) {
+// script is the gate entry, a module listed by its exact URL; the gate runs
+// no inline code. The browser gate covers the fragment itself.
+func TestGateScriptIsExact(t *testing.T) {
 	h := newHarness(t)
 	c := client.New(h.srv.URL, h.setupAdmin())
 	page := writeFile(t, t.TempDir(), "page.html", "<p>x</p>")
@@ -800,23 +801,17 @@ func TestGateScriptIsPinned(t *testing.T) {
 	r := h.fetchContent(a.URL, "/", nil, docHeaders...)
 	expectStatus(t, r, 200, "gate")
 	html := body(r)
-	_, script, ok := strings.Cut(html, "<script>")
-	script, _, ok2 := strings.Cut(script, "</script>")
-	if !ok || !ok2 || !strings.Contains(script, "location.hash") {
+	gate := fixtureEntry(t, ui.GateEntry)
+	if strings.Count(html, "<script") != 1 || !strings.Contains(html, `<script type="module" src="`+gate.Script+`"></script>`) || !strings.Contains(html, "data-keep-fragment") {
 		t.Fatalf("gate script: %s", html)
 	}
-	sum := sha256.Sum256([]byte(script))
+	origin := strings.TrimSuffix(a.URL, "/")
 	csp := r.Header.Get("Content-Security-Policy")
-	if want := "script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"; !strings.Contains(csp, want) {
-		t.Fatalf("gate CSP %q lacks %q", csp, want)
+	if want := "script-src " + cspSources(origin, gate.Scripts) + ";"; !strings.Contains(csp, want) || len(gate.Scripts) != 1 {
+		t.Fatalf("gate CSP %q lacks exactly %q", csp, want)
 	}
-	for _, d := range strings.Split(csp, ";") {
-		if d = strings.TrimSpace(d); strings.HasPrefix(d, "script-src") && strings.Count(d, " ") != 1 {
-			t.Fatalf("the gate allows more than its pinned script: %q", d)
-		}
-	}
-	if strings.Count(html, "<script") != 1 {
-		t.Fatal("the gate has more than one script")
+	if strings.Contains(csp, "'sha256-") || strings.Contains(csp, "'unsafe-inline'") {
+		t.Fatalf("the gate allows inline code: %q", csp)
 	}
 	// Other server pages still run no script at all.
 	if csp := h.fetchContent("http://amber-otter-quilt-river.content.test/", "/", nil, docHeaders...).Header.Get("Content-Security-Policy"); strings.Contains(csp, "script-src") {
@@ -857,13 +852,12 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 			t.Fatalf("intake headers: %v", hd)
 		}
 		csp := hd.Get("Content-Security-Policy")
-		style := b[strings.Index(b, "<style>")+len("<style>") : strings.Index(b, "</style>")]
-		sum := sha256.Sum256([]byte(style))
-		want := "default-src 'none'; script-src http://app.test/e2e/intake.js; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		want := "default-src 'none'; script-src http://app.test/e2e/intake.js; style-src http://app.test/e2e/intake.css; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
 		if csp != want {
 			t.Fatalf("intake CSP\n%s\nwant\n%s", csp, want)
 		}
-		if !strings.Contains(b, `data-content="http://`+s+`.content.test/"`) || !strings.Contains(b, `<script src="/e2e/intake.js"></script>`) {
+		if !strings.Contains(b, `data-content="http://`+s+`.content.test/"`) || !strings.Contains(b, `<script src="/e2e/intake.js"></script>`) ||
+			!strings.Contains(b, `<link rel="stylesheet" href="/e2e/intake.css">`) || strings.Contains(b, "<style") {
 			t.Fatalf("intake page: %s", b)
 		}
 		for _, leak := range []string{a.ID, "Plans title", "Secret plans", a.E2EKeyCheck, "password"} {
@@ -877,7 +871,11 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 		t.Fatalf("trailing-slash intake: %d %s", slash.StatusCode, b)
 	}
 	expectStatus(t, h.raw("GET", "/e/not_a_slug", "", nil), 404, "intake for a malformed slug")
-	r := h.raw("GET", "/e2e/intake.js", "", nil)
+	r := h.raw("GET", "/e2e/intake.css", "", nil)
+	if css := body(r); r.StatusCode != 200 || css != ".card { max-width: 420px }" || r.Header.Get("Content-Type") != "text/css; charset=utf-8" {
+		t.Fatalf("intake stylesheet: %d %s %q", r.StatusCode, r.Header.Get("Content-Type"), css)
+	}
+	r = h.raw("GET", "/e2e/intake.js", "", nil)
 	if js := body(r); r.StatusCode != 200 || !strings.Contains(js, "RedropE2E") || !strings.Contains(js, "rd-intake") || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") {
 		t.Fatalf("intake script: %d %s", r.StatusCode, r.Header.Get("Content-Type"))
 	}
@@ -890,10 +888,12 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 	if r.Header.Get("Cache-Control") != "no-store" || !strings.Contains(b, `data-app="http://app.test"`) || !strings.Contains(b, `<script src="/__redrop/e2e-intake.js"></script>`) {
 		t.Fatalf("helper: %v %s", r.Header, b)
 	}
-	helperStyle := b[strings.Index(b, "<style>")+len("<style>") : strings.Index(b, "</style>")]
-	helperSum := sha256.Sum256([]byte(helperStyle))
-	helperPolicy := "default-src 'none'; script-src http://" + slug + ".content.test/__redrop/e2e-intake.js; style-src 'sha256-" + base64.StdEncoding.EncodeToString(helperSum[:]) + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-	// Compare the whole allowlist and style hash. A word slug may contain
+	card := fixtureEntry(t, ui.PageEntry).CSS[0]
+	helperPolicy := "default-src 'none'; script-src http://" + slug + ".content.test/__redrop/e2e-intake.js; style-src http://" + slug + ".content.test" + card + "; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+	if !strings.Contains(b, `<link rel="stylesheet" href="`+card+`">`) {
+		t.Fatalf("helper stylesheet: %s", b)
+	}
+	// Compare the whole allowlist. A word slug may contain
 	// "unsafe", which is not an unsafe CSP keyword inside an exact URL.
 	if csp := r.Header.Get("Content-Security-Policy"); csp != helperPolicy {
 		t.Fatalf("helper CSP %q, want %q", csp, helperPolicy)

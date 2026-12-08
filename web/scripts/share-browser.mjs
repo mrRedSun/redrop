@@ -26,8 +26,7 @@ function assertExactPolicy(csp, base) {
   const scripts = filesOfType('script').map(file => base + assetURL(file))
   const styles = filesOfType('style').map(file => base + assetURL(file))
   assert.deepEqual(directive(csp, 'script-src').sort(), scripts.sort(), 'script-src is the exact manifest closure')
-  // 'unsafe-inline' covers the layout's inline <style> until the strict-CSP phase.
-  assert.deepEqual(directive(csp, 'style-src').sort(), ["'unsafe-inline'", ...styles].sort(), 'style-src is the exact manifest closure')
+  assert.deepEqual(directive(csp, 'style-src').sort(), styles.sort(), 'style-src is the exact manifest closure')
   assert.equal(directive(csp, 'worker-src'), undefined, 'no worker is built yet')
   assert.doesNotMatch(csp, /unsafe-eval|strict-dynamic|blob:|\*/)
 }

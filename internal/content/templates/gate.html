@@ -1,21 +1,14 @@
-{{template "head" .}}<main class="card">
-{{with .Data}}
+{{template "document-start" .}}{{with .Data}}<main class="card">
 <h1>{{if .Password}}This link is password protected{{else}}Someone shared something with you{{end}}</h1>
 <p>{{if .Remaining}}{{if eq .Remaining 1}}It can be opened only once. After you open it, the link stops working for everyone else.{{else}}It can be opened {{.Remaining}} more times.{{end}}{{else}}Enter the password to continue.{{end}}</p>
-{{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
-<form method="post" action="{{.Action}}">
+{{if .Error}}<div class="err" role="alert">{{.Error}}</div>
+{{end}}{{/* data-keep-fragment: the gate entry copies the link's fragment (an
+end-to-end link's key, or a page's own #part) onto the action as the form
+submits, so the redirect after Open keeps it. */}}<form method="post" action="{{.Action}}" data-keep-fragment>
 <input type="hidden" name="next" value="{{.Next}}">
-{{if .Password}}<input class="rd-field" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" autofocus required>{{end}}
-<button type="submit" class="rd-button">Open</button>
+{{if .Password}}<input class="rd-field" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" autofocus required>
+{{end}}<button type="submit" class="rd-button">Open</button>
 </form>
-{{/* The script keeps the link's fragment (an end-to-end link's key, or a
-page's own #part) through Open: the redirect after it keeps the fragment of
-the form's action. html/template strips comments inside scripts, so the
-script has none: pages.go pins its exact text by hash. */}}<script>
-document.querySelectorAll('form').forEach(function (f) {
-  f.addEventListener('submit', function () { if (location.hash) f.action = f.getAttribute('action') + location.hash })
-})
-</script>
 <p class="meta report"><a href="{{.Report}}" target="_blank" rel="noopener noreferrer">Report abuse</a></p>
-{{end}}
-{{template "foot" .}}
+{{template "brand-footer"}}</main>
+{{end}}{{template "document-end"}}

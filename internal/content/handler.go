@@ -103,15 +103,44 @@ func (h *Handler) singleLabel(r *http.Request) bool {
 // artifact. All misses look the same, whatever the reason.
 func (h *Handler) miss(w http.ResponseWriter, r *http.Request) {
 	if !h.misses.Take(h.clients.Network(r)) {
-		h.tooManyMisses(w)
+		h.tooManyMisses(w, r)
 		return
 	}
-	h.pages.notFound(w)
+	h.notFound(w, r)
 }
 
-func (h *Handler) tooManyMisses(w http.ResponseWriter) {
+func (h *Handler) tooManyMisses(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Retry-After", strconv.Itoa((60+h.cfg.ContentMissPerMinute-1)/h.cfg.ContentMissPerMinute))
-	h.pages.message(w, http.StatusTooManyRequests, "Too many requests", "Too many links from your network did not work. Wait a minute and try again.")
+	h.message(w, r, http.StatusTooManyRequests, "Too many requests", "Too many links from your network did not work. Wait a minute and try again.")
+}
+
+// pageOrigin is where a neutral page on r's host lists its stylesheet: the
+// apex's origin on the apex, and every artifact host's on any other host
+// (see pages.artifactHosts). Misses must look identical on every artifact
+// host, valid slug or not, so the policy never names the host; it is built
+// from configuration only, never from the Host header.
+func (h *Handler) pageOrigin(r *http.Request) string {
+	if label, ok := h.label(r); ok && label == "" {
+		return h.pages.contentOrigin()
+	}
+	return h.pages.artifactHosts()
+}
+
+// notFound and message render neutral pages styled for r's host.
+func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
+	h.pages.notFound(w, h.pageOrigin(r))
+}
+
+func (h *Handler) message(w http.ResponseWriter, r *http.Request, status int, heading, body string) {
+	h.pages.message(w, h.pageOrigin(r), status, heading, body)
+}
+
+// messagePage renders neutral pages for r's host, for the tunnel proxy.
+func (h *Handler) messagePage(r *http.Request) func(http.ResponseWriter, int, string, string) {
+	origin := h.pageOrigin(r)
+	return func(w http.ResponseWriter, status int, heading, body string) {
+		h.pages.message(w, origin, status, heading, body)
+	}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -129,7 +158,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// not even redrop's own scripts. The one exception is the
 		// decrypting worker, on end-to-end encrypted artifacts' hosts only
 		// (e2eWorkerScript), which is built to do neither.
-		h.pages.notFound(w)
+		h.notFound(w, r)
 		return
 	case strings.HasPrefix(r.URL.Path, ui.Prefix):
 		h.serveShareAsset(w, r)
@@ -155,7 +184,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.favicon(w, r, slug)
 		return
 	case h.misses.Exhausted(h.clients.Network(r)):
-		h.tooManyMisses(w)
+		h.tooManyMisses(w, r)
 		return
 	}
 	if r.URL.Path == helperPath && slug != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
@@ -226,7 +255,7 @@ func (h *Handler) otherMethod(w http.ResponseWriter, r *http.Request, slug strin
 	switch {
 	case d == sharing.ShowGone:
 		if !h.misses.Take(h.clients.Network(r)) {
-			h.tooManyMisses(w)
+			h.tooManyMisses(w, r)
 			return
 		}
 		methodNotAllowed(w)
@@ -280,7 +309,7 @@ func (h *Handler) serveShareAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.pages.assets == nil || !h.pages.assets.Serve(w, r) {
-		h.pages.notFound(w)
+		h.notFound(w, r)
 	}
 }
 
@@ -354,7 +383,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, a *store.Artifac
 			return d, false
 		}
 		h.sharing.RecordGateImpression(r.Context(), a, h.visitor(r))
-		h.pages.gate(w, http.StatusOK, a, "", r.URL.RequestURI())
+		h.pages.gate(w, h.selfOrigin(a), http.StatusOK, a, "", r.URL.RequestURI())
 		return d, false
 	}
 	return d, true
@@ -439,7 +468,7 @@ func (h *Handler) damagedE2ELink(w http.ResponseWriter, r *http.Request, a *stor
 		return false
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	h.pages.message(w, http.StatusBadRequest, "This link is damaged",
+	h.message(w, r, http.StatusBadRequest, "This link is damaged",
 		"Its # was changed to "+changedTo+", so the key in it was sent to this server as part of the address. Nothing was opened. Ask for the link again and open it exactly as you get it.")
 	return true
 }
@@ -566,11 +595,11 @@ func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.
 		}
 		h.pages.fileViewer(w, h.sharing, t.File, h.selfOrigin(a), base, info, info != nil && h.sharing.FeedbackOpen(a), h.pages.reportLink(h.selfOrigin(a)+selfRef(r.URL.RequestURI())))
 	case sharing.TargetListing:
-		h.pages.listing(w, t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir))
+		h.pages.listing(w, h.selfOrigin(a), t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir))
 	case sharing.TargetRedirect:
 		redirect(w, r, base+t.Location, http.StatusMovedPermanently)
 	default:
-		h.pages.notFound(w)
+		h.notFound(w, r)
 	}
 }
 
@@ -582,7 +611,7 @@ func (h *Handler) selfOrigin(a *store.Artifact) string {
 func (h *Handler) sendFile(w http.ResponseWriter, r *http.Request, f *store.File, download bool) {
 	fh, err := h.sharing.OpenBlob(f)
 	if err != nil {
-		h.pages.message(w, http.StatusInternalServerError, "Content unavailable", "The stored content could not be read.")
+		h.message(w, r, http.StatusInternalServerError, "Content unavailable", "The stored content could not be read.")
 		return
 	}
 	defer fh.Close()
@@ -634,15 +663,15 @@ func (h *Handler) open(w http.ResponseWriter, r *http.Request, a *store.Artifact
 		case apperr.KindGone:
 			h.miss(w, r)
 		case apperr.KindUnauthorized:
-			h.pages.gate(w, http.StatusUnauthorized, a, e.Msg, next)
+			h.pages.gate(w, h.selfOrigin(a), http.StatusUnauthorized, a, e.Msg, next)
 		case apperr.KindRateLimited:
 			if e.RetryAfter > 0 {
 				w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(e.RetryAfter.Seconds()))))
 			}
-			h.pages.gate(w, http.StatusTooManyRequests, a, e.Msg, next)
+			h.pages.gate(w, h.selfOrigin(a), http.StatusTooManyRequests, a, e.Msg, next)
 		default:
 			h.log.Error("open artifact", "error", err)
-			h.pages.message(w, http.StatusInternalServerError, "Something went wrong", "Please try again.")
+			h.message(w, r, http.StatusInternalServerError, "Something went wrong", "Please try again.")
 		}
 		return
 	}

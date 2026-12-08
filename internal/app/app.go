@@ -155,10 +155,14 @@ func New(cfg *config.Config, log *slog.Logger, opts Options) (*App, error) {
 	api.Mount("/install.ps1", installers.ServeHTTP)
 	api.Mount("/download/{file}", installers.ServeHTTP)
 	api.Mount("/robots.txt", content.RobotsTxt)
-	intake := content.NewIntake(cfg)
+	intake, err := content.NewIntake(cfg, assets)
+	if err != nil {
+		return nil, err
+	}
 	api.Mount(apitypes.E2EIntakePrefix+"{slug}", intake.Page)
 	api.Mount(apitypes.E2EIntakePrefix+"{slug}/{$}", intake.Page)
 	api.Mount("/e2e/intake.js", intake.Script)
+	api.Mount("/e2e/intake.css", intake.Style)
 	api.Mount(content.SecurityTxtPath, content.SecurityTxt(cfg, cfg.PublicOrigin()))
 	for _, p := range brand.Paths {
 		api.Mount(p, brand.Handler)

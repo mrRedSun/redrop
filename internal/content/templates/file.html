@@ -1,16 +1,11 @@
-{{template "head" .}}<link rel="stylesheet" href="/__redrop/viewer.css">
-{{with .Data}}{{if .OldVersion}}<div class="rd-bar" role="status">Viewing version {{.OldVersion}} of {{.Info.Latest}} · <a href="{{.Latest}}">Back to latest</a></div>{{end}}{{end}}<main class="card wide" data-file-viewer>
-{{with .Data}}
+{{template "document-start" .}}{{with .Data}}{{template "version-notice" .Notice}}<main class="card wide" data-file-viewer>
 <div class="row">
   <div><h1>{{.Name}}</h1><div class="meta rd-metadata">{{bytes .Size}} · {{.Type}}<span id="rd-media-info"></span></div></div>
-  <div class="actions"><a class="btn secondary" href="{{.Raw}}" target="_blank" rel="noopener">Open raw</a><a class="btn rd-button" href="{{.Download}}">Download</a></div>
-</div>
-{{if .Image}}<div class="preview rd-visual" data-media="image"><img src="{{.Raw}}" alt="{{.Name}}"></div>
-{{else if .Video}}<div class="preview rd-visual" data-media="video"><video src="{{.Raw}}" controls preload="metadata" playsinline></video></div>
-{{else if .Audio}}<div class="preview pad" data-media="audio"><audio src="{{.Raw}}" controls preload="metadata"></audio></div>
-{{else if .PDF}}<div class="preview"><iframe src="{{.Raw}}" title="{{.Name}}"></iframe></div>
+  {{template "file-actions" .Actions}}</div>
+{{if .Image}}<div class="preview rd-visual" data-media="image"><img src="{{.Actions.Raw}}" alt="{{.Name}}"></div>
+{{else if .Video}}<div class="preview rd-visual" data-media="video"><video src="{{.Actions.Raw}}" controls preload="metadata" playsinline></video></div>
+{{else if .Audio}}<div class="preview pad" data-media="audio"><audio src="{{.Actions.Raw}}" controls preload="metadata"></audio></div>
+{{else if .PDF}}<div class="preview"><iframe src="{{.Actions.Raw}}" title="{{.Name}}"></iframe></div>
 {{else if .Text}}<div class="preview"><pre>{{.Text}}</pre></div>{{if .Truncated}}<p class="meta note">Showing the first 1 MB. Download for the full file.</p>{{end}}
-{{end}}
-{{with .Info}}{{template "panel" .}}{{end}}
-{{end}}
-{{template "foot" .}}
+{{end}}{{template "brand-footer"}}</main>
+{{/* The panel follows the card, so no card rule reaches it. */}}{{with .Info}}{{template "panel" .}}{{end}}{{end}}{{template "document-end"}}

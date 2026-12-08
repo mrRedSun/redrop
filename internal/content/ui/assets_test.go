@@ -48,7 +48,7 @@ func TestManifestValidation(t *testing.T) {
 			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"imports":[]`, `"imports":["assets/missing-12345678.js"]`, 1))
 		}},
 		{"wrong dependency type", func(f fstest.MapFS) {
-			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"imports":[]`, `"imports":["assets/page-12345678.css"]`, 1))
+			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"imports":[]`, `"imports":["assets/card-12345678.css"]`, 1))
 		}},
 		{"missing entry", func(f fstest.MapFS) {
 			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"entries":{"page":`, `"entries":{"other":`))
@@ -63,7 +63,10 @@ func TestManifestValidation(t *testing.T) {
 			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"page":"assets/page-12345678.js"`, `"page":"assets/page-12345678.css"`, 1))
 		}},
 		{"unreachable file", func(f fstest.MapFS) {
-			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"css":["assets/page-12345678.css"]`, `"css":[]`, 1))
+			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"css":["assets/frame-12345678.css"]`, `"css":[]`, 1))
+		}},
+		{"missing gate entry", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"gate":"assets/gate-12345678.js"`, `"other":"assets/gate-12345678.js"`))
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -133,6 +136,28 @@ func TestExactAssets(t *testing.T) {
 	}
 }
 
+// StylesOnly keeps an entry's stylesheet and drops its scripts; Stylesheet
+// returns only a listed stylesheet's bytes.
+func TestStylesOnlyAndStylesheet(t *testing.T) {
+	a, err := ui.Load(fixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := a.Entry(ui.PageEntry)
+	styles := page.StylesOnly()
+	if styles.Script != "" || len(styles.Scripts) != 0 || !reflect.DeepEqual(styles.CSS, page.CSS) || !reflect.DeepEqual(styles.Styles, page.Styles) {
+		t.Fatalf("styles only: %+v", styles)
+	}
+	if body, etag, ok := a.Stylesheet(page.CSS[0]); !ok || string(body) != ".card { max-width: 420px }" || etag == "" {
+		t.Fatalf("stylesheet: %q %q %t", body, etag, ok)
+	}
+	for _, path := range []string{page.Script, "/__redrop/assets/missing-12345678.css", "assets/card-12345678.css"} {
+		if _, _, ok := a.Stylesheet(path); ok {
+			t.Fatalf("%s served as a stylesheet", path)
+		}
+	}
+}
+
 func TestManifestDependencyClosure(t *testing.T) {
 	f := fixture(t)
 	var m map[string]any
@@ -162,9 +187,9 @@ func TestManifestDependencyClosure(t *testing.T) {
 	}
 	want := ui.Entry{
 		Script:  "/__redrop/assets/page-12345678.js",
-		CSS:     []string{"/__redrop/assets/page-12345678.css"},
+		CSS:     []string{"/__redrop/assets/card-12345678.css"},
 		Scripts: []string{"/__redrop/assets/lazy-12345678.js", "/__redrop/assets/page-12345678.js"},
-		Styles:  []string{"/__redrop/assets/lazy-12345678.css", "/__redrop/assets/page-12345678.css"},
+		Styles:  []string{"/__redrop/assets/card-12345678.css", "/__redrop/assets/lazy-12345678.css"},
 		Workers: []string{"/__redrop/assets/worker-12345678.js"},
 	}
 	if got := a.Entry("page"); !reflect.DeepEqual(got, want) {

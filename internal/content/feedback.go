@@ -55,7 +55,7 @@ func (h *Handler) feedback(w http.ResponseWriter, r *http.Request, slug string) 
 	switch {
 	case d == sharing.ShowGone:
 		if !h.misses.Take(h.clients.Network(r)) {
-			h.tooManyMisses(w)
+			h.tooManyMisses(w, r)
 			return
 		}
 		methodNotAllowed(w)

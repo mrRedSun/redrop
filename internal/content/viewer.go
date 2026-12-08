@@ -20,9 +20,9 @@ import (
 // info button outside the frame. It runs no inline script: a plaintext
 // viewer's behaviour is the share build's frame entry; an end-to-end
 // encrypted viewer's is the legacy /__redrop/viewer.js with e2e.js (see
-// e2e.go). Both look like /__redrop/viewer.css.
+// e2e.go). Both use the frame entry's stylesheet.
 
-//go:embed static/viewer.js static/viewer.css static/e2e.js
+//go:embed static/viewer.js static/e2e.js
 var viewerFS embed.FS
 
 type viewerAsset struct {
@@ -38,7 +38,7 @@ func newViewerAsset(b []byte, contentType string) viewerAsset {
 
 var viewerAssets = func() map[string]viewerAsset {
 	out := map[string]viewerAsset{}
-	for name, ct := range map[string]string{"viewer.js": "text/javascript; charset=utf-8", "viewer.css": "text/css; charset=utf-8", "e2e.js": "text/javascript; charset=utf-8"} {
+	for name, ct := range map[string]string{"viewer.js": "text/javascript; charset=utf-8", "e2e.js": "text/javascript; charset=utf-8"} {
 		b, err := viewerFS.ReadFile("static/" + name)
 		if err != nil {
 			panic(err)
@@ -50,7 +50,7 @@ var viewerAssets = func() map[string]viewerAsset {
 	return out
 }()
 
-// serveViewerAsset serves the viewer's static script and stylesheet on any
+// serveViewerAsset serves the encrypted viewer's legacy scripts on any
 // content host, before any lookup: they never depend on an artifact.
 func serveViewerAsset(w http.ResponseWriter, r *http.Request) bool {
 	a, ok := viewerAssets[r.URL.Path]
@@ -77,31 +77,25 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 			redirect(w, r, withQuery(t.Location, r.URL.RawQuery), http.StatusMovedPermanently)
 			return
 		case sharing.TargetNotFound:
-			h.pages.notFound(w)
+			h.notFound(w, r)
 			return
 		}
 	}
 	h.countView(w, r, a, d)
 	frameSrc := withoutParams(r.URL, paramVersion, paramInfo)
-	data := viewerData{FrameSrc: frameSrc, Latest: withoutParams(r.URL, paramVersion), Panel: true}
+	data := viewerData{FrameSrc: frameSrc, Panel: true}
+	info := h.sharing.ViewerInfo(r.Context(), a, snap)
 	if snap.Version != a.CurrentVersion {
-		data.OldVersion, data.FrameSrc = snap.Version, selfRef(versionBase(snap.Version)+frameSrc)
+		data.Notice = versionNotice{Shown: snap.Version, Latest: info.Latest, Back: withoutParams(r.URL, paramVersion)}
+		data.FrameSrc = selfRef(versionBase(snap.Version) + frameSrc)
 	}
-	data.Info = panelFor(h.sharing.ViewerInfo(r.Context(), a, snap), r.URL)
+	data.Info = panelFor(info, r.URL)
 	data.Info.Feedback = h.sharing.FeedbackOpen(a)
 	// Live reload is for the current version only; a page rendered while no
 	// lease is held never opens the stream.
-	data.Info.Live = data.OldVersion == 0 && h.sharing.Live(a)
+	data.Info.Live = data.Notice.Shown == 0 && h.sharing.Live(a)
 	self := h.selfOrigin(a)
 	data.Info.Report = h.pages.reportLink(self + selfRef(r.URL.RequestURI()))
-	// frame-src also governs where the frame may navigate, so it allows the
-	// web at large; the viewer itself loads only viewer.css and the frame
-	// entry's exact files.
-	navigable := "https:"
-	if h.cfg.ContentURL.Scheme == "http" {
-		navigable = "http: https:"
-	}
-	directives := []string{"img-src 'self'", "frame-src 'self' " + navigable, "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'"}
 	// connect-src names exactly the endpoints this page uses.
 	var connect []string
 	if data.Info.Feedback {
@@ -110,21 +104,26 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 	if data.Info.Live {
 		connect = append(connect, self+livePath)
 	}
-	if len(connect) > 0 {
-		directives = append(directives, "connect-src "+strings.Join(connect, " "))
-	}
 	entry := h.pages.entry(ui.FrameEntry)
-	csp := entryPolicy(self, self+viewerCSS, entry, directives...)
-	h.pages.renderAssets(w, http.StatusOK, "viewer.html", a.Title, serverIcons, data, csp, entry)
+	page := pageData{layout{Title: a.Title, IconBase: serverIcons, BodyClass: "rd-viewer"}.loads(entry), data}
+	h.pages.render(w, http.StatusOK, "viewer.html", page, framePolicy(self, entry, h.navigable(), connect))
+}
+
+// navigable is where a viewer's frame may navigate: the web at large, over
+// HTTPS, or HTTP too on a content domain served over HTTP.
+func (h *Handler) navigable() string {
+	if h.cfg.ContentURL.Scheme == "http" {
+		return "http: https:"
+	}
+	return "https:"
 }
 
 type viewerData struct {
-	Info       panelData
-	Panel      bool // the info button and panel are shown
-	FrameSrc   string
-	OldVersion int            // the older version shown, 0 for the current one
-	Latest     string         // this page without the version parameter
-	E2E        *e2eViewerData // end-to-end encrypted: the frame is set by the script
+	Info     panelData
+	Panel    bool // the info button and panel are shown
+	FrameSrc string
+	Notice   versionNotice
+	E2E      *e2eViewerData // end-to-end encrypted: the frame is set by the script
 }
 
 // panelData is the info panel as templates render it, shared by the viewer
@@ -138,10 +137,6 @@ type panelData struct {
 	Report    string // the report form for this page, on the app origin
 	Live      bool   // the viewer page opens the live reload stream
 }
-
-// feedbackConnect lets a page with the feedback form post to the
-// endpoint, and nowhere else.
-func feedbackConnect(self string) string { return "connect-src " + self + feedbackPath }
 
 type revisionRow struct {
 	sharing.Revision

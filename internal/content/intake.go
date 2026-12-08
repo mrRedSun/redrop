@@ -1,14 +1,14 @@
 package content
 
 import (
-	"crypto/sha256"
 	"embed"
-	"encoding/base64"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/ids"
 )
 
@@ -26,6 +26,7 @@ var intakeFS embed.FS
 
 const (
 	intakeScriptPath = "/e2e/intake.js"              // app origin: the decryptor, then the intake
+	intakeStylePath  = "/e2e/intake.css"             // app origin: the share build's card stylesheet
 	helperPath       = reservedPrefix + "e2e-intake" // content origin: the helper page
 	helperScriptPath = helperPath + ".js"            // content origin: the decryptor, then the helper
 )
@@ -48,29 +49,35 @@ func joinedAsset(name string) viewerAsset {
 	return newViewerAsset(append(append(lib, '\n'), b...), "text/javascript; charset=utf-8")
 }
 
-// Intake serves the app origin's intake page and script.
+// Intake serves the app origin's intake page, script and stylesheet.
 type Intake struct {
 	cfg   *config.Config
 	pages *pages
+	style *viewerAsset // the card stylesheet; nil without a share build
 	csp   string
 }
 
-// NewIntake builds the intake transport for the app origin.
-func NewIntake(cfg *config.Config) *Intake {
-	p := newPages(cfg, nil) // intake keeps its legacy security bootstrap and style hash
-	csp := strings.Join([]string{
-		"default-src 'none'",
-		"script-src " + cfg.PublicOrigin() + intakeScriptPath,
-		"style-src '" + styleHash(p) + "'",
-		"base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
-	}, "; ")
-	return &Intake{cfg: cfg, pages: p, csp: csp}
-}
-
-// styleHash is the CSP source of the pages' one inline style element.
-func styleHash(p *pages) string {
-	sum := sha256.Sum256([]byte(p.css))
-	return "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
+// NewIntake builds the intake transport for the app origin. The page is
+// styled by the share build's card stylesheet, which the app origin serves
+// under its own exact path: an artifact origin's assets are not served
+// cross-origin. assets is nil only for offline administration, which
+// serves no pages.
+func NewIntake(cfg *config.Config, assets *ui.Assets) (*Intake, error) {
+	i := &Intake{cfg: cfg, pages: newPages(cfg, assets)}
+	if card := i.pages.entry(ui.PageEntry).StylesOnly(); len(card.CSS) > 0 {
+		body, etag, ok := assets.Stylesheet(card.CSS[0])
+		if len(card.CSS) != 1 || !ok {
+			return nil, fmt.Errorf("share assets: the page entry must have exactly one stylesheet, has %d", len(card.CSS))
+		}
+		i.style = &viewerAsset{body: body, contentType: "text/css; charset=utf-8", etag: etag}
+	}
+	origin := cfg.PublicOrigin()
+	var styles []string
+	if i.style != nil {
+		styles = []string{origin + intakeStylePath}
+	}
+	i.csp = intakePolicy(origin+intakeScriptPath, styles)
+	return i, nil
 }
 
 // intakeData is what the intake script needs: where the artifact is.
@@ -91,12 +98,26 @@ func (i *Intake) Page(w http.ResponseWriter, r *http.Request) {
 	hd.Set("Cache-Control", "no-store")
 	hd.Set("Referrer-Policy", "no-referrer")
 	hd.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
-	i.pages.renderWithCSP(w, http.StatusOK, "intake.html", "redrop", "", intakeData{Content: i.cfg.ArtifactURL(slug)}, i.csp)
+	l := layout{Title: "redrop"}
+	if i.style != nil {
+		l.Styles = []string{intakeStylePath}
+	}
+	i.pages.render(w, http.StatusOK, "intake.html", pageData{l, intakeData{Content: i.cfg.ArtifactURL(slug)}}, i.csp)
 }
 
 // Script answers GET /e2e/intake.js.
 func (i *Intake) Script(w http.ResponseWriter, r *http.Request) {
 	serveAsset(w, r, intakeScript)
+}
+
+// Style answers GET /e2e/intake.css: the card stylesheet's exact bytes.
+func (i *Intake) Style(w http.ResponseWriter, r *http.Request) {
+	if i.style == nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	serveAsset(w, r, *i.style)
 }
 
 // serveAsset writes a, revalidated on every use like the viewer's assets.
@@ -120,12 +141,9 @@ type helperData struct{ App string }
 // and stores it for this origin's viewer.
 func (h *Handler) e2eIntakeHelper(w http.ResponseWriter, r *http.Request, slug string) {
 	self := strings.TrimSuffix(h.cfg.ArtifactURL(slug), "/")
-	csp := strings.Join([]string{
-		"default-src 'none'",
-		"script-src " + self + helperScriptPath,
-		"style-src '" + styleHash(h.pages) + "'",
-		"base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
-	}, "; ")
+	styles := h.pages.cardStyles()
+	csp := intakePolicy(self+helperScriptPath, exact(self, styles.Styles))
 	w.Header().Set("Cache-Control", "no-store")
-	h.pages.renderWithCSP(w, http.StatusOK, "e2e-intake.html", "redrop", "", helperData{App: h.cfg.PublicOrigin()}, csp)
+	page := pageData{layout{Title: "redrop"}.loads(styles), helperData{App: h.cfg.PublicOrigin()}}
+	h.pages.render(w, http.StatusOK, "e2e-intake.html", page, csp)
 }

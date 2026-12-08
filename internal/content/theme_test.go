@@ -2,8 +2,6 @@ package content
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"io/fs"
@@ -19,38 +17,60 @@ import (
 
 	"github.com/mrRedSun/redrop/internal/config"
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/webui"
 )
 
-func TestSharedStyleHashes(t *testing.T) {
+// The app-origin intake page and the artifact-origin helper link the card
+// stylesheet by exact URL; the intake page's copy is the build's exact bytes.
+func TestIntakeStyles(t *testing.T) {
 	cfg := &config.Config{PublicURL: &url.URL{Scheme: "https", Host: "redrop.example.com"}, ContentURL: &url.URL{Scheme: "https", Host: "usercontent.example"}}
-	i := NewIntake(cfg)
-	for _, name := range []string{"intake.html", "e2e-intake.html"} {
+	assets, err := ui.Load(uitest.FS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, err := NewIntake(cfg, assets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const slug = "amber-unsafe-quilt-river"
+	self := "https://" + slug + ".usercontent.example"
+	card := assets.Entry(ui.PageEntry).CSS[0]
+	for name, want := range map[string]string{
+		"intake": "default-src 'none'; script-src https://redrop.example.com/e2e/intake.js; style-src https://redrop.example.com/e2e/intake.css; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+		"helper": "default-src 'none'; script-src " + self + "/__redrop/e2e-intake.js; style-src " + self + card + "; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+	} {
 		w := httptest.NewRecorder()
-		slug := "amber-unsafe-quilt-river"
 		r := httptest.NewRequest("GET", "https://redrop.example.com/e/"+slug, nil)
 		r.SetPathValue("slug", slug)
-		if name == "e2e-intake.html" {
-			h := &Handler{cfg: cfg, pages: i.pages}
-			h.e2eIntakeHelper(w, r, slug)
+		if name == "helper" {
+			(&Handler{cfg: cfg, pages: i.pages}).e2eIntakeHelper(w, r, slug)
 		} else {
 			i.Page(w, r)
 		}
-		_, style, found := strings.Cut(w.Body.String(), "<style>")
-		style, _, closed := strings.Cut(style, "</style>")
-		if !found || !closed {
-			t.Fatal("missing inline stylesheet")
+		if got := w.Header().Get("Content-Security-Policy"); got != want {
+			t.Fatalf("%s policy\n got %s\nwant %s", name, got, want)
 		}
-		sum := sha256.Sum256([]byte(style))
-		hash := "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
-		if !strings.Contains(w.Header().Get("Content-Security-Policy"), "style-src '"+hash+"'") || hash != styleHash(i.pages) {
-			t.Fatal("shared intake stylesheet does not match its CSP hash")
-		}
-		if strings.Contains(w.Header().Get("Content-Security-Policy"), "unsafe-inline") {
-			t.Fatal("intake styling broadened CSP")
-		}
+		assertPageMatchesPolicy(t, w.Body.String(), want)
+	}
+	w := httptest.NewRecorder()
+	i.Style(w, httptest.NewRequest("GET", "https://redrop.example.com/e2e/intake.css", nil))
+	body, etag, _ := assets.Stylesheet(card)
+	if w.Code != 200 || w.Body.String() != string(body) || w.Header().Get("ETag") != etag ||
+		w.Header().Get("Content-Type") != "text/css; charset=utf-8" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("intake stylesheet: %d %v", w.Code, w.Header())
+	}
+	// Offline administration has no build: no stylesheet, and none in policy.
+	offline, err := NewIntake(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = httptest.NewRecorder()
+	offline.Style(w, httptest.NewRequest("GET", "https://redrop.example.com/e2e/intake.css", nil))
+	if w.Code != 404 || strings.Contains(offline.csp, "style-src") {
+		t.Fatalf("offline intake: %d %s", w.Code, offline.csp)
 	}
 }
 
@@ -78,36 +98,31 @@ func TestThemeBrowser(t *testing.T) {
 	}
 	var server *httptest.Server
 	var p *pages
+	var intake *Intake
 	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, ui.Prefix) {
 			// Use production reserved dispatch, not a test filesystem server.
 			(&Handler{cfg: p.cfg, pages: p}).ServeHTTP(w, r)
 			return
 		}
-		if serveViewerAsset(w, r) {
-			return
-		}
-		directives := []string{"img-src 'self'", "media-src 'self'", "frame-src 'self'", "form-action 'self'", "base-uri 'none'", "frame-ancestors 'none'"}
 		fileEntry, frameEntry := p.entry(ui.FileEntry), p.entry(ui.FrameEntry)
-		filePolicy := entryPolicy(server.URL, "'unsafe-inline' "+server.URL+viewerCSS, fileEntry, directives...)
-		framePolicy := entryPolicy(server.URL, server.URL+viewerCSS, frameEntry, directives...)
 		info := panelFor(sharing.ViewerInfo{Title: "Shared fixture", Version: 1, Current: 1, Published: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}, &url.URL{Path: "/"})
 		switch r.URL.Path {
 		case "/fixtures/apex":
 			p.apex(w)
 		case "/fixtures/gate":
-			p.gate(w, 200, &store.Artifact{PasswordHash: "fixture"}, "", "/")
+			p.gate(w, server.URL, 200, &store.Artifact{PasswordHash: "fixture"}, "", "/")
 		case "/fixtures/text", "/fixtures/image", "/fixtures/audio":
-			d := fileData{Name: "Fixture", Type: "text/plain", Size: 1024, Text: "Escaped source <script> is text.\nSecond line.", Raw: "/fixtures/raw.svg", Download: "/fixtures/raw.svg?download", Info: &info}
+			d := fileData{Name: "Fixture", Type: "text/plain", Size: 1024, Text: "Escaped source <script> is text.\nSecond line.", Actions: fileActions{Raw: "/fixtures/raw.svg", Download: "/fixtures/raw.svg?download"}, Info: &info}
 			if strings.HasSuffix(r.URL.Path, "image") {
 				d.Text, d.Image, d.Type = "", true, "image/svg+xml"
 			}
 			if strings.HasSuffix(r.URL.Path, "audio") {
-				d.Text, d.Audio, d.Type, d.Raw = "", true, "audio/wav", "/fixtures/raw.wav"
+				d.Text, d.Audio, d.Type, d.Actions = "", true, "audio/wav", fileActions{Raw: "/fixtures/raw.wav", Download: "/fixtures/raw.wav?download"}
 			}
-			p.renderAssets(w, 200, "file.html", "Fixture", "", d, filePolicy, fileEntry)
+			p.render(w, 200, "file.html", pageData{layout{Title: "Fixture"}.loads(fileEntry), d}, filePolicy(server.URL, fileEntry, false, srcNone))
 		case "/fixtures/frame":
-			p.renderAssets(w, 200, "viewer.html", "Fixture", "", viewerData{FrameSrc: "/fixtures/artifact", Panel: true, Info: info}, framePolicy, frameEntry)
+			p.render(w, 200, "viewer.html", pageData{layout{Title: "Fixture", BodyClass: "rd-viewer"}.loads(frameEntry), viewerData{FrameSrc: "/fixtures/artifact", Panel: true, Info: info}}, framePolicy(server.URL, frameEntry, "http:", nil))
 		case "/fixtures/artifact":
 			w.Header().Set("Content-Type", "text/html")
 			fmt.Fprint(w, "<!doctype html><title>Uploaded bytes</title><p>Unmodified artifact document</p>")
@@ -132,7 +147,12 @@ func TestThemeBrowser(t *testing.T) {
 			w.Header().Set("Content-Type", "audio/wav")
 			w.Write(b)
 		case "/fixtures/intake":
-			p.renderWithCSP(w, 200, "intake.html", "redrop", "", intakeData{Content: server.URL}, "default-src 'none'; style-src '"+styleHash(p)+"'")
+			r.SetPathValue("slug", "amber-unsafe-quilt-river")
+			intake.Page(w, r)
+		case "/e2e/intake.css":
+			intake.Style(w, r)
+		case "/e2e/intake.js":
+			intake.Script(w, r)
 		case "/api/v1/auth/config":
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"version":"fixture","setup_required":false,"password_login":true,"providers":[],"admin_requires_sso":false,"mail":false,"public_url":"https://redrop.example.com","content_url":"https://usercontent.example"}`)
@@ -150,6 +170,10 @@ func TestThemeBrowser(t *testing.T) {
 	server = httptest.NewUnstartedServer(mux)
 	self, _ := url.Parse("http://" + server.Listener.Addr().String())
 	p = newPages(&config.Config{PublicURL: self, ContentURL: self}, assets)
+	intake, err = NewIntake(p.cfg, assets)
+	if err != nil {
+		t.Fatal(err)
+	}
 	server.Start()
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)

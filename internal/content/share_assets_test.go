@@ -22,7 +22,7 @@ func TestShareAssetDispatch(t *testing.T) {
 			got := reservedRequest(h, a, "GET", target, "", "")
 			want := httptest.NewRecorder()
 			h.setHeaders(want)
-			h.pages.notFound(want)
+			h.pages.notFound(want, h.pages.artifactHosts())
 			sameReservedResponse(t, got, want)
 		}
 		if w := reservedRequest(h, a, "POST", entry.Script, "", ""); w.Code != 405 || w.Header().Get("Allow") != "GET, HEAD" {
@@ -58,53 +58,12 @@ func TestShareManifestPolicyAndTags(t *testing.T) {
 			t.Fatal("manifest policy/tag mismatch", path)
 		}
 	}
-	for _, forbidden := range []string{"script-src 'self'", "unsafe-eval", "strict-dynamic", "viewer.js", "worker-src", "blob:", "https://usercontent.example/__redrop/assets/;"} {
-		if strings.Contains(csp, forbidden) {
-			t.Fatalf("broad or legacy policy source: %s", forbidden)
-		}
-	}
 	if !strings.Contains(w.Body.String(), `type="module"`) {
 		t.Fatal("entry is not an external module")
 	}
 	w = httptest.NewRecorder()
-	h.pages.notFound(w)
-	if strings.Contains(w.Body.String(), ui.Prefix) || strings.Contains(w.Header().Get("Content-Security-Policy"), ui.Prefix) {
-		t.Fatal("neutral message loads share/viewer code")
-	}
-}
-
-// Each page kind's policy lists exactly its entry's closure on the
-// artifact origin; the encrypted viewer keeps its legacy scripts only.
-func TestEntryPolicies(t *testing.T) {
-	h, _, _ := reservedRouteFixture(t)
-	const self = "https://aaaaaaaaaaaaaaaaaaaaaaaaaa.usercontent.example"
-	frame := h.pages.entry(ui.FrameEntry)
-	file := h.pages.entry(ui.FileEntry)
-	directives := []string{"img-src 'self'", "connect-src " + self + feedbackPath}
-
-	got := entryPolicy(self, self+viewerCSS, frame, directives...)
-	want := "default-src 'none'; style-src " + self + viewerCSS + "; script-src " + exactSources(self, frame.Scripts)[1:] + "; img-src 'self'; connect-src " + self + feedbackPath
-	if got != want {
-		t.Errorf("frame policy\n got %s\nwant %s", got, want)
-	}
-	got = entryPolicy(self, "'unsafe-inline' "+self+viewerCSS, file, "img-src 'self'")
-	if !strings.Contains(got, "script-src "+exactSources(self, file.Scripts)[1:]+";") || len(file.Scripts) != 3 {
-		t.Errorf("file policy must list the entry, its import and the lazy media chunk: %s", got)
-	}
-	for _, policy := range []string{entryPolicy(self, "", frame), entryPolicy(self, "", file)} {
-		for _, forbidden := range []string{viewerJS, "'self'", "unsafe-eval", "strict-dynamic", "*"} {
-			if strings.Contains(policy, forbidden) {
-				t.Errorf("entry policy has %s: %s", forbidden, policy)
-			}
-		}
-	}
-	// Without a build (offline administration) a page runs no script.
-	if got := entryPolicy(self, self+viewerCSS, ui.Entry{}); strings.Contains(got, "script-src") {
-		t.Errorf("policy without a build allows scripts: %s", got)
-	}
-	got = legacyViewerPolicy(self, []string{e2eJS}, "img-src 'self'")
-	want = "default-src 'none'; style-src " + self + viewerCSS + "; script-src " + self + e2eJS + " " + self + viewerJS + "; img-src 'self'"
-	if got != want || strings.Contains(got, ui.Prefix) {
-		t.Errorf("encrypted viewer policy\n got %s\nwant %s", got, want)
+	h.pages.notFound(w, "https://usercontent.example")
+	if strings.Contains(w.Body.String(), "<script") || strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src") {
+		t.Fatal("neutral message loads a script")
 	}
 }

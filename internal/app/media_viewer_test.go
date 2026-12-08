@@ -173,8 +173,7 @@ func fileViewerElements(root *html.Node, match func(*html.Node) bool) []*html.No
 }
 
 // assertFileViewerAssets checks that the file page loads exactly the file
-// entry, as one external module script, plus viewer.css and the entry's
-// stylesheets.
+// entry, as one external module script, and the entry's stylesheet.
 func assertFileViewerAssets(t *testing.T, doc *html.Node, entry ui.Entry) {
 	t.Helper()
 	scripts := fileViewerElements(doc, func(n *html.Node) bool { return n.Data == "script" })
@@ -196,7 +195,7 @@ func assertFileViewerAssets(t *testing.T, doc *html.Node, entry ui.Entry) {
 		rel, _ := fileViewerAttr(n, "rel")
 		return n.Data == "link" && slices.Contains(strings.Fields(rel), "stylesheet")
 	})
-	want := append([]string{"/__redrop/viewer.css"}, entry.CSS...)
+	want := slices.Clone(entry.CSS)
 	var got []string
 	for _, style := range styles {
 		href, _ := fileViewerAttr(style, "href")
@@ -232,7 +231,7 @@ func assertFileViewerPolicy(t *testing.T, policy, origin string, entry ui.Entry)
 	for name, want := range map[string][]string{
 		"default-src": {"'none'"},
 		"script-src":  strings.Fields(cspSources(origin, entry.Scripts)),
-		"style-src":   append([]string{"'unsafe-inline'", origin + "/__redrop/viewer.css"}, strings.Fields(cspSources(origin, entry.Styles))...),
+		"style-src":   strings.Fields(cspSources(origin, entry.Styles)),
 		"img-src":     {"'self'"},
 		"media-src":   {"'self'"},
 		"base-uri":    {"'none'"},
@@ -256,13 +255,13 @@ func assertFileViewerPolicy(t *testing.T, policy, origin string, entry ui.Entry)
 			if strings.HasPrefix(name, "script-src-") && slices.Contains(entry.Scripts, strings.TrimPrefix(source, origin)) {
 				continue
 			}
-			if strings.HasPrefix(name, "style-src-") && (source == "'unsafe-inline'" || source == origin+"/__redrop/viewer.css") {
+			if strings.HasPrefix(name, "style-src-") && slices.Contains(entry.Styles, strings.TrimPrefix(source, origin)) {
 				continue
 			}
 			t.Errorf("CSP %s allows unexpected source %q", name, source)
 		}
 	}
-	if strings.Contains(policy, "'unsafe-eval'") || strings.Contains(policy, "'wasm-unsafe-eval'") {
-		t.Errorf("file viewer allows eval: %q", policy)
+	if strings.Contains(policy, "'unsafe-") {
+		t.Errorf("file viewer allows inline code or eval: %q", policy)
 	}
 }

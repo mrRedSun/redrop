@@ -70,7 +70,7 @@ func TestViewerFrame(t *testing.T) {
 	}
 	csp := r.Header.Get("Content-Security-Policy")
 	entry := fixtureEntry(t, ui.FrameEntry)
-	for _, want := range []string{"default-src 'none'", "script-src " + cspSources(self, entry.Scripts) + ";", "style-src " + self + "/__redrop/viewer.css;",
+	for _, want := range []string{"default-src 'none'", "script-src " + cspSources(self, entry.Scripts) + ";", "style-src " + cspSources(self, entry.Styles) + ";",
 		"frame-src 'self' http: https:", "frame-ancestors 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("viewer CSP lacks %q: %s", want, csp)

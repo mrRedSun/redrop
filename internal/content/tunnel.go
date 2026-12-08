@@ -27,7 +27,7 @@ func (h *Handler) WithTunnels(r *tunnel.Registry) *Handler {
 // otherwise the app's answer through the tunnel.
 func (h *Handler) serveTunnel(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision, direct bool) {
 	if sameSiteRefused(r) {
-		h.pages.message(w, http.StatusForbidden, "Request refused", "This tunnel doesn't answer requests from other links on this domain.")
+		h.message(w, r, http.StatusForbidden, "Request refused", "This tunnel doesn't answer requests from other links on this domain.")
 		return
 	}
 	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && h.getsViewer(w, r, a, snap, direct) {
@@ -47,14 +47,14 @@ func (h *Handler) serveTunnel(w http.ResponseWriter, r *http.Request, a *store.A
 // page when its CLI isn't connected. The caller has checked access.
 func (h *Handler) proxyTunnel(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	if h.tunnels == nil || !h.tunnels.Serve(w, r, h.tunnelVisit(r, a)) {
-		tunnel.OfflinePage(w, h.pages.message)
+		tunnel.OfflinePage(w, h.messagePage(r))
 	}
 }
 
 func (h *Handler) tunnelVisit(r *http.Request, a *store.Artifact) tunnel.Visit {
 	return tunnel.Visit{
 		ArtifactID: a.ID, AccessGen: a.AccessGen, ClientIP: h.clients.IP(r), Proto: h.cfg.ContentURL.Scheme,
-		Reserved: h.reservedCookie, Strip: []string{h.cfg.ClientIPHeader, h.cfg.CountryHeader}, Page: h.pages.message,
+		Reserved: h.reservedCookie, Strip: []string{h.cfg.ClientIPHeader, h.cfg.CountryHeader}, Page: h.messagePage(r),
 	}
 }
 

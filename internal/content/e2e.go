@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
@@ -49,7 +50,7 @@ var e2eWorker = func() viewerAsset {
 // worker script request gets.
 func (h *Handler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	if !a.E2E || sharing.IsTunnel(a) {
-		h.pages.notFound(w)
+		h.notFound(w, r)
 		return
 	}
 	if _, ok := h.admit(w, r, a); !ok {
@@ -101,7 +102,7 @@ func (h *Handler) serveE2EVersion(w http.ResponseWriter, r *http.Request, a *sto
 	}
 	f := h.sharing.E2EObject(r.Context(), snap, sub)
 	if f == nil {
-		h.pages.notFound(w)
+		h.notFound(w, r)
 		return
 	}
 	h.sendFile(w, r, f, true)
@@ -126,29 +127,35 @@ func (h *Handler) e2eViewer(w http.ResponseWriter, r *http.Request, a *store.Art
 	page := withoutParams(r.URL, paramVersion, paramInfo, paramE2E)
 	data := viewerData{
 		FrameSrc: selfRef(versionBase(snap.Version) + page),
-		Latest:   withoutParams(r.URL, paramVersion),
 		Panel:    !direct && h.sharing.InfoShown(a),
 		E2E:      &e2eViewerData{Artifact: a.ID, Version: snap.Version, Current: a.CurrentVersion, KeyCheck: a.E2EKeyCheck},
 	}
+	info := h.sharing.ViewerInfo(r.Context(), a, snap)
 	if snap.Version != a.CurrentVersion {
-		data.OldVersion = snap.Version
+		data.Notice = versionNotice{Shown: snap.Version, Latest: info.Latest, Back: withoutParams(r.URL, paramVersion)}
 	}
-	data.Info = panelFor(h.sharing.ViewerInfo(r.Context(), a, snap), r.URL)
+	data.Info = panelFor(info, r.URL)
 	data.Info.E2E, data.Info.Download = true, snap.Kind == api.KindFile
 	data.Info.Feedback = data.Panel && h.sharing.FeedbackOpen(a)
 	self := h.selfOrigin(a)
 	// The reporter shares the artifact's address, never its decryption key.
 	data.Info.Report = h.pages.reportLink(self + "/")
-	navigable := "https:"
-	if h.cfg.ContentURL.Scheme == "http" {
-		navigable = "http: https:"
-	}
-	connect := "connect-src " + self + reservedPrefix + versionPrefix
+	connect := []string{self + reservedPrefix + versionPrefix}
 	if data.Info.Feedback {
-		connect += " " + self + feedbackPath
+		connect = append(connect, self+feedbackPath)
 	}
-	csp := legacyViewerPolicy(self, []string{e2eJS},
-		"img-src 'self'", "frame-src 'self' "+navigable, connect, "worker-src "+self+e2eWorkerPath,
-		"form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'")
-	h.pages.renderWithCSP(w, http.StatusOK, "viewer.html", a.Title, serverIcons, data, csp)
+	// The legacy scripts, with the frame entry's stylesheet only.
+	styles := h.pages.entry(ui.FrameEntry).StylesOnly()
+	csp := newCSP().
+		add("script-src", self+e2eJS, self+viewerJS).
+		add("style-src", exact(self, styles.Styles)...).
+		add("img-src", srcSelf).
+		add("frame-src", srcSelf, h.navigable()).
+		add("connect-src", connect...).
+		add("worker-src", self+e2eWorkerPath).
+		add("form-action", srcNone).
+		add("base-uri", srcNone).
+		add("frame-ancestors", srcNone).String()
+	l := layout{Title: a.Title, IconBase: serverIcons, BodyClass: "rd-viewer", Legacy: []string{e2eJS, viewerJS}}.loads(styles)
+	h.pages.render(w, http.StatusOK, "viewer.html", pageData{l, data}, csp)
 }

@@ -1,4 +1,8 @@
+{{/* The info panel, a panelData. The button opens it as a native popover.
+Without the Popover API, CSS shows the details toggle instead, whose open
+state shows the panel with or without JS (web/share/styles/panel.css). */}}
 {{define "panel"}}<button type="button" class="rd-i" popovertarget="rd-info" aria-label="About this shared page">i</button>
+<details class="rd-info-toggle"><summary aria-label="About this shared page">i</summary></details>
 <div id="rd-info" class="rd-panel" popover role="region" aria-label="Shared page info">
 <h2>{{.Title}}</h2>
 <ul class="rd-facts">

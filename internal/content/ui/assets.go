@@ -22,12 +22,13 @@ const Prefix = "/__redrop/assets/"
 // Entry names. Go selects one per page kind, and every build must contain
 // all of them, so a page never lacks its entry at run time.
 const (
-	PageEntry  = "page"  // the content apex
-	FrameEntry = "frame" // the plaintext viewer page; encrypted pages keep viewer.js
+	PageEntry  = "page"  // the content apex; its stylesheet styles every card page
+	GateEntry  = "gate"  // the gate, which keeps the link's fragment through Open
+	FrameEntry = "frame" // the viewer page; encrypted pages use only its stylesheet
 	FileEntry  = "file"  // the file page, with the lazily loaded media player
 )
 
-var requiredEntries = []string{PageEntry, FrameEntry, FileEntry}
+var requiredEntries = []string{PageEntry, GateEntry, FrameEntry, FileEntry}
 
 // asset is one validated file, ready to serve.
 type asset struct {
@@ -129,6 +130,23 @@ type Entry struct {
 	Scripts []string // script-src: the entry, its imports and lazy chunks
 	Styles  []string // style-src: every stylesheet any of those can load
 	Workers []string // worker-src: dedicated workers; none are built yet
+}
+
+// StylesOnly is e without its scripts: the stylesheet of a page that runs
+// no script, such as a message, a listing or the key intake helper.
+func (e Entry) StylesOnly() Entry {
+	return Entry{CSS: e.CSS, Styles: e.Styles}
+}
+
+// Stylesheet returns the body and ETag of the asset at URL path, which must
+// be a stylesheet. The app-origin key intake page serves the card
+// stylesheet from here under its own exact path.
+func (a *Assets) Stylesheet(path string) (body []byte, etag string, ok bool) {
+	f, ok := a.files[path]
+	if !ok || f.mime != mimeType(typeStyle) {
+		return nil, "", false
+	}
+	return f.body, f.etag, true
 }
 
 // Entry returns the named entry's tags and policy sources. Entry names are

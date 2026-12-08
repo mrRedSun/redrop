@@ -1,4 +1,5 @@
-{{template "head" .}}<main class="card">
-<h1>{{.Data.Heading}}</h1>
-<p>{{.Data.Body}}</p>
-{{template "foot" .}}
+{{template "document-start" .}}{{with .Data}}<main class="card">
+<h1>{{.Heading}}</h1>
+<p>{{.Body}}</p>
+{{template "brand-footer"}}</main>
+{{end}}{{template "document-end"}}

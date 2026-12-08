@@ -1,4 +1,7 @@
-{{define "head"}}<!doctype html>
+{{/* Shared layout partials. Every page renders a pageData: its layout fields
+are the document's own, and .Data is the page's typed view model. Pages open
+and close their own <main>; the brand footer is only the footer. */}}
+{{define "document-start"}}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -9,11 +12,27 @@
 {{with .IconBase}}<link rel="icon" href="{{.}}favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="{{.}}favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{.}}apple-touch-icon.png">
-{{end}}<style>{{.CSS}}</style>
-{{range .Assets.CSS}}<link rel="stylesheet" href="{{.}}">{{end}}
-{{with .Assets.Script}}<script type="module" src="{{.}}"></script>{{end}}
-</head>
-<body>{{end}}
-{{define "foot"}}<div class="foot">Shared with redrop</div></main>
-</body>
-</html>{{end}}
+{{end}}{{range .Styles}}<link rel="stylesheet" href="{{.}}">
+{{end}}{{with .Script}}<script type="module" src="{{.}}"></script>
+{{end}}{{range .Legacy}}<script src="{{.}}" defer></script>
+{{end}}</head>
+<body{{with .BodyClass}} class="{{.}}"{{end}}>
+{{end}}
+{{define "document-end"}}</body>
+</html>
+{{end}}
+{{define "brand-footer"}}<footer class="foot">Shared with redrop</footer>
+{{end}}
+{{/* The notice above an older version's page; a versionNotice. */}}
+{{define "version-notice"}}{{if .Shown}}<div class="rd-bar" role="status">Viewing version {{.Shown}} of {{.Latest}} · <a href="{{.Back}}">Back to latest</a></div>
+{{end}}{{end}}
+{{/* A file's Open raw and Download links; a fileActions. */}}
+{{define "file-actions"}}<div class="actions"><a class="btn secondary" href="{{.Raw}}" target="_blank" rel="noopener">Open raw</a><a class="btn rd-button" href="{{.Download}}">Download</a></div>
+{{end}}
+{{/* The folders above a listing, root first; a []crumb. The last crumb is
+the current folder and has no link. */}}
+{{define "breadcrumbs"}}<nav class="rd-crumbs" aria-label="Folders"><ol>{{range .}}<li>{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}<span aria-current="page">{{.Name}}</span>{{end}}</li>{{end}}</ol></nav>
+{{end}}
+{{/* One listing row; a listItem. */}}
+{{define "dir-row"}}<li><a href="{{.Href}}">{{.Name}}<span>{{if .IsDir}}folder{{else}}{{bytes .Size}}{{end}}</span></a></li>
+{{end}}
