@@ -12,7 +12,8 @@ import (
 
 // profileFixture adds, beside reservedRouteFixture's framed page
 // ("active"), a gated link, a text file page with and without feedback, and
-// a bundle without an entry, which lists its folders.
+// a bundle without an entry, which lists its folders, and an end-to-end
+// encrypted bundle.
 func profileFixture(t *testing.T) *Handler {
 	t.Helper()
 	h, db, _ := reservedRouteFixture(t)
@@ -33,6 +34,8 @@ func profileFixture(t *testing.T) *Handler {
 	add("text", strings.Repeat("t", 26), "file", "notes.txt", "text/plain; charset=utf-8", "")
 	add("talk", strings.Repeat("k", 26), "file", "notes.txt", "text/plain; charset=utf-8", "feedback = 1")
 	add("tree", strings.Repeat("r", 26), "bundle", "docs/guide/a.txt", "text/plain; charset=utf-8", "")
+	add("sealed", strings.Repeat("e", 26), "bundle", "index.html", "application/octet-stream", "e2e = 1, e2e_key_check = 'fixture-key-check'")
+	mustExec(t, db, `UPDATE versions SET e2e = 1 WHERE artifact_id = 'sealed'`)
 	return h
 }
 
@@ -71,7 +74,7 @@ func TestPageProfiles(t *testing.T) {
 	)
 	origin := func(c byte) string { return "https://" + strings.Repeat(string(c), 26) + ".usercontent.example" }
 	asset := func(o, name string) string { return o + "/__redrop/assets/" + name }
-	a, g, x, k, r := origin('a'), origin('g'), origin('t'), origin('k'), origin('r')
+	a, g, x, k, r, e := origin('a'), origin('g'), origin('t'), origin('k'), origin('r'), origin('e')
 	fileScripts := func(o string) string {
 		return asset(o, "file-12345678.js") + " " + asset(o, "media-12345678.js") + " " + asset(o, "panel-12345678.js")
 	}
@@ -98,6 +101,8 @@ func TestPageProfiles(t *testing.T) {
 			"default-src 'none'; script-src " + fileScripts(k) + "; style-src " + asset(k, "file-12345678.css") + "; img-src 'self'; media-src 'self'; frame-src 'self'; connect-src " + k + "/__redrop/feedback; " + tail + embed},
 		{"plain frame", strings.Repeat("a", 26) + ".usercontent.example", "/", true, 200,
 			"default-src 'none'; script-src " + asset(a, "frame-12345678.js") + " " + asset(a, "panel-12345678.js") + "; style-src " + asset(a, "frame-12345678.css") + "; img-src 'self'; frame-src 'self' https:; " + tail + "frame-ancestors 'none'"},
+		{"encrypted frame", strings.Repeat("e", 26) + ".usercontent.example", "/", true, 200,
+			"default-src 'none'; script-src " + asset(e, "encrypted-12345678.js") + " " + asset(e, "panel-12345678.js") + "; style-src " + asset(e, "frame-12345678.css") + "; img-src 'self'; frame-src 'self' https:; connect-src " + e + "/__redrop/v/; worker-src " + e + "/__redrop/e2e-sw.js; " + tail + "frame-ancestors 'none'"},
 		{"listing", strings.Repeat("r", 26) + ".usercontent.example", "/docs/", false, 200,
 			"default-src 'none'; style-src " + asset(r, "card-12345678.css") + "; img-src 'self'; " + tail + embed},
 	} {

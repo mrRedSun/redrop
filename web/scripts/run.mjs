@@ -5,7 +5,7 @@ const entries = {
   browser: ['./browser.mjs'],
   viewer: ['./viewer-browser.mjs'],
   pages: ['./pages-browser.mjs'],
-  test: ['./share.test.ts', './unit.test.ts', './share-viewer.test.ts', './e2e-crypto.test.ts', './e2e-worker.test.ts', './viewer-e2e.test.ts', './e2e-intake.test.ts', './report-e2e.test.ts', './share-preview.test.ts'],
+  test: ['./share.test.ts', './unit.test.ts', './share-viewer.test.ts', './security-core.test.ts', './report-e2e.test.ts', './share-preview.test.ts'],
   contract: ['./contract-check.ts'],
 }[process.argv[2]]
 if (!entries) throw new Error('Choose test, browser, viewer, pages or contract')

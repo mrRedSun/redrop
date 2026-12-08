@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/internal/e2e"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
@@ -194,12 +195,15 @@ func TestE2EShareStoresAndServesOnlyCiphertext(t *testing.T) {
 		return nil
 	})
 
-	// A top-level page load gets the decrypting viewer, at any path.
+	// A top-level page load gets the decrypting viewer, at any path: the
+	// share build's encrypted entry, and nothing of the legacy scripts.
+	entry := testAssets(t).Entry(ui.EncryptedEntry)
 	for _, path := range []string{"/", "/docs/notes.txt", "/no/such/page"} {
 		r := h.fetchContent(a.URL, path, nil, docHeaders...)
 		expectStatus(t, r, 200, "viewer "+path)
 		page := body(r)
-		if strings.Contains(page, e2eSecret) || !strings.Contains(page, `src="/__redrop/e2e.js"`) || strings.Contains(page, ` src="/__redrop/v/`) {
+		if strings.Contains(page, e2eSecret) || !strings.Contains(page, `<script type="module" src="`+entry.Script+`"></script>`) || strings.Contains(page, ` src="/__redrop/v/`) ||
+			strings.Contains(page, "/__redrop/e2e.js") || strings.Contains(page, "/__redrop/viewer.js") {
 			t.Fatalf("viewer page %s: %s", path, page)
 		}
 		if viewerAttr(t, page, "artifact") != a.ID || viewerAttr(t, page, "version") != "1" || viewerAttr(t, page, "key-check") != a.E2EKeyCheck {
@@ -209,7 +213,7 @@ func TestE2EShareStoresAndServesOnlyCiphertext(t *testing.T) {
 			t.Fatalf("frame page %q, want %q", viewerAttr(t, page, "src"), want)
 		}
 		csp := r.Header.Get("Content-Security-Policy")
-		for _, want := range []string{"worker-src http://" + hostOf(t, a.URL) + "/__redrop/e2e-sw.js", "/__redrop/e2e.js", "connect-src http://" + hostOf(t, a.URL) + "/__redrop/v/", "frame-ancestors 'none'"} {
+		for _, want := range []string{"worker-src http://" + hostOf(t, a.URL) + "/__redrop/e2e-sw.js;", "script-src http://" + hostOf(t, a.URL) + entry.Script + " ", "connect-src http://" + hostOf(t, a.URL) + "/__redrop/v/", "frame-ancestors 'none'"} {
 			if !strings.Contains(csp, want) {
 				t.Fatalf("viewer CSP %q lacks %q", csp, want)
 			}
@@ -266,7 +270,7 @@ func TestE2EShareStoresAndServesOnlyCiphertext(t *testing.T) {
 	// The worker script: on this host only, past the gates; nowhere else.
 	r = h.fetchContent(a.URL, "/__redrop/e2e-sw.js", nil, swHeaders...)
 	expectStatus(t, r, 200, "worker script")
-	if js := body(r); !strings.Contains(js, "RedropE2E") || !strings.Contains(js, "redrop-e2e-need-key") || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") {
+	if js := body(r); js != string(testAssets(t).Security(ui.WorkerScript).Body) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") || r.Header.Get("Cache-Control") != "private, no-cache" {
 		t.Fatalf("worker script: %s", r.Header.Get("Content-Type"))
 	}
 	plainFile := writeFile(t, dir, "plain.html", "<p>plain</p>")
@@ -278,6 +282,20 @@ func TestE2EShareStoresAndServesOnlyCiphertext(t *testing.T) {
 		expectStatus(t, h.fetchContent(link, "/__redrop/e2e-sw.js", nil, swHeaders...), 404, "worker on "+link)
 	}
 	expectStatus(t, h.fetchContent(a.URL, "/__redrop/viewer.js", nil, swHeaders...), 404, "another worker script")
+	// The legacy scripts are retired: no content host serves them.
+	for _, p := range []string{"/__redrop/viewer.js", "/__redrop/e2e.js"} {
+		expectStatus(t, h.fetchContent(a.URL, p, nil, fetchHeaders...), 404, "retired "+p)
+	}
+}
+
+// testAssets is the share build fixture the test app serves (uitest).
+func testAssets(t *testing.T) *ui.Assets {
+	t.Helper()
+	a, err := ui.Load(uitest.FS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
 }
 
 // Every version of an artifact is on one side of the line, uses its key,
@@ -876,7 +894,7 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 		t.Fatalf("intake stylesheet: %d %s %q", r.StatusCode, r.Header.Get("Content-Type"), css)
 	}
 	r = h.raw("GET", "/e2e/intake.js", "", nil)
-	if js := body(r); r.StatusCode != 200 || !strings.Contains(js, "RedropE2E") || !strings.Contains(js, "rd-intake") || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") {
+	if js := body(r); r.StatusCode != 200 || js != string(testAssets(t).Security(ui.IntakeScript).Body) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") || r.Header.Get("Cache-Control") != "public, no-cache" {
 		t.Fatalf("intake script: %d %s", r.StatusCode, r.Header.Get("Content-Type"))
 	}
 
@@ -904,7 +922,7 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 		}
 	}
 	r = h.fetchContent(a.URL, "/__redrop/e2e-intake.js", nil, fetchHeaders...)
-	if js := body(r); r.StatusCode != 200 || !strings.Contains(js, "RedropE2E") || !strings.Contains(js, "redrop-e2e-key") {
+	if js := body(r); r.StatusCode != 200 || js != string(testAssets(t).Security(ui.HelperScript).Body) || r.Header.Get("Cache-Control") != "public, no-cache" {
 		t.Fatalf("helper script: %d", r.StatusCode)
 	}
 	expectStatus(t, h.fetchContent("http://content.test/", "/__redrop/e2e-intake", nil, docHeaders...), 404, "helper on the apex")

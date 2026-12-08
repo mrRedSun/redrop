@@ -217,7 +217,7 @@ entry.
   protocol-relative or imported.
 * The dashboard build is never served on content hosts.
 
-Four entries exist, and every build must contain all of them:
+Five entries exist, and every build must contain all of them:
 
 * `page`, on the content apex: a small optional theme switch, hidden
   without JavaScript. Its stylesheet is the card stylesheet, which pages
@@ -229,17 +229,20 @@ Four entries exist, and every build must contain all of them:
   keeps it free of imports, exports and module syntax.
 * `frame`, on the plaintext viewer page: the info panel's times and
   countdown, the address bar following the frame, feedback and live reload.
-  The end-to-end viewer links only this entry's stylesheet.
 * `file`, on the file page: the same panel features, plus the media player
   as a lazy chunk that only media previews request. Its CSP lists that chunk
   on every file page.
+* `encrypted`, on the end-to-end encrypted viewer page: `web/share/
+  security-core`'s viewer, with the info panel. Its first import installs the
+  navigation guard at module evaluation, and it loads nothing lazily. It
+  uses the viewer stylesheet, like `frame`.
 
 Each enhancement mounts on one redrop-owned part of the page, decodes the
 data attributes it needs first (and stays unmounted when they do not
-decode), and can be disposed. Message, listing and end-to-end pages load no
-share script. The end-to-end viewer keeps `e2e.js` and the legacy
-`viewer.js`, reduced to what that page uses; their URLs, responses and
-script policy are unchanged until the isolated end-to-end migration.
+decode), and can be disposed. Message and listing pages load no share
+script. The decrypting worker, the key intake and its helper are classic
+scripts outside the manifest, served at their stable URLs (see "End-to-end
+encrypted links").
 
 Every redrop page's policy starts from `default-src 'none'` and is one of
 these profiles (`internal/content/csp.go`); `<o>` is the page's origin and
@@ -251,6 +254,7 @@ these profiles (`internal/content/csp.go`); `<o>` is the page's origin and
 | Gate | password and Open pages | `script-src` the gate entry, `style-src` the card stylesheet, `img-src 'self'`, `form-action 'self'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
 | File/media | file page | `script-src` the file entry, its imports and lazy media chunk, `style-src` the file stylesheet, `img-src`, `media-src` and `frame-src 'self'`, `connect-src <o>/__redrop/feedback` with feedback only, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
 | Plain frame | plaintext viewer page | `script-src` the frame entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src` the enabled feedback and live endpoints, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+| Encrypted frame | end-to-end encrypted viewer page | `script-src` the encrypted entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src <o>/__redrop/v/` plus feedback when enabled, `worker-src <o>/__redrop/e2e-sw.js`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Intake/helper | `<app>/e/<slug>`, `<o>/__redrop/e2e-intake` | `script-src` its one script, `style-src` the card stylesheet (`<app>/e2e/intake.css` on the app origin), `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 
 The gate, file, viewer, listing and helper pages list their files on the
@@ -342,10 +346,9 @@ anyway. Look-alikes were already possible.
     downloads, modals and printing behave as in a tab.
   * The "i" button and the panel sit outside the frame.
   * No inline script or style. A plaintext viewer loads the share build's
-    `frame` entry with its stylesheet (see "Share build assets"); an
-    end-to-end encrypted viewer loads that stylesheet, `/__redrop/e2e.js`
-    and the legacy `/__redrop/viewer.js`, which does nothing on any other
-    page. Its
+    `frame` entry with its stylesheet; an end-to-end encrypted viewer loads
+    the `encrypted` entry with the same stylesheet (see "Share build
+    assets"). Its
     CSP is `default-src 'none'`, with `script-src` listing exactly those
     scripts (for the entry, its manifest closure, lazy chunks included) and
     `style-src` exactly those stylesheets on the artifact origin,
@@ -934,7 +937,8 @@ any URL the visitor opened; the viewer can't remove that.
      the slug, counts no view and opens no gate. It is never cached
      (`no-store`), framed (`frame-ancestors 'none'`) or referred
      (`no-referrer`); its policy allows only its own script
-     (`/e2e/intake.js`, the decryptor and the intake) and its pinned style.
+     (`/e2e/intake.js`, built from `web/share/security-core`) and its
+     pinned style.
      It has `Cross-Origin-Opener-Policy: same-origin-allow-popups`, which
      cuts any window that opened it and keeps only the popup it opens
      itself. Logs redact the slug in `/e/` paths like a token.
@@ -1035,8 +1039,13 @@ any URL the visitor opened; the viewer can't remove that.
     but code the artifact left outside them (a frame inside a shadow root
     of the viewer's page, a popup holding a reference, a timer it set on
     the viewer's window) could see the new URL, which since the intake
-    moved can hold the key only if the visitor typed it there. Firefox
-    and Safari were not tested.
+    moved can hold the key only if the visitor typed it there. A
+    cross-engine browser test (`TestE2EBrowser`) checks address rewrites,
+    fragment changes and Navigation API navigations by the artifact in
+    Chromium and WebKit: each is cancelled, unseen by a later capturing
+    listener, and ends the artifact. The pinned Playwright Firefox lacks
+    the Navigation API, so there the viewer opens nothing (below); Safari
+    itself was not tested.
   * The viewer's own address updates go through the guard, which knows
     each by the exact URL it goes to, not by a flag, and hides it from
     later listeners too. So a write the artifact makes while one is
@@ -1177,8 +1186,9 @@ segment  = AES-256-GCM ciphertext of up to 65536 plaintext bytes, then its 16-by
   `application/octet-stream`. It can't check the rest: only a key holder
   can.
 * **Implementations:** `internal/e2e` (Go: the CLI encrypts, tests
-  decrypt) and `internal/content/static/e2e.js` (browser and Node:
-  decrypt, manifest, path resolution). `internal/e2e/testdata/vectors.json`
+  decrypt) and `web/share/security-core` (strict TypeScript for browsers,
+  and Node for `scripts/e2e-decrypt.mjs`: decrypt, manifest, path
+  resolution). `internal/e2e/testdata/vectors.json`
   holds vectors produced by the Go encryptor with fixed randomness; a Go
   test keeps the file current, and the web test suite decrypts every
   vector with the JavaScript code and checks that tampered variants fail.
@@ -1264,8 +1274,10 @@ something that answers requests on that origin. The options:
 **Decision: bundles are supported, through redrop's own service worker.**
 The design stays within the rules of "Viewer frame":
 
-* **It is redrop's script**, `/__redrop/e2e-sw.js` (the shared
-  `e2e.js` followed by the worker), served only on the host of an
+* **It is redrop's script**, `/__redrop/e2e-sw.js` (one self-contained
+  classic script built from `web/share/security-core`; its URL, scope and
+  messages are stable, so a worker registered by an earlier release is
+  replaced in place), served only on the host of an
   end-to-end artifact, only after that artifact's gates, with
   `Cache-Control: no-cache`. Every other content host, and every other
   service worker script request, still gets `404`. Artifacts still can't
@@ -1314,14 +1326,17 @@ counting. It differs from the plain viewer:
   the key check as data attributes. The artifact ID is needed for the
   authenticated data; an ID grants nothing without the owner's token.
   This is the one exception to "the panel never shows IDs".
-* Its script (`viewer.js`, with `e2e.js`) adopts the intake `CryptoKey`
+* Its script (the share build's `encrypted` entry, whose first module
+  installs the navigation guard) adopts the intake `CryptoKey`
   as described in "Where the key goes in the browser", or reads a key
   stored on an earlier visit. It checks the key and decrypts the
   manifest (which checks the content before anything is framed, and gives
   the tab title), registers the worker, gives it the key, and only then
   points the frame at `/__redrop/v/<N>/<page>`. The
-  CSP adds `e2e.js` to `script-src`, `worker-src` for the worker script
-  and `connect-src` for `/__redrop/v/`, nothing else.
+  CSP lists exactly the entry's files in `script-src`, the worker script in
+  `worker-src` and `/__redrop/v/` in `connect-src`, nothing else. Without
+  JavaScript the page says that opening it needs JavaScript and frames
+  nothing.
 * **A fragment the visitor changes** (an edited address, a pasted full
   link) reloads the viewer while no frame exists yet, for example while it
   shows "the key is missing", and the reloaded page reads it. Once the

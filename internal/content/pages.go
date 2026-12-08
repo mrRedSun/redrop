@@ -30,11 +30,6 @@ type pages struct {
 	embedders string
 }
 
-// The legacy viewer script, loaded only by the end-to-end encrypted viewer
-// page with e2e.js (see static/viewer.js). Every other page loads the share
-// build, and every page's stylesheet comes from the build.
-const viewerJS = reservedPrefix + "viewer.js"
-
 func newPages(cfg *config.Config, assets *ui.Assets) *pages {
 	t := template.Must(template.New("").Funcs(template.FuncMap{
 		"bytes": humanBytes,
@@ -50,7 +45,6 @@ type layout struct {
 	IconBase  string   // "" leaves the icon to the browser's /favicon.ico request
 	Styles    []string // stylesheet URLs
 	Script    string   // the share entry, a module; "" runs no entry
-	Legacy    []string // classic deferred scripts: the encrypted viewer's only
 	BodyClass string
 }
 

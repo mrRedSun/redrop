@@ -14,7 +14,6 @@ and close their own <main>; the brand footer is only the footer. */}}
 <link rel="apple-touch-icon" href="{{.}}apple-touch-icon.png">
 {{end}}{{range .Styles}}<link rel="stylesheet" href="{{.}}">
 {{end}}{{with .Script}}<script type="module" src="{{.}}"></script>
-{{end}}{{range .Legacy}}<script src="{{.}}" defer></script>
 {{end}}</head>
 <body{{with .BodyClass}} class="{{.}}"{{end}}>
 {{end}}

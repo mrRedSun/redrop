@@ -1,6 +1,6 @@
 // Entry for the plaintext viewer page (viewer.html without data-e2e): the
 // info panel, address-bar following, feedback and live reload. Encrypted
-// viewer pages load the legacy /__redrop/viewer.js instead and never this.
+// viewer pages load the encrypted entry instead and never this.
 // The page lives as long as its features, so their disposers are not kept.
 import '../styles/pages/viewer.css'
 import { followFrame, type FollowedFrame } from '../frame/follow.ts'

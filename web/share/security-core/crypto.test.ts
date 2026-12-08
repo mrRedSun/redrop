@@ -1,51 +1,31 @@
-// Unit test for redrop's end-to-end decryptor (internal/content/static/e2e.js,
-// DESIGN.md "End-to-end encrypted links"). It decrypts every object the Go
-// encryptor produced in internal/e2e/testdata/vectors.json, so the two
-// implementations stay one format, and checks that every tampered, truncated
-// or re-presented object fails closed.
+// Unit test for the end-to-end decryptor in security-core (DESIGN.md
+// "End-to-end encrypted links"). It decrypts every object the Go encryptor
+// produced in internal/e2e/testdata/vectors.json, so the two implementations
+// stay one format, checks that every tampered, truncated or re-presented
+// object fails closed, runs the shared fragment corpus, and pins the
+// browser key store's format, which workers and viewers of other releases
+// share.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import vm from 'node:vm'
+import { fileBinding, manifestBinding, openBytes, openStream, type Binding } from './decrypt.ts'
+import { decodeLenient, hasEncodedFragment, keyAttempt, queryKeyAttempt, splitFragment } from './fragment.ts'
+import { createKeyStore, INTAKE_KEY, KEY_TTL_MS } from './key-store.ts'
+import { importKey, keyCheck } from './keys.ts'
+import { parseManifest, resolve } from './manifest.ts'
 
-type Binding = { type: number; artifact: string; version: number; path: string }
-type Manifest = { kind: string; title: string; entry: string; byPath: Record<string, { path: string; object: string; type: string; size: number }> }
-type Resolved = { file?: { path: string }; redirect?: string; notFound?: boolean; listing?: boolean }
-export type RedropE2E = {
-  BUFFER_LIMIT: number
-  KEY_TTL_MS: number
-  keys: {
-    put(artifact: string, key: CryptoKey, now: number): Promise<void>
-    get(artifact: string, now: number): Promise<CryptoKey | null>
-    remove(artifact: string): Promise<void>
-  }
-  splitFragment(f: string): { key: string | null; rest: string; damaged: boolean }
-  keyAttempt(s: string): boolean
-  queryKeyAttempt(raw: string): boolean
-  hasEncodedFragment(path: string): boolean
-  decodeLenient(s: string): string
-  importKey(text: string): Promise<CryptoKey>
-  keyCheck(key: CryptoKey, artifact: string): Promise<string>
-  manifestBinding(artifact: string, version: number): Binding
-  fileBinding(artifact: string, version: number, path: string): Binding
-  openBytes(bytes: Uint8Array, key: CryptoKey, b: Binding): Promise<Uint8Array>
-  openStream(s: ReadableStream<Uint8Array>, key: CryptoKey, b: Binding): ReadableStream<Uint8Array>
-  parseManifest(bytes: Uint8Array): Manifest
-  resolve(m: Manifest, rel: string): Resolved
-}
-
-const lib = readFileSync(new URL('../../internal/content/static/e2e.js', import.meta.url), 'utf8')
-const vectors = JSON.parse(readFileSync(new URL('../../internal/e2e/testdata/vectors.json', import.meta.url), 'utf8')) as {
+const vectors = JSON.parse(readFileSync(new URL('../../../internal/e2e/testdata/vectors.json', import.meta.url), 'utf8')) as {
   format: number; segment_size: number; key: string; artifact: string; key_check: string
   objects: Array<{ name: string; type: number; version: number; path: string; plaintext_len: number; plaintext_sha256: string; plaintext?: string; object: string }>
 }
 
-/** Loads e2e.js into a fresh context, as a browser or worker would. */
-export function loadE2E(extra: Record<string, unknown> = {}): RedropE2E {
-  const context = vm.createContext({ crypto: globalThis.crypto, CryptoKey: globalThis.CryptoKey, TextEncoder, TextDecoder, atob, btoa, ReadableStream, ...extra })
-  vm.runInContext(lib, context)
-  return context.RedropE2E as RedropE2E
+// E is the decryptor's API under the names the cases use.
+const E = {
+  KEY_TTL_MS, splitFragment, keyAttempt, queryKeyAttempt, hasEncodedFragment, decodeLenient, importKey, keyCheck,
+  manifestBinding, fileBinding, openBytes, openStream, parseManifest, resolve,
 }
+type Store = ReturnType<typeof createKeyStore>
+const keyStore = (idb: unknown): Store => createKeyStore(() => idb as IDBFactory | undefined)
 
 type Req = { result?: unknown; onsuccess?: () => void; onerror?: () => void; onupgradeneeded?: () => void }
 type Tx = { oncomplete?: () => void; onerror?: () => void; onabort?: () => void; objectStore(n: string): unknown }
@@ -54,13 +34,20 @@ type Tx = { oncomplete?: () => void; onerror?: () => void; onabort?: () => void;
 // transactions complete once their requests have.
 function fakeIndexedDB() {
   const stores = new Map<string, Map<string, unknown>>()
+  const opened: string[] = []
   let version = 0
+  let failTx = false
+  let noStores = false
   return {
     stores,
+    opened,
     // planted makes the database exist already, without the key store, as
     // an artifact on the same origin could.
     planted() { version = 1 },
-    open(_name: string, want?: number) {
+    failTransactions() { failTx = true },
+    refuseStores() { noStores = true },
+    open(name: string, want?: number) {
+      if (!opened.includes(name)) opened.push(name)
       const req: Req = {}
       queueMicrotask(() => {
         const upgrade = want !== undefined ? want > version : version === 0
@@ -68,9 +55,10 @@ function fakeIndexedDB() {
         const db = {
           version,
           objectStoreNames: { contains: (n: string) => stores.has(n) },
-          createObjectStore(n: string) { stores.set(n, new Map()) },
+          createObjectStore(n: string) { if (!noStores) stores.set(n, new Map()) },
           close() {},
           transaction(n: string) {
+            if (failTx) throw new DOMException('denied', 'InvalidStateError')
             const data = stores.get(n)!
             const tx: Tx = { objectStore: () => store }
             let pending = 0
@@ -99,10 +87,9 @@ function fakeIndexedDB() {
   }
 }
 
-const E = loadE2E()
 const bytes = (b64: string) => Uint8Array.from(Buffer.from(b64, 'base64'))
 const hex = async (b: Uint8Array) => Buffer.from(await crypto.subtle.digest('SHA-256', b as Uint8Array<ArrayBuffer>)).toString('hex')
-const binding = (v: (typeof vectors.objects)[number]) =>
+const binding = (v: (typeof vectors.objects)[number]): Binding =>
   v.type === 1 ? E.manifestBinding(vectors.artifact, v.version) : E.fileBinding(vectors.artifact, v.version, v.path)
 const rejects = async (p: Promise<unknown>, code: string, what: string) => {
   await assert.rejects(p, (e: { code?: string }) => e.code === code, what)
@@ -190,7 +177,7 @@ await test('keys: only 43 canonical base64url characters', async () => {
 })
 
 // The same cases as internal/e2e's Go tests: one rule on both sides.
-const fragmentCases = JSON.parse(readFileSync(new URL('../../internal/e2e/testdata/fragments.json', import.meta.url), 'utf8')) as {
+const fragmentCases = JSON.parse(readFileSync(new URL('../../../internal/e2e/testdata/fragments.json', import.meta.url), 'utf8')) as {
   fragments: Array<{ fragment: string; key: string | null; rest: string; damaged: boolean; why?: string }>
   paths: Array<{ path: string; encoded_fragment: boolean }>
   queries: Array<{ query: string; key_attempt: boolean }>
@@ -261,27 +248,78 @@ await test('manifests are checked before use', () => {
 
 await test('the browser key store keeps only CryptoKeys, and only while fresh', async () => {
   const idb = fakeIndexedDB()
-  const K = loadE2E({ indexedDB: idb })
-  const key = await K.importKey(vectors.key)
+  const keys = keyStore(idb)
+  const key = await importKey(vectors.key)
   const t0 = 1_000_000
-  await K.keys.put(vectors.artifact, key, t0)
-  assert.equal(await K.keys.get(vectors.artifact, t0 + K.KEY_TTL_MS - 1), key)
-  assert.equal(await K.keys.get('other', t0), null)
-  assert.equal(await K.keys.get(vectors.artifact, t0 + K.KEY_TTL_MS), null, 'expired')
+  await keys.put(vectors.artifact, key, t0)
+  assert.equal(await keys.get(vectors.artifact, t0 + KEY_TTL_MS - 1), key)
+  assert.equal(await keys.get('other', t0), null)
+  assert.equal(await keys.get(vectors.artifact, t0 + KEY_TTL_MS), null, 'expired')
   assert.equal(idb.stores.get('keys')!.size, 0, 'an expired key is forgotten')
-  await K.keys.put(vectors.artifact, key, t0)
-  assert.equal(await K.keys.get(vectors.artifact, t0 - 1), null, 'a clock that went back')
+  await keys.put(vectors.artifact, key, t0)
+  assert.equal(await keys.get(vectors.artifact, t0 - 1), null, 'a clock that went back')
   idb.stores.get('keys')!.set(vectors.artifact, { key: vectors.key, at: t0 })
-  assert.equal(await K.keys.get(vectors.artifact, t0), null, 'key text is never accepted')
-  await K.keys.put(vectors.artifact, key, t0)
-  await K.keys.remove(vectors.artifact)
-  assert.equal(await K.keys.get(vectors.artifact, t0), null)
-  await assert.rejects(loadE2E().keys.get(vectors.artifact, t0), (e: { code?: string }) => e.code === 'storage', 'no IndexedDB')
+  assert.equal(await keys.get(vectors.artifact, t0), null, 'key text is never accepted')
+  assert.equal(idb.stores.get('keys')!.size, 0, 'and a record holding it is forgotten')
+  await keys.put(vectors.artifact, key, t0)
+  await keys.remove(vectors.artifact)
+  assert.equal(await keys.get(vectors.artifact, t0), null)
   // A database the artifact made under the same name, without the store,
   // is upgraded rather than left to hang the viewer.
   const planted = fakeIndexedDB()
   planted.planted()
-  const P = loadE2E({ indexedDB: planted })
-  await P.keys.put(vectors.artifact, key, t0)
-  assert.equal(await P.keys.get(vectors.artifact, t0), key)
+  const P = keyStore(planted)
+  await P.put(vectors.artifact, key, t0)
+  assert.equal(await P.get(vectors.artifact, t0), key)
+})
+
+// The store's format is shared with viewers, helpers and workers of other
+// releases already in visitors' browsers (upgrade and rollback): database
+// "redrop-e2e", store "keys", records {key, at} keyed by artifact ID, and
+// "intake" for the helper's hand-off. A record the legacy decryptor wrote is
+// read, and a record written now is what the legacy decryptor reads.
+await test('the key store format is the one earlier releases wrote and read', async () => {
+  const idb = fakeIndexedDB()
+  const keys = keyStore(idb)
+  const key = await importKey(vectors.key)
+  const t0 = 2_000_000
+  // As written by the legacy keys.put(artifact, key, now).
+  await keys.get('warm-up', t0)
+  idb.stores.get('keys')!.set(vectors.artifact, { key, at: t0 })
+  assert.equal(await keys.get(vectors.artifact, t0 + 1), key)
+  await keys.put(INTAKE_KEY, key, t0)
+  assert.equal(INTAKE_KEY, 'intake')
+  assert.deepEqual(idb.opened, ['redrop-e2e'], 'one database name, ever')
+  const record = idb.stores.get('keys')!.get('intake') as Record<string, unknown>
+  assert.deepEqual(Object.keys(record).sort(), ['at', 'key'])
+  assert.equal(record.key, key)
+  assert.equal(record.at, t0)
+  assert.equal(KEY_TTL_MS, 12 * 60 * 60 * 1000)
+})
+
+// Storage failures close the viewer: every way IndexedDB can refuse becomes
+// the 'storage' error, never a hang or another key path.
+await test('every IndexedDB refusal is a storage error', async () => {
+  const key = await importKey(vectors.key)
+  const isStorage = (e: { code?: string }) => e.code === 'storage'
+  await assert.rejects(keyStore(undefined).get(vectors.artifact, 0), isStorage, 'no IndexedDB')
+  await assert.rejects(keyStore({ open() { throw new DOMException('denied', 'SecurityError') } }).put('a', key, 0), isStorage, 'open throws')
+  for (const event of ['onerror', 'onblocked'] as const) {
+    const refusing = {
+      open() {
+        const req: Record<string, (() => void) | undefined> = {}
+        queueMicrotask(() => req[event]?.())
+        return req
+      },
+    }
+    await assert.rejects(keyStore(refusing).get('a', 0), isStorage, event)
+  }
+  const failing = fakeIndexedDB()
+  failing.failTransactions()
+  await assert.rejects(keyStore(failing).put('a', key, 0), isStorage, 'a transaction that throws')
+  // A database the artifact keeps without the store even after an upgrade.
+  const stubborn = fakeIndexedDB()
+  stubborn.planted()
+  stubborn.refuseStores()
+  await assert.rejects(keyStore(stubborn).get('a', 0), isStorage, 'no store after the upgrade')
 })

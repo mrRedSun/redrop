@@ -42,6 +42,7 @@ const noForms = ["form-action 'none'", "base-uri 'none'"]
 // One stylesheet per page kind; the card stylesheet is the page entry's.
 assert.equal(card.length, 1, 'one card stylesheet')
 assert.deepEqual(files('gate', 'style'), card, 'the gate uses the card stylesheet')
+assert.deepEqual(files('encrypted', 'style'), files('frame', 'style'), 'both viewers use the viewer stylesheet')
 
 const PAGES = {
   apex: { url: urls.apex, status: 200, css: card, js: true,
@@ -58,6 +59,10 @@ const PAGES = {
     csp: policy(...entry(origin(urls.audio), 'file'), "img-src 'self'", "media-src 'self'", "frame-src 'self'", `connect-src ${origin(urls.audio)}/__redrop/feedback`, ...noForms, embedded) },
   frame: { url: urls.site, status: 200, css: files('frame', 'style'), js: true,
     csp: policy(...entry(origin(urls.site), 'frame'), "img-src 'self'", "frame-src 'self' http: https:", `connect-src ${origin(urls.site)}/__redrop/feedback ${origin(urls.site)}/__redrop/live`, ...noForms, "frame-ancestors 'none'") },
+  // Without a key the encrypted viewer opens nothing: its entry runs, the
+  // guard installs and the page says so, all under the strict profile.
+  encrypted: { url: urls.sealed, status: 200, css: files('encrypted', 'style'), js: true,
+    csp: policy(...entry(origin(urls.sealed), 'encrypted'), "img-src 'self'", "frame-src 'self' http: https:", `connect-src ${origin(urls.sealed)}/__redrop/v/`, `worker-src ${origin(urls.sealed)}/__redrop/e2e-sw.js`, ...noForms, "frame-ancestors 'none'") },
   intake: { url: app + '/e/amber-otter-quilt-river', status: 200, css: ['/e2e/intake.css'], js: true,
     csp: policy(`script-src ${app}/e2e/intake.js`, `style-src ${app}/e2e/intake.css`, ...noForms, "frame-ancestors 'none'") },
   helper: { url: urls.sealed + '__redrop/e2e-intake', status: 200, css: card, js: true,
@@ -103,7 +108,12 @@ async function everyPageKind(browser) {
         await page.waitForLoadState('load')
         await assertStyled(page, label, kind.css, await response.text())
         if (js && name === 'apex') await expect(page.locator('[data-share-theme]')).toBeVisible()
-        if (!js && name === 'intake') await expect(page.locator('#rd-intake-open')).toBeHidden()
+        // The Open button stays hidden through its paragraph until a key
+        // imports; this link has none.
+        if (name === 'intake') await expect(page.locator('#rd-intake-actions')).toBeHidden()
+        if (name === 'intake') await expect(page.locator('#rd-intake-open')).toBeHidden()
+        if (js && name === 'encrypted') await expect(page.locator('#rd-e2e-msg')).toBeVisible()
+        if (!js && name === 'encrypted') await expect(page.locator('noscript p.rd-e2e-msg')).toBeVisible()
         if (js && name === 'media') await expect(page.locator('.rd-controls')).toBeVisible()
         if (js && name === 'frame') await expect(page.frameLocator('#rd-frame').locator('h1')).toHaveText('Version 1 text')
         await noViolations(page, violations, label)

@@ -1,25 +1,41 @@
-// Unit test for the end-to-end part of the viewer page script
-// (internal/content/static/viewer.js with e2e.js, DESIGN.md "End-to-end
-// encrypted links", "Keys and links" and "Viewing"). It runs the real
-// sources in a VM against a fake viewer page, a fake service worker
-// container, a fake key store and a fake server holding the Go vectors'
-// manifest. A "browser" outlives page loads, so a test follows the viewer
+// Unit test for the encrypted viewer's bootstrap and navigation guard
+// (security-core/viewer.ts, guard.ts, follow.ts and start.ts; DESIGN.md
+// "End-to-end encrypted links", "Keys and links" and "Viewing"). It runs the
+// same wiring as entries/encrypted.ts against a fake viewer page, a fake
+// service worker container, a fake key store and a fake server holding the
+// Go vectors. A "browser" outlives page loads, so a test follows the viewer
 // through its own reload. The frame records every URL it is given, so the
 // tests can show it never sees the key, and the key never sits in
-// sessionStorage or the address bar.
+// sessionStorage or the address bar. These are the legacy viewer.js VM
+// tests, ported scenario for scenario, plus the session boundary.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import vm from 'node:vm'
+import { E2EError } from './errors.ts'
+import { installGuard, type GuardWindow } from './guard.ts'
+import type { KeyStore } from './key-store.ts'
+import { startEncryptedViewer, type EncryptedViewerOptions } from './start.ts'
+import type { EncryptedSession } from './viewer.ts'
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
-const viewer = read('../../internal/content/static/viewer.js')
-const lib = read('../../internal/content/static/e2e.js')
-const vectors = JSON.parse(read('../../internal/e2e/testdata/vectors.json')) as {
-  key: string; artifact: string; key_check: string; objects: Array<{ type: number; version: number; object: string }>
+const vectors = JSON.parse(read('../../../internal/e2e/testdata/vectors.json')) as {
+  key: string; artifact: string; key_check: string; objects: Array<{ type: number; version: number; path: string; plaintext?: string; object: string }>
 }
 const ORIGIN = 'https://amber-otter-quilt-river.usercontent.example'
 const OTHER_KEY = 'A'.repeat(43)
+
+// The stored objects of every vector version, by "<version>/<name>".
+const stored = (() => {
+  const bytes = (b64: string) => Uint8Array.from(Buffer.from(b64, 'base64'))
+  const out = new Map<string, Uint8Array>()
+  for (const manifest of vectors.objects.filter((o) => o.type === 1)) {
+    const v = manifest.version
+    out.set(`${v}/manifest`, bytes(manifest.object))
+    const m = JSON.parse(Buffer.from(manifest.plaintext!, 'base64').toString('utf8')) as { files: Array<{ path: string; object: string }> }
+    for (const f of m.files) out.set(`${v}/${f.object}`, bytes(vectors.objects.find((o) => o.version === v && o.path === f.path)!.object))
+  }
+  return out
+})()
 
 type Listener = (e?: unknown) => void
 
@@ -34,6 +50,7 @@ class El {
   constructor(attrs: Record<string, string> = {}) { this.attrs = attrs }
   getAttribute(k: string) { return this.attrs[k] ?? null }
   addEventListener(type: string, fn: Listener) { (this.listeners[type] ??= []).push(fn) }
+  removeEventListener() {}
   dispatch(type: string, e?: unknown) { for (const fn of this.listeners[type] ?? []) fn(e) }
   set src(v: string) { this.srcs.push(v) }
   get src() { return this.srcs[this.srcs.length - 1] ?? '' }
@@ -44,6 +61,7 @@ type Browser = {
   keys: Map<string, CryptoKey>
   session: Map<string, string> // must stay empty: the key text is never kept
   storageFails?: boolean
+  reads?: number // key store reads
 }
 const newBrowser = (): Browser => ({ keys: new Map(), session: new Map() })
 
@@ -90,11 +108,14 @@ function navigationAPI() {
   return { PageEvent, NavigationDestination, NavigateEvent, EventTarget, navigation: new EventTarget() }
 }
 
-function page(browser: Browser, opts: { start: string; secure?: boolean; noNavigation?: boolean; manifest?: (b: Uint8Array) => Uint8Array }) {
+type PageOptions = { start: string; secure?: boolean; noNavigation?: boolean; manifest?: (b: Uint8Array) => Uint8Array; attrs?: Record<string, string>; version?: number }
+
+function page(browser: Browser, opts: PageOptions) {
   const top = new URL(opts.start, ORIGIN)
   const location = {
     origin: ORIGIN, pathname: top.pathname, search: top.search, hash: top.hash,
     get href() { return ORIGIN + this.pathname + this.search + this.hash },
+    reload: () => reloads.push(1),
   }
   const api = navigationAPI()
   // navigate fires the navigate event for a same-document change to url,
@@ -108,9 +129,10 @@ function page(browser: Browser, opts: { start: string; secure?: boolean; noNavig
   // The server's frame address never holds the live viewer's marker.
   const own = new URLSearchParams(top.search)
   own.delete('redrop-e2e')
+  const version = opts.version ?? 3
   const frame = new El({
-    'data-e2e': '', 'data-src': `/__redrop/v/3${top.pathname}${own.size ? '?' + own : ''}`, 'data-artifact': vectors.artifact,
-    'data-version': '3', 'data-current': '3', 'data-key-check': vectors.key_check,
+    'data-e2e': '', 'data-src': `/__redrop/v/${version}${top.pathname}${own.size ? '?' + own : ''}`, 'data-artifact': vectors.artifact,
+    'data-version': String(version), 'data-current': '3', 'data-key-check': vectors.key_check, ...opts.attrs,
   })
   let frameWin: { location: URL } | null = null
   Object.defineProperty(frame, 'contentWindow', {
@@ -124,14 +146,13 @@ function page(browser: Browser, opts: { start: string; secure?: boolean; noNavig
   const doc = Object.assign(new El(), {
     title: '',
     visibilityState: 'visible',
-    querySelectorAll: () => [],
-    getElementById: (id: string) => ({ 'rd-frame': frame, 'rd-e2e-msg': note } as Record<string, unknown>)[id] ?? null,
+    querySelectorAll: (sel: string) => (sel.includes('iframe') && !frame.removed ? [frame] : []),
   })
-  Object.assign(doc, { querySelectorAll: (sel: string) => (sel.includes('iframe') && !frame.removed ? [frame] : []) })
   const replaced: string[] = []
   const reloads: number[] = []
   const posted: Array<{ type: string; key: unknown; artifact: string }> = []
   const registered: unknown[] = []
+  const sessions: EncryptedSession[] = []
   const swListeners: Record<string, Listener[]> = {}
   const windowListeners: Record<string, Listener[]> = {}
   const activeWorker = { state: 'activated', postMessage: (m: { type: string; key: unknown; artifact: string }) => posted.push(m) }
@@ -143,14 +164,14 @@ function page(browser: Browser, opts: { start: string; secure?: boolean; noNavig
     }
     pushState() { throw new Error('the viewer must never push history entries') }
   }
-  const manifest = vectors.objects.find((o) => o.type === 1 && o.version === 3)!
-  const context = vm.createContext({
-    document: doc, location, URL, URLSearchParams, Date, Intl, Array, Uint8Array,
+  // Reflect is the window's own, so a test can replace its apply.
+  const reflect = { apply: Reflect.apply }
+  const win = {
+    document: doc, location, URL,
     isSecureContext: opts.secure ?? true,
-    crypto: globalThis.crypto, CryptoKey: globalThis.CryptoKey, TextEncoder, TextDecoder, atob, btoa, ReadableStream,
-    setInterval: () => 0, clearInterval() {}, setTimeout,
+    crypto: globalThis.crypto,
     addEventListener(type: string, fn: Listener) { (windowListeners[type] ??= []).push(fn) },
-    history: new History(), History, EventTarget: api.EventTarget,
+    history: new History(), History, EventTarget: api.EventTarget, Reflect: reflect,
     Event: api.PageEvent, NavigateEvent: api.NavigateEvent, NavigationDestination: api.NavigationDestination,
     ...(opts.noNavigation ? {} : { navigation: api.navigation }),
     Document: { prototype: { querySelectorAll(this: { querySelectorAll(s: string): unknown }, sel: string) { return this.querySelectorAll(sel) } } },
@@ -171,28 +192,42 @@ function page(browser: Browser, opts: { start: string; secure?: boolean; noNavig
     },
     fetch: async (url: string) => {
       fetched.push(url)
-      if (url !== '/__redrop/v/3/manifest') return new Response('Not found', { status: 404 })
-      const bytes = Uint8Array.from(Buffer.from(manifest.object, 'base64'))
-      return new Response((opts.manifest ? opts.manifest(bytes) : bytes) as Uint8Array<ArrayBuffer>, { status: 200 })
+      const m = /^\/__redrop\/v\/([0-9]+)\/(.+)$/.exec(url)
+      const bytes = m && stored.get(`${m[1]}/${m[2]}`)
+      if (!bytes) return new Response('Not found', { status: 404 })
+      const served = m[2] === 'manifest' && opts.manifest ? opts.manifest(bytes) : bytes
+      return new Response(served as Uint8Array<ArrayBuffer>, { status: 200 })
     },
-  })
-  Object.assign(location, { reload: () => reloads.push(1) })
-  ;(context as Record<string, unknown>).window = context
-  vm.runInContext(lib, context)
-  // The browser's IndexedDB, as the viewer sees it through RedropE2E.keys
-  // (the real one is tested in e2e-crypto.test.ts).
-  const E = (context as Record<string, unknown>).RedropE2E as Record<string, unknown>
-  E.keys = {
-    put: async (artifact: string, key: CryptoKey) => {
-      if (browser.storageFails) throw Object.assign(new Error('storage'), { code: 'storage' })
+  }
+  // The browser's IndexedDB, as the viewer sees it through the key store
+  // (the real one is tested in crypto.test.ts).
+  const keys: KeyStore = {
+    put: async (artifact, key) => {
+      if (browser.storageFails) throw new E2EError('storage', 'IndexedDB refused')
       browser.keys.set(artifact, key)
     },
-    get: async (artifact: string) => browser.keys.get(artifact) ?? null,
-    remove: async (artifact: string) => void browser.keys.delete(artifact),
+    get: async (artifact) => {
+      browser.reads = (browser.reads ?? 0) + 1
+      return browser.keys.get(artifact) ?? null
+    },
+    remove: async (artifact) => void browser.keys.delete(artifact),
   }
-  vm.runInContext(viewer, context)
+  // As entries/encrypted.ts: the guard first, synchronously, then the wiring.
+  const guard = installGuard(win as unknown as GuardWindow)
+  void startEncryptedViewer({
+    win: win as unknown as EncryptedViewerOptions['win'],
+    doc: doc as unknown as EncryptedViewerOptions['doc'],
+    frame: frame as unknown as EncryptedViewerOptions['frame'],
+    note: note as unknown as EncryptedViewerOptions['note'],
+    guard,
+    keys,
+    now: Date.now,
+    setInterval: () => 0,
+    clearInterval() {},
+    onSession: (s) => sessions.push(s),
+  })
   return {
-    frame, note, doc, replaced, reloads, posted, registered, fetched, context, api,
+    frame, note, doc, replaced, reloads, posted, registered, fetched, win, api, sessions, reflect,
     get href() { return location.pathname + location.search + location.hash },
     // visit opens url in this tab, like the address bar: a new document
     // unless only the fragment changes, which is this page's navigation.
@@ -239,7 +274,7 @@ const intakeKey = (text: string) => {
 // open follows a link the way a visitor's browser does now: the app
 // origin's intake page takes the key from https://<app>/e/<slug>#k=<key>
 // [&rest], its helper on this origin stores the CryptoKey as the intake key
-// (e2e-helper.js, tested in e2e-intake.test.ts), and the tab goes to this
+// (helper.ts, tested in intake.test.ts), and the tab goes to this
 // origin's "/" with the rest. The viewer never sees the key's text.
 async function open(browser: Browser, link: string) {
   const frag = new URL(link, ORIGIN).hash.slice(1)
@@ -265,7 +300,8 @@ await test('the viewer adopts the intake key for the artifact; its text never re
   assert.equal(second.posted[0].key, stored)
   assert.equal(second.posted[0].artifact, vectors.artifact)
   assert.deepEqual(JSON.parse(JSON.stringify(second.registered)), [['/__redrop/e2e-sw.js', { scope: '/__redrop/v/', updateViaCache: 'none' }]])
-  assert.equal(second.doc.title, 'Vector', 'the tab shows the decrypted title')
+  assert.equal(second.sessions.length, 1)
+  assert.equal(second.sessions[0]!.title, 'Vector', 'the UI gets the decrypted title')
   assert.ok(!second.frame.srcs.some(anyKey) && !anyKey(second.href), 'the frame and the address bar never hold the key')
   // A worker that was stopped asks again and gets the CryptoKey.
   const answered = second.workerAsks() as Array<{ type: string; key: unknown }>
@@ -437,7 +473,7 @@ await test('a link opened in the tab of an open page is refused, before anything
 
 await test('the artifact rewriting the address ends it, and the full link then loads a new page', async () => {
   const { second } = await open(newBrowser(), `/#k=${vectors.key}`)
-  vm.runInContext(`history.replaceState(null, '', '/#/')`, second.context)
+  second.win.history.replaceState(null, '', '/#/')
   assert.equal(second.href, '/?redrop-e2e=1', 'the marker stays')
   assert.equal(second.frame.removed, true)
   assert.match(second.note.textContent, /new tab/)
@@ -461,12 +497,12 @@ await test('a write made inside the viewer\'s own address update is refused', as
   const { second } = await open(newBrowser(), `/#k=${vectors.key}`)
   let ran = 0
   second.api.navigation.addEventListener('navigate', () => {
-    if (ran++ === 0) vm.runInContext(`history.replaceState(null, '', '/#/')`, second.context)
+    if (ran++ === 0) second.win.history.replaceState(null, '', '/#/')
   })
   second.load('/__redrop/v/3/docs/a.html')
   assert.equal(ran, 0, 'a later listener ran during the viewer\'s own update')
   assert.equal(second.href, '/?redrop-e2e=1#/docs/a.html')
-  vm.runInContext(`history.replaceState(null, '', '/#/')`, second.context)
+  second.win.history.replaceState(null, '', '/#/')
   assert.equal(second.href, '/?redrop-e2e=1#/docs/a.html', 'a write outside it is refused')
   assert.equal(second.frame.removed, true)
 })
@@ -496,16 +532,15 @@ await test('a key in the query opens nothing, stored key or not, valid fragment 
 
 await test('an artifact that replaces the functions the guard uses doesn\'t disable it', async () => {
   const { second } = await open(newBrowser(), `/#k=${vectors.key}`)
-  vm.runInContext(`
-    Event.prototype.preventDefault = function () {}
-    Event.prototype.stopImmediatePropagation = function () {}
-    Object.defineProperty(NavigateEvent.prototype, 'destination', { get: function () { throw new Error('no') } })
-    Object.defineProperty(NavigationDestination.prototype, 'sameDocument', { get: function () { return false } })
-    History.prototype.replaceState = function () {}
-    Element.prototype.remove = function () {}
-    Document.prototype.querySelectorAll = function () { return [] }
-    Reflect.apply = function () {}
-  `, second.context)
+  const { api, win } = second
+  const noop = () => {}
+  Object.assign(api.PageEvent.prototype, { preventDefault: noop, stopImmediatePropagation: noop })
+  Object.defineProperty(api.NavigateEvent.prototype, 'destination', { get() { throw new Error('no') } })
+  Object.defineProperty(api.NavigationDestination.prototype, 'sameDocument', { get() { return false } })
+  Object.assign(win.History.prototype, { replaceState: noop })
+  Object.assign(win.Element.prototype, { remove: noop })
+  Object.assign(win.Document.prototype, { querySelectorAll: () => [] })
+  second.reflect.apply = noop as unknown as typeof Reflect.apply
   const seen = second.watch()
   assert.equal(second.visit(`/?redrop-e2e=1#k=${vectors.key}`), 'cancelled')
   assert.deepEqual(seen, [])
@@ -544,4 +579,67 @@ await test('a fragment the visitor changes before anything is framed reloads the
   assert.match(p.note.textContent, /key is missing/)
   p.hashchange()
   assert.equal(p.reloads.length, 1)
+})
+
+// Page data is untrusted: a page whose data does not decode reads no stored
+// key, fetches nothing and frames nothing.
+await test('page data that does not decode opens nothing and reads no key', async () => {
+  const broken: Array<Record<string, string>> = [
+    { 'data-artifact': 'NOT-AN-ID' }, { 'data-artifact': vectors.artifact + 'x' }, { 'data-key-check': 'short' },
+    { 'data-version': '03' }, { 'data-version': '1e3' }, { 'data-current': '-1' },
+    { 'data-src': 'https://elsewhere.example/__redrop/v/3/' }, { 'data-src': '/__redrop/v/2/' }, { 'data-src': '//evil.example/' },
+  ]
+  for (const attrs of broken) {
+    const browser = newBrowser()
+    browser.keys.set('intake', await intakeKey(vectors.key))
+    const p = page(browser, { start: '/', attrs })
+    await p.settled()
+    const what = JSON.stringify(attrs)
+    assert.match(p.note.textContent, /could not be opened/, what)
+    assert.deepEqual(p.frame.srcs, [], what)
+    assert.deepEqual(p.fetched, [], what)
+    assert.equal(browser.reads ?? 0, 0, `${what}: a key was read`)
+    assert.equal(browser.keys.has('intake'), true, `${what}: the intake key was touched`)
+  }
+})
+
+// The UI gets a narrow session: the title, and for a file artifact a
+// download that decrypts in security-core. No CryptoKey is reachable from it.
+await test('the UI session holds no key; a file artifact\'s download decrypts its one file', async () => {
+  const browser = newBrowser()
+  browser.keys.set(vectors.artifact, await intakeKey(vectors.key))
+  const p = page(browser, { start: '/', version: 4 })
+  await p.settled()
+  assert.equal(p.note.hidden, true, p.note.textContent)
+  const session = p.sessions[0]!
+  const seen = new Set<unknown>()
+  const walk = (v: unknown): void => {
+    if (typeof v !== 'object' || v === null || seen.has(v)) return
+    seen.add(v)
+    assert.ok(!(v instanceof CryptoKey), 'a CryptoKey is reachable from the session')
+    for (const k of Reflect.ownKeys(v)) walk((v as Record<PropertyKey, unknown>)[k])
+  }
+  walk(session)
+  assert.deepEqual(Object.keys(session).sort(), ['file', 'title'])
+  assert.equal(session.file!.name, 'logo.svg')
+  const blob = await session.file!.download()
+  assert.equal(blob.type, 'image/svg+xml; charset=utf-8')
+  const want = Buffer.from(vectors.objects.find((o) => o.version === 4 && o.path === 'logo.svg')!.plaintext!, 'base64')
+  assert.ok(Buffer.from(await blob.arrayBuffer()).equals(want))
+  // A bundle has no download.
+  const bundle = await open(newBrowser(), `/#k=${vectors.key}`)
+  assert.equal(bundle.second.sessions[0]!.file, null)
+})
+
+// Without the guard (no Navigation API) nothing is fetched or framed, and the
+// fragment still leaves the address bar.
+await test('fail closed: without the guard the key store, server and frame are untouched', async () => {
+  const browser = newBrowser()
+  browser.keys.set(vectors.artifact, await intakeKey(vectors.key))
+  const p = page(browser, { start: '/#/docs/a.html', noNavigation: true })
+  await p.settled()
+  assert.match(p.note.textContent, /Navigation API/)
+  assert.deepEqual(p.fetched, [])
+  assert.deepEqual(p.registered, [])
+  assert.equal(browser.reads ?? 0, 0)
 })

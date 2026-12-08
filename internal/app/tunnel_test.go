@@ -217,8 +217,8 @@ func TestTunnelForwardsThroughTheLink(t *testing.T) {
 	}
 	// Redrop's reserved paths never reach the app.
 	before := len(f.seen)
-	r, _ = f.h.send("GET", a.URL, "/__redrop/viewer.js", nil, nil)
-	expectStatus(t, r, 200, "viewer script")
+	r, _ = f.h.send("GET", a.URL, "/__redrop/e2e-intake.js", nil, nil)
+	expectStatus(t, r, 200, "helper script")
 	r, _ = f.h.send("GET", a.URL, "/__redrop/nope", nil, frame)
 	expectStatus(t, r, 404, "unknown reserved path")
 	r, _ = f.h.send("POST", a.URL, "/__redrop/nope", "x", frame)

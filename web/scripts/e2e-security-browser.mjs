@@ -1,0 +1,225 @@
+// Cross-engine browser checks of the encrypted viewer's security-core, run by
+// the Go test TestE2EBrowser against the real app and the built assets:
+//
+//   node scripts/e2e-security-browser.mjs links.json
+//
+// links.json holds {link, content, app}: the full link (key included, never
+// printed), the artifact's address and the app origin. Every engine checks
+// the no-JS pages, fail-closed behaviour and storage failure. An engine that
+// opens the page (secure context, service workers, Navigation API) also
+// checks the navigation guard; one that can't must say why and frame nothing.
+// REDROP_BROWSERS selects engines, e.g. "chromium".
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { chromium, firefox, webkit } from '@playwright/test'
+import { launchOptions } from './browser-launch.ts'
+import { localContext } from './browser-harness.mjs'
+
+const { link, content, app } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+const key = link.split('#k=')[1]
+const hide = s => String(s).replaceAll(key, '<KEY>').replaceAll(key.slice(0, 12), '<KEY>')
+const engines = { chromium, firefox, webkit }
+const RUN_MS = 6 * 60 * 1000
+const deadline = setTimeout(() => {
+  console.log('FAIL the browser run finishes in time')
+  process.exit(1)
+}, RUN_MS)
+
+let failed = 0
+function check(name, ok, detail = '') {
+  if (!ok) failed++
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ': ' + hide(detail).slice(0, 300) : ''}`)
+}
+
+// The fixed texts of the encrypted viewer (security-core/messages.ts).
+const UNOPENED = /needs JavaScript|secure \(HTTPS\)|Navigation API|service workers|keep the key|key is missing/
+
+// context opens a fresh, local-only browser context: its own storage, like a
+// new visitor. Requests to other hosts are refused by the harness.
+async function context(browser, options = {}) {
+  const ctx = await localContext(browser, new URL(app).origin, options)
+  // The artifact's host is another origin of the same server.
+  await ctx.unroute('**/*')
+  await ctx.route('**/*', route => {
+    const host = new URL(route.request().url()).host
+    const local = host === new URL(app).host || host === new URL(content).host
+    return local ? route.continue() : route.abort('blockedbyclient')
+  })
+  return ctx
+}
+
+const frameText = page => page.evaluate(() => {
+  try { return document.getElementById('rd-frame').contentDocument.body.innerText } catch { return '' }
+})
+const note = page => page.evaluate(() => {
+  const m = document.getElementById('rd-e2e-msg')
+  return m && !m.hidden ? m.textContent : ''
+})
+
+// follow opens the full link like a visitor: the intake page, its Open
+// button (a click opens the helper popup), then the artifact.
+async function follow(page) {
+  await page.goto(link)
+  const open = page.locator('#rd-intake-open')
+  await open.waitFor({ state: 'visible', timeout: 10000 })
+  await open.click()
+  await page.waitForURL(u => u.origin === new URL(content).origin, { timeout: 15000 })
+  await page.waitForFunction(() => {
+    const m = document.getElementById('rd-e2e-msg')
+    const f = document.getElementById('rd-frame')
+    let text = ''
+    try { text = f.contentDocument.body.innerText } catch { /* not loaded */ }
+    return (m && !m.hidden) || text.includes('e2e-browser-7731')
+  }, null, { timeout: 20000 })
+}
+
+async function noScript(browser, engine) {
+  const ctx = await context(browser, { javaScriptEnabled: false })
+  try {
+    const page = await ctx.newPage()
+    const versionRequests = []
+    page.on('request', r => { if (new URL(r.url()).pathname.startsWith('/__redrop/v/')) versionRequests.push(r.url()) })
+    await page.goto(content)
+    const text = await page.locator('body').innerText()
+    check(`[${engine}] no-JS viewer explains that JavaScript is required`, /end-to-end encrypted\. Opening it needs JavaScript/.test(text), text)
+    check(`[${engine}]   and frames nothing`, (await page.locator('#rd-frame').getAttribute('src')) === null && versionRequests.length === 0, versionRequests.join(' '))
+    await page.goto(link)
+    const intake = await page.locator('body').innerText()
+    check(`[${engine}] no-JS intake page explains that JavaScript is required`, /needs JavaScript/.test(intake), intake)
+    check(`[${engine}]   and offers no Open button`, !(await page.locator('#rd-intake-open').isVisible()))
+  } finally { await ctx.close() }
+}
+
+// A damaged link opens nothing on the intake page, and shows no Open button
+// (the shared stylesheet displays buttons even when they are hidden).
+async function damagedIntake(browser, engine) {
+  const ctx = await context(browser)
+  try {
+    const page = await ctx.newPage()
+    await page.goto(link.split('#')[0] + '#k=' + key + '.')
+    await page.waitForFunction(() => /damaged/.test(document.getElementById('rd-intake-msg').textContent), null, { timeout: 10000 }).catch(() => {})
+    const msg = await page.locator('#rd-intake-msg').innerText()
+    check(`[${engine}] a damaged link: the intake says so and shows no Open button`, /damaged/.test(msg) && !(await page.locator('#rd-intake-open').isVisible()), msg)
+    check(`[${engine}]   and the fragment left the address bar`, !page.url().includes('#'), page.url())
+  } finally { await ctx.close() }
+}
+
+// storageFails makes IndexedDB refuse on both origins, as some private
+// windows do: the helper can't store the key, and the viewer can't read one.
+function blockIndexedDB() {
+  Object.defineProperty(window, 'indexedDB', { get() { return undefined } })
+}
+
+async function storageFailure(browser, engine) {
+  const ctx = await context(browser)
+  try {
+    await ctx.addInitScript(blockIndexedDB)
+    const page = await ctx.newPage()
+    await page.goto(link)
+    const open = page.locator('#rd-intake-open')
+    const opened = await open.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false)
+    if (opened) {
+      await open.click()
+      await page.waitForFunction(() => /keep the key|could not be opened|blocked/.test(document.getElementById('rd-intake-msg').textContent), null, { timeout: 20000 }).catch(() => {})
+      const msg = await page.locator('#rd-intake-msg').innerText()
+      check(`[${engine}] blocked storage: the intake says the key can't be kept`, /keep the key/.test(msg), msg)
+      check(`[${engine}]   and stays on the app origin`, new URL(page.url()).origin === new URL(app).origin, page.url())
+    } else {
+      const msg = await page.locator('#rd-intake-msg').innerText()
+      check(`[${engine}] blocked storage: an engine without WebCrypto here says why`, /secure \(HTTPS\)/.test(msg), msg)
+    }
+    // The viewer itself, with storage blocked, frames nothing.
+    await page.goto(content)
+    await page.waitForFunction(() => !document.getElementById('rd-e2e-msg').hidden, null, { timeout: 15000 }).catch(() => {})
+    const shown = await note(page)
+    check(`[${engine}] blocked storage: the viewer frames nothing and says why`, UNOPENED.test(shown) && (await page.locator('#rd-frame').getAttribute('src')) === null, shown)
+  } finally { await ctx.close() }
+}
+
+// The guard, in an engine that opened the page: the artifact rewriting the
+// address, the page's own fragment change and a navigation by the Navigation
+// API are each cancelled, seen by no later listener, and end the artifact.
+async function guard(browser, engine) {
+  const attacks = {
+    'the artifact rewrites the address': `parent.history.replaceState(null, '', '/#/stolen')`,
+    'the artifact sets the fragment': `parent.location.hash = 'k=' + 'A'.repeat(43)`,
+    'the artifact navigates by the Navigation API': `parent.navigation.navigate('#/elsewhere')`,
+  }
+  let opened = false
+  for (const [name, attack] of Object.entries(attacks)) {
+    const ctx = await context(browser)
+    try {
+      const page = await ctx.newPage()
+      const violations = []
+      page.on('console', m => { if (/content.security.policy/i.test(m.text()) && violations.length < 5) violations.push(m.text()) })
+      await follow(page)
+      const text = await frameText(page)
+      if (!text.includes('e2e-browser-7731')) {
+        const why = await note(page)
+        check(`[${engine}] an engine that can't open the page says why and frames nothing`, UNOPENED.test(why) && (await page.locator('#rd-frame').getAttribute('src')) === null, why)
+        return
+      }
+      opened = true
+      check(`[${engine}] ${name}: the page opened under its CSP`, violations.length === 0, violations.join(' '))
+      const before = page.url()
+      check(`[${engine}] ${name}: the address holds no key`, !before.includes(key) && new URL(before).search === '?redrop-e2e=1', before)
+      // A capturing listener the artifact adds after the guard sees nothing.
+      const frame = page.frames().find(f => f !== page.mainFrame())
+      await frame.evaluate(() => {
+        parent.navigation.addEventListener('navigate', e => { parent.rdSeen = (parent.rdSeen || '') + e.destination.url }, true)
+      })
+      await frame.evaluate(attack).catch(() => {}) // the frame is removed during the call
+      await page.waitForFunction(() => /new tab/.test(document.getElementById('rd-e2e-msg').textContent), null, { timeout: 5000 }).catch(() => {})
+      const after = await page.evaluate(() => ({
+        href: location.href,
+        frames: document.querySelectorAll('iframe, frame, object, embed').length,
+        seen: window.rdSeen || '',
+        msg: document.getElementById('rd-e2e-msg').textContent,
+      }))
+      check(`[${engine}] ${name}: refused, and the page asks for a new tab`, /new tab/.test(after.msg), after.msg)
+      check(`[${engine}]   the address never changed`, after.href === before, `${before} -> ${after.href}`)
+      check(`[${engine}]   no later listener saw it`, after.seen === '', after.seen)
+      check(`[${engine}]   every frame is gone`, after.frames === 0, String(after.frames))
+    } finally { await ctx.close() }
+  }
+  if (opened) {
+    // A relative link inside the decrypted page works and the address follows.
+    const ctx = await context(browser)
+    try {
+      const page = await ctx.newPage()
+      await follow(page)
+      await page.frameLocator('#rd-frame').locator('#rel').click()
+      await page.waitForFunction(() => {
+        try { return document.getElementById('rd-frame').contentDocument.body.innerText.includes('two-7732') } catch { return false }
+      }, null, { timeout: 10000 })
+      await page.waitForFunction(() => location.hash === '#/docs/two.html', null, { timeout: 5000 }).catch(() => {})
+      check(`[${engine}] a relative link decrypts the next page; the address follows in the fragment`, new URL(page.url()).hash === '#/docs/two.html', page.url())
+    } finally { await ctx.close() }
+  }
+  return opened
+}
+
+const summary = []
+try {
+  for (const engine of (process.env.REDROP_BROWSERS || 'chromium,firefox,webkit').split(',')) {
+    assert.ok(engines[engine], `unknown browser ${engine}`)
+    const browser = await engines[engine].launch(launchOptions(engine))
+    try {
+      await noScript(browser, engine)
+      await damagedIntake(browser, engine)
+      await storageFailure(browser, engine)
+      const opened = await guard(browser, engine)
+      summary.push(`${engine}: ${opened ? 'opened, guard checked' : 'refused to open (fail closed)'}`)
+    } finally { await browser.close() }
+  }
+  // Chromium is the reference engine: it must open the page.
+  if (!process.env.REDROP_BROWSERS || process.env.REDROP_BROWSERS.includes('chromium')) {
+    check('Chromium opens the encrypted page', summary.some(s => s.startsWith('chromium: opened')), summary.join('; '))
+  }
+} catch (e) {
+  check('the browser run', false, e && e.stack ? e.stack : String(e))
+} finally {
+  clearTimeout(deadline)
+}
+console.log(summary.join('\n'))
+process.exit(failed ? 1 : 0)

@@ -22,13 +22,14 @@ const Prefix = "/__redrop/assets/"
 // Entry names. Go selects one per page kind, and every build must contain
 // all of them, so a page never lacks its entry at run time.
 const (
-	PageEntry  = "page"  // the content apex; its stylesheet styles every card page
-	GateEntry  = "gate"  // the gate, which keeps the link's fragment through Open
-	FrameEntry = "frame" // the viewer page; encrypted pages use only its stylesheet
-	FileEntry  = "file"  // the file page, with the lazily loaded media player
+	PageEntry      = "page"      // the content apex; its stylesheet styles every card page
+	GateEntry      = "gate"      // the gate, which keeps the link's fragment through Open
+	FrameEntry     = "frame"     // the plaintext viewer page
+	FileEntry      = "file"      // the file page, with the lazily loaded media player
+	EncryptedEntry = "encrypted" // the end-to-end encrypted viewer page
 )
 
-var requiredEntries = []string{PageEntry, GateEntry, FrameEntry, FileEntry}
+var requiredEntries = []string{PageEntry, GateEntry, FrameEntry, FileEntry, EncryptedEntry}
 
 // asset is one validated file, ready to serve.
 type asset struct {
@@ -40,7 +41,8 @@ type asset struct {
 // Assets is a validated build. It is immutable after Load.
 type Assets struct {
 	manifest manifest
-	files    map[string]asset // keyed by exact URL path, never a filesystem path
+	files    map[string]asset  // keyed by exact URL path, never a filesystem path
+	security map[string]Script // keyed by security script name (security.go)
 }
 
 // Embedded loads the build compiled into the binary. A checkout that has not
@@ -71,7 +73,11 @@ func Load(root fs.FS) (*Assets, error) {
 	if err != nil {
 		return nil, fmt.Errorf("share assets: %w", err)
 	}
-	return &Assets{manifest: m, files: files}, nil
+	security, err := readSecurity(root)
+	if err != nil {
+		return nil, fmt.Errorf("share assets: %w", err)
+	}
+	return &Assets{manifest: m, files: files, security: security}, nil
 }
 
 // readAssets reads every listed file, and only those, under size limits.

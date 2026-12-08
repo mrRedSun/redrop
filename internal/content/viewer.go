@@ -1,14 +1,9 @@
 package content
 
 import (
-	"crypto/sha256"
-	"embed"
-	"encoding/hex"
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/sharing"
@@ -19,51 +14,8 @@ import (
 // artifact's origin. It frames the artifact from the same origin and owns the
 // info button outside the frame. It runs no inline script: a plaintext
 // viewer's behaviour is the share build's frame entry; an end-to-end
-// encrypted viewer's is the legacy /__redrop/viewer.js with e2e.js (see
-// e2e.go). Both use the frame entry's stylesheet.
-
-//go:embed static/viewer.js static/e2e.js
-var viewerFS embed.FS
-
-type viewerAsset struct {
-	body        []byte
-	contentType string
-	etag        string
-}
-
-func newViewerAsset(b []byte, contentType string) viewerAsset {
-	sum := sha256.Sum256(b)
-	return viewerAsset{body: b, contentType: contentType, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
-}
-
-var viewerAssets = func() map[string]viewerAsset {
-	out := map[string]viewerAsset{}
-	for name, ct := range map[string]string{"viewer.js": "text/javascript; charset=utf-8", "e2e.js": "text/javascript; charset=utf-8"} {
-		b, err := viewerFS.ReadFile("static/" + name)
-		if err != nil {
-			panic(err)
-		}
-		out[reservedPrefix+name] = newViewerAsset(b, ct)
-	}
-	// The intake helper's script (intake.go), served like these.
-	out[helperScriptPath] = helperScript
-	return out
-}()
-
-// serveViewerAsset serves the encrypted viewer's legacy scripts on any
-// content host, before any lookup: they never depend on an artifact.
-func serveViewerAsset(w http.ResponseWriter, r *http.Request) bool {
-	a, ok := viewerAssets[r.URL.Path]
-	if !ok || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
-		return false
-	}
-	hd := w.Header()
-	hd.Set("Content-Type", a.contentType)
-	hd.Set("Cache-Control", "public, no-cache")
-	hd.Set("ETag", a.etag)
-	http.ServeContent(w, r, "", time.Time{}, strings.NewReader(string(a.body)))
-	return true
-}
+// encrypted viewer's is its encrypted entry (see e2e.go). Both entries carry
+// the viewer stylesheet.
 
 // viewer renders the viewer page for snap: the info button and panel, and a
 // full-viewport frame of the same path and query on this origin (under

@@ -107,6 +107,21 @@ func framePolicy(origin string, e ui.Entry, navigable string, connect []string) 
 		add("frame-ancestors", srcNone).String()
 }
 
+// encryptedPolicy is the end-to-end encrypted viewer page's: the frame
+// policy with the encrypted entry, connect-src naming the version space the
+// entry checks (and feedback when enabled), and worker-src naming exactly
+// the decrypting worker's stable registration URL.
+func encryptedPolicy(origin string, e ui.Entry, navigable string, connect []string) string {
+	return newCSP().entry(origin, e).
+		add("img-src", srcSelf).
+		add("frame-src", srcSelf, navigable).
+		add("connect-src", connect...).
+		add("worker-src", origin+e2eWorkerPath).
+		add("form-action", srcNone).
+		add("base-uri", srcNone).
+		add("frame-ancestors", srcNone).String()
+}
+
 // intakePolicy is the policy of the key intake page on the app origin and
 // of its helper on an artifact origin: one exact script and one exact
 // stylesheet, never framed.

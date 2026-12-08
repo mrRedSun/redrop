@@ -1,6 +1,6 @@
 # Share frontend design
 
-Status: PRs 1 to 4 implemented on `feat/media-player`, with the code-browser backend groundwork and the code and Markdown modules of PRs 5 and 6; later phases remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
+Status: PRs 1 to 4 and 7 implemented on `feat/media-player`, with the code-browser backend groundwork and the code and Markdown modules of PRs 5 and 6; PRs 5, 6 and 8 otherwise remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
 
 PR 1 uses `web/design/tokens.json`, the offline `gen-tokens.mjs` generator,
 shared `rd-*` CSS recipes and generated browser/email adapters. The existing
@@ -54,8 +54,8 @@ here:
   path, because every miss must stay byte-identical on every host. Pages
   that know their artifact list their own origin.
 - The app-origin intake page serves the card stylesheet's bytes at
-  `/e2e/intake.css`; assets are same-origin only. The encrypted viewer keeps
-  its legacy scripts and links the frame entry's stylesheet.
+  `/e2e/intake.css`; assets are same-origin only. Until PR 7, the encrypted
+  viewer kept its legacy scripts and linked the frame entry's stylesheet.
 - No lazy chunk may carry CSS (Vite's preload helper would inject it with
   any `csp-nonce` meta's nonce), and stylesheets are scanned for remote,
   protocol-relative and imported references.
@@ -63,6 +63,38 @@ here:
   the uniform miss, not the installers' redirect. The service-worker ban
   compares header values case-insensitively. Base images are pinned by
   tag and digest.
+
+PR 7 moves the encrypted viewer to `web/share/security-core` (strict
+TypeScript, importing only its own modules) and retires
+`internal/content/static/e2e*.js` and `viewer.js`. The encrypted viewer page
+loads the manifest's `encrypted` entry; its first import installs the
+navigation guard at module evaluation, before the frame has a src. Shared
+chunks the entry imports (the panel's) evaluate first, but they are inert
+and no artifact code can run yet. The UI gets an `EncryptedSession` (title
+and a decrypting download), never the `CryptoKey`. The worker, the
+app-origin intake and its helper are built by `web/scripts/build-security.ts`
+as self-contained classic scripts in `dist/security/`, outside the manifest,
+and Go serves them at their unchanged URLs: a registered service worker
+updates only at its registration URL, and the intake pages pin one classic
+script by exact path. Their gates, caching and CSPs, including the worker
+response's, are unchanged. `scripts/e2e-upgrade.sh` checks upgrade and
+rollback against a worker registered by an earlier release, and
+`TestE2EBrowser` covers the no-JS, storage-failure and cross-engine guard
+cases.
+
+PR 7 landed on top of PR 4, so the encrypted viewer page uses PR 4's shared
+layout and strict profiles rather than a legacy stylesheet. The `encrypted`
+entry imports the viewer stylesheet after `boot.ts`; a CSS import emits no
+module code, so the guard still installs first. The page's encrypted frame
+profile (`encryptedPolicy` in `internal/content/csp.go`) is the plain frame
+profile with the encrypted entry's exact scripts and stylesheet, `connect-src`
+naming the version space (and feedback when enabled), and `worker-src`
+naming exactly the worker's registration URL; it has no `'unsafe-inline'`,
+hash or nonce. The intake and helper pages keep PR 4's external card
+stylesheet and policies and load PR 7's classic scripts. The intake hides its
+Open button through the wrapping `#rd-intake-actions` paragraph, which the
+intake script reveals with the button; the card stylesheet has no
+separate `[hidden]` override.
 
 ## Decision
 

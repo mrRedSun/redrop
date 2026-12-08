@@ -128,12 +128,11 @@ func TestReservedRoutesUnavailableUniform(t *testing.T) {
 		reservedPrefix + "open", reservedPrefix + "v", reservedPrefix + "v/", reservedPrefix + "v/1",
 		reservedPrefix + "v/1/", reservedPrefix + "v/1/index.html", reservedPrefix + "v/0/",
 		reservedPrefix + "v/01/", reservedPrefix + "v/nope/",
+		// The retired legacy viewer and e2e assets.
+		reservedPrefix + "viewer.js", reservedPrefix + "viewer.css", reservedPrefix + "e2e.js",
 	}
-	invariant := map[string]bool{}
-	for p := range viewerAssets {
-		paths = append(paths, p)
-		invariant[p] = true
-	}
+	invariant := map[string]bool{helperScriptPath: true}
+	paths = append(paths, helperScriptPath)
 	for _, p := range brand.Paths {
 		p = reservedPrefix + strings.TrimPrefix(p, "/")
 		paths = append(paths, p)

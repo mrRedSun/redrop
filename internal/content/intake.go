@@ -1,7 +1,7 @@
 package content
 
 import (
-	"embed"
+	"bytes"
 	"fmt"
 	"net/http"
 	"strings"
@@ -19,57 +19,44 @@ import (
 // intake page imports it as a non-extractable CryptoKey and, after the
 // visitor's click, hands that to a helper page it opens on the artifact's
 // origin (/__redrop/e2e-intake), which stores it where the viewer finds it.
-// The raw key never reaches the artifact's origin.
-
-//go:embed static/e2e-intake.js static/e2e-helper.js
-var intakeFS embed.FS
+// The raw key never reaches the artifact's origin. Both scripts are
+// web/share/security-core, built as classic scripts (ui.IntakeScript and
+// ui.HelperScript) and served at these stable paths.
 
 const (
-	intakeScriptPath = "/e2e/intake.js"              // app origin: the decryptor, then the intake
+	intakeScriptPath = "/e2e/intake.js"              // app origin: the intake
 	intakeStylePath  = "/e2e/intake.css"             // app origin: the share build's card stylesheet
 	helperPath       = reservedPrefix + "e2e-intake" // content origin: the helper page
-	helperScriptPath = helperPath + ".js"            // content origin: the decryptor, then the helper
+	helperScriptPath = helperPath + ".js"            // content origin: the helper's script
 )
-
-var (
-	intakeScript = joinedAsset("static/e2e-intake.js")
-	helperScript = joinedAsset("static/e2e-helper.js")
-)
-
-// joinedAsset is the decryptor followed by the script at name, as one asset.
-func joinedAsset(name string) viewerAsset {
-	lib, err := e2eFS.ReadFile("static/e2e.js")
-	if err != nil {
-		panic(err)
-	}
-	b, err := intakeFS.ReadFile(name)
-	if err != nil {
-		panic(err)
-	}
-	return newViewerAsset(append(append(lib, '\n'), b...), "text/javascript; charset=utf-8")
-}
 
 // Intake serves the app origin's intake page, script and stylesheet.
 type Intake struct {
-	cfg   *config.Config
-	pages *pages
-	style *viewerAsset // the card stylesheet; nil without a share build
-	csp   string
+	cfg    *config.Config
+	pages  *pages
+	csp    string
+	script *ui.Script   // nil without a share build
+	style  *stableAsset // the card stylesheet; nil without a share build
 }
 
-// NewIntake builds the intake transport for the app origin. The page is
-// styled by the share build's card stylesheet, which the app origin serves
-// under its own exact path: an artifact origin's assets are not served
-// cross-origin. assets is nil only for offline administration, which
-// serves no pages.
+// NewIntake builds the intake transport for the app origin. assets is the
+// validated share build; the intake's script comes from it, and the page is
+// styled by the build's card stylesheet, which the app origin serves under
+// its own exact path: an artifact origin's assets are not served
+// cross-origin. assets is nil only for offline administration, which serves
+// no pages: the script and stylesheet are then not found.
 func NewIntake(cfg *config.Config, assets *ui.Assets) (*Intake, error) {
 	i := &Intake{cfg: cfg, pages: newPages(cfg, assets)}
-	if card := i.pages.entry(ui.PageEntry).StylesOnly(); len(card.CSS) > 0 {
+	if card := i.pages.cardStyles(); len(card.CSS) > 0 {
 		body, etag, ok := assets.Stylesheet(card.CSS[0])
 		if len(card.CSS) != 1 || !ok {
 			return nil, fmt.Errorf("share assets: the page entry must have exactly one stylesheet, has %d", len(card.CSS))
 		}
-		i.style = &viewerAsset{body: body, contentType: "text/css; charset=utf-8", etag: etag}
+		i.style = &stableAsset{body: body, contentType: "text/css; charset=utf-8", etag: etag}
+	}
+	if assets != nil {
+		script := assets.Security(ui.IntakeScript)
+		i.script = &script
 	}
 	origin := cfg.PublicOrigin()
 	var styles []string
@@ -107,7 +94,11 @@ func (i *Intake) Page(w http.ResponseWriter, r *http.Request) {
 
 // Script answers GET /e2e/intake.js.
 func (i *Intake) Script(w http.ResponseWriter, r *http.Request) {
-	serveAsset(w, r, intakeScript)
+	if i.script == nil {
+		http.NotFound(w, r)
+		return
+	}
+	serveScript(w, r, *i.script)
 }
 
 // Style answers GET /e2e/intake.css: the card stylesheet's exact bytes.
@@ -117,16 +108,42 @@ func (i *Intake) Style(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	serveAsset(w, r, *i.style)
+	serveStable(w, r, *i.style)
 }
 
-// serveAsset writes a, revalidated on every use like the viewer's assets.
-func serveAsset(w http.ResponseWriter, r *http.Request, a viewerAsset) {
+// stableAsset is a file served at a stable URL, outside the fingerprinted
+// share assets.
+type stableAsset struct {
+	body        []byte
+	contentType string
+	etag        string
+}
+
+// serveScript writes a security script, revalidated on every use: its URL is
+// stable, so a cached copy must never outlive a release.
+func serveScript(w http.ResponseWriter, r *http.Request, s ui.Script) {
+	serveStable(w, r, stableAsset{body: s.Body, contentType: "text/javascript; charset=utf-8", etag: s.ETag})
+}
+
+// serveStable writes a, revalidated on every use for the same reason.
+func serveStable(w http.ResponseWriter, r *http.Request, a stableAsset) {
 	hd := w.Header()
 	hd.Set("Content-Type", a.contentType)
 	hd.Set("Cache-Control", "public, no-cache")
 	hd.Set("ETag", a.etag)
-	http.ServeContent(w, r, "", time.Time{}, strings.NewReader(string(a.body)))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(a.body))
+}
+
+// serveHelperScript serves the helper's script on any content host, before
+// any lookup: it holds no artifact data, and
+// the helper page that loads it is served only for live end-to-end encrypted
+// artifacts. A handler without a share build serves no pages and no script.
+func (h *Handler) serveHelperScript(w http.ResponseWriter, r *http.Request) bool {
+	if r.URL.Path != helperScriptPath || h.pages.assets == nil || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		return false
+	}
+	serveScript(w, r, h.pages.assets.Security(ui.HelperScript))
+	return true
 }
 
 // helperData is what the helper script needs: the one origin it takes a key
@@ -137,8 +154,7 @@ type helperData struct{ App string }
 // a live end-to-end encrypted artifact only (ServeHTTP gives every other
 // slug the identical miss). The app-origin intake remains syntax-only.
 // This page holds no artifact data: it only takes a CryptoKey from the app
-// origin
-// and stores it for this origin's viewer.
+// origin and stores it for this origin's viewer.
 func (h *Handler) e2eIntakeHelper(w http.ResponseWriter, r *http.Request, slug string) {
 	self := strings.TrimSuffix(h.cfg.ArtifactURL(slug), "/")
 	styles := h.pages.cardStyles()
