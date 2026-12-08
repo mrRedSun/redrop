@@ -1,6 +1,6 @@
 # Share frontend design
 
-Status: PRs 1 to 3 implemented on `feat/media-player`, with the code-browser backend groundwork and the code and Markdown modules of PRs 5 and 6; later phases remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
+Status: PRs 1 to 4 implemented on `feat/media-player`, with the code-browser backend groundwork and the code and Markdown modules of PRs 5 and 6; later phases remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
 
 PR 1 uses `web/design/tokens.json`, the offline `gen-tokens.mjs` generator,
 shared `rd-*` CSS recipes and generated browser/email adapters. The existing
@@ -32,6 +32,37 @@ no longer carries the stream path, because the transport module owns the
 reserved endpoint; and the player's CSSOM writes for sizing and progress are
 unchanged, because a page's `style-src` does not govern CSSOM writes. PR 4
 still verifies them under the strict policy.
+
+PR 4 moves page CSS into the share build: one stylesheet per page kind
+(`card`, `file`, `viewer`, built from `web/share/styles/pages/`), no
+`<style>` or `style` attribute in any template, and no `'unsafe-inline'`,
+hash or nonce in any policy. Templates share typed partials in
+`templates/layout.html`; the file page renders its panel after the card,
+and the panel gets a CSS-only `details` fallback. The profiles live in
+`internal/content/csp.go` and are listed in DESIGN.md, "Share build
+assets"; the code browser, encrypted frame and worker profiles arrive with
+PRs 5 and 7. The player's CSSOM writes needed no change: the browser gate
+checks progress and fitted height under the strict policy. Choices made
+here:
+
+- The gate's fragment script is a fourth entry, `gate`, run as a classic
+  script right after the form. A module would run after parsing, and a
+  quick submit could beat it; the build check keeps the entry free of
+  module syntax.
+- Misses and messages on artifact hosts list the card stylesheet's exact
+  path on `<scheme>://*.<content domain>`, a host wildcard with an exact
+  path, because every miss must stay byte-identical on every host. Pages
+  that know their artifact list their own origin.
+- The app-origin intake page serves the card stylesheet's bytes at
+  `/e2e/intake.css`; assets are same-origin only. The encrypted viewer keeps
+  its legacy scripts and links the frame entry's stylesheet.
+- No lazy chunk may carry CSS (Vite's preload helper would inject it with
+  any `csp-nonce` meta's nonce), and stylesheets are scanned for remote,
+  protocol-relative and imported references.
+- On the content apex, a `/__redrop/` path that no exact route answers is
+  the uniform miss, not the installers' redirect. The service-worker ban
+  compares header values case-insensitively. Base images are pinned by
+  tag and digest.
 
 ## Decision
 

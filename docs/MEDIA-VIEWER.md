@@ -7,7 +7,11 @@ shortcuts, control creation over the shared icon data in
 `web/shared/ui/icons.ts`, sizing, image pan/zoom and audio/video wiring).
 The file page's share build entry loads it as a lazy chunk only when the
 page has a media preview, under a CSP that lists exactly the entry's
-manifest files. Styles stay in `viewer.css`. It loads no libraries.
+manifest files. Its styles (`web/share/styles/media.css`) are part of the
+file page's one stylesheet, loaded with the entry; the lazy chunk carries
+no CSS. It loads no libraries. Its runtime height and progress are CSSOM
+custom-property writes (`--viewer-*`), which `style-src` does not govern;
+the browser gate checks both under the strict policy.
 
 ## Viewing media
 

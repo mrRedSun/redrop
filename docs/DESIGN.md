@@ -173,9 +173,10 @@ other change enters an uploaded artifact document.
 Emails inline generated light colors and pixel dimensions. Supported clients
 can apply the generated dark colors through a media query; stripping that
 query leaves the light fallback readable. No remote fonts, images, styles or
-CSS-variable support are needed. Intake/helper styles remain pinned by CSP
-hashes of their exact bytes; no encryption code or access policy changes
-with this styling.
+CSS-variable support are needed. The key intake page and its helper link
+the card stylesheet by exact URL (the app origin serves the same bytes as
+`/e2e/intake.css`); no encryption code or access policy changes with this
+styling.
 
 ### Share build assets
 
@@ -204,27 +205,61 @@ entry.
 * A page that loads an entry gets its tags and its CSP from the same
   manifest. `script-src` and `style-src` list each file of the entry's
   closure, lazy chunks included, as one exact URL on the content origin;
-  never `'self'`, a directory, a wildcard, `unsafe-eval` or
-  `strict-dynamic`.
+  never `'self'`, a directory, a path wildcard, a hash, a nonce,
+  `unsafe-inline`, `unsafe-eval` or `strict-dynamic`.
+* All page CSS comes from the build: no page has a `<style>` element or a
+  `style` attribute. Each page kind loads exactly one stylesheet, linked
+  with its entry: `card` (tokens, recipes and card rules), `file` (card,
+  info panel and player) or `viewer` (frame and info panel). Card and frame
+  documents never share layout rules. No lazy chunk carries CSS, so Vite's
+  preload helper never injects a stylesheet at run time; the build check
+  rejects one that does, and stylesheets that reference anything remote,
+  protocol-relative or imported.
 * The dashboard build is never served on content hosts.
 
-Three entries exist, and every build must contain all of them:
+Four entries exist, and every build must contain all of them:
 
 * `page`, on the content apex: a small optional theme switch, hidden
-  without JavaScript.
+  without JavaScript. Its stylesheet is the card stylesheet, which pages
+  that run no script (messages, misses, listings and the key intake
+  helper) link on their own.
+* `gate`, on the gate: it copies the link's fragment onto the Open form's
+  action. Go runs it as a classic script right after the form, so it runs
+  before any submit, as the inline script it replaces did; the build check
+  keeps it free of imports, exports and module syntax.
 * `frame`, on the plaintext viewer page: the info panel's times and
-  countdown (with a fallback where the Popover API is missing), the address
-  bar following the frame, feedback and live reload.
+  countdown, the address bar following the frame, feedback and live reload.
+  The end-to-end viewer links only this entry's stylesheet.
 * `file`, on the file page: the same panel features, plus the media player
   as a lazy chunk that only media previews request. Its CSP lists that chunk
   on every file page.
 
 Each enhancement mounts on one redrop-owned part of the page, decodes the
 data attributes it needs first (and stays unmounted when they do not
-decode), and can be disposed. Gate, message, listing and end-to-end pages
-load no share entry. The end-to-end viewer keeps `e2e.js` and the legacy
+decode), and can be disposed. Message, listing and end-to-end pages load no
+share script. The end-to-end viewer keeps `e2e.js` and the legacy
 `viewer.js`, reduced to what that page uses; their URLs, responses and
-policies are unchanged until the isolated end-to-end migration.
+script policy are unchanged until the isolated end-to-end migration.
+
+Every redrop page's policy starts from `default-src 'none'` and is one of
+these profiles (`internal/content/csp.go`); `<o>` is the page's origin and
+`<app>` the app origin:
+
+| Profile | Pages | Policy after `default-src 'none'` |
+| --- | --- | --- |
+| Neutral | apex, messages, misses, listings | `script-src` (apex only: the page entry), `style-src` the card stylesheet, `img-src 'self'`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
+| Gate | password and Open pages | `script-src` the gate entry, `style-src` the card stylesheet, `img-src 'self'`, `form-action 'self'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
+| File/media | file page | `script-src` the file entry, its imports and lazy media chunk, `style-src` the file stylesheet, `img-src`, `media-src` and `frame-src 'self'`, `connect-src <o>/__redrop/feedback` with feedback only, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
+| Plain frame | plaintext viewer page | `script-src` the frame entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src` the enabled feedback and live endpoints, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+| Intake/helper | `<app>/e/<slug>`, `<o>/__redrop/e2e-intake` | `script-src` its one script, `style-src` the card stylesheet (`<app>/e2e/intake.css` on the app origin), `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+
+The gate, file, viewer, listing and helper pages list their files on the
+artifact's own origin. A miss or message on an artifact host lists the card
+stylesheet's exact path on `<scheme>://*.<content domain>` instead: misses
+must look identical on every artifact host, valid slug or not, so their
+policy names no host. The value comes from configuration, never from the
+`Host` header; only redrop serves `/__redrop/`, and assets are
+same-origin only.
 
 ### Icons
 
@@ -306,10 +341,11 @@ anyway. Look-alikes were already possible.
     `allow="fullscreen; clipboard-write"` and no `sandbox`, so PDFs,
     downloads, modals and printing behave as in a tab.
   * The "i" button and the panel sit outside the frame.
-  * No inline script. A plaintext viewer loads `/__redrop/viewer.css` and the
-    share build's `frame` entry (see "Share build assets"); an end-to-end
-    encrypted viewer loads `/__redrop/viewer.css`, `/__redrop/e2e.js` and the
-    legacy `/__redrop/viewer.js`, which does nothing on any other page. Its
+  * No inline script or style. A plaintext viewer loads the share build's
+    `frame` entry with its stylesheet (see "Share build assets"); an
+    end-to-end encrypted viewer loads that stylesheet, `/__redrop/e2e.js`
+    and the legacy `/__redrop/viewer.js`, which does nothing on any other
+    page. Its
     CSP is `default-src 'none'`, with `script-src` listing exactly those
     scripts (for the entry, its manifest closure, lazy chunks included) and
     `style-src` exactly those stylesheets on the artifact origin,
@@ -425,8 +461,9 @@ anyway. Look-alikes were already possible.
   with the native `popover` attribute (Esc and outside clicks close it).
   The viewer script only adds local and relative times, the countdown while
   the panel is open, and the address bar below. Where the browser lacks the
-  Popover API, the plaintext pages' script hides the panel and the button,
-  Esc and outside clicks toggle it instead. The panel is keyboard-accessible,
+  Popover API, CSS replaces the button with a `details` toggle that opens
+  and closes the panel without JavaScript; on plaintext pages the script
+  adds Esc and outside clicks. The panel is keyboard-accessible,
   works at phone width and on touch, and respects `prefers-color-scheme` and
   `prefers-reduced-motion`.
 
@@ -1041,10 +1078,11 @@ any URL the visitor opened; the viewer can't remove that.
 * **Gates stay where they were.** The intake page and its helper run no
   gate and count no view: the key is stored before the visitor reaches the
   artifact, whose gate then works as for any link and counts the view
-  once, on the viewer page. The password and Open pages carry one small
-  script, pinned in their policy by its hash, that adds the page's
-  fragment to the form's action, so the link's rest (a page, or the
-  artifact's own fragment) and a plain link's own `#part` survive the gate.
+  once, on the viewer page. The password and Open pages run one small
+  script, the share build's `gate` entry listed by its exact URL, right
+  after the form; it adds the page's fragment to the form's action, so the
+  link's rest (a page, or the artifact's own fragment) and a plain link's
+  own `#part` survive the gate.
   Without scripts that fragment is lost, but not the key, which is already
   stored.
 * **The key never reaches the server.** It is not in any query string,
