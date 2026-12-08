@@ -39,6 +39,12 @@ jobs:
           npm run lint
           npm test
           npm run build
+      - name: Dashboard and share theme screenshots
+        working-directory: web
+        env:
+          # The runner image supplies Chrome; the fixture uses local bytes only.
+          CHROMIUM: google-chrome
+        run: npm run test:browser
       - name: Email templates are up to date
         working-directory: web
         run: |

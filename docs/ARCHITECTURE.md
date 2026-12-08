@@ -207,7 +207,36 @@ Public routes are `/login`, `/setup/:token`, `/invite/:token`, `/reset/:token`, 
 
 Every page is a lazy route. The eager shells have Suspense fallbacks, and the root provides an initial hydration fallback and an error boundary. Since matched loaders run concurrently, artifact prefetch loaders await the session guard themselves before requesting private data. The HTTP service remains the authorization boundary even if a UI guard fails.
 
-Shared components have no feature imports. Tables retain textual labels; status is never color-only. Stats use labeled numbers and single-measure progress indicators rather than charts with categorical color. Light/dark rendering uses the existing shadcn tokens. Visual and browser-interaction verification remains outstanding because browser testing was explicitly skipped.
+Shared components have no feature imports. Tables retain textual labels; status is never color-only. Stats use labeled numbers and single-measure progress indicators rather than charts with categorical color. Tailwind/shadcn variables map to generated semantic tokens from `web/design/tokens.json`. The existing theme provider still selects `.light`/`.dark`. Dashboard login and Go share-page theme screenshots now run in CI; this does not replace authenticated dashboard, OIDC or cross-engine interaction testing.
+
+### Presentation generation
+
+`web/scripts/gen-tokens.mjs` is dependency-free and offline. It validates
+sRGB colors and aliases, both theme role sets, font stacks and dimensions.
+Contrast checks composite alpha against the actual surface and require 4.5:1
+for text and 3:1 for focus rings. `npm run gen:tokens` writes:
+
+- `web/shared/tokens.css`, browser variables with system and explicit themes.
+- `web/shared/email-tokens.ts`, typed literal colors and pixel dimensions.
+- `internal/content/templates/style.css` and `static/viewer.css`, combining
+  generated variables with readable `web/shared/ui/` recipes and page rules.
+
+Do not edit those generated files. The dashboard imports the variables and
+recipes; Vite minifies its production CSS. The existing Go embed path consumes
+committed readable CSS, so a Go-only build needs no Node installation. Its
+external viewer URL is unchanged; intake/helper policies still pin the
+hash of the exact inline stylesheet bytes. A separate share asset build is not part of this phase.
+React Email uses the generated literals at export time and keeps its own
+email-specific layout, inline light fallback and optional dark-mode CSS.
+
+After changing tokens or CSS sources, run `npm run gen:tokens` followed by
+`npm run gen:emails` in `web/`. `check:tokens` and `npm test` fail on drift,
+invalid tokens, copied palettes or insufficient contrast. Go mail tests pin
+complete escaped message snapshots under `internal/mail/testdata`; update
+those deliberately with `UPDATE_MAIL_SNAPSHOTS=1 go test ./internal/mail -run
+TestEmailSnapshots` after reviewing the template changes. Revert token source,
+generator, adapters and generated outputs together to roll back presentation.
+There is no data migration.
 
 ## Adding a feature
 
@@ -269,6 +298,7 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run test:browser  # Chromium on local in-memory Go fixtures; no shared service
 npm run gen:api
 # Explicitly targets disposable development state, not production:
 BASE=http://127.0.0.1:8080 npm run check:contract
@@ -277,6 +307,17 @@ BASE=http://127.0.0.1:8080 npm run check:contract
 Tests must be deterministic: no wall-clock assertions, no unseeded randomness, no fixed ports, and every wait is on an event or a generously bounded poll that fails only on a real hang. CI runs the Go suite three times in shuffled order with the race detector, so order dependence fails a pull request instead of showing up later as a flake. A failing shuffled run prints its `-shuffle` seed; rerun with `-shuffle=<seed>` to reproduce the order.
 
 `go generate ./internal/brand` regenerates `internal/brand/icons/` from `internal/brand/iconsrc`. A test fails when the committed files differ from the generator output. The Vite dev server reads the same directory as its public directory. The build does not copy it, because the Go server serves the icons at the root.
+
+`npm run test:browser` serves actual embedded dashboard assets and Go share
+templates with the legacy production CSP builders from an in-memory Go test
+server. It captures 40 light/dark, JS/no-JS screenshots at desktop and phone
+widths and checks generated colors, overflow, native media fallback, image
+sizing and frame stylesheet isolation. Set `CHROMIUM` to a Chromium/Chrome
+executable and `REDROP_SCREENSHOTS` to keep the PNGs and their JSON manifest.
+Otherwise screenshots are temporary. The browser process stops and its
+disposable profile is removed on completion. This uses the existing CDP test
+approach; it adds no browser package or runtime dependency. The independent hostile-artifact
+probe in `scripts/e2e-browser.mjs` remains unchanged.
 
 `npm run gen:api` refreshes `openapi.json`; it no longer emits an unused openapi-fetch declaration file. `check:contract` runs the actual endpoint functions and Schemas against a server. It logs in/out, round-trips settings, and creates/revokes a token and invite. It is not a production health probe. Its defaults match the disposable e2e fixture; override credentials through the documented environment variables when appropriate.
 

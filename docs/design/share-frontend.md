@@ -1,6 +1,15 @@
 # Share frontend design
 
-Status: proposed. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No implementation or deployment is included.
+Status: PR 1 implemented on `feat/media-player`; later phases remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
+
+PR 1 uses `web/design/tokens.json`, the offline `gen-tokens.mjs` generator,
+shared `rd-*` CSS recipes and generated browser/email adapters. The existing
+Vite build minifies dashboard CSS. Existing Go embed paths consume committed,
+readable generated CSS and retain their current URLs and CSP policies. The
+phase's screenshot gate uses the repository's dependency-free Chromium/CDP
+approach against embedded dashboard assets and Go-rendered local fixtures.
+Mail snapshots and intake/helper style-hash tests accompany the token drift
+and alpha-composited contrast tests.
 
 ## Decision
 

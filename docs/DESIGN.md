@@ -152,6 +152,31 @@ Every URL the content handler emits for its own origin (`Location`, the
 viewer's frame, panel and file-page links) is also built by one helper,
 `selfRef`, that guarantees exactly one leading slash.
 
+### Shared presentation tokens
+
+`web/design/tokens.json` is the source for redrop-owned browser pages and
+emails. Its semantic light/dark colors use sRGB channel values, with alpha
+where needed. It also defines system font stacks, syntax roles, typography,
+spacing, radii, control sizes and focus dimensions. The offline generator
+produces CSS variables and a typed literal email module. There are no
+hand-maintained browser/email palette copies.
+
+The dashboard maps its existing Tailwind/shadcn variables to these tokens
+and retains its class-based theme provider. Share pages follow the system
+color scheme without JavaScript; explicit `.light`/`.dark` or
+`data-theme="light"`/`"dark"` overrides apply only to the redrop document.
+The panel and file/media pages use the same neutral colors, with named link
+and focus colors. Their existing layouts and native no-script controls stay
+in place. Shared `rd-*` recipes contain no Tailwind reset. No stylesheet or
+other change enters an uploaded artifact document.
+
+Emails inline generated light colors and pixel dimensions. Supported clients
+can apply the generated dark colors through a media query; stripping that
+query leaves the light fallback readable. No remote fonts, images, styles or
+CSS-variable support are needed. Intake/helper styles remain pinned by CSP
+hashes of their exact bytes; no encryption code or access policy changes
+with this styling.
+
 ### Icons
 
 * redrop's own pages (dashboard, content apex, gate and message pages) link

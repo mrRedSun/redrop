@@ -5,8 +5,8 @@
 {{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
 <form method="post" action="{{.Action}}">
 <input type="hidden" name="next" value="{{.Next}}">
-{{if .Password}}<input type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" autofocus required>{{end}}
-<button type="submit">Open</button>
+{{if .Password}}<input class="rd-field" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" autofocus required>{{end}}
+<button type="submit" class="rd-button">Open</button>
 </form>
 {{/* The script keeps the link's fragment (an end-to-end link's key, or a
 page's own #part) through Open: the redirect after it keeps the fragment of
