@@ -140,7 +140,7 @@ Every content response sets:
   `Permissions-Policy`.
 
 Paths under `/__redrop/` are reserved for redrop (gate, preview, viewer
-assets, icons, older versions' files under `/__redrop/v/<N>/`, and the
+assets, share build assets, icons, older versions' files under `/__redrop/v/<N>/`, and the
 feedback endpoint, see [Viewer feedback](#viewer-feedback)) and cannot be
 uploaded.
 
@@ -176,6 +176,41 @@ query leaves the light fallback readable. No remote fonts, images, styles or
 CSS-variable support are needed. Intake/helper styles remain pinned by CSP
 hashes of their exact bytes; no encryption code or access policy changes
 with this styling.
+
+### Share build assets
+
+`web/vite.share.config.ts` builds redrop's own share-page code, separately
+from the dashboard, into `internal/content/ui/dist`. The server embeds that
+build and validates its `manifest.json` before it opens storage: a missing,
+malformed or inconsistent build stops startup with an error that names
+`npm run build`. `redrop-server check-assets` runs the same validation
+without configuration or state. The manifest lists every file with its type
+and its static, lazy, stylesheet and worker dependencies. Filenames are
+restricted to `assets/<name>-<hash>.js|css`, every dependency must be a
+listed file of the right type, and every file must be reachable from an
+entry.
+
+* A file is served only when the request path is exactly
+  `/__redrop/assets/<name>-<hash>.<ext>` for a listed file: no percent
+  escapes, query, path cleaning, filesystem lookup, redirect or fallback.
+  Anything else under `/__redrop/assets/` gets the uniform not-found page,
+  and methods other than GET and HEAD get 405. The service-worker ban
+  applies.
+* Responses are the same on every content host and never resolve, gate or
+  count an artifact. They carry `nosniff`, a strong content-hash ETag,
+  `Cache-Control: private, max-age=31536000, immutable`,
+  `Cross-Origin-Resource-Policy: same-origin` and
+  `Content-Security-Policy: default-src 'none'`.
+* A page that loads an entry gets its tags and its CSP from the same
+  manifest. `script-src` and `style-src` list each file of the entry's
+  closure, lazy chunks included, as one exact URL on the content origin;
+  never `'self'`, a directory, a wildcard, `unsafe-eval` or
+  `strict-dynamic`.
+* The dashboard build is never served on content hosts.
+
+At present only the content apex page loads the build: a small optional
+theme switch, hidden without JavaScript. The viewer, gate, file, message and
+end-to-end pages keep their legacy assets and policies unchanged.
 
 ### Icons
 

@@ -306,7 +306,7 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
-npm run test:browser  # Chromium on local in-memory Go fixtures; no shared service
+npm run test:browser  # Playwright on local in-memory Go fixtures; no shared service
 npm run gen:api
 # Explicitly targets disposable development state, not production:
 BASE=http://127.0.0.1:8080 npm run check:contract
@@ -316,22 +316,31 @@ Tests must be deterministic: no wall-clock assertions, no unseeded randomness, n
 
 `go generate ./internal/brand` regenerates `internal/brand/icons/` from `internal/brand/iconsrc`. A test fails when the committed files differ from the generator output. The Vite dev server reads the same directory as its public directory. The build does not copy it, because the Go server serves the icons at the root.
 
-`npm run test:browser` serves actual embedded dashboard assets and Go share
-templates with the legacy production CSP builders from an in-memory Go test
-server. It captures 40 light/dark, JS/no-JS screenshots at desktop and phone
-widths and checks generated colors, overflow, native media fallback, image
-sizing and frame stylesheet isolation. Set `CHROMIUM` to a Chromium/Chrome
-executable and `REDROP_SCREENSHOTS` to keep the PNGs and their JSON manifest.
-Otherwise screenshots are temporary. The browser process stops and its
-disposable profile is removed on completion. This uses the existing CDP test
-approach; it adds no browser package or runtime dependency. The independent hostile-artifact
-probe in `scripts/e2e-browser.mjs` remains unchanged.
+`npm run test:browser` runs the pinned Playwright browsers against an
+in-memory Go test server that uses the production templates, CSP builders,
+embedded dashboard and embedded share build. Chromium captures 40
+light/dark, JS/no-JS screenshots at desktop and phone widths and checks
+generated colors, overflow, native media fallback, image sizing and frame
+stylesheet isolation. Chromium, Firefox and WebKit then run the share gates:
+the apex policy lists exactly the manifest's files, the entry and its lazy
+chunk load without CSP violations through keyboard and touch with storage
+blocked, only exact asset paths answer, the cold-load gzip size stays within
+budget, and the page works without JavaScript or with a failed chunk. The
+same command runs the manifest validation and missing-manifest startup
+tests. Install browsers once with `npx playwright install chromium firefox
+webkit`. `REDROP_BROWSERS=chromium` limits the engines. `CHROMIUM` names a
+Chromium executable to use instead of Playwright's, launched with its sandbox
+on; without it Playwright's Chromium runs without a sandbox, approved for
+these local disposable fixtures only. `REDROP_SCREENSHOTS` keeps the PNGs
+and their JSON summary. Every context is fresh and closed afterwards. The
+independent hostile-artifact probe in `scripts/e2e-browser.mjs` remains
+unchanged.
 
 `npm run gen:api` refreshes `openapi.json`; it no longer emits an unused openapi-fetch declaration file. `check:contract` runs the actual endpoint functions and Schemas against a server. It logs in/out, round-trips settings, and creates/revokes a token and invite. It is not a production health probe. Its defaults match the disposable e2e fixture; override credentials through the documented environment variables when appropriate.
 
 `./scripts/dev-server.sh` rebuilds the dashboard before the Go binary, builds CLI targets, and restarts the LAN-only development unit. It does not echo the bootstrap URL. The requested fresh e2e workflow must target only `/root/redrop-dev/data`, with the development unit stopped before reset. Never reset a production data directory to run tests.
 
-Vite writes to `internal/webui/dist`. The build removes only its generated `assets` directory, retaining the tracked `.gitkeep`; stale fingerprinted chunks do not accumulate. Build the frontend before compiling a distributable Go binary.
+`npm run build` runs two Vite builds with separate module graphs. The dashboard goes to `internal/webui/dist`; the share build (`vite.share.config.ts`, explicit entries under `web/share/entries/`) goes to `internal/content/ui/dist` with a `manifest.json`. Each build removes only its generated files, retaining the tracked `.gitkeep`; stale fingerprinted chunks do not accumulate. `npm run check:share` then checks the share inventory, gzip budgets (35 KiB JS, 20 KiB CSS for the whole cold closure) and that no script references a remote URL, the dashboard API or a source map. The share build itself rejects any resolved module outside `web/share/` and `web/shared/`, so dashboard code, React and Effect cannot enter it even transitively; oxlint enforces the same boundary on import spelling. Build the frontend before compiling a server binary: the server refuses to start without a valid share build. Offline administration commands and `openapi` do not need it. Go unit fixtures supply the explicit manifest in `internal/content/ui/uitest`.
 
 ## Operational assumptions and remaining risks
 

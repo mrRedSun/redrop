@@ -22,6 +22,7 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run test:browser   # Playwright gates; see docs/ARCHITECTURE.md
 ```
 
 `npm test` runs deterministic Schema, API failure, form-mapping, redirect, redaction, and atom tests with Node's test runner. It does not require a running server.
@@ -49,6 +50,6 @@ Forms use React Hook Form and the Standard Schema resolver over Effect Schema. S
 
 ## Build
 
-`npm run build` writes to `../internal/webui/dist`. It keeps `.gitkeep` and replaces the generated assets. Compile the Go server only after building the dashboard. A server binary built from an unbuilt checkout can run its API without the dashboard.
+`npm run build` writes the dashboard to `../internal/webui/dist` and the share build to `../internal/content/ui/dist`. Both keep `.gitkeep` and replace their generated assets. Compile the Go server only after building: a server binary from an unbuilt checkout refuses to start because the share manifest is missing. See [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#development-and-checks) for the share build's boundaries and checks.
 
 TanStack Query, openapi-fetch, zod, and Effect v3 platform packages are not used. Install with `npm ci` so local and release builds use the lockfile.

@@ -1,6 +1,6 @@
 # Share frontend design
 
-Status: PR 1 implemented on `feat/media-player`; later phases remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
+Status: PRs 1 and 2 implemented on `feat/media-player`; later phases remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
 
 PR 1 uses `web/design/tokens.json`, the offline `gen-tokens.mjs` generator,
 shared `rd-*` CSS recipes and generated browser/email adapters. The existing
@@ -10,6 +10,12 @@ phase's screenshot gate uses the repository's dependency-free Chromium/CDP
 approach against embedded dashboard assets and Go-rendered local fixtures.
 Mail snapshots and intake/helper style-hash tests accompany the token drift
 and alpha-composited contrast tests.
+
+PR 2 adds the separate share build, the `internal/content/ui` package that
+validates and serves it, and the Playwright browser gates, which replace the
+CDP screenshot runner. Only the content apex loads the build, for an
+optional theme switch. Its `style-src` keeps `'unsafe-inline'` for the
+layout's inline stylesheet until PR 4 moves page CSS into the build.
 
 ## Decision
 

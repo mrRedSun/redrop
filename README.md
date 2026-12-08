@@ -53,7 +53,7 @@ cross-platform CLI that agents drive.
 | `internal/httpapi`, `internal/content` | HTTP transports for the API and artifact domains |
 | `internal/tunnel` | Live tunnel connections: the registry, the yamux sessions, and the reverse proxy |
 | `internal/store`, `internal/blob` | SQLite persistence and content-addressed file storage |
-| `web/` | Dashboard, built into `internal/webui/dist` and embedded in the server |
+| `web/` | Dashboard and share-page build, built into `internal/webui/dist` and `internal/content/ui/dist` and embedded in the server |
 | `scripts/` | Dev server and end-to-end test |
 
 ## CLI
@@ -317,7 +317,7 @@ The server keeps connected tunnels in memory: run one redrop process. See
 Requires Go 1.26 and Node 24.
 
 ```sh
-cd web && npm ci && npm run build && cd ..   # dashboard into the embed dir
+cd web && npm ci && npm run build && cd ..   # dashboard and share build into the embed dirs
 go test ./...
 ./scripts/dev-server.sh                        # LAN dev server (see the script header)
 ```
