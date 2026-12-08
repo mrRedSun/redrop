@@ -30,6 +30,10 @@ export const PREVIEW_LIMITS = Object.freeze({
   markdownBytes: 524288,
   /** Most nodes in a rendered Markdown document. */
   markdownNodes: 50000,
+  /** Most rendered Markdown HTML characters per source character (UTF-16 code units). */
+  markdownHtmlPerSource: 8,
+  /** Rendered Markdown HTML characters allowed beyond markdownHtmlPerSource times the source length. */
+  markdownHtmlSlack: 65536,
   /** Markdown worker job deadline, after the worker is ready. */
   markdownDeadlineMs: 500,
   /** Most image files of a snapshot that rendered Markdown may show. */

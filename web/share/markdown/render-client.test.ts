@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { answeringWorker, manualTimers } from '../code/test-support'
 import { parseMarkdown } from './parser'
-import { decodeMarkdownRequest, decodeMarkdownResponse } from './protocol'
+import { decodeMarkdownRequest, decodeMarkdownResponse, markdownHtmlBudget, MAX_MARKDOWN_HTML } from './protocol'
 import { renderMarkdown } from './render-client'
-import { testWindow } from './test-support'
+import { amplifyingSource, testWindow } from './test-support'
 
 const context = { path: 'docs/README.md', version: 4, files: new Set(['docs/a.png']), namespace: 'doc' }
 
@@ -22,6 +22,24 @@ await test('the worker protocol is decoded strictly', () => {
   assert.equal(decodeMarkdownResponse({ type: 'result', id: 3, html: '' }, request).ok, false, 'a stale job id')
   assert.equal(decodeMarkdownResponse({ type: 'error', id: 2, reason: 'other' }, request).ok, false)
   assert.equal(decodeMarkdownResponse({ type: 'result', id: 2, html: 1 }, request).ok, false)
+})
+
+await test('a reply is bounded by its own request: 8 HTML characters per source character plus 64 KiB', () => {
+  const request = { type: 'markdown', id: 5, source: 'x'.repeat(1000) } as const
+  assert.equal(markdownHtmlBudget(1000), 8 * 1000 + 64 * 1024)
+  assert.equal(MAX_MARKDOWN_HTML, 8 * 512 * 1024 + 64 * 1024, 'the absolute bound is the budget of the largest source')
+  assert(decodeMarkdownResponse({ type: 'result', id: 5, html: 'h'.repeat(markdownHtmlBudget(1000)) }, request).ok)
+  assert.deepEqual(decodeMarkdownResponse({ type: 'result', id: 5, html: 'h'.repeat(markdownHtmlBudget(1000) + 1) }, request), { ok: false, reason: 'output-too-large' })
+  assert.deepEqual(decodeMarkdownResponse({ type: 'error', id: 5, reason: 'output-too-large' }, request), { ok: true, value: { type: 'error', id: 5, reason: 'output-too-large' } })
+})
+
+await test('amplified output keeps the escaped source, from the worker or from a worker that ignores the bound', async () => {
+  const source = amplifyingSource()
+  const { create } = parsing()
+  assert.deepEqual(await renderMarkdown(source, { create, timers: manualTimers(), window: testWindow, context }), { ok: false, reason: 'output-too-large' })
+  // A worker that sends the oversized HTML anyway never reaches the sanitizer.
+  const rogue = answeringWorker(request => [{ type: 'ready', id: request.id }, { type: 'result', id: request.id, html: '<a href="x">a</a>'.repeat(1_000_000) }])
+  assert.deepEqual(await renderMarkdown(source, { create: rogue.create, timers: manualTimers(), window: testWindow, context }), { ok: false, reason: 'invalid-reply' })
 })
 
 await test('rendering parses in the worker and sanitizes at insertion', async () => {

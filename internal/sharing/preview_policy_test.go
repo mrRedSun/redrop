@@ -69,7 +69,7 @@ func TestSharePreviewPolicyThresholds(t *testing.T) {
 		SSR: PreviewLimits{131072, 2000}, Enhanced: PreviewLimits{8388608, 20000},
 		LinesPerAction: 2000, SelectedLines: 2000, DirectoryEntries: 200, DirectoryRequests: 2,
 		HighlightBytes: 262144, HighlightLineBytes: 16384, HighlightTokenSpans: 100000, HighlightDeadline: 200 * time.Millisecond,
-		MarkdownBytes: 524288, MarkdownOutputNodes: 50000, MarkdownDeadline: 500 * time.Millisecond,
+		MarkdownBytes: 524288, MarkdownOutputNodes: 50000, MarkdownHTMLPerSource: 8, MarkdownHTMLSlack: 65536, MarkdownDeadline: 500 * time.Millisecond,
 		MarkdownImages: 1000, WorkerStart: 5 * time.Second, SourceFetch: 30 * time.Second,
 	}
 	got := DefaultSharePreviewPolicy()

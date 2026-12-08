@@ -57,9 +57,14 @@ type SharePreviewPolicy struct {
 	HighlightTokenSpans int
 	HighlightDeadline   time.Duration
 	// Markdown keeps source when the input or rendered output exceeds these.
-	MarkdownBytes       int64
-	MarkdownOutputNodes int
-	MarkdownDeadline    time.Duration
+	// Rendered HTML may be at most MarkdownHTMLPerSource characters per
+	// source character plus MarkdownHTMLSlack, so a short source that repeats
+	// one long URL can't render to megabytes.
+	MarkdownBytes         int64
+	MarkdownOutputNodes   int
+	MarkdownHTMLPerSource int
+	MarkdownHTMLSlack     int
+	MarkdownDeadline      time.Duration
 	// MarkdownImages bounds the snapshot image files rendered Markdown may show.
 	MarkdownImages int
 	// WorkerStart bounds a preview worker's loading, before its deadline starts.

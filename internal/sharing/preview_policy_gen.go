@@ -36,6 +36,10 @@ func DefaultSharePreviewPolicy() SharePreviewPolicy {
 	p.MarkdownBytes = 524288
 	// markdownNodes: Most nodes in a rendered Markdown document.
 	p.MarkdownOutputNodes = 50000
+	// markdownHtmlPerSource: Most rendered Markdown HTML characters per source character (UTF-16 code units).
+	p.MarkdownHTMLPerSource = 8
+	// markdownHtmlSlack: Rendered Markdown HTML characters allowed beyond markdownHtmlPerSource times the source length.
+	p.MarkdownHTMLSlack = 65536
 	// markdownDeadlineMs: Markdown worker job deadline, after the worker is ready.
 	p.MarkdownDeadline = 500 * time.Millisecond
 	// markdownImages: Most image files of a snapshot that rendered Markdown may show.

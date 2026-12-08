@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseMarkdown } from './parser'
-import { assertPolicy, renderMarkdown } from './test-support'
+import { amplifyingSource, assertPolicy, renderMarkdown } from './test-support'
 
 await test('basic GFM renders as allowlisted elements', () => {
   const source = '# Heading\n\n**bold** and *em* and ~~removed~~\n\n> quote\n\n- one\n- two\n\n3. three\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```ts\nconst x: string = "<script>";\n```\n\n---\n'
@@ -57,4 +57,15 @@ await test('pathological nesting does not recurse without bound', () => {
     const parsed = parseMarkdown(source)
     assert(parsed.ok || parsed.reason === 'too-many-nodes', source.slice(0, 8))
   }
+})
+
+await test('HTML is bounded by the source: one long reference URL repeated is refused', () => {
+  const source = amplifyingSource()
+  assert(source.length > 96_000 && source.length < 98_000, `source is ${source.length} characters`)
+  assert.deepEqual(parseMarkdown(source), { ok: false, reason: 'output-too-large' })
+  // The same references to a short URL stay within the budget and render.
+  const short = parseMarkdown(`${'[a][r]'.repeat(16_000)}\n\n[r]: https://example.com/\n`)
+  assert(short.ok && short.html.length <= 8 * 96_027 + 64 * 1024)
+  // A small document always has the slack, however much its HTML grows per character.
+  assert(parseMarkdown('[a][r] '.repeat(100) + `\n\n[r]: https://example.com/${'p'.repeat(200)}\n`).ok)
 })

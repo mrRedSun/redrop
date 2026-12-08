@@ -2,10 +2,11 @@ import MarkdownIt, { type Token } from 'markdown-it'
 import { languageForFence } from '../code/languages'
 import { PREVIEW_LIMITS, utf8Bytes } from '../code/policy'
 import { codeLanguageClass } from './policy'
+import { markdownHtmlBudget } from './protocol'
 
 export type MarkdownParseResult =
   | { readonly ok: true; readonly html: string }
-  | { readonly ok: false; readonly reason: 'source-too-large' | 'too-many-nodes' | 'parse-failed' }
+  | { readonly ok: false; readonly reason: 'source-too-large' | 'too-many-nodes' | 'output-too-large' | 'parse-failed' }
 
 /** Deeper nesting is rendered as text by markdown-it instead of recursing. */
 const MAX_NESTING = 32
@@ -33,7 +34,9 @@ function countTokens(tokens: readonly Token[]): number {
 
 /**
  * Parse Markdown to HTML inside a worker. The HTML is untrusted until `sanitizeMarkdown` has
- * run at the insertion boundary: parsing alone is not sanitization.
+ * run at the insertion boundary: parsing alone is not sanitization. Tokens are counted before
+ * rendering; the rendered length is bounded by the source's length (`markdownHtmlBudget`),
+ * since a token count says nothing about how long its attributes are.
  */
 export function parseMarkdown(source: string): MarkdownParseResult {
   if (source.length > PREVIEW_LIMITS.markdownBytes || utf8Bytes(source) > PREVIEW_LIMITS.markdownBytes) {
@@ -43,7 +46,9 @@ export function parseMarkdown(source: string): MarkdownParseResult {
     const environment = {}
     const tokens = parser.parse(source, environment)
     if (countTokens(tokens) > PREVIEW_LIMITS.markdownNodes) return { ok: false, reason: 'too-many-nodes' }
-    return { ok: true, html: parser.renderer.render(tokens, parser.options, environment) }
+    const html = parser.renderer.render(tokens, parser.options, environment)
+    if (html.length > markdownHtmlBudget(source.length)) return { ok: false, reason: 'output-too-large' }
+    return { ok: true, html }
   } catch {
     return { ok: false, reason: 'parse-failed' }
   }

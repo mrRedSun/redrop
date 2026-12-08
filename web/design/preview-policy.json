@@ -16,6 +16,8 @@
     "highlightDeadlineMs": { "value": 200, "unit": "ms", "go": "HighlightDeadline", "doc": "Highlight worker execution deadline, after the worker is ready." },
     "markdownBytes": { "value": 524288, "unit": "bytes", "go": "MarkdownBytes", "doc": "Largest Markdown source that is rendered." },
     "markdownNodes": { "value": 50000, "unit": "count", "go": "MarkdownOutputNodes", "doc": "Most nodes in a rendered Markdown document." },
+    "markdownHtmlPerSource": { "value": 8, "unit": "count", "go": "MarkdownHTMLPerSource", "doc": "Most rendered Markdown HTML characters per source character (UTF-16 code units)." },
+    "markdownHtmlSlack": { "value": 65536, "unit": "count", "go": "MarkdownHTMLSlack", "doc": "Rendered Markdown HTML characters allowed beyond markdownHtmlPerSource times the source length." },
     "markdownDeadlineMs": { "value": 500, "unit": "ms", "go": "MarkdownDeadline", "doc": "Markdown worker job deadline, after the worker is ready." },
     "markdownImages": { "value": 1000, "unit": "count", "go": "MarkdownImages", "doc": "Most image files of a snapshot that rendered Markdown may show." },
     "workerStartMs": { "value": 5000, "unit": "ms", "go": "WorkerStart", "doc": "Time a preview worker may take to load its code and become ready." },

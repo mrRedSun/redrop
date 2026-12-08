@@ -94,3 +94,13 @@ function assertImage(image: Element, within: MarkdownSanitizeContext): void {
   assert.equal(url.searchParams.get('redrop-version'), String(within.version))
   assert(within.files.has(decodeURIComponent(url.pathname.slice(1))), url.pathname)
 }
+
+/**
+ * The review's reproduction: one reference definition with a 900-character URL used by 16,000
+ * `[a][r]` references. About 97 KB of source rendered to about 15 MB of HTML and stalled the
+ * main thread; its HTML is now bounded by the source's length.
+ */
+export function amplifyingSource(): string {
+  const definition = `[r]: https://example.com/${'p'.repeat(900 - 'https://example.com/'.length)}`
+  return `${'[a][r]'.repeat(16_000)}\n\n${definition}\n`
+}
