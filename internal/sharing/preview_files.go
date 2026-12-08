@@ -41,7 +41,9 @@ func (s *Service) ReadmeFile(ctx context.Context, snap Snapshot, dir string) (*s
 	}
 	lookups := []func() (*store.File, error){
 		func() (*store.File, error) { return s.db.FileAt(ctx, snap.ArtifactID, snap.Version, dir+"README.md") },
-		func() (*store.File, error) { return s.db.FileFold(ctx, snap.ArtifactID, snap.Version, dir, "readme.md") },
+		func() (*store.File, error) {
+			return s.db.FileFold(ctx, snap.ArtifactID, snap.Version, dir, "readme.md")
+		},
 		func() (*store.File, error) { return s.db.FileAt(ctx, snap.ArtifactID, snap.Version, dir+"README.txt") },
 	}
 	for _, lookup := range lookups {

@@ -269,7 +269,9 @@ type textView struct {
 }
 
 // Complete reports a preview holding the whole file.
-func (t *textView) Complete() bool { return t.State == sharing.PreviewEmpty || (t.State == sharing.PreviewText && !t.Truncated) }
+func (t *textView) Complete() bool {
+	return t.State == sharing.PreviewEmpty || (t.State == sharing.PreviewText && !t.Truncated)
+}
 
 // markdownView is the rendered/source switch of a Markdown file, as real
 // links with a query choice. The page always holds the escaped source; JS
