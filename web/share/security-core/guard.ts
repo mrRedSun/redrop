@@ -37,6 +37,7 @@ export interface GuardWindow {
   readonly History: { readonly prototype: object }
   readonly Document: { readonly prototype: object }
   readonly Element: { readonly prototype: object }
+  readonly NodeList: { readonly prototype: object }
   readonly history: object
   readonly document: object
   readonly location: { readonly href: string }
@@ -83,6 +84,7 @@ interface Captured {
   stateOf: Method
   hrefOf: Method
   findAll: Method
+  count: Method
   removeNode: Method
   MakeURL: typeof URL
   history: object
@@ -112,6 +114,8 @@ function capture(win: GuardWindow): Captured | null {
       stateOf: getter(win.History.prototype, 'state'),
       hrefOf: getter(MakeURL.prototype, 'href'),
       findAll: method(win.Document.prototype, 'querySelectorAll'),
+      // Never frames.length: the artifact can redefine it on the prototype.
+      count: getter(win.NodeList.prototype, 'length'),
       removeNode: method(win.Element.prototype, 'remove'),
       MakeURL,
       history: win.history,
@@ -146,7 +150,8 @@ export function installGuard(win: GuardWindow): Guard | null {
     apply(c.stopNow, event, [])
     if (apply(c.cancelable, event, [])) apply(c.cancel, event, [])
     const frames = apply(c.findAll, c.document, [FRAMES]) as ArrayLike<object>
-    for (let i = 0; i < frames.length; i++) apply(c.removeNode, frames[i], [])
+    const n = apply(c.count, frames, []) as number
+    for (let i = 0; i < n; i++) apply(c.removeNode, frames[i], [])
     if (tripped) {
       const then = tripped
       tripped = null

@@ -294,6 +294,10 @@ try {
         // start: refused, and the page closed.
         check(`[${mode}] the rewrite is refused and closes the page`, await v.waitFor(guardShown, 10000), await v.evaluate(pageText))
         check(`[${mode}]   the address keeps the live marker`, (await v.evaluate('location.search')) === '?redrop-e2e=1', await v.evaluate('location.href'))
+        // Counted through HTMLCollections: the hard probe replaces
+        // querySelectorAll and NodeList's length on this window.
+        const frames = await v.evaluate(`['iframe', 'frame', 'object', 'embed'].reduce((n, t) => n + document.getElementsByTagName(t).length, 0)`)
+        check(`[${mode}]   every frame is gone, so the probe's code stops`, frames === 0, String(frames))
       }
       await sleep(500)
       const before = await v.evaluate('location.href')

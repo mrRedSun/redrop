@@ -166,6 +166,9 @@ async function guard(browser, engine) {
     'the artifact rewrites the address': `parent.history.replaceState(null, '', '/#/stolen')`,
     'the artifact sets the fragment': `parent.location.hash = 'k=' + 'A'.repeat(43)`,
     'the artifact navigates by the Navigation API': `parent.navigation.navigate('#/elsewhere')`,
+    // The guard must not read a NodeList's length through the prototype,
+    // which the artifact can redefine to keep its frame.
+    'the artifact hides the frames from a NodeList, then rewrites the address': `Object.defineProperty(parent.NodeList.prototype, 'length', { get() { return 0 } }); parent.history.replaceState(null, '', '/#x')`,
   }
   let opened = false
   for (const [name, attack] of Object.entries(attacks)) {
@@ -194,7 +197,8 @@ async function guard(browser, engine) {
       await page.waitForFunction(() => /new tab/.test(document.getElementById('rd-e2e-msg').textContent), null, { timeout: 5000 }).catch(() => {})
       const after = await page.evaluate(() => ({
         href: location.href,
-        frames: document.querySelectorAll('iframe, frame, object, embed').length,
+        // Counted by index: an attack may have redefined NodeList's length.
+        frames: (list => { let n = 0; while (list[n] !== undefined) n++; return n })(document.querySelectorAll('iframe, frame, object, embed')),
         seen: window.rdSeen || '',
         msg: document.getElementById('rd-e2e-msg').textContent,
       }))

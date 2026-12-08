@@ -176,6 +176,7 @@ function page(browser: Browser, opts: PageOptions) {
     ...(opts.noNavigation ? {} : { navigation: api.navigation }),
     Document: { prototype: { querySelectorAll(this: { querySelectorAll(s: string): unknown }, sel: string) { return this.querySelectorAll(sel) } } },
     Element: { prototype: { remove(this: El) { this.removed = true } } },
+    NodeList: { prototype: { get length() { return (this as unknown as unknown[]).length } } },
     sessionStorage: {
       getItem: (k: string) => browser.session.get(k) ?? null,
       setItem: (k: string, v: string) => void browser.session.set(k, v),
