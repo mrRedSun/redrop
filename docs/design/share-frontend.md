@@ -67,6 +67,16 @@ Generate browser CSS custom properties and a typed email token module. Express e
 
 Shared UI inputs live in `web/shared/ui/`: scoped CSS recipes, a small static icon-path registry, and plain data helpers. Start with buttons, fields, focus treatment, metadata rows, copy status, and file-type labels. React wrappers and Go partials implement their own semantic markup over those recipes. Email layout stays email-specific. Sharing an interactive Radix popover with a Go native popover would create more machinery than it removes.
 
+Share-page-only rules live in `web/share/styles/page.css` and
+`web/share/styles/viewer.css`; only cross-consumer recipes remain in
+`web/shared/ui/recipes.css`. Token validation derives names from the data,
+checks theme role parity, and keeps contrast pairings as code policy. Usage
+tests reject undefined `var(--rd-*)` references across CSS, dashboard sources,
+Go templates and email components. The drift gate checks both generated Go
+stylesheets and preserves their generated-file headers. Reserve `--rd-*` for
+generated design tokens; the player's runtime height and progress use
+`--viewer-*`, not the design-token namespace.
+
 Readable source CSS replaces hand-minification. The build minifies output. Do not apply the dashboard Tailwind reset to share pages or artifact frames. No styles enter an artifact document. Migrating the portable CLI Markdown document to these tokens is a separate choice, not a dependency of this plan.
 
 ### Typed modules
@@ -75,6 +85,7 @@ Proposed source layout, with narrow imports enforced by oxlint and an import-gra
 
 ```text
 web/share/
+  styles/           page.css, viewer.css; share-only document and panel rules
   entries/          frame.ts, file.ts, browse.ts, encrypted.ts
   page-data.ts      validate escaped data attributes and viewer-safe DTOs
   panel/            times, countdown, native-popover fallback

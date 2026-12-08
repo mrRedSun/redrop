@@ -219,7 +219,8 @@ for text and 3:1 for focus rings. `npm run gen:tokens` writes:
 - `web/shared/tokens.css`, browser variables with system and explicit themes.
 - `web/shared/email-tokens.ts`, typed literal colors and pixel dimensions.
 - `internal/content/templates/style.css` and `static/viewer.css`, combining
-  generated variables with readable `web/shared/ui/` recipes and page rules.
+  generated variables with `web/shared/ui/recipes.css` and share-only rules
+  from `web/share/styles/page.css` and `web/share/styles/viewer.css`, respectively.
 
 Do not edit those generated files. The dashboard imports the variables and
 recipes; Vite minifies its production CSS. The existing Go embed path consumes
@@ -230,8 +231,15 @@ React Email uses the generated literals at export time and keeps its own
 email-specific layout, inline light fallback and optional dark-mode CSS.
 
 After changing tokens or CSS sources, run `npm run gen:tokens` followed by
-`npm run gen:emails` in `web/`. `check:tokens` and `npm test` fail on drift,
-invalid tokens, copied palettes or insufficient contrast. Go mail tests pin
+`npm run gen:emails` in `web/`. `check:tokens` checks all four generated files,
+including both Go stylesheets and their generated-file headers. `npm test`
+also rejects invalid tokens, copied palettes, insufficient contrast and
+undefined `var(--rd-*)` references in shared/share CSS, dashboard sources,
+Go templates and email components. Token names come from the data, not a
+second inventory in the generator; contrast pairings remain code policy.
+The `--rd-*` namespace is reserved for generated design tokens. Player height
+and playback progress use `--viewer-*` properties for their runtime values.
+Go mail tests pin
 complete escaped message snapshots under `internal/mail/testdata`; update
 those deliberately with `UPDATE_MAIL_SNAPSHOTS=1 go test ./internal/mail -run
 TestEmailSnapshots` after reviewing the template changes. Revert token source,

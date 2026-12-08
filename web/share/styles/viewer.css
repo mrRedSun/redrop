@@ -403,8 +403,8 @@ body.rd-file-media {
   cursor: pointer;
 }
 .rd-file-media .rd-visual {
-  height: var(--rd-media-height,max(160px,calc(100vh - 280px)));
-  height: var(--rd-media-height,max(160px,calc(100dvh - 280px)));
+  height: var(--viewer-media-height,max(160px,calc(100vh - 280px)));
+  height: var(--viewer-media-height,max(160px,calc(100dvh - 280px)));
 }
 .rd-file-media .rd-visual img {
   max-height: 100%;
@@ -573,7 +573,7 @@ body.rd-file-media {
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
-  width: var(--rd-played,0%);
+  width: var(--viewer-played,0%);
   background: var(--rd-link);
 }
 .rd-seek::-webkit-slider-runnable-track {

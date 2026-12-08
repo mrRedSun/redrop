@@ -270,7 +270,7 @@
       var foot = card.querySelector('.foot')
       if (foot) bottom += foot.getBoundingClientRect().height + parseFloat(getComputedStyle(foot).marginTop)
       var height = Math.max(160, window.innerHeight - preview.getBoundingClientRect().top - window.scrollY - bottom - 2)
-      preview.style.setProperty('--rd-media-height', height + 'px')
+      preview.style.setProperty('--viewer-media-height', height + 'px')
     }
     window.addEventListener('resize', fit)
     if (window.visualViewport) window.visualViewport.addEventListener('resize', fit)
@@ -488,7 +488,7 @@
       label(playButton, media.paused ? 'Play' : 'Pause', media.paused ? 'play' : 'pause', 'Space / K')
       pressed(muteButton, media.muted)
       label(muteButton, media.muted ? 'Unmute' : 'Mute', media.muted || media.volume === 0 ? 'muted' : 'sound', 'M')
-      timeline.style.setProperty('--rd-played', (total ? Math.min(100, Math.max(0, current / total * 100)) : 0) + '%')
+      timeline.style.setProperty('--viewer-played', (total ? Math.min(100, Math.max(0, current / total * 100)) : 0) + '%')
       volumeBar.value = String(media.muted ? 0 : media.volume)
       volumeBar.setAttribute('aria-valuenow', volumeBar.value)
       volumeBar.setAttribute('aria-valuetext', Math.round(Number(volumeBar.value) * 100) + '%')
