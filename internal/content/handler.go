@@ -36,8 +36,6 @@ import (
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
-const maxInlineText = 1 << 20
-
 // maxMissClients bounds the miss limiter's memory (roughly 100 bytes each).
 const maxMissClients = 100_000
 
@@ -564,7 +562,7 @@ func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.
 			v := h.sharing.ViewerInfo(r.Context(), a, snap)
 			info = &v
 		}
-		h.pages.fileViewer(w, h.sharing, t.File, h.selfOrigin(a), base, info, info != nil && h.sharing.FeedbackOpen(a), h.pages.reportLink(h.selfOrigin(a)+selfRef(r.URL.RequestURI())))
+		h.pages.fileViewer(r.Context(), w, h.sharing, t.File, h.selfOrigin(a), base, info, info != nil && h.sharing.FeedbackOpen(a), h.pages.reportLink(h.selfOrigin(a)+selfRef(r.URL.RequestURI())))
 	case sharing.TargetListing:
 		h.pages.listing(w, t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir))
 	case sharing.TargetRedirect:

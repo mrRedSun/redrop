@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "description": "The share-preview policy (docs/design/share-frontend.md, \"Source, lines, and large files\"). The single source for the Go server and the share frontend: scripts/gen-preview-policy.mjs generates internal/sharing/preview_policy_gen.go and web/share/code/preview-policy.gen.ts from it. These are preview budgets, not upload limits, and not operator configuration.",
+  "limits": {
+    "ssrBytes": { "value": 131072, "unit": "bytes", "go": "SSR.Bytes", "doc": "Server-rendered source preview: original UTF-8 bytes." },
+    "ssrLines": { "value": 2000, "unit": "count", "go": "SSR.Lines", "doc": "Server-rendered source preview: logical lines." },
+    "enhancedBytes": { "value": 8388608, "unit": "bytes", "go": "Enhanced.Bytes", "doc": "User-triggered streaming of a whole file: original UTF-8 bytes." },
+    "enhancedLines": { "value": 20000, "unit": "count", "go": "Enhanced.Lines", "doc": "User-triggered streaming of a whole file: logical lines." },
+    "appendLines": { "value": 2000, "unit": "count", "go": "LinesPerAction", "doc": "Most lines one enhancement action appends." },
+    "selectedLines": { "value": 2000, "unit": "count", "go": "SelectedLines", "doc": "Most lines one #L10-L20 selection covers." },
+    "directoryEntries": { "value": 200, "unit": "count", "go": "DirectoryEntries", "doc": "Most entries in one directory response." },
+    "directoryRequests": { "value": 2, "unit": "count", "go": "DirectoryRequests", "doc": "Most open tree-expansion requests per tab." },
+    "highlightBytes": { "value": 262144, "unit": "bytes", "go": "HighlightBytes", "doc": "Largest source that is syntax highlighted." },
+    "highlightLineBytes": { "value": 16384, "unit": "bytes", "go": "HighlightLineBytes", "doc": "Longest line in a highlighted source." },
+    "highlightSpans": { "value": 100000, "unit": "count", "go": "HighlightTokenSpans", "doc": "Most token spans in one highlight result." },
+    "highlightDeadlineMs": { "value": 200, "unit": "ms", "go": "HighlightDeadline", "doc": "Highlight worker execution deadline, after the worker is ready." },
+    "markdownBytes": { "value": 524288, "unit": "bytes", "go": "MarkdownBytes", "doc": "Largest Markdown source that is rendered." },
+    "markdownNodes": { "value": 50000, "unit": "count", "go": "MarkdownOutputNodes", "doc": "Most nodes in a rendered Markdown document." },
+    "markdownDeadlineMs": { "value": 500, "unit": "ms", "go": "MarkdownDeadline", "doc": "Markdown worker job deadline, after the worker is ready." },
+    "markdownImages": { "value": 1000, "unit": "count", "go": "MarkdownImages", "doc": "Most image files of a snapshot that rendered Markdown may show." },
+    "workerStartMs": { "value": 5000, "unit": "ms", "go": "WorkerStart", "doc": "Time a preview worker may take to load its code and become ready." },
+    "sourceFetchMs": { "value": 30000, "unit": "ms", "go": "SourceFetch", "doc": "Time one source or tree request may take before it is cancelled." }
+  }
+}

@@ -2,6 +2,7 @@ package content
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
@@ -230,7 +231,7 @@ type fileData struct {
 // origin, for the policy that allows the file entry and viewer.css. The
 // entry's lazy media chunk is in the policy on every file page; it is only
 // requested on media previews.
-func (p *pages) fileViewer(w http.ResponseWriter, sh *sharing.Service, f *store.File, self, base string, info *sharing.ViewerInfo, feedback bool, report string) {
+func (p *pages) fileViewer(ctx context.Context, w http.ResponseWriter, sh *sharing.Service, f *store.File, self, base string, info *sharing.ViewerInfo, feedback bool, report string) {
 	ct := f.ContentType
 	raw := selfRef(base + "/" + url.PathEscape(f.Path))
 	d := fileData{Name: f.Path, Type: strings.Split(ct, ";")[0], Raw: raw, Download: raw + "?download", Size: f.Size, Latest: "/"}
@@ -244,8 +245,10 @@ func (p *pages) fileViewer(w http.ResponseWriter, sh *sharing.Service, f *store.
 	case strings.HasPrefix(ct, "application/pdf"):
 		d.PDF = true
 	case strings.HasPrefix(ct, "text/") || strings.HasPrefix(ct, "application/json") || strings.HasPrefix(ct, "application/xml"):
-		if text, truncated, ok := sh.TextPreview(f, maxInlineText); ok {
-			d.Text, d.Truncated = text, truncated
+		// The SSR budget of the share-preview policy. A read error or a
+		// binary prefix shows no preview; Open raw and Download remain.
+		if preview, err := sh.PreviewText(ctx, f); err == nil && preview.State == sharing.PreviewText {
+			d.Text, d.Truncated = preview.Text, preview.Truncated
 		}
 	}
 	directives := p.pageDirectives

@@ -375,24 +375,6 @@ func (s *Service) OpenBlob(f *store.File) (*os.File, error) {
 	return fh, nil
 }
 
-// TextPreview is the legacy file-page adapter. It honors smaller max values,
-// but never exceeds the SSR policy. New callers should use PreviewText for
-// explicit empty/binary states, partial-line metadata and context cancellation.
-func (s *Service) TextPreview(f *store.File, max int64) (text string, truncated, ok bool) {
-	fh, err := s.blobs.Open(f.Blob)
-	if err != nil {
-		return "", false, false
-	}
-	defer fh.Close()
-	limits := DefaultSharePreviewPolicy().SSR
-	limits.Bytes = min(max, limits.Bytes)
-	preview, err := ReadTextPreview(context.Background(), fh, limits)
-	if err != nil || (preview.State != PreviewText && preview.State != PreviewEmpty) {
-		return "", false, false
-	}
-	return preview.Text, preview.Truncated, true
-}
-
 // DirEntry is one row of a directory listing.
 type DirEntry struct {
 	Name  string
