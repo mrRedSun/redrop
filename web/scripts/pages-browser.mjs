@@ -103,6 +103,7 @@ async function everyPageKind(browser) {
         await page.waitForLoadState('load')
         await assertStyled(page, label, kind.css, await response.text())
         if (js && name === 'apex') await expect(page.locator('[data-share-theme]')).toBeVisible()
+        if (!js && name === 'intake') await expect(page.locator('#rd-intake-open')).toBeHidden()
         if (js && name === 'media') await expect(page.locator('.rd-controls')).toBeVisible()
         if (js && name === 'frame') await expect(page.frameLocator('#rd-frame').locator('h1')).toHaveText('Version 1 text')
         await noViolations(page, violations, label)

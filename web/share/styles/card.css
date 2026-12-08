@@ -187,6 +187,10 @@ body {
   color: var(--rd-muted-foreground);
   font-size: var(--rd-text-sm);
 }
+/* hidden wins over the card's display rules (button, .btn, .rd-button). */
+:where(.card) [hidden] {
+  display: none;
+}
 /* The apex's optional theme switch, shown by the page entry. */
 [data-share-theme] {
   margin-block-start: var(--rd-space-4);
