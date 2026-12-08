@@ -229,6 +229,13 @@ func printArtifact(a *api.Artifact, extra map[string]string) error {
 		fb = "on, but closed while the info button is hidden"
 	}
 	fmt.Fprintf(w, "feedback:\t%s\n", fb)
+	if a.Kind != api.KindTunnel && !a.E2E {
+		browse := "off (only single files and folders without a start page)"
+		if a.BrowseFiles {
+			browse = "on (viewers can list every file, in every version)"
+		}
+		fmt.Fprintf(w, "browse files:\t%s\n", browse)
+	}
 	if a.E2E {
 		e2e := "end-to-end encrypted (the key is the link's #k= part; the server never had it)"
 		if !strings.Contains(a.URL, "#k=") {
@@ -276,9 +283,9 @@ func (f *contentFlags) register(cmd *cobra.Command) {
 }
 
 // viewerFlags are the viewer settings: --info / --no-info (the info button,
-// and the viewer frame for HTML), --old-versions / --no-old-versions, and
-// --feedback / --no-feedback.
-type viewerFlags struct{ info, noInfo, old, noOld, fb, noFb bool }
+// and the viewer frame for HTML), --old-versions / --no-old-versions,
+// --feedback / --no-feedback and --browse-files / --no-browse-files.
+type viewerFlags struct{ info, noInfo, old, noOld, fb, noFb, browse, noBrowse bool }
 
 func (f *viewerFlags) register(cmd *cobra.Command) {
 	fl := cmd.Flags()
@@ -288,20 +295,47 @@ func (f *viewerFlags) register(cmd *cobra.Command) {
 	fl.BoolVar(&f.noOld, "no-old-versions", false, "viewers see the version list only (the default)")
 	fl.BoolVar(&f.fb, "feedback", false, "let viewers leave comments from the info panel (read them with redrop feedback)")
 	fl.BoolVar(&f.noFb, "no-feedback", false, "close comments (the default); existing comments are kept")
+	fl.BoolVar(&f.browse, "browse-files", false, browseFilesHelp)
+	fl.BoolVar(&f.noBrowse, "no-browse-files", false, "keep a site's files unlisted (the default): only paths its pages link to can be found")
 }
 
-// values are nil for a pair when neither flag was given (keep the current
-// setting, or for new shares use the default).
-func (f *viewerFlags) values() (info, old, feedback *bool, err error) {
-	if info, err = pair(f.info, f.noInfo, "--info", "--no-info"); err != nil {
-		return nil, nil, nil, err
+// browseFilesHelp explains what --browse-files opens, and what is open anyway.
+const browseFilesHelp = `let viewers browse every file of a site (a bundle with an index.html or --entry page),
+in every version, through "Browse files" (file names, source views and the raw bytes).
+Single files and folders without a start page always list their files.
+Not available with --e2e`
+
+// viewerSettings are the viewer settings a command changes; nil keeps the
+// current setting, or for a new share uses the default.
+type viewerSettings struct{ Info, OldVersions, Feedback, BrowseFiles *bool }
+
+func (f *viewerFlags) values() (viewerSettings, error) {
+	var v viewerSettings
+	var err error
+	for _, p := range []struct {
+		dst       **bool
+		on, off   bool
+		onN, offN string
+	}{
+		{&v.Info, f.info, f.noInfo, "--info", "--no-info"},
+		{&v.OldVersions, f.old, f.noOld, "--old-versions", "--no-old-versions"},
+		{&v.Feedback, f.fb, f.noFb, "--feedback", "--no-feedback"},
+		{&v.BrowseFiles, f.browse, f.noBrowse, "--browse-files", "--no-browse-files"},
+	} {
+		if *p.dst, err = pair(p.on, p.off, p.onN, p.offN); err != nil {
+			return viewerSettings{}, err
+		}
 	}
-	if old, err = pair(f.old, f.noOld, "--old-versions", "--no-old-versions"); err != nil {
-		return nil, nil, nil, err
-	}
-	feedback, err = pair(f.fb, f.noFb, "--feedback", "--no-feedback")
-	return info, old, feedback, err
+	return v, nil
 }
+
+// versionOptions are the settings saved before a new version is published.
+func (v viewerSettings) versionOptions() client.VersionOptions {
+	return client.VersionOptions{InfoButton: v.Info, OldVersions: v.OldVersions, Feedback: v.Feedback, BrowseFiles: v.BrowseFiles}
+}
+
+// isOn reports whether an optional setting was turned on.
+func isOn(b *bool) bool { return b != nil && *b }
 
 func pair(on, off bool, onName, offName string) (*bool, error) {
 	if on && off {
@@ -386,6 +420,12 @@ older version, a root-absolute link (/x.html) leads to the current version.
 --feedback lets viewers leave comments from the info panel, optionally
 quoting selected text; only you read them, with "redrop feedback ID".
 
+"Browse files" shows a bundle's file names, source and README files. A
+single file and a folder without a start page always have it: their names
+are listed anyway. A site (a bundle with an index.html or --entry page)
+keeps it off, so files its pages never link to (source maps, backups,
+.env) can't be found; --browse-files opens it for every version.
+
 --e2e encrypts everything on this machine before upload. The key goes in
 the link after #k= (https://<server>/e/<slug>#k=…), which browsers
 never send to a server: the server stores only ciphertext. This intake page
@@ -418,7 +458,7 @@ deliberately. Use "redrop update ID PATH" to publish changes to the same link.`,
 			if err != nil {
 				return err
 			}
-			info, old, fb, err := vf.values()
+			vs, err := vf.values()
 			if err != nil {
 				return err
 			}
@@ -453,7 +493,8 @@ deliberately. Use "redrop update ID PATH" to publish changes to the same link.`,
 				password = generatePassword()
 				extra["password"] = password
 			}
-			opts := client.PublishOptions{Title: title, TTL: ttl, Password: password, MaxViews: maxViews, InfoButton: info, OldVersions: old != nil && *old, Feedback: fb != nil && *fb}
+			opts := client.PublishOptions{Title: title, TTL: ttl, Password: password, MaxViews: maxViews, InfoButton: vs.Info,
+				OldVersions: isOn(vs.OldVersions), Feedback: isOn(vs.Feedback), BrowseFiles: isOn(vs.BrowseFiles)}
 			var a *api.Artifact
 			if e2e {
 				// The key is saved before anything is uploaded.
@@ -472,7 +513,7 @@ deliberately. Use "redrop update ID PATH" to publish changes to the same link.`,
 			} else if a, err = c.Share(cmd.Context(), src, opts, progressFn()); err != nil {
 				return mapErr(err)
 			}
-			warnFeedbackClosed(a, info, fb)
+			warnFeedbackClosed(a, vs.Info, vs.Feedback)
 			if quiet && !g.json {
 				fmt.Println(a.URL)
 				if p, ok := extra["password"]; ok {
@@ -508,8 +549,9 @@ func updateCmd() *cobra.Command {
 		Long: `Upload PATH as a new version of an existing artifact. The link, expiry,
 password, and view limit stay the same; previous versions are kept and can be
 restored with "redrop rollback". --info / --no-info, --old-versions /
---no-old-versions and --feedback / --no-feedback also change those viewer
-settings; they are saved before the upload.
+--no-old-versions, --feedback / --no-feedback and --browse-files /
+--no-browse-files also change those viewer settings; they are saved before
+the upload.
 
 An end-to-end encrypted artifact's new version is always encrypted with its
 key, from this machine's key store or the artifact's full link, so the link
@@ -541,12 +583,12 @@ process lists.`,
 			if err != nil {
 				return err
 			}
-			info, old, fb, err := vf.values()
+			vs, err := vf.values()
 			if err != nil {
 				return err
 			}
 			// The settings are saved before the upload (see UpdateWithOptions).
-			vo := client.VersionOptions{InfoButton: info, OldVersions: old, Feedback: fb}
+			vo := vs.versionOptions()
 			var key *client.E2EKey
 			if e2e || src.Reader != nil {
 				// Stdin can be read only once, so for it the artifact is
@@ -576,7 +618,7 @@ process lists.`,
 			if err != nil {
 				return mapErr(err)
 			}
-			warnFeedbackClosed(a, info, fb)
+			warnFeedbackClosed(a, vs.Info, vs.Feedback)
 			return printArtifact(a, nil)
 		},
 	}
@@ -683,14 +725,17 @@ func setCmd() *cobra.Command {
 		Use:   "set ID|URL",
 		Short: "Change title, expiry, password, view limit, or viewer settings",
 		Long: `Change settings of an existing artifact. Only the flags you pass change.
-Changing the password signs out everyone who already unlocked the link.`,
+Changing the password signs out everyone who already unlocked the link.
+--browse-files / --no-browse-files open or close "Browse files" for a site
+(a bundle with a start page) at once, in every version.`,
 		Example: `  redrop set k2j4m9qx7d4a --ttl 30d
   redrop set k2j4m9qx7d4a --ttl never
   redrop set k2j4m9qx7d4a --password-generate
   redrop set k2j4m9qx7d4a --no-password --unlimited
   redrop set k2j4m9qx7d4a --max-views 5 --reset-views
   redrop set k2j4m9qx7d4a --no-info
-  redrop set k2j4m9qx7d4a --feedback`,
+  redrop set k2j4m9qx7d4a --feedback
+  redrop set k2j4m9qx7d4a --browse-files`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := newClient()
@@ -750,10 +795,12 @@ Changing the password signs out everyone who already unlocked the link.`,
 				v := spa
 				req.SPA = &v
 			}
-			if req.InfoButton, req.OldVersions, req.Feedback, err = vf.values(); err != nil {
+			vs, err := vf.values()
+			if err != nil {
 				return err
 			}
-			if req.Title == nil && req.TTL == nil && req.Password == nil && req.MaxViews == nil && !req.ResetViews && req.SPA == nil && req.InfoButton == nil && req.OldVersions == nil && req.Feedback == nil {
+			req.InfoButton, req.OldVersions, req.Feedback, req.BrowseFiles = vs.Info, vs.OldVersions, vs.Feedback, vs.BrowseFiles
+			if req.Title == nil && req.TTL == nil && req.Password == nil && req.MaxViews == nil && !req.ResetViews && req.SPA == nil && req.InfoButton == nil && req.OldVersions == nil && req.Feedback == nil && req.BrowseFiles == nil {
 				return withCode(exitUsage, "nothing to change; see `redrop set --help`")
 			}
 			id, err := resolveID(cmd.Context(), c, args[0])
