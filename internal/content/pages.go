@@ -98,9 +98,11 @@ func newPages(cfg *config.Config, assets *ui.Assets) *pages {
 		panic(err)
 	}
 	t := template.Must(template.New("").Funcs(template.FuncMap{
-		"bytes": humanBytes,
-		"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-		"utc":   func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
+		"bytes":    humanBytes,
+		"icon":     func(name string) string { return iconPaths[name] },
+		"baseName": baseName,
+		"iso":      func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"utc":      func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
 	}).ParseFS(templateFS, "templates/*.html"))
 	directives := []string{"img-src 'self'", "media-src 'self'", "frame-src 'self'", "form-action 'self'", "base-uri 'none'", "frame-ancestors 'self' " + cfg.PublicOrigin()}
 	gate := append([]string{"script-src '" + gateScriptHash() + "'"}, directives...)
@@ -276,7 +278,9 @@ type listItem struct {
 	IsDir      bool
 }
 
-func (p *pages) listing(w http.ResponseWriter, dir string, entries []sharing.DirEntry) {
+// listing renders a directory listing of stored files; browse is its code
+// browser view, "" when it has none. Its rows stay raw file links.
+func (p *pages) listing(w http.ResponseWriter, dir string, entries []sharing.DirEntry, browse string) {
 	items := make([]listItem, 0, len(entries))
 	for _, e := range entries {
 		it := listItem{Name: e.Name, Href: url.PathEscape(e.Name), Size: e.Size, IsDir: e.IsDir}
@@ -286,7 +290,7 @@ func (p *pages) listing(w http.ResponseWriter, dir string, entries []sharing.Dir
 		}
 		items = append(items, it)
 	}
-	p.render(w, http.StatusOK, "listing.html", "Files", artifactIcons, map[string]any{"Dir": dir, "Items": items})
+	p.render(w, http.StatusOK, "listing.html", "Files", artifactIcons, map[string]any{"Dir": dir, "Items": items, "Browse": browse})
 }
 
 type apexData struct{ Report string }

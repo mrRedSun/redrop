@@ -128,6 +128,8 @@ func TestReservedRoutesUnavailableUniform(t *testing.T) {
 		reservedPrefix + "open", reservedPrefix + "v", reservedPrefix + "v/", reservedPrefix + "v/1",
 		reservedPrefix + "v/1/", reservedPrefix + "v/1/index.html", reservedPrefix + "v/0/",
 		reservedPrefix + "v/01/", reservedPrefix + "v/nope/",
+		reservedPrefix + "browse", reservedPrefix + "browse/", reservedPrefix + "browse/index.html",
+		reservedPrefix + "browse/?redrop-format=tree", reservedPrefix + "source/index.html?redrop-version=1",
 	}
 	invariant := map[string]bool{}
 	for p := range viewerAssets {
@@ -182,7 +184,7 @@ func TestReservedRoutesUnavailableUniform(t *testing.T) {
 
 func TestReservedRouteMissBudget(t *testing.T) {
 	h, _, artifacts := reservedRouteFixture(t)
-	for _, p := range []string{reservedPrefix, reservedPrefix + "missing", reservedPrefix + "preview?t=invalid", reservedPrefix + "open", reservedPrefix + "v/1/", reservedPrefix + "v/01/"} {
+	for _, p := range []string{reservedPrefix, reservedPrefix + "missing", reservedPrefix + "preview?t=invalid", reservedPrefix + "open", reservedPrefix + "v/1/", reservedPrefix + "v/01/", reservedPrefix + "browse/", reservedPrefix + "source/index.html?redrop-version=1"} {
 		for _, state := range []string{"unknown", "expired", "revoked", "exhausted"} {
 			t.Run(p+"/"+state, func(t *testing.T) {
 				// No refill in this test, so exhaustion is independent of time.

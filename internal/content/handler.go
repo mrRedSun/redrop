@@ -202,6 +202,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.live(w, r, a)
 		case strings.HasPrefix(rest, versionPrefix):
 			h.serveOldVersion(w, r, a, strings.TrimPrefix(rest, versionPrefix))
+		case strings.HasPrefix(rest, browseRoutePrefix):
+			h.browse(w, r, a)
+		case strings.HasPrefix(rest, sourceRoutePrefix):
+			h.source(w, r, a)
 		default:
 			h.miss(w, r)
 		}
@@ -574,7 +578,7 @@ func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.
 		}
 		h.pages.fileViewer(r.Context(), w, h.sharing, t.File, h.selfOrigin(a), base, info, info != nil && h.sharing.FeedbackOpen(a), h.pages.reportLink(h.selfOrigin(a)+selfRef(r.URL.RequestURI())))
 	case sharing.TargetListing:
-		h.pages.listing(w, t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir))
+		h.pages.listing(w, t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir), browseLink(a, snap, t.Dir))
 	case sharing.TargetRedirect:
 		redirect(w, r, base+t.Location, http.StatusMovedPermanently)
 	default:
@@ -722,9 +726,13 @@ func (h *Handler) favicon(w http.ResponseWriter, r *http.Request, slug string) {
 	brand.Serve(w, r, strings.TrimPrefix(r.URL.Path, "/"), cacheFallbackIcon)
 }
 
-// safeNext only allows same-host relative paths outside the reserved space.
+// safeNext only allows same-host relative paths outside the reserved space,
+// and code browser views, so a gate returns to the view it interrupted.
 func safeNext(p string) string {
-	if p == "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") || strings.HasPrefix(p, "/"+api.ReservedPrefix) {
+	if p == "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+		return "/"
+	}
+	if strings.HasPrefix(p, "/"+api.ReservedPrefix) && !browseNext(p) {
 		return "/"
 	}
 	return p
