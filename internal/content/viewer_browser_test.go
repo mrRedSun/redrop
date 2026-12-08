@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/config"
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/netutil"
+	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 )
@@ -41,6 +43,7 @@ type viewerFixture struct {
 	db      *store.Store
 	blobs   *blob.Store
 	assets  *ui.Assets
+	intake  *Intake // the app origin's key intake, on the control host
 	current atomic.Pointer[Handler]
 }
 
@@ -52,11 +55,19 @@ const (
 
 // Artifact IDs and their fixed legacy-format slugs.
 var browserSlugs = map[string]string{
-	"site":  "aaaaaaaaaaaaaaaaaaaaaaaaaa",
-	"audio": "bbbbbbbbbbbbbbbbbbbbbbbbbb",
-	"video": "cccccccccccccccccccccccccc",
-	"image": "dddddddddddddddddddddddddd",
+	"site":   "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+	"audio":  "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+	"video":  "cccccccccccccccccccccccccc",
+	"image":  "dddddddddddddddddddddddddd",
+	"gated":  "eeeeeeeeeeeeeeeeeeeeeeeeee", // password-protected site
+	"once":   "ffffffffffffffffffffffffff", // one-time site
+	"text":   "gggggggggggggggggggggggggg", // text file page
+	"tree":   "hhhhhhhhhhhhhhhhhhhhhhhhhh", // bundle without an entry: listings
+	"sealed": "iiiiiiiiiiiiiiiiiiiiiiiiii", // end-to-end encrypted: the key intake helper
 }
+
+// browserPassword opens the gated fixture.
+const browserPassword = "fixture-password"
 
 func siteFile(n int, name string) string {
 	switch name {
@@ -154,6 +165,18 @@ func (f *viewerFixture) control(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	actor := sharing.Actor{UserID: browserOwner}
 	h := f.current.Load()
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/e/"): // the app origin's key intake page
+		r.SetPathValue("slug", strings.TrimPrefix(r.URL.Path, "/e/"))
+		f.intake.Page(w, r)
+		return
+	case r.URL.Path == intakeScriptPath:
+		f.intake.Script(w, r)
+		return
+	case r.URL.Path == intakeStylePath:
+		f.intake.Style(w, r)
+		return
+	}
 	switch r.URL.Path {
 	case "/control/publish": // the owner's watch publishes the next site version
 		var n int
@@ -200,6 +223,19 @@ func sum(b []byte) string {
 // share assets: plaintext viewer and file pages, live reload, feedback,
 // view counting, the media player and its native fallback.
 func TestViewerBrowser(t *testing.T) {
+	runBrowserFixture(t, "viewer")
+}
+
+// TestPagesBrowser runs web/scripts/pages-browser.mjs: the exact policy of
+// every page kind, gates and fragments, one-time links, privacy, no JS, the
+// popover fallback and the player under the strict policy.
+func TestPagesBrowser(t *testing.T) {
+	runBrowserFixture(t, "pages")
+}
+
+// runBrowserFixture starts the fixture server on disposable state and runs
+// one browser script (scripts/run.mjs NAME) against it.
+func runBrowserFixture(t *testing.T, name string) {
 	if os.Getenv("REDROP_THEME_BROWSER") != "1" {
 		t.Skip("run npm run test:browser in web after npm run build")
 	}
@@ -207,6 +243,26 @@ func TestViewerBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	fixture := startBrowserFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	out := os.Getenv("REDROP_SCREENSHOTS")
+	if out == "" {
+		out = t.TempDir()
+	}
+	cmd := exec.CommandContext(ctx, "node", filepath.Join(root, "web/scripts/run.mjs"), name, string(fixture), out)
+	cmd.Env = append(os.Environ(), "REDROP_CONFIG="+filepath.Join(t.TempDir(), "config.json"))
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s browser gates: %v\n%s", name, err, output)
+	}
+	t.Log(string(output))
+}
+
+// startBrowserFixture serves the fixture until the test ends and returns
+// what the browser scripts need, as JSON: artifact URLs, stored-byte hashes
+// and the control URL, which is also the app origin.
+func startBrowserFixture(t *testing.T) []byte {
 	assets, err := ui.Embedded()
 	if err != nil {
 		t.Fatal(err)
@@ -236,9 +292,15 @@ func TestViewerBrowser(t *testing.T) {
 		LiveMaxStreams: 100, LiveMaxStreamsPerArtifact: 10,
 		FeedbackBurst: 20, FeedbackPerMinute: 60, FeedbackMaxPerArtifact: 100,
 	}
+	if f.intake, err = NewIntake(f.cfg, assets); err != nil {
+		t.Fatal(err)
+	}
 	f.exec(`INSERT INTO users (id, username, quota_bytes, created_at) VALUES (?, 'owner', 0, 1)`, browserOwner)
-	f.putArtifact("site", "bundle", "index.html", map[string]string{"index.html": siteFile(1, "index.html"), "second.html": siteFile(1, "second.html")},
-		map[string]string{"index.html": "text/html; charset=utf-8", "second.html": "text/html; charset=utf-8"}, true)
+	site := func(n int) map[string]string {
+		return map[string]string{"index.html": siteFile(n, "index.html"), "second.html": siteFile(n, "second.html")}
+	}
+	siteTypes := map[string]string{"index.html": "text/html; charset=utf-8", "second.html": "text/html; charset=utf-8"}
+	f.putArtifact("site", "bundle", "index.html", site(1), siteTypes, true)
 	media := map[string]struct {
 		name, mime string
 		body       []byte
@@ -253,6 +315,20 @@ func TestViewerBrowser(t *testing.T) {
 		f.putArtifact(id, "file", m.name, map[string]string{m.name: string(m.body)}, map[string]string{m.name: m.mime}, id == "audio")
 		hashes[id] = sum(m.body)
 	}
+	password, err := security.HashPassword(browserPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.putArtifact("gated", "bundle", "index.html", site(1), siteTypes, false)
+	f.exec(`UPDATE artifacts SET password_hash = ? WHERE id = 'gated'`, password)
+	f.putArtifact("once", "bundle", "index.html", site(1), siteTypes, false)
+	f.exec(`UPDATE artifacts SET max_views = 1 WHERE id = 'once'`)
+	f.putArtifact("text", "file", "notes.txt", map[string]string{"notes.txt": "<script>alert(1)</script> stays text"}, map[string]string{"notes.txt": "text/plain; charset=utf-8"}, false)
+	f.putArtifact("tree", "bundle", "", map[string]string{"docs/guide/a.txt": "a", "docs/b.txt": "b"}, map[string]string{"docs/guide/a.txt": "text/plain", "docs/b.txt": "text/plain"}, false)
+	f.exec(`UPDATE artifacts SET info_button = 0 WHERE id = 'tree'`) // its listings are top-level pages
+	f.putArtifact("sealed", "bundle", "index.html", map[string]string{}, nil, false)
+	f.exec(`UPDATE artifacts SET e2e = 1, e2e_key_check = 'fixture-key-check' WHERE id = 'sealed'`)
+	f.exec(`UPDATE versions SET e2e = 1 WHERE artifact_id = 'sealed'`)
 	f.start(f.service())
 
 	server := &http.Server{
@@ -266,24 +342,12 @@ func TestViewerBrowser(t *testing.T) {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go server.Serve(listener)
-	defer server.Close()
+	t.Cleanup(func() { server.Close() })
 
-	urls := map[string]string{"control": "http://127.0.0.1:" + port}
+	urls := map[string]string{"control": "http://127.0.0.1:" + port, "apex": f.cfg.ContentURL.String() + "/"}
 	for id := range browserSlugs {
 		urls[id] = f.cfg.ArtifactURL(browserSlugs[id])
 	}
-	fixture, _ := json.Marshal(map[string]any{"urls": urls, "sha256": hashes, "nextSiteText": "Version 2 text"})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	out := os.Getenv("REDROP_SCREENSHOTS")
-	if out == "" {
-		out = t.TempDir()
-	}
-	cmd := exec.CommandContext(ctx, "node", filepath.Join(root, "web/scripts/run.mjs"), "viewer", string(fixture), out)
-	cmd.Env = append(os.Environ(), "REDROP_CONFIG="+filepath.Join(t.TempDir(), "config.json"))
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("viewer browser gates: %v\n%s", err, output)
-	}
-	t.Log(string(output))
+	fixture, _ := json.Marshal(map[string]any{"urls": urls, "sha256": hashes, "nextSiteText": "Version 2 text", "password": browserPassword})
+	return fixture
 }

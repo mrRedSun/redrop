@@ -34,3 +34,30 @@ export function recordViolationEvents() {
     if (window.cspViolations.length < 20) window.cspViolations.push(`${event.effectiveDirective} ${event.blockedURI}`)
   })
 }
+
+// fixtureContext opens a context that can reach only the fixture server of
+// the Go browser gates: its loopback control host (also the app origin),
+// the content apex localhost and its *.localhost artifact hosts, all on the
+// control URL's port. It records CSP violation events from the start.
+export async function fixtureContext(browser, control, options = {}) {
+  const port = new URL(control).port
+  const local = url => {
+    const u = new URL(url)
+    return u.port === port && (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname.endsWith('.localhost'))
+  }
+  const context = await browser.newContext({ reducedMotion: 'reduce', ...options })
+  await context.route('**/*', route => (local(route.request().url()) ? route.continue() : route.abort('blockedbyclient')))
+  await context.addInitScript(recordViolationEvents)
+  context.setDefaultTimeout(10000)
+  context.setDefaultNavigationTimeout(15000)
+  return context
+}
+
+// directive returns one CSP directive's sources, or undefined if absent.
+export function directive(csp, name) {
+  for (const part of csp.split(';')) {
+    const [directiveName, ...sources] = part.trim().split(/\s+/)
+    if (directiveName === name) return sources
+  }
+  return undefined
+}

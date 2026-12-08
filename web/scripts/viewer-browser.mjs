@@ -9,7 +9,7 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
-import { recordViolationEvents, watchCSP } from './browser-harness.mjs'
+import { directive, fixtureContext, watchCSP } from './browser-harness.mjs'
 import { assetURL, closure, manifest } from './share-build.mjs'
 
 const [raw, output] = process.argv.slice(3)
@@ -18,23 +18,9 @@ const { urls, sha256 } = fixture
 assert.match(urls?.control ?? '', /^http:\/\/127\.0\.0\.1:\d+$/, 'the control URL must be the local fixture server')
 assert.ok(output, 'OUTPUT directory is required')
 await mkdir(output, { recursive: true })
-const port = new URL(urls.control).port
 
-// Only the fixture server is reachable: its loopback control host and its
-// *.localhost artifact hosts on the same port.
-function local(url) {
-  const u = new URL(url)
-  return u.port === port && (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname.endsWith('.localhost'))
-}
-
-async function context(browser, options = {}) {
-  const ctx = await browser.newContext({ reducedMotion: 'reduce', ...options })
-  await ctx.route('**/*', route => (local(route.request().url()) ? route.continue() : route.abort('blockedbyclient')))
-  await ctx.addInitScript(recordViolationEvents)
-  ctx.setDefaultTimeout(10000)
-  ctx.setDefaultNavigationTimeout(15000)
-  return ctx
-}
+// Only the fixture server is reachable.
+const context = (browser, options) => fixtureContext(browser, urls.control, options)
 
 const control = async (action, method = 'POST') => {
   const response = await fetch(urls.control + '/control/' + action, { method })
@@ -42,14 +28,6 @@ const control = async (action, method = 'POST') => {
   return response.status === 204 ? null : response.json()
 }
 const views = async id => (await control('views?id=' + id, 'GET')).views
-
-function directive(csp, name) {
-  for (const part of csp.split(';')) {
-    const [directiveName, ...sources] = part.trim().split(/\s+/)
-    if (directiveName === name) return sources
-  }
-  return undefined
-}
 
 // The policy lists exactly the entry's manifest closure on the artifact
 // origin, and the legacy viewer script nowhere.

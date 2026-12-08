@@ -3,22 +3,13 @@
 import assert from 'node:assert/strict'
 import { gzipSync } from 'node:zlib'
 import { expect } from '@playwright/test'
-import { localContext, recordViolationEvents, watchCSP } from './browser-harness.mjs'
+import { directive, localContext, recordViolationEvents, watchCSP } from './browser-harness.mjs'
 import { ASSET_PREFIX as PREFIX, BUDGET, assetURL, closure, manifest } from './share-build.mjs'
 
 // The apex loads the page entry: its closure, lazy chunks included, is the
 // exact policy and the complete cold load.
 const apexFiles = closure(manifest.entries.page, true)
 const filesOfType = type => [...apexFiles].filter(file => manifest.assets[file].type === type)
-
-// directive returns one CSP directive's sources, or undefined if absent.
-function directive(csp, name) {
-  for (const part of csp.split(';')) {
-    const [directiveName, ...sources] = part.trim().split(/\s+/)
-    if (directiveName === name) return sources
-  }
-  return undefined
-}
 
 // The apex policy lists exactly the page entry's files, each as one full URL.
 function assertExactPolicy(csp, base) {
