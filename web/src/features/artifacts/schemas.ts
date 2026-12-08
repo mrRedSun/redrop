@@ -35,6 +35,11 @@ export const Artifact = Schema.Struct({
   viewer_old_versions: Schema.Boolean,
   /** Viewers can leave comments from the info panel (only while the info button is shown). */
   feedback: Schema.Boolean,
+  /**
+   * Viewers can browse every file of a bundle with an entry page (the owner's setting). Single files
+   * and bundles without an entry page always list their files (DESIGN.md "Code browser").
+   */
+  browse_files: Schema.Boolean,
   /** An administrator revoked it (status `revoked`); only an administrator can restore it. */
   revoked_by_admin: Schema.Boolean,
   /** End-to-end encrypted: the server holds only ciphertext, and `url` lacks the key (DESIGN.md). */
@@ -69,6 +74,7 @@ export const UpdateArtifactRequest = Schema.Struct({
   info_button: Schema.optionalKey(Schema.Boolean),
   viewer_old_versions: Schema.optionalKey(Schema.Boolean),
   feedback: Schema.optionalKey(Schema.Boolean),
+  browse_files: Schema.optionalKey(Schema.Boolean),
   revoked: Schema.optionalKey(Schema.Boolean),
 })
 export type UpdateArtifactRequest = typeof UpdateArtifactRequest.Type
@@ -178,6 +184,7 @@ export const ArtifactSettingsForm = Schema.Struct({
   infoButton: Schema.Boolean,
   oldVersions: Schema.Boolean,
   feedback: Schema.Boolean,
+  browseFiles: Schema.Boolean,
 }).check(
   Schema.makeFilter((v) =>
     v.passwordAction !== 'set' || v.password.length > 0 ? undefined : { path: ['password'], issue: 'Enter the new password' },
@@ -201,6 +208,7 @@ export const settingsDefaults = (a: Artifact, spa: boolean): ArtifactSettingsInp
   infoButton: a.info_button,
   oldVersions: a.viewer_old_versions,
   feedback: a.feedback,
+  browseFiles: a.browse_files,
 })
 
 /**
@@ -208,7 +216,7 @@ export const settingsDefaults = (a: Artifact, spa: boolean): ArtifactSettingsInp
  * them. Explicit TTL choices are relative to the submission time. `spa`
  * only applies to bundles. The viewer switches are always sent, so saving
  * stores the values the owner saw as the artifact's own. Tunnels have no
- * view limit or older versions, so those are never sent for them.
+ * view limit, older versions or stored files, so those are never sent for them.
  */
 export const toUpdateRequest = (v: ArtifactSettings, kind: Artifact['kind']): UpdateArtifactRequest => ({
   title: v.title,
@@ -221,4 +229,5 @@ export const toUpdateRequest = (v: ArtifactSettings, kind: Artifact['kind']): Up
   info_button: v.infoButton,
   ...(kind !== 'tunnel' && { viewer_old_versions: v.oldVersions }),
   feedback: v.feedback,
+  ...(kind !== 'tunnel' && { browse_files: v.browseFiles }),
 })
