@@ -53,6 +53,12 @@ func TestManifestValidation(t *testing.T) {
 		{"missing entry", func(f fstest.MapFS) {
 			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"entries":{"page":`, `"entries":{"other":`))
 		}},
+		{"missing frame entry", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"frame":"assets/frame-12345678.js"`, `"other":"assets/frame-12345678.js"`))
+		}},
+		{"missing file entry", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"file":"assets/file-12345678.js"`, `"other":"assets/file-12345678.js"`))
+		}},
 		{"style entry", func(f fstest.MapFS) {
 			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"page":"assets/page-12345678.js"`, `"page":"assets/page-12345678.css"`, 1))
 		}},
