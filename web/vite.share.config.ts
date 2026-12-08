@@ -86,6 +86,10 @@ export default defineConfig({
         entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
+        // The encrypted viewer's guard is a chunk of its own, the entry's
+        // first import, so it evaluates before any other chunk, the panel's
+        // included (check-security.mjs).
+        manualChunks: id => (/[\\/]share[\\/]security-core[\\/](boot|guard)\.ts$/.test(id) ? 'guard' : undefined),
       },
     },
   },

@@ -13,6 +13,20 @@ const encrypted = manifest.entries.encrypted
 assert.ok(encrypted, 'the encrypted entry is built')
 assert.deepEqual(closure(encrypted, true), closure(encrypted, false), 'the encrypted entry loads nothing lazily')
 
+// The guard's chunk is the entry's first import and imports nothing, so ES
+// module evaluation runs it before every other chunk the entry loads (the
+// panel's among them): no shared chunk can run code before the guard exists.
+const guardChunks = Object.keys(manifest.assets).filter(file => /^assets\/guard-[^/]+\.js$/.test(file))
+assert.equal(guardChunks.length, 1, 'one guard chunk')
+assert.deepEqual(manifest.assets[guardChunks[0]].imports, [], 'the guard chunk imports nothing')
+assert.equal(manifest.assets[encrypted].imports[0], guardChunks[0], 'the guard chunk is the manifest\'s first import of the encrypted entry')
+const entrySource = await readFile(new URL(encrypted, dist), 'utf8')
+const firstImport = /^\s*import\s*(?:[^'"]*?from\s*)?["']\.\/([^"']+)["']/.exec(entrySource)
+assert.equal(firstImport && 'assets/' + firstImport[1], guardChunks[0], 'the encrypted entry\'s first statement imports the guard chunk')
+const guardSource = await readFile(new URL(guardChunks[0], dist), 'utf8')
+assert.match(guardSource, /navigate/, 'the guard chunk installs the navigate listener')
+assert.doesNotMatch(guardSource, /\bimport\b/, 'the guard chunk loads no other module')
+
 // Text no security script may contain: module syntax, remote code, the
 // dashboard API, source maps or eval-dependent code.
 const FORBIDDEN = /sourceMappingURL|https?:\/\/|\/api\/v1|node_modules|\beval\(|new Function\(|importScripts\(/
