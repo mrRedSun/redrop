@@ -1,6 +1,6 @@
 # Share frontend design
 
-Status: PRs 1 to 3 implemented on `feat/media-player`, with the code-browser backend groundwork and the code and Markdown modules of PRs 5 and 6; later phases remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
+Status: PRs 1 to 3, 5 and 6 implemented on `feat/media-player` (PR 4's layouts and strict CSP are a parallel phase); later phases remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
 
 PR 1 uses `web/design/tokens.json`, the offline `gen-tokens.mjs` generator,
 shared `rd-*` CSS recipes and generated browser/email adapters. The existing
@@ -32,6 +32,40 @@ no longer carries the stream path, because the transport module owns the
 reserved endpoint; and the player's CSSOM writes for sizing and progress are
 unchanged, because a page's `style-src` does not govern CSSOM writes. PR 4
 still verifies them under the strict policy.
+
+PRs 5 and 6 add the code browser described in DESIGN.md "Code browser":
+gated `/__redrop/browse/` and `/__redrop/source/` routes, the `browse`
+entry, and the `highlight` and `markdown` dedicated module workers, which
+the share manifest (now format version 2) names in a `workers` map. The
+preview limits moved to `web/design/preview-policy.json`, which generates
+both the Go policy and `PREVIEW_LIMITS`. Choices made while building it,
+each the safest reading of this document:
+
+- `worker-src` lists each worker and its static imports, not only the
+  worker URL: browsers fetch a module worker's static graph with the page's
+  policy as worker requests (verified in Chromium). The worker's own
+  response policy lists every chunk it may import, so its lazy grammar
+  chunks load under it. The code profile also allows the `markdown` worker.
+- `connect-src` names the two reserved preview prefixes
+  (`/__redrop/browse/`, `/__redrop/source/`) rather than one URL per file,
+  plus feedback when enabled. Both are typed same-origin endpoints.
+- Folder expansion uses the browse route's JSON form
+  (`?redrop-format=tree`) instead of a third route. It is gated like the
+  page and never counts.
+- A worker is started per job and terminated when the job ends, so no
+  worker outlives its deadline and no grammar cache is kept between jobs.
+- "A deterministic case-insensitive `.md` match" for READMEs means a name
+  equal to `readme.md` ignoring ASCII case, bytewise first.
+- The info panel (with feedback, filed against the artifact path the view
+  shows) appears on browse pages as it does on file pages.
+- The CLI renderer drops a rejected image with its alt text, where the
+  preview keeps the alt text; the Go corpus test checks every other shared
+  expectation and leaves the CLI output unchanged.
+
+The browser gate covers worker cancellation and timeouts through blocked
+worker and chunk requests; the deadline and termination themselves are
+unit-tested with a manual clock, since a real lexer cannot be made to
+overrun deterministically.
 
 ## Decision
 
