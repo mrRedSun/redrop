@@ -1,5 +1,6 @@
 {{template "document-start" .}}{{with .Data}}{{template "version-notice" .Notice}}{{with $e := .E2E}}<iframe id="rd-frame" class="rd-frame" data-e2e data-src="{{$.Data.FrameSrc}}" data-artifact="{{$e.Artifact}}" data-version="{{$e.Version}}" data-current="{{$e.Current}}" data-key-check="{{$e.KeyCheck}}" title="{{$.Data.Info.Title}}" allow="fullscreen; clipboard-write"></iframe>
 <p id="rd-e2e-msg" class="rd-e2e-msg" role="alert" hidden></p>
+<p id="rd-e2e-boot" class="rd-e2e-msg rd-e2e-boot" role="alert">This encrypted page could not be opened because part of it did not load. Reload to try again.</p>
 <noscript><p class="rd-e2e-msg" role="alert">This page is end-to-end encrypted. Opening it needs JavaScript, which is off in this browser.</p></noscript>
 {{else}}<iframe id="rd-frame" class="rd-frame" src="{{.FrameSrc}}" title="{{.Info.Title}}" allow="fullscreen; clipboard-write"></iframe>
 {{end}}{{if .Panel}}{{template "panel" .Info}}{{end}}{{end}}{{template "document-end"}}

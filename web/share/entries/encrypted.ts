@@ -47,6 +47,10 @@ function showSession(frame: HTMLIFrameElement, session: EncryptedSession): void 
   button.hidden = false
 }
 
+// The page's own failure text, shown until this entry runs: if the entry or
+// a chunk it imports fails to load, the visitor sees why instead of a blank
+// page.
+byId(document, 'rd-e2e-boot', HTMLElement)?.remove()
 const frame = byId(document, 'rd-frame', HTMLIFrameElement)
 const note = byId(document, 'rd-e2e-msg', HTMLElement)
 if (frame && note) {

@@ -31,6 +31,12 @@ body.rd-viewer {
 .rd-e2e-msg[hidden] {
   display: none;
 }
+/* Without JavaScript the noscript message explains instead. */
+@media (scripting: none) {
+  .rd-e2e-boot {
+    display: none;
+  }
+}
 @media print {
   body.rd-viewer {
     display: block;

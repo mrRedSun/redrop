@@ -83,11 +83,33 @@ async function noScript(browser, engine) {
     const text = await page.locator('body').innerText()
     check(`[${engine}] no-JS viewer explains that JavaScript is required`, /end-to-end encrypted\. Opening it needs JavaScript/.test(text), text)
     check(`[${engine}]   and frames nothing`, (await page.locator('#rd-frame').getAttribute('src')) === null && versionRequests.length === 0, versionRequests.join(' '))
+    check(`[${engine}]   and hides the load-failure text`, !(await page.locator('#rd-e2e-boot').isVisible()))
     await page.goto(link)
     const intake = await page.locator('body').innerText()
     check(`[${engine}] no-JS intake page explains that JavaScript is required`, /needs JavaScript/.test(intake), intake)
     check(`[${engine}]   and offers no Open button`, !(await page.locator('#rd-intake-open').isVisible()))
   } finally { await ctx.close() }
+}
+
+// The page's own failure text: removed once the encrypted entry runs, shown
+// when the entry fails to load, so the page is never blank.
+async function failedEntry(browser, engine) {
+  for (const fail of [false, true]) {
+    const ctx = await context(browser)
+    try {
+      const page = await ctx.newPage()
+      if (fail) await page.route(/\/__redrop\/assets\/encrypted-[^/]*\.js$/, route => route.abort('failed'))
+      await page.goto(content)
+      const boot = page.locator('#rd-e2e-boot')
+      if (fail) {
+        const text = await boot.isVisible() ? await boot.innerText() : ''
+        check(`[${engine}] a failed entry: the page says it could not be opened`, /could not be opened/.test(text), text)
+        check(`[${engine}]   and frames nothing`, (await page.locator('#rd-frame').getAttribute('src')) === null)
+      } else {
+        check(`[${engine}] the entry removes the load-failure text`, (await boot.count()) === 0)
+      }
+    } finally { await ctx.close() }
+  }
 }
 
 // A damaged link opens nothing on the intake page, and shows no Open button
@@ -206,6 +228,7 @@ try {
     const browser = await engines[engine].launch(launchOptions(engine))
     try {
       await noScript(browser, engine)
+      await failedEntry(browser, engine)
       await damagedIntake(browser, engine)
       await storageFailure(browser, engine)
       const opened = await guard(browser, engine)
