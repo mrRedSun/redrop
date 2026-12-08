@@ -64,7 +64,16 @@ var browserSlugs = map[string]string{
 	"text":   "gggggggggggggggggggggggggg", // text file page
 	"tree":   "hhhhhhhhhhhhhhhhhhhhhhhhhh", // bundle without an entry: listings
 	"sealed": "iiiiiiiiiiiiiiiiiiiiiiiiii", // end-to-end encrypted: the key intake helper
+	"code":   "jjjjjjjjjjjjjjjjjjjjjjjjjj", // code and Markdown under a listing: the code browser
 }
+
+// browserReadme and browserMainGo are the code browser fixture's files: a
+// README that renders headings, emphasis, a list, a table, a local link and
+// a fenced block, and a Go file the highlighter colours.
+const (
+	browserReadme = "# Fixture code\n\nSome *emphasis* and `inline code`.\n\n- one\n- two\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nSee [main](main.go).\n\n```go\nfunc main() {}\n```\n"
+	browserMainGo = "package main\n\nimport \"fmt\"\n\n// main greets.\nfunc main() {\n\tfmt.Println(\"hello\", 42)\n}\n"
+)
 
 // browserPassword opens the gated fixture.
 const browserPassword = "fixture-password"
@@ -326,6 +335,9 @@ func startBrowserFixture(t *testing.T) []byte {
 	f.putArtifact("text", "file", "notes.txt", map[string]string{"notes.txt": "<script>alert(1)</script> stays text"}, map[string]string{"notes.txt": "text/plain; charset=utf-8"}, false)
 	f.putArtifact("tree", "bundle", "", map[string]string{"docs/guide/a.txt": "a", "docs/b.txt": "b"}, map[string]string{"docs/guide/a.txt": "text/plain", "docs/b.txt": "text/plain"}, false)
 	f.exec(`UPDATE artifacts SET info_button = 0 WHERE id = 'tree'`) // its listings are top-level pages
+	// Browsable by default (its root is a listing), with feedback, so the
+	// code browser profile names every connection it can have.
+	f.putArtifact("code", "bundle", "", map[string]string{"README.md": browserReadme, "main.go": browserMainGo}, map[string]string{"README.md": "text/markdown; charset=utf-8", "main.go": "text/plain; charset=utf-8"}, true)
 	f.putArtifact("sealed", "bundle", "index.html", map[string]string{}, nil, false)
 	f.exec(`UPDATE artifacts SET e2e = 1, e2e_key_check = 'fixture-key-check' WHERE id = 'sealed'`)
 	f.exec(`UPDATE versions SET e2e = 1 WHERE artifact_id = 'sealed'`)

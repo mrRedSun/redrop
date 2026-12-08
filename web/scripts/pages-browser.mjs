@@ -10,7 +10,7 @@ import path from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
 import { fixtureContext, watchCSP } from './browser-harness.mjs'
-import { assetURL, closure, manifest } from './share-build.mjs'
+import { assetURL, closure, manifest, workerClosure } from './share-build.mjs'
 
 const [raw, output] = process.argv.slice(3)
 const fixture = JSON.parse(raw ?? '{}')
@@ -39,6 +39,15 @@ const card = files('page', 'style')
 const embedded = `frame-ancestors 'self' ${app}`
 const noForms = ["form-action 'none'", "base-uri 'none'"]
 
+// The code browser profile: the browse entry, exactly its two workers and
+// their static imports, and connections to the two preview prefixes and,
+// with feedback on, the feedback endpoint. Never 'unsafe-inline'.
+const code = origin(urls.code)
+const workerSources = [...new Set(Object.values(manifest.workers).flatMap(w => [...workerClosure(w, false)]))].map(assetURL).sort()
+const browseCSP = policy(...entry(code, 'browse'), "img-src 'self'", `worker-src ${on(code, workerSources)}`,
+  `connect-src ${code}/__redrop/browse/ ${code}/__redrop/source/ ${code}/__redrop/feedback`, ...noForms, embedded)
+assert.equal(files('browse', 'style').length, 1, 'one browse stylesheet')
+
 // One stylesheet per page kind; the card stylesheet is the page entry's.
 assert.equal(card.length, 1, 'one card stylesheet')
 assert.deepEqual(files('gate', 'style'), card, 'the gate uses the card stylesheet')
@@ -63,6 +72,11 @@ const PAGES = {
   // guard installs and the page says so, all under the strict profile.
   encrypted: { url: urls.sealed, status: 200, css: files('encrypted', 'style'), js: true,
     csp: policy(...entry(origin(urls.sealed), 'encrypted'), "img-src 'self'", "frame-src 'self' http: https:", `connect-src ${origin(urls.sealed)}/__redrop/v/`, `worker-src ${origin(urls.sealed)}/__redrop/e2e-sw.js`, ...noForms, "frame-ancestors 'none'") },
+  // The code browser: a folder with its rendered README, a highlighted Go
+  // file and a rendered Markdown file, all under the one strict profile.
+  browse: { url: code + '/__redrop/browse/', status: 200, css: files('browse', 'style'), js: true, csp: browseCSP },
+  browseCode: { url: code + '/__redrop/browse/main.go', status: 200, css: files('browse', 'style'), js: true, csp: browseCSP },
+  browseMarkdown: { url: code + '/__redrop/browse/README.md', status: 200, css: files('browse', 'style'), js: true, csp: browseCSP },
   intake: { url: app + '/e/amber-otter-quilt-river', status: 200, css: ['/e2e/intake.css'], js: true,
     csp: policy(`script-src ${app}/e2e/intake.js`, `style-src ${app}/e2e/intake.css`, ...noForms, "frame-ancestors 'none'") },
   helper: { url: urls.sealed + '__redrop/e2e-intake', status: 200, css: card, js: true,
@@ -93,6 +107,30 @@ async function assertStyled(page, name, css, html) {
   assert.equal(state.inline, 0, `${name} has inline style or a nonce`)
 }
 
+// The code browser's script-built DOM (DOMPurify-sanitized Markdown, the
+// highlighter's token spans) needs no inline style: with JS the rendering
+// is shown and no element in the page carries a style attribute; without
+// JS the escaped source stays.
+async function browseRendered(page, name, js) {
+  const label = `${name} ${js ? 'JS' : 'no JS'}`
+  if (name === 'browseCode') {
+    if (js) await expect(page.locator('#rd-code .rd-tok-keyword').first()).toHaveText('package')
+    else assert.equal(await page.locator('.rd-tok-keyword').count(), 0, `${label} highlighted without JS`)
+  } else {
+    const rendered = page.locator(name === 'browse' ? '.rd-readme .rd-markdown' : 'section[data-file] .rd-markdown')
+    if (js) {
+      await expect(rendered.locator('h1')).toHaveText('Fixture code')
+      await expect(rendered.locator('table td').first()).toHaveText('1')
+      await expect(rendered.locator('em')).toHaveText('emphasis')
+      await expect(rendered.locator('a[href*="main.go"]')).toBeVisible()
+    } else {
+      await expect(rendered).toBeHidden()
+      await expect(page.locator(name === 'browse' ? '.rd-readme-source' : '#rd-code')).toContainText('# Fixture code')
+    }
+  }
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[style]')].map(e => e.outerHTML.slice(0, 120))), [], `${label} has style attributes`)
+}
+
 // ---- every page kind: exact policy, its stylesheet, no violation ----
 async function everyPageKind(browser) {
   for (const js of [true, false]) {
@@ -118,6 +156,7 @@ async function everyPageKind(browser) {
         if (!js && name === 'encrypted') await expect(page.locator('#rd-e2e-boot')).toBeHidden()
         if (js && name === 'media') await expect(page.locator('.rd-controls')).toBeVisible()
         if (js && name === 'frame') await expect(page.frameLocator('#rd-frame').locator('h1')).toHaveText('Version 1 text')
+        if (name.startsWith('browse')) await browseRendered(page, name, js)
         await noViolations(page, violations, label)
         await page.close()
       }
@@ -294,7 +333,7 @@ async function mediaUnderStrictPolicy(browser) {
   } finally { await ctx.close() }
 }
 
-// ---- listings: breadcrumbs and folders without JS ----
+// ---- listings: breadcrumbs, folders and Browse files without JS ----
 async function listing(browser) {
   const ctx = await context(browser, { javaScriptEnabled: false })
   try {
@@ -305,6 +344,14 @@ async function listing(browser) {
     await expect(page.locator('h1')).toHaveText('/docs/')
     await expect(page.locator('.files a', { hasText: 'guide/' })).toBeVisible()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    // A listing open to browsing links its folder's code browser view, and
+    // so does a single file's page; both load under their own profiles.
+    await page.getByRole('link', { name: 'Browse files' }).click()
+    await expect(page.locator('#rd-doc-title')).toHaveText('/docs/')
+    await page.goto(urls.text)
+    await page.getByRole('link', { name: 'Browse files' }).click()
+    await expect(page.locator('#rd-doc-title')).toContainText('notes.txt')
+    await expect(page.locator('#rd-code')).toContainText('<script>alert(1)</script> stays text')
   } finally { await ctx.close() }
 }
 
@@ -317,7 +364,7 @@ try {
   await panelFallbacks(browser)
   await mediaUnderStrictPolicy(browser)
   await listing(browser)
-  console.log(`chromium: exact CSP for ${Object.keys(PAGES).length} page kinds with and without JS, gate privacy, POST and fragment, one-time visits, panel popover and details fallback, player progress and height under the strict policy, and listings passed`)
+  console.log(`chromium: exact CSP for ${Object.keys(PAGES).length} page kinds with and without JS, gate privacy, POST and fragment, one-time visits, panel popover and details fallback, player progress and height under the strict policy, the code browser's rendering without inline styles, and listings with their Browse files links passed`)
 } catch (error) {
   console.error(error)
   process.exitCode = 1
