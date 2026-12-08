@@ -4,13 +4,14 @@
 ARG GO_VERSION=1.26
 ARG NODE_VERSION=24
 
-# --- Dashboard (embedded into the server binary) ---
+# --- Dashboard and separate share build (both embedded into the server) ---
 FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 COPY internal/webui/dist/.gitkeep /src/internal/webui/dist/.gitkeep
+COPY internal/content/ui/dist/.gitkeep /src/internal/content/ui/dist/.gitkeep
 RUN npm run build
 
 # --- Go module cache shared by the CLI and server stages ---
@@ -44,6 +45,9 @@ ARG DATE=
 ARG TARGETOS
 ARG TARGETARCH
 COPY --from=web /src/internal/webui/dist ./internal/webui/dist
+COPY --from=web /src/internal/content/ui/dist ./internal/content/ui/dist
+# Run on the build platform before cross-compilation; validates embedded bytes.
+RUN go run ./cmd/redrop-server check-assets
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X github.com/mrRedSun/redrop/internal/httpapi.Version=${VERSION} -X github.com/mrRedSun/redrop/internal/httpapi.Commit=${COMMIT} -X github.com/mrRedSun/redrop/internal/httpapi.Date=${DATE}" \
       -o /out/redrop-server ./cmd/redrop-server \
