@@ -1,0 +1,85 @@
+// The info panel's open state. Browsers with the Popover API open it natively
+// through the button's popovertarget; this module only reports the native
+// toggle events. Without the API the panel would render permanently open, so
+// the fallback hides it and lets the button, Escape and outside clicks toggle
+// it, with the same notifications.
+import { Scope, type Dispose } from '../lifecycle.ts'
+import type { PanelPageData } from '../page-data.ts'
+
+export interface PanelToggle {
+  isOpen(): boolean
+  // onToggle calls fn with the new state after every open and close.
+  onToggle(fn: (open: boolean) => void): Dispose
+}
+
+export interface MountedPanel {
+  toggle: PanelToggle
+  dispose: Dispose
+}
+
+export function supportsPopover(panel: HTMLElement): boolean {
+  return typeof panel.showPopover === 'function'
+}
+
+export function mountPanel(data: PanelPageData, doc: Document): MountedPanel {
+  return supportsPopover(data.panel) ? nativePanel(data) : fallbackPanel(data, doc)
+}
+
+function nativePanel({ panel }: PanelPageData): MountedPanel {
+  const scope = new Scope()
+  return {
+    toggle: {
+      isOpen: () => panel.matches(':popover-open'),
+      onToggle(fn) {
+        const listener = (event: ToggleEvent) => fn(event.newState === 'open')
+        panel.addEventListener('toggle', listener)
+        const remove = () => panel.removeEventListener('toggle', listener)
+        scope.add(remove)
+        return remove
+      },
+    },
+    dispose: scope.dispose,
+  }
+}
+
+function fallbackPanel({ button, panel }: PanelPageData, doc: Document): MountedPanel {
+  const scope = new Scope()
+  const listeners = new Set<(open: boolean) => void>()
+  let open = false
+  const set = (next: boolean) => {
+    if (next === open) return
+    open = next
+    panel.hidden = !open
+    button.setAttribute('aria-expanded', String(open))
+    for (const fn of [...listeners]) fn(open)
+  }
+  panel.hidden = true
+  button.setAttribute('aria-expanded', 'false')
+  button.setAttribute('aria-controls', panel.id)
+  scope.listen(button, 'click', () => set(!open))
+  scope.listen(doc, 'keydown', (event: KeyboardEvent) => {
+    if (!open || event.key !== 'Escape') return
+    set(false)
+    button.focus()
+  })
+  scope.listen(doc, 'pointerdown', (event: PointerEvent) => {
+    const target = event.target
+    if (open && target instanceof Node && !panel.contains(target) && !button.contains(target)) set(false)
+  })
+  scope.add(() => {
+    listeners.clear()
+    panel.hidden = false
+    button.removeAttribute('aria-expanded')
+    button.removeAttribute('aria-controls')
+  })
+  return {
+    toggle: {
+      isOpen: () => open,
+      onToggle(fn) {
+        listeners.add(fn)
+        return () => listeners.delete(fn)
+      },
+    },
+    dispose: scope.dispose,
+  }
+}
