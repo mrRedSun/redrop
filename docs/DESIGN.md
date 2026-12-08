@@ -234,8 +234,11 @@ Five entries exist, and every build must contain all of them:
   on every file page.
 * `encrypted`, on the end-to-end encrypted viewer page: `web/share/
   security-core`'s viewer, with the info panel. Its first import installs the
-  navigation guard at module evaluation, and it loads nothing lazily. It
-  uses the viewer stylesheet, like `frame`.
+  navigation guard at module evaluation, and it loads nothing lazily. The
+  guard (`boot.ts` and `guard.ts`) is a chunk of its own, the entry's first
+  import, which imports nothing, so it evaluates before every other chunk
+  the entry loads; the build check enforces this. It uses the viewer
+  stylesheet, like `frame`.
 
 Each enhancement mounts on one redrop-owned part of the page, decodes the
 data attributes it needs first (and stays unmounted when they do not
@@ -1336,7 +1339,12 @@ counting. It differs from the plain viewer:
   CSP lists exactly the entry's files in `script-src`, the worker script in
   `worker-src` and `/__redrop/v/` in `connect-src`, nothing else. Without
   JavaScript the page says that opening it needs JavaScript and frames
-  nothing.
+  nothing. With JavaScript on, the page shows its own "could not be
+  opened" text until the entry runs and removes it, so an entry or chunk
+  that fails to load leaves an explanation, not a blank page. That path
+  cannot clear a key-like fragment from the address bar: no redrop script
+  runs on it, and the policy admits no inline script. Key text belongs on
+  the app-origin intake, which clears it first.
 * **A fragment the visitor changes** (an edited address, a pasted full
   link) reloads the viewer while no frame exists yet, for example while it
   shows "the key is missing", and the reloaded page reads it. Once the

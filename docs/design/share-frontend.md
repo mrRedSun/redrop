@@ -96,6 +96,16 @@ Open button through the wrapping `#rd-intake-actions` paragraph, which the
 intake script reveals with the button; the card stylesheet has no
 separate `[hidden]` override.
 
+After PR 7's security-core review, the guard (`boot.ts` and `guard.ts`)
+is built as its own chunk and is the encrypted entry's first import, so no
+shared chunk (the panel's) evaluates before it; `check-security.mjs`
+enforces the order instead of relying on those chunks being inert. The
+encrypted viewer page also renders a "could not be opened" text that the
+entry removes when it runs: a failed entry or chunk no longer leaves a
+blank page. That path cannot strip a key-like fragment typed on the
+content origin, because no script runs there and the strict profile has
+no inline script.
+
 ## Decision
 
 Keep Go `html/template` rendering and add small, typed TypeScript enhancements built in `web/`. Share design tokens, CSS recipes, icons, and pure utilities with the dashboard and emails. Do not load React, the dashboard router, its authenticated API client, or its Effect runtime into share pages.
