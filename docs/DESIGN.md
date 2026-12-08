@@ -208,9 +208,23 @@ entry.
   `strict-dynamic`.
 * The dashboard build is never served on content hosts.
 
-At present only the content apex page loads the build: a small optional
-theme switch, hidden without JavaScript. The viewer, gate, file, message and
-end-to-end pages keep their legacy assets and policies unchanged.
+Three entries exist, and every build must contain all of them:
+
+* `page`, on the content apex: a small optional theme switch, hidden
+  without JavaScript.
+* `frame`, on the plaintext viewer page: the info panel's times and
+  countdown (with a fallback where the Popover API is missing), the address
+  bar following the frame, feedback and live reload.
+* `file`, on the file page: the same panel features, plus the media player
+  as a lazy chunk that only media previews request. Its CSP lists that chunk
+  on every file page.
+
+Each enhancement mounts on one redrop-owned part of the page, decodes the
+data attributes it needs first (and stays unmounted when they do not
+decode), and can be disposed. Gate, message, listing and end-to-end pages
+load no share entry. The end-to-end viewer keeps `e2e.js` and the legacy
+`viewer.js`, reduced to what that page uses; their URLs, responses and
+policies are unchanged until the isolated end-to-end migration.
 
 ### Icons
 
@@ -292,9 +306,14 @@ anyway. Look-alikes were already possible.
     `allow="fullscreen; clipboard-write"` and no `sandbox`, so PDFs,
     downloads, modals and printing behave as in a tab.
   * The "i" button and the panel sit outside the frame.
-  * No inline script; it loads only `/__redrop/viewer.js` and
-    `/__redrop/viewer.css`. Its CSP is `default-src 'none'`, with
-    `script-src` and `style-src` pinned to those two paths, `img-src 'self'`,
+  * No inline script. A plaintext viewer loads `/__redrop/viewer.css` and the
+    share build's `frame` entry (see "Share build assets"); an end-to-end
+    encrypted viewer loads `/__redrop/viewer.css`, `/__redrop/e2e.js` and the
+    legacy `/__redrop/viewer.js`, which does nothing on any other page. Its
+    CSP is `default-src 'none'`, with `script-src` listing exactly those
+    scripts (for the entry, its manifest closure, lazy chunks included) and
+    `style-src` exactly those stylesheets on the artifact origin,
+    `img-src 'self'`,
     `frame-src 'self' https:` (the parent's `frame-src` also governs where
     the frame navigates), `form-action 'none'`, `base-uri 'none'`, and
     `frame-ancestors 'none'`.
@@ -404,15 +423,18 @@ anyway. Look-alikes were already possible.
     point at the version path.
 * **Rendering:** the panel is server-rendered (`html/template`) and opens
   with the native `popover` attribute (Esc and outside clicks close it).
-  `viewer.js` only adds local and relative times, the countdown while the
-  panel is open, and the address bar below. The panel is keyboard-accessible,
+  The viewer script only adds local and relative times, the countdown while
+  the panel is open, and the address bar below. Where the browser lacks the
+  Popover API, the plaintext pages' script hides the panel and the button,
+  Esc and outside clicks toggle it instead. The panel is keyboard-accessible,
   works at phone width and on touch, and respects `prefers-color-scheme` and
   `prefers-reduced-motion`.
 
 ### Address bar
 
 The address bar follows the frame without anything from the artifact. The
-frame is on the same origin, so `viewer.js` reads its location directly:
+frame is on the same origin, so the viewer script reads its location
+directly:
 
 * on every frame `load`;
 * on every same-document URL change in the frame's current document: a
@@ -437,7 +459,7 @@ frame is on the same origin, so `viewer.js` reads its location directly:
   on the same page;
 * reads are wrapped in `try`/`catch`: when the frame navigated to another
   origin, the address bar stays as it was;
-* the server never sees a URL fragment, so `viewer.js` hands the visitor's
+* the server never sees a URL fragment, so the viewer script hands the visitor's
   `#fragment` to the frame when the page loads.
 
 Nothing is added to the artifact and nothing in its window is written or
@@ -615,10 +637,13 @@ client) also counts these POSTs.
 
 * The panel template renders a "Feedback" form (comment, optional name, a
   quote preview, Send) only when feedback is open. It is `hidden` until
-  `viewer.js` runs, so without scripts there is no form that can't be sent.
+  the viewer script runs, so without scripts there is no form that can't be
+  sent. The script posts only to the reserved endpoint, with a 15 s timeout
+  and no redirects, and shows at most 300 characters of a JSON error
+  message from a response of at most 4,096 characters.
   The page's CSP adds `connect-src <origin>/__redrop/feedback` only then; the
   form has no action and `form-action` stays `'none'`.
-* **Anchoring.** When the panel opens, `viewer.js` reads the frame's
+* **Anchoring.** When the panel opens, the viewer script reads the frame's
   selection passively: `frame.contentWindow.getSelection()`, `toString()`,
   and detached `Range` objects from `createRange()` for the 64 characters
   before and after. A selection longer than 500 characters is shortened, and
@@ -3007,12 +3032,12 @@ stream.
 ### Viewer side
 
 * The viewer page renders a hidden "Live" row in the info panel
-  (`#rd-live`, with the stream path and the shown version) only while live
-  mode is on, and its CSP adds `connect-src <origin>/__redrop/live`.
-  `viewer.js` opens an `EventSource`; the row shows while the stream is
+  (`#rd-live`, with the shown version) only while live mode is on, and its
+  CSP adds `connect-src <origin>/__redrop/live`. The frame entry opens an
+  `EventSource` on that fixed path; the row shows while the stream is
   open and hides when it ends or fails for good.
 * **Reload.** On a `version` event for a version other than the one shown,
-  `viewer.js` calls `location.reload()` on the frame's window, so the frame
+  the frame entry calls `location.reload()` on the frame's window, so the frame
   keeps its path, query and fragment and adds no history entry. It skips the
   reload when the frame is on another origin or on a `/__redrop/` page (an
   older version's files). Events that arrive during a reload trigger one

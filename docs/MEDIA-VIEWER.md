@@ -2,8 +2,12 @@
 
 The media player runs only on redrop's own single-file page. Raw files,
 downloads, HTML artifacts and artifact frames keep their original bytes.
-The player uses the existing `viewer.js` and `viewer.css` assets and their
-path-pinned CSP. It loads no libraries and needs no build step.
+The player is typed code under `web/share/media/` (pure state and
+shortcuts, control creation over the shared icon data in
+`web/shared/ui/icons.ts`, sizing, image pan/zoom and audio/video wiring).
+The file page's share build entry loads it as a lazy chunk only when the
+page has a media preview, under a CSP that lists exactly the entry's
+manifest files. Styles stay in `viewer.css`. It loads no libraries.
 
 ## Viewing media
 
@@ -24,8 +28,10 @@ where the browser supports them. The timeline shows buffered islands and a
 pointer hover time. Video controls hide after 2.5 seconds of playback, but
 remain available on pointer movement or keyboard focus. Audio controls stay
 visible. Native controls remain in the server-rendered markup, so playback
-still works without JavaScript. Browsers without dialog support also retain
-native controls.
+still works without JavaScript. The script removes them only after the whole
+replacement is attached; if the media chunk fails to load or mounting fails
+part way, the native controls stay and nothing partial remains. Browsers
+without dialog support also retain native controls.
 
 Resolution and duration appear beside the file size and MIME type after
 metadata loads. A bounded sample of video frame callbacks can add a measured
@@ -55,13 +61,18 @@ it. The list adapts for audio, which has no frame or screen controls.
 ## Verification
 
 `go test ./...` covers template output, native fallback controls, info-panel
-on/off behavior, pinned CSP and byte-for-byte raw/download responses.
-`go vet ./...` and the commands `npm run lint`, `npm run typecheck` and
-`npm test` in `web/` check the existing application code and viewer behavior.
+on/off behavior, the exact entry CSP and byte-for-byte raw/download
+responses. `npm test` in `web/` runs the player's unit tests: state,
+shortcut mapping, and jsdom tests of mounting order, failed mounts,
+disposal, keyboard actions and image zoom with blocked storage.
 
-For browser verification, use a disposable server and upload a portrait MP4,
-a landscape MP4, an MP3 and a large image. Check both 1280×720 and 390×844.
-Include playback and keyboard actions, image zoom/pan, mode persistence,
-blocked localStorage, native controls without JavaScript, fullscreen,
-picture-in-picture, touch taps, light/dark appearance and CSP/console errors.
-Do not restart a shared development server or use a production CLI config.
+`npm run test:browser` includes `TestViewerBrowser`, which runs the
+production handler on disposable state and checks in Chromium, at
+1280×800 and 390×844 in light and dark: keyboard playback, seeking, volume,
+Theater and the shortcut dialog, typing in the feedback field, overflow,
+CSP violations, native controls without JavaScript or with the media chunk
+blocked, the failure message for unplayable video, image zoom, and
+Open raw/Download byte equality. Fullscreen, picture-in-picture and
+measured frame rates still need a manual check with real MP4 files on a
+disposable server. Do not restart a shared development server or use a
+production CLI config.

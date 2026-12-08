@@ -1,6 +1,6 @@
 # Share frontend design
 
-Status: PRs 1 and 2 implemented on `feat/media-player`; later phases remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
+Status: PRs 1 to 3 implemented on `feat/media-player`, with the code-browser backend groundwork and the code and Markdown modules of PRs 5 and 6; later phases remain planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
 
 PR 1 uses `web/design/tokens.json`, the offline `gen-tokens.mjs` generator,
 shared `rd-*` CSS recipes and generated browser/email adapters. The existing
@@ -16,6 +16,22 @@ validates and serves it, and the Playwright browser gates, which replace the
 CDP screenshot runner. Only the content apex loads the build, for an
 optional theme switch. Its `style-src` keeps `'unsafe-inline'` for the
 layout's inline stylesheet until PR 4 moves page CSS into the build.
+
+PR 3 moves the plaintext viewer and #51's player into typed modules under
+`web/share/` (`panel/`, `frame/`, `live/`, `feedback/`, `transport/`,
+`media/`, with `page-data.ts` and `lifecycle.ts`) and adds the `frame` and
+`file` entries; the media player is a lazy chunk of `file`. Plaintext viewer
+and file pages load their entry under a CSP derived from the manifest, as
+the apex does. The encrypted viewer keeps `e2e.js` and the legacy
+`viewer.js`, which now holds only what that page uses and returns at once on
+any other page. The legacy VM tests of frame following, feedback and live
+reload run against the typed modules; `viewer-e2e.test.ts` still runs the
+legacy script. A real-handler Chromium gate (`TestViewerBrowser`) covers the
+browser behaviour this PR's row lists. Two choices made here: the live row
+no longer carries the stream path, because the transport module owns the
+reserved endpoint; and the player's CSSOM writes for sizing and progress are
+unchanged, because a page's `style-src` does not govern CSSOM writes. PR 4
+still verifies them under the strict policy.
 
 ## Decision
 

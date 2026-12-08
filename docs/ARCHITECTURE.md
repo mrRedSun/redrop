@@ -327,7 +327,13 @@ chunk load without CSP violations through keyboard and touch with storage
 blocked, only exact asset paths answer, the cold-load gzip size stays within
 budget, and the page works without JavaScript or with a failed chunk. The
 same command runs the manifest validation and missing-manifest startup
-tests. Install browsers once with `npx playwright install chromium firefox
+tests, and `TestViewerBrowser`: the production content handler on disposable
+state, with `*.localhost` artifact hosts, gates the plaintext viewer (exact
+entry CSP, frame following, unchanged frame bytes, feedback quote and
+version, live reload and its single reconnect after a restart, view
+counting) and the file page's media player (desktop and phone, light and
+dark, keyboard, native fallback, failure message, image zoom, raw and
+download bytes) in Chromium. Install browsers once with `npx playwright install chromium firefox
 webkit`. `REDROP_BROWSERS=chromium` limits the engines. `CHROMIUM` names a
 Chromium executable to use instead of Playwright's, launched with its sandbox
 on; without it Playwright's Chromium runs without a sandbox, approved for
@@ -340,7 +346,7 @@ unchanged.
 
 `./scripts/dev-server.sh` rebuilds the dashboard before the Go binary, builds CLI targets, and restarts the LAN-only development unit. It does not echo the bootstrap URL. The requested fresh e2e workflow must target only `/root/redrop-dev/data`, with the development unit stopped before reset. Never reset a production data directory to run tests.
 
-`npm run build` runs two Vite builds with separate module graphs. The dashboard goes to `internal/webui/dist`; the share build (`vite.share.config.ts`, explicit entries under `web/share/entries/`) goes to `internal/content/ui/dist` with a `manifest.json`. Each build removes only its generated files, retaining the tracked `.gitkeep`; stale fingerprinted chunks do not accumulate. `npm run check:share` then checks the share inventory, gzip budgets (35 KiB JS, 20 KiB CSS for the whole cold closure) and that no script references a remote URL, the dashboard API or a source map. The share build itself rejects any resolved module outside `web/share/` and `web/shared/`, so dashboard code, React and Effect cannot enter it even transitively; oxlint enforces the same boundary on import spelling. Build the frontend before compiling a server binary: the server refuses to start without a valid share build. Offline administration commands and `openapi` do not need it. Go unit fixtures supply the explicit manifest in `internal/content/ui/uitest`.
+`npm run build` runs two Vite builds with separate module graphs. The dashboard goes to `internal/webui/dist`; the share build (`vite.share.config.ts`, explicit entries under `web/share/entries/`) goes to `internal/content/ui/dist` with a `manifest.json`. Each build removes only its generated files, retaining the tracked `.gitkeep`; stale fingerprinted chunks do not accumulate. `npm run check:share` then checks the share inventory (the `page`, `frame` and `file` entries), per-entry gzip budgets (35 KiB startup JS, 20 KiB CSS, and 20 KiB for lazy chunks such as the file page's media player, which no other entry can load) and that no script references a remote URL, the dashboard API or a source map. The share build itself rejects any resolved module outside `web/share/` and `web/shared/`, so dashboard code, React and Effect cannot enter it even transitively; oxlint enforces the same boundary on import spelling. Build the frontend before compiling a server binary: the server refuses to start without a valid share build. Offline administration commands and `openapi` do not need it. Go unit fixtures supply the explicit manifest in `internal/content/ui/uitest`.
 
 ## Operational assumptions and remaining risks
 
