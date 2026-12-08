@@ -606,7 +606,7 @@ func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.
 			v := h.sharing.ViewerInfo(r.Context(), a, snap)
 			info = &v
 		}
-		h.pages.fileViewer(r.Context(), w, h.sharing, t.File, h.selfOrigin(a), base, info, info != nil && h.sharing.FeedbackOpen(a), h.pages.reportLink(h.selfOrigin(a)+selfRef(r.URL.RequestURI())))
+		h.pages.fileViewer(r.Context(), w, h.sharing, t.File, h.selfOrigin(a), base, h.fileBrowseLink(r.Context(), a, snap, t.File), info, info != nil && h.sharing.FeedbackOpen(a), h.pages.reportLink(h.selfOrigin(a)+selfRef(r.URL.RequestURI())))
 	case sharing.TargetListing:
 		h.pages.listing(w, h.selfOrigin(a), t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir), h.browseLink(r.Context(), a, snap, t.Dir))
 	case sharing.TargetRedirect:

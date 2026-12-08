@@ -162,8 +162,9 @@ type versionNotice struct {
 	Back   string // this page at its current version
 }
 
-// fileActions are a file's raw and download links.
-type fileActions struct{ Raw, Download string }
+// fileActions are a file's raw and download links, and its code browser
+// view when its files are open to browsing.
+type fileActions struct{ Raw, Download, Browse string }
 
 type fileData struct {
 	Name, Type               string
@@ -181,7 +182,9 @@ type fileData struct {
 // version's files are served ("" for the current version); self is this
 // origin, where the file entry is listed. The entry's lazy media chunk is in
 // the policy on every file page; it is only requested on media previews.
-func (p *pages) fileViewer(ctx context.Context, w http.ResponseWriter, sh *sharing.Service, f *store.File, self, base string, info *sharing.ViewerInfo, feedback bool, report string) {
+// browse is the file's code browser view, "" when its files are closed to
+// browsing; only a text file's page links it.
+func (p *pages) fileViewer(ctx context.Context, w http.ResponseWriter, sh *sharing.Service, f *store.File, self, base, browse string, info *sharing.ViewerInfo, feedback bool, report string) {
 	ct := f.ContentType
 	raw := selfRef(base + "/" + url.PathEscape(f.Path))
 	d := fileData{Name: f.Path, Type: strings.Split(ct, ";")[0], Actions: fileActions{Raw: raw, Download: raw + "?download"}, Size: f.Size}
@@ -195,6 +198,9 @@ func (p *pages) fileViewer(ctx context.Context, w http.ResponseWriter, sh *shari
 	case strings.HasPrefix(ct, "application/pdf"):
 		d.PDF = true
 	case strings.HasPrefix(ct, "text/") || strings.HasPrefix(ct, "application/json") || strings.HasPrefix(ct, "application/xml"):
+		// Only a text file has a code view worth offering; media, PDFs and
+		// other binary files keep Open raw and Download.
+		d.Actions.Browse = browse
 		// The SSR budget of the share-preview policy. A read error or a
 		// binary prefix shows no preview; Open raw and Download remain.
 		if preview, err := sh.PreviewText(ctx, f); err == nil && preview.State == sharing.PreviewText {

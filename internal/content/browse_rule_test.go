@@ -138,6 +138,27 @@ func TestBrowseListableOpen(t *testing.T) {
 	if body := f.get("listing", "/", "iframe").Body.String(); !strings.Contains(body, `<a href="/__redrop/browse/">Browse files</a>`) {
 		t.Fatal("listing: no browse link")
 	}
+	// A single file's page links its file's code view; an HTML page has no
+	// file page, and its viewer panel offers none (bundles only).
+	if body := f.get("single", "/", "document").Body.String(); !strings.Contains(body, `<a class="btn secondary" href="/__redrop/browse/notes.txt">Browse files</a>`) {
+		t.Fatal("file page: no browse link")
+	}
+	if body := f.get("page", "/", "document").Body.String(); strings.Contains(body, "Browse files") {
+		t.Fatal("an HTML page's viewer links the code browser")
+	}
+	// A binary file's page keeps Open raw and Download only.
+	f.addArtifact("picture", "i", "file", "logo.png", map[string]string{"logo.png": "\x89PNG\r\n"})
+	f.exec(`UPDATE files SET content_type = 'image/png' WHERE artifact_id = 'picture'`)
+	if body := f.get("picture", "/", "document").Body.String(); !strings.Contains(body, "Download") || strings.Contains(body, "Browse files") {
+		t.Fatal("an image's file page links the code browser")
+	}
+	// An older version's file page links the view pinned to that version.
+	f.putVersion("single", 2, map[string]string{"notes.txt": "hello again"})
+	f.exec(`UPDATE versions SET kind = 'file', entry = 'notes.txt' WHERE artifact_id = 'single'`)
+	f.exec(`UPDATE artifacts SET current_version = 2, last_version = 2, viewer_old_versions = 1 WHERE id = 'single'`)
+	if body := f.get("single", "/__redrop/v/1/", "document").Body.String(); !strings.Contains(body, `href="/__redrop/browse/notes.txt?redrop-version=1">Browse files</a>`) {
+		t.Fatalf("older file page: no pinned browse link: %s", body)
+	}
 
 	// Each version follows its own shape: a later version with an entry
 	// page is closed while the earlier listing stays open.

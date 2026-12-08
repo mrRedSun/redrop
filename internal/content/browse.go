@@ -58,6 +58,20 @@ func (h *Handler) browseLink(ctx context.Context, a *store.Artifact, snap sharin
 	return browseHref(dir, q, nil)
 }
 
+// fileBrowseLink is the file page's "Browse files" destination: the shown
+// file's code browser view, when its snapshot is open to browsing
+// (sharing.BrowseOpen), pinned to an older version when one is shown.
+func (h *Handler) fileBrowseLink(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, f *store.File) string {
+	if snap.Kind != api.KindFile || !h.sharing.BrowseOpen(ctx, a, snap) {
+		return ""
+	}
+	q := browseQuery{}
+	if snap.Version != a.CurrentVersion {
+		q.version = snap.Version
+	}
+	return browseHref(f.Path, q, nil)
+}
+
 // previewSnapshot selects the snapshot a browse or source request names:
 // the current one, or ?redrop-version=N under SelectVersion's rule, whose
 // files are open to browsing (sharing.BrowseOpen). required demands the

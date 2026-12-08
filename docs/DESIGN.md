@@ -634,8 +634,8 @@ index page or SPA fallback.
   DOM exactly (a CR is written as `&#13;`), so copied text matches the file.
   A README below a listing is `README.md`, else the bytewise-first
   `readme.md` ignoring ASCII case, else `README.txt`, as escaped source.
-  Bundle listings and bundle viewer panels link "Browse files" when the
-  snapshot is open to browsing. The page has the
+  Bundle listings, bundle viewer panels and a text file's page link
+  "Browse files" when the snapshot is open to browsing. The page has the
   strict code browser profile (see "Share build assets"): its stylesheet
   comes from the build, and neither the highlighter's spans nor the
   sanitized Markdown (which never keeps a `style` attribute) need inline

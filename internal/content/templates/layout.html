@@ -25,8 +25,9 @@ and close their own <main>; the brand footer is only the footer. */}}
 {{/* The notice above an older version's page; a versionNotice. */}}
 {{define "version-notice"}}{{if .Shown}}<div class="rd-bar" role="status">Viewing version {{.Shown}} of {{.Latest}} · <a href="{{.Back}}">Back to latest</a></div>
 {{end}}{{end}}
-{{/* A file's Open raw and Download links; a fileActions. */}}
-{{define "file-actions"}}<div class="actions"><a class="btn secondary" href="{{.Raw}}" target="_blank" rel="noopener">Open raw</a><a class="btn rd-button" href="{{.Download}}">Download</a></div>
+{{/* A file's Open raw and Download links, and Browse files when its files
+are open to browsing; a fileActions. */}}
+{{define "file-actions"}}<div class="actions"><a class="btn secondary" href="{{.Raw}}" target="_blank" rel="noopener">Open raw</a>{{with .Browse}}<a class="btn secondary" href="{{.}}">Browse files</a>{{end}}<a class="btn rd-button" href="{{.Download}}">Download</a></div>
 {{end}}
 {{/* The folders above a listing, root first; a []crumb. The last crumb is
 the current folder and has no link. */}}

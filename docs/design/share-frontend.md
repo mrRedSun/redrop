@@ -131,6 +131,10 @@ each the safest reading of this document:
   equal to `readme.md` ignoring ASCII case, bytewise first.
 - The info panel (with feedback, filed against the artifact path the view
   shows) appears on browse pages as it does on file pages.
+- The file page of a single text file also links "Browse files" (its
+  file's code view) when `BrowseOpen` allows, beside Open raw and Download.
+  Media, PDF and other binary file pages do not: the code view would only
+  say the file is not text.
 - The CLI renderer drops a rejected image with its alt text, where the
   preview keeps the alt text; the Go corpus test checks every other shared
   expectation and leaves the CLI output unchanged.
