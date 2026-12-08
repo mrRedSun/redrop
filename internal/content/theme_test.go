@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/webui"
@@ -71,9 +72,18 @@ func TestThemeBrowser(t *testing.T) {
 	if err != nil || !strings.Contains(string(index), "/assets/") {
 		t.Fatal("build the dashboard before browser tests")
 	}
+	assets, err := ui.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var server *httptest.Server
 	var p *pages
 	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, ui.Prefix) {
+			// Use production reserved dispatch, not a test filesystem server.
+			(&Handler{cfg: p.cfg, pages: p}).ServeHTTP(w, r)
+			return
+		}
 		if serveViewerAsset(w, r) {
 			return
 		}
@@ -81,6 +91,8 @@ func TestThemeBrowser(t *testing.T) {
 		policy := pagePolicy(server.URL, "'unsafe-inline'", directives...)
 		info := panelFor(sharing.ViewerInfo{Title: "Shared fixture", Version: 1, Current: 1, Published: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}, &url.URL{Path: "/"})
 		switch r.URL.Path {
+		case "/fixtures/apex":
+			p.apex(w)
 		case "/fixtures/gate":
 			p.gate(w, 200, &store.Artifact{PasswordHash: "fixture"}, "", "/")
 		case "/fixtures/text", "/fixtures/image", "/fixtures/audio":
@@ -135,16 +147,16 @@ func TestThemeBrowser(t *testing.T) {
 	})
 	server = httptest.NewUnstartedServer(mux)
 	self, _ := url.Parse("http://" + server.Listener.Addr().String())
-	p = newPages(&config.Config{PublicURL: self, ContentURL: self})
+	p = newPages(&config.Config{PublicURL: self, ContentURL: self}, assets)
 	server.Start()
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	out := os.Getenv("REDROP_SCREENSHOTS")
 	if out == "" {
 		out = t.TempDir()
 	}
-	cmd := exec.CommandContext(ctx, "node", filepath.Join(root, "web/scripts/theme-browser.mjs"), server.URL, out)
+	cmd := exec.CommandContext(ctx, "node", filepath.Join(root, "web/scripts/run.mjs"), "browser", server.URL, out)
 	cmd.Env = append(os.Environ(), "REDROP_CONFIG="+filepath.Join(t.TempDir(), "config.json"))
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("browser screenshots: %v\n%s", err, output)

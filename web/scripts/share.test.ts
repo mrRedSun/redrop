@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { test } from 'node:test'
+import { build } from 'vite'
+import { launchOptions } from './browser-launch.ts'
+import { assertShareModules } from './share-graph.ts'
+import { toggleTheme } from '../share/theme.ts'
+
+const root = path.resolve(import.meta.dirname, '..')
+test('share theme is origin-local DOM-only state with system fallback', () => {
+  const element = { dataset: {} as DOMStringMap }
+  toggleTheme(element, true)
+  assert.equal(element.dataset.theme, 'light')
+  toggleTheme(element, true)
+  assert.equal(element.dataset.theme, 'dark')
+})
+
+test('resolved import policy allows share/shared only', () => {
+  assertShareModules([path.join(root, 'share/entries/page.ts'), path.join(root, 'shared/tokens.css')], root)
+  for (const file of ['src/main.tsx', 'src/api/redrop-api.ts', 'node_modules/react/index.js', 'node_modules/effect/dist/index.js', '../outside.ts']) {
+    assert.throws(() => assertShareModules([path.join(root, file)], root), /Forbidden share dependency/)
+  }
+})
+
+test('real bundler graph rejects static, lazy, re-export and transitive dashboard imports', async () => {
+  // A virtual fixture is resolved to plausible source filenames. No production
+  // source or output is changed, and the bundler really resolves every edge.
+  for (const source of [
+    'import "../src/forbidden.ts"',
+    'export * from "../src/forbidden.ts"',
+    'void import("../src/forbidden.ts")',
+    'import "./transitive.ts"',
+  ]) {
+    await assert.rejects(build({
+      configFile: false, logLevel: 'silent',
+      build: { write: false, minify: false, rollupOptions: { input: path.join(root, 'share/fixture.ts') } },
+      plugins: [{
+        name: 'share-boundary-fixture',
+        resolveId(id) {
+          if (id.endsWith('/share/fixture.ts')) return id
+          if (id === './transitive.ts') return path.join(root, 'shared/transitive.ts')
+          if (id === '../src/forbidden.ts') return path.join(root, 'src/forbidden.ts')
+        },
+        load(id) {
+          if (id.endsWith('/share/fixture.ts')) return source
+          if (id.endsWith('/shared/transitive.ts')) return 'import "../src/forbidden.ts"'
+          if (id.endsWith('/src/forbidden.ts')) return 'console.log("forbidden"); export const value = 1'
+        },
+        generateBundle() { assertShareModules([...this.getModuleIds()], root) },
+      }],
+    }), /Forbidden share dependency/)
+  }
+})
+
+test('CHROMIUM selects the executable and turns its sandbox on', () => {
+  assert.deepEqual(launchOptions('chromium', {}), { headless: true, timeout: 30000, chromiumSandbox: false })
+  assert.deepEqual(launchOptions('chromium', { CHROMIUM: '/opt/chromium-sandboxed' }), {
+    headless: true, timeout: 30000, executablePath: '/opt/chromium-sandboxed', chromiumSandbox: true,
+  })
+  assert.deepEqual(launchOptions('firefox', { CHROMIUM: '/opt/chromium-sandboxed' }), { headless: true, timeout: 30000 })
+})
