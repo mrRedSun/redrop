@@ -14,6 +14,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // The code browser (docs/design/share-frontend.md, "Code browsing contract"):
@@ -43,9 +44,24 @@ const (
 // artifact's paths are unknown to the server.
 func browsable(a *store.Artifact) bool { return !a.E2E && !sharing.IsTunnel(a) }
 
+// browseLink is the "Browse files" destination for dir of snap: plaintext
+// bundles whose files are open to browsing (sharing.BrowseOpen) only, pinned
+// to an older version when one is shown.
+func (h *Handler) browseLink(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, dir string) string {
+	if snap.Kind != api.KindBundle || !h.sharing.BrowseOpen(ctx, a, snap) {
+		return ""
+	}
+	q := browseQuery{}
+	if snap.Version != a.CurrentVersion {
+		q.version = snap.Version
+	}
+	return browseHref(dir, q, nil)
+}
+
 // previewSnapshot selects the snapshot a browse or source request names:
-// the current one, or ?redrop-version=N under SelectVersion's rule. required
-// demands the parameter. An answer of false has already sent the miss.
+// the current one, or ?redrop-version=N under SelectVersion's rule, whose
+// files are open to browsing (sharing.BrowseOpen). required demands the
+// parameter. An answer of false has already sent the miss.
 func (h *Handler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *store.Artifact, required bool) (sharing.Snapshot, bool) {
 	snap := sharing.CurrentSnapshot(a)
 	v, given := r.URL.Query()[paramVersion]
@@ -62,7 +78,7 @@ func (h *Handler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *sto
 			snap, err = h.sharing.SelectVersion(r.Context(), a, n)
 		}
 	}
-	if err != nil || snap.E2E {
+	if err != nil || !h.sharing.BrowseOpen(r.Context(), a, snap) {
 		h.miss(w, r)
 		return sharing.Snapshot{}, false
 	}

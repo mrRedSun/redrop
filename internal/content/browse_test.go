@@ -26,9 +26,10 @@ import (
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
-// browseFixture is a real handler on disposable state with plaintext
-// bundles: "code" (open, two versions, older versions viewable), "gated"
-// (limited views) and "e2e" (end-to-end encrypted).
+// browseFixture is a real handler on disposable state with bundles that
+// have an entry page and browsing turned on: "code" (open, two versions,
+// older versions viewable), "gated" (limited views) and "e2e" (end-to-end
+// encrypted).
 type browseFixture struct {
 	t     *testing.T
 	h     *Handler
@@ -115,8 +116,8 @@ func newBrowseFixture(t *testing.T) *browseFixture {
 	f.exec(`INSERT INTO users (id, username, quota_bytes, created_at) VALUES ('owner', 'owner', 0, 1)`)
 	for i, id := range []string{"code", "gated", "e2e"} {
 		slug := strings.Repeat(string(rune('a'+i)), 26)
-		f.exec(`INSERT INTO artifacts (id, slug, user_id, title, current_version, created_at, updated_at, last_version, info_button, viewer_old_versions)
-			VALUES (?, ?, 'owner', 'Fixture code', 1, 1, 1, 1, 1, 1)`, id, slug)
+		f.exec(`INSERT INTO artifacts (id, slug, user_id, title, current_version, created_at, updated_at, last_version, info_button, viewer_old_versions, browse_files)
+			VALUES (?, ?, 'owner', 'Fixture code', 1, 1, 1, 1, 1, 1, 1)`, id, slug)
 		f.putVersion(id, 1, browseFiles())
 	}
 	f.putVersion("code", 2, map[string]string{"index.html": "v2", "src/main.go": "package v2\n"})

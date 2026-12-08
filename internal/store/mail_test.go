@@ -41,7 +41,7 @@ func TestMailMigrationFromV9(t *testing.T) {
 	if err := s.DB.QueryRow(`SELECT e2e,e2e_key_check FROM artifacts WHERE id='a'`).Scan(&e2e, &check); err != nil || e2e != 1 || check != "check" {
 		t.Fatal("migration changed encryption metadata")
 	}
-	if len(migrations) != 10 || migrations[9] != schemaV10 {
+	if len(migrations) < 10 || migrations[9] != schemaV10 {
 		t.Fatal("mail migration must follow v9")
 	}
 }

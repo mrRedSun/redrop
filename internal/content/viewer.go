@@ -89,7 +89,7 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 	}
 	data.Info = panelFor(h.sharing.ViewerInfo(r.Context(), a, snap), r.URL)
 	data.Info.Feedback = h.sharing.FeedbackOpen(a)
-	data.Info.Browse = browseLink(a, snap, "")
+	data.Info.Browse = h.browseLink(r.Context(), a, snap, "")
 	// Live reload is for the current version only; a page rendered while no
 	// lease is held never opens the stream.
 	data.Info.Live = data.OldVersion == 0 && h.sharing.Live(a)

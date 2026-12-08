@@ -285,6 +285,26 @@ async function gateGate(browser) {
   } finally { await ctx.close() }
 }
 
+// ---- a site closed to browsing: uniform misses and no "Browse files" link ----
+async function closedGate(browser) {
+  const ctx = await context(browser, { viewport: { width: 1280, height: 900 } })
+  try {
+    const page = await ctx.newPage()
+    const browseLink = page.locator('a', { hasText: 'Browse files' })
+    await page.goto(origin + '/')
+    await expect(browseLink).toHaveCount(1)
+    await control('browse-files?on=0')
+    try {
+      for (const target of ['/__redrop/browse/', '/__redrop/browse/src/main.go', '/__redrop/browse/?redrop-format=tree', '/__redrop/source/src/main.go?redrop-version=1']) {
+        assert.equal((await page.goto(origin + target)).status(), 404, `closed ${target}`)
+      }
+      await page.goto(origin + '/')
+      await expect(browseLink).toHaveCount(0)
+    } finally { await control('browse-files?on=1') }
+    assert.equal((await page.goto(fileURL('src/main.go'))).status(), 200, 'reopened at once')
+  } finally { await ctx.close() }
+}
+
 const browser = await chromium.launch(launchOptions('chromium'))
 try {
   await fileGate(browser)
@@ -293,6 +313,7 @@ try {
   await noScriptGate(browser)
   await narrowGate(browser)
   await gateGate(browser)
+  await closedGate(browser)
   await streamingGate(browser) // last: it publishes version 2 and closes older versions
   console.log('code browser browser gates passed')
 } finally { await browser.close() }

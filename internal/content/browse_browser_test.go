@@ -131,8 +131,9 @@ func TestBrowseBrowser(t *testing.T) {
 	f.exec(`INSERT INTO users (id, username, quota_bytes, created_at) VALUES (?, 'owner', 0, 1)`, browserOwner)
 	files, types := browseBrowserFiles(t)
 	for id, slug := range browseBrowserSlugs {
-		f.exec(`INSERT INTO artifacts (id, slug, user_id, title, current_version, created_at, updated_at, last_version, info_button, viewer_old_versions, feedback)
-			VALUES (?, ?, ?, ?, 1, 1, 1, 1, 1, 1, 1)`, id, slug, browserOwner, "Fixture "+id)
+		// Sites (bundles with an entry page) are browsable only with browse_files on.
+		f.exec(`INSERT INTO artifacts (id, slug, user_id, title, current_version, created_at, updated_at, last_version, info_button, viewer_old_versions, feedback, browse_files)
+			VALUES (?, ?, ?, ?, 1, 1, 1, 1, 1, 1, 1, 1)`, id, slug, browserOwner, "Fixture "+id)
 		f.putVersion(id, "bundle", "index.html", 1, files, types)
 	}
 	f.exec(`UPDATE artifacts SET max_views = 5 WHERE id = 'gated'`)
@@ -151,6 +152,9 @@ func TestBrowseBrowser(t *testing.T) {
 				t.Error(err)
 			}
 			json.NewEncoder(w).Encode(map[string]int{"views": views})
+		case "/control/browse-files": // the owner's setting, ?on=0 or ?on=1
+			f.exec(`UPDATE artifacts SET browse_files = ? WHERE id = 'code'`, r.URL.Query().Get("on") == "1")
+			w.WriteHeader(http.StatusNoContent)
 		case "/control/publish": // version 2 becomes current; older versions close
 			f.putVersion("code", "bundle", "index.html", 2, map[string]string{"index.html": "v2", "big.txt": "v2\n"}, map[string]string{"index.html": "text/html", "big.txt": "text/plain"})
 			f.exec(`UPDATE artifacts SET current_version = 2, last_version = 2, viewer_old_versions = 0 WHERE id = 'code'`)

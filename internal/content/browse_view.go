@@ -8,8 +8,6 @@ import (
 	"strings"
 
 	"github.com/mrRedSun/redrop/internal/sharing"
-	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // The code browser's typed page model (browse.html). Every URL in it is built
@@ -281,17 +279,4 @@ type markdownView struct {
 	RenderedHref string
 	SourceHref   string
 	Images       string // JSON array of the snapshot's image files
-}
-
-// browseLink is the "Browse files" destination for dir of snap: eligible
-// plaintext bundles only, pinned to an older version when one is shown.
-func browseLink(a *store.Artifact, snap sharing.Snapshot, dir string) string {
-	if snap.Kind != api.KindBundle || snap.E2E || !browsable(a) {
-		return ""
-	}
-	q := browseQuery{}
-	if snap.Version != a.CurrentVersion {
-		q.version = snap.Version
-	}
-	return browseHref(dir, q, nil)
 }
