@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "paths": {},
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.share.tsbuildinfo"
+  },
+  "include": ["share/**/*.ts", "shared/**/*.ts"]
+}

@@ -1,0 +1,3 @@
+/* This optional control is confined to the redrop-owned apex document. */
+[data-share-theme] { margin-block-start: var(--rd-space-4); }
+[data-share-theme][hidden] { display: none; }

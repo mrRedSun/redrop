@@ -39,6 +39,17 @@
   },
   "overrides": [
     {
+      "files": ["share/**", "shared/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [{
+            "group": ["@/**", "**/src/**", "react", "react-dom", "react-dom/**", "react-router", "effect", "effect/**", "@effect/**"],
+            "message": "Share and shared modules cannot import dashboard or application runtimes. The build also checks resolved transitive imports."
+          }]
+        }]
+      }
+    },
+    {
       "files": [
         "src/features/*/endpoints.ts",
         "src/api/**",
