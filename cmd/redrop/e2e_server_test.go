@@ -18,6 +18,7 @@ import (
 
 	"github.com/mrRedSun/redrop/internal/app"
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/internal/e2e"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
@@ -67,7 +68,7 @@ func newCLIServer(t *testing.T) *cliServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := app.New(cfg, slog.New(slog.NewTextHandler(&s.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), app.Options{})
+	a, err := app.New(cfg, slog.New(slog.NewTextHandler(&s.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), app.Options{ShareAssets: uitest.FS()})
 	if err != nil {
 		t.Fatal(err)
 	}

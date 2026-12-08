@@ -4,6 +4,8 @@
 **/node_modules
 internal/webui/dist/*
 !internal/webui/dist/.gitkeep
+internal/content/ui/dist/*
+!internal/content/ui/dist/.gitkeep
 web/dist
 *.db
 *.db-*

@@ -57,7 +57,7 @@ type Intake struct {
 
 // NewIntake builds the intake transport for the app origin.
 func NewIntake(cfg *config.Config) *Intake {
-	p := newPages(cfg)
+	p := newPages(cfg, nil) // intake keeps its legacy security bootstrap and style hash
 	csp := strings.Join([]string{
 		"default-src 'none'",
 		"script-src " + cfg.PublicOrigin() + intakeScriptPath,

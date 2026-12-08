@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
@@ -23,10 +24,11 @@ import (
 var templateFS embed.FS
 
 type pages struct {
-	cfg  *config.Config
-	tmpl *template.Template
-	css  template.CSS
-	csp  string
+	assets *ui.Assets
+	cfg    *config.Config
+	tmpl   *template.Template
+	css    template.CSS
+	csp    string
 	// gateCSP is csp plus the gate's one inline script, pinned by hash.
 	gateCSP string
 	// pageDirectives are the default policy's directives after style-src,
@@ -68,7 +70,7 @@ func pagePolicyScripts(self, styles string, scripts []string, directives ...stri
 	return strings.Join(append(parts, directives...), "; ")
 }
 
-func newPages(cfg *config.Config) *pages {
+func newPages(cfg *config.Config, assets *ui.Assets) *pages {
 	css, err := templateFS.ReadFile("templates/style.css")
 	if err != nil {
 		panic(err)
@@ -81,6 +83,7 @@ func newPages(cfg *config.Config) *pages {
 	directives := []string{"img-src 'self'", "media-src 'self'", "frame-src 'self'", "form-action 'self'", "base-uri 'none'", "frame-ancestors 'self' " + cfg.PublicOrigin()}
 	gate := append([]string{"script-src '" + gateScriptHash() + "'"}, directives...)
 	return &pages{
+		assets:         assets,
 		cfg:            cfg,
 		tmpl:           t,
 		css:            template.CSS(css),
@@ -112,6 +115,7 @@ type pageData struct {
 	CSS      template.CSS
 	IconBase string // "" leaves the icon to the browser's /favicon.ico request
 	Data     any
+	Assets   ui.Entry // empty on legacy pages, gates and messages
 }
 
 // Icon links for server-rendered pages.
@@ -127,8 +131,14 @@ func (p *pages) render(w http.ResponseWriter, status int, name, title, icons str
 
 // renderWithCSP writes a server page with its own policy.
 func (p *pages) renderWithCSP(w http.ResponseWriter, status int, name, title, icons string, data any, csp string) {
+	p.renderAssets(w, status, name, title, icons, data, csp, ui.Entry{})
+}
+
+// renderAssets writes a server page that loads a share build entry. csp must
+// allow the entry; see apex.
+func (p *pages) renderAssets(w http.ResponseWriter, status int, name, title, icons string, data any, csp string, assets ui.Entry) {
 	var buf bytes.Buffer
-	if err := p.tmpl.ExecuteTemplate(&buf, name, pageData{Title: title, CSS: p.css, IconBase: icons, Data: data}); err != nil {
+	if err := p.tmpl.ExecuteTemplate(&buf, name, pageData{Title: title, CSS: p.css, IconBase: icons, Data: data, Assets: assets}); err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
@@ -242,9 +252,40 @@ func (p *pages) listing(w http.ResponseWriter, dir string, entries []sharing.Dir
 	p.render(w, http.StatusOK, "listing.html", "Files", artifactIcons, map[string]any{"Dir": dir, "Items": items})
 }
 
-// Apex renders the content-domain landing page.
+type apexData struct{ Report string }
+
+// apex renders the content-domain landing page. During the build migration
+// it alone loads the share build: the page entry's tags, and a policy that
+// lists exactly the entry's scripts and stylesheets, lazy chunks included.
 func (p *pages) apex(w http.ResponseWriter) {
-	p.render(w, http.StatusOK, "apex.html", "redrop", "/", map[string]string{"Report": p.reportLink("")})
+	data := apexData{Report: p.reportLink("")}
+	if p.assets == nil {
+		// Only offline administration builds a handler without a build,
+		// and it never serves pages. Without the build the page has no
+		// script, as before the migration.
+		p.render(w, http.StatusOK, "apex.html", "redrop", "/", data)
+		return
+	}
+	entry := p.assets.Entry(ui.PageEntry)
+	// The layout's inline <style> needs 'unsafe-inline' until page CSS
+	// moves into the build in the strict-CSP phase.
+	styles := "'unsafe-inline'" + p.exactSources(entry.Styles)
+	scripts := "script-src" + p.exactSources(entry.Scripts)
+	csp := pagePolicy("", styles, append([]string{scripts}, p.pageDirectives...)...)
+	p.renderAssets(w, http.StatusOK, "apex.html", "redrop", "/", data, csp, entry)
+}
+
+// exactSources lists URL paths as CSP sources on the content apex origin,
+// one exact URL each and never 'self', a directory or a wildcard. Each item
+// starts with a space. Paths come from a validated manifest, which admits
+// no character that could end a source or a directive.
+func (p *pages) exactSources(paths []string) string {
+	origin := p.cfg.ContentURL.Scheme + "://" + p.cfg.ContentURL.Host
+	var b strings.Builder
+	for _, path := range paths {
+		b.WriteString(" " + origin + path)
+	}
+	return b.String()
 }
 
 func humanBytes(n int64) string {

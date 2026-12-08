@@ -1,0 +1,159 @@
+// Package ui embeds and validates the share build that web/vite.share.config.ts
+// writes to dist/. It depends on neither the dashboard nor artifacts, and only
+// files listed in the build manifest can leave it.
+package ui
+
+import (
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"io/fs"
+	"sort"
+)
+
+//go:embed all:dist
+var dist embed.FS
+
+// Prefix is the reserved content-origin path of every share asset.
+const Prefix = "/__redrop/assets/"
+
+// PageEntry is the entry every build must contain.
+const PageEntry = "page"
+
+// asset is one validated file, ready to serve.
+type asset struct {
+	body []byte
+	mime string
+	etag string
+}
+
+// Assets is a validated build. It is immutable after Load.
+type Assets struct {
+	manifest manifest
+	files    map[string]asset // keyed by exact URL path, never a filesystem path
+}
+
+// Embedded loads the build compiled into the binary. A checkout that has not
+// run npm run build in web/ holds only the placeholder and fails here.
+func Embedded() (*Assets, error) {
+	root, err := fs.Sub(dist, "dist")
+	if err != nil {
+		return nil, err
+	}
+	return Load(root)
+}
+
+// Load validates a build: its manifest, then every listed file. Tests pass an
+// explicit fixture; a missing build is an error, never a development fallback.
+func Load(root fs.FS) (*Assets, error) {
+	b, err := readBounded(root, "manifest.json", maxManifestBytes)
+	if err != nil {
+		return nil, fmt.Errorf("share assets: missing or unreadable manifest.json; run npm run build in web/: %w", err)
+	}
+	m, err := decodeManifest(b)
+	if err != nil {
+		return nil, fmt.Errorf("share assets: invalid manifest.json: %w", err)
+	}
+	if err := m.validate(); err != nil {
+		return nil, fmt.Errorf("share assets: %w", err)
+	}
+	files, err := readAssets(root, m)
+	if err != nil {
+		return nil, fmt.Errorf("share assets: %w", err)
+	}
+	return &Assets{manifest: m, files: files}, nil
+}
+
+// readAssets reads every listed file, and only those, under size limits.
+func readAssets(root fs.FS, m manifest) (map[string]asset, error) {
+	files := make(map[string]asset, len(m.Assets))
+	total := 0
+	for file, r := range m.Assets {
+		body, err := readBounded(root, file, maxAssetBytes)
+		if err != nil {
+			return nil, err
+		}
+		if len(body) == 0 {
+			return nil, fmt.Errorf("asset %q is empty", file)
+		}
+		total += len(body)
+		if total > maxBuildBytes {
+			return nil, fmt.Errorf("build exceeds %d bytes", maxBuildBytes)
+		}
+		sum := sha256.Sum256(body)
+		files[assetURL(file)] = asset{
+			body: body,
+			mime: mimeType(r.Type),
+			etag: `"` + hex.EncodeToString(sum[:]) + `"`,
+		}
+	}
+	return files, nil
+}
+
+// readBounded reads name, failing rather than truncating above limit.
+func readBounded(root fs.FS, name string, limit int64) ([]byte, error) {
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("%s exceeds %d bytes", name, limit)
+	}
+	return b, nil
+}
+
+// assetURL maps a validated manifest filename ("assets/x-hash.js") to its
+// URL path. The filename pattern guarantees the result needs no escaping.
+func assetURL(file string) string { return Prefix + file[len("assets/"):] }
+
+// Entry is what one page needs from the build, as URL paths on its origin.
+// Script and CSS are the HTML tags; Scripts, Styles and Workers are the
+// page's complete policy, lazy chunks included. All lists are sorted copies.
+type Entry struct {
+	Script  string   // the entry module
+	CSS     []string // stylesheets loaded with the entry
+	Scripts []string // script-src: the entry, its imports and lazy chunks
+	Styles  []string // style-src: every stylesheet any of those can load
+	Workers []string // worker-src: dedicated workers; none are built yet
+}
+
+// Entry returns the named entry's tags and policy sources. Entry names are
+// compile-time constants, so an unknown name is a programming error.
+func (a *Assets) Entry(name string) Entry {
+	file, ok := a.manifest.Entries[name]
+	if !ok {
+		panic("share assets: unknown entry " + name)
+	}
+	e := Entry{Script: assetURL(file)}
+	a.manifest.walk(file, eagerEdges, func(file string, r record) bool {
+		if r.Type == typeStyle {
+			e.CSS = append(e.CSS, assetURL(file))
+		}
+		return true
+	})
+	a.manifest.walk(file, allEdges, func(file string, r record) bool {
+		switch r.Type {
+		case typeWorker:
+			// A worker's own imports are limited by its response policy,
+			// not the document's script-src.
+			e.Workers = append(e.Workers, assetURL(file))
+			return false
+		case typeStyle:
+			e.Styles = append(e.Styles, assetURL(file))
+		default:
+			e.Scripts = append(e.Scripts, assetURL(file))
+		}
+		return true
+	})
+	for _, list := range [][]string{e.CSS, e.Scripts, e.Styles, e.Workers} {
+		sort.Strings(list)
+	}
+	return e
+}

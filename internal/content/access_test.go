@@ -18,6 +18,8 @@ import (
 	"github.com/mrRedSun/redrop/internal/blob"
 	"github.com/mrRedSun/redrop/internal/brand"
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/internal/netutil"
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/sharing"
@@ -87,7 +89,11 @@ func reservedRouteFixture(t *testing.T) (*Handler, *store.Store, map[string]*sto
 		}
 		artifacts[state] = a
 	}
-	return New(sh, cfg, &netutil.ClientResolver{}, log, http.NotFoundHandler()), db, artifacts
+	assets, err := ui.Load(uitest.FS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(sh, cfg, &netutil.ClientResolver{}, log, http.NotFoundHandler(), assets), db, artifacts
 }
 
 func reservedRequest(h *Handler, a *store.Artifact, method, target, body, site string) *httptest.ResponseRecorder {

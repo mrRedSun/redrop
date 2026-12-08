@@ -1,0 +1,195 @@
+package ui
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"strings"
+)
+
+// manifestVersion is the format written by web/vite.share.config.ts.
+const manifestVersion = 1
+
+// Bounds on a build. They stop a corrupt or hostile build from becoming an
+// unbounded allocation; a real build is far below each of them.
+const (
+	maxManifestBytes = 1 << 20
+	maxEntries       = 32
+	maxAssets        = 256
+	maxAssetBytes    = 4 << 20
+	maxBuildBytes    = 32 << 20
+)
+
+// Asset types. Each type has one file extension and one MIME type.
+const (
+	typeScript = "script"
+	typeStyle  = "style"
+	typeWorker = "worker"
+)
+
+var (
+	// A manifest filename is much narrower than a URL path: one "assets/"
+	// directory, a name, a hash and an extension. It cannot carry percent
+	// escapes, another separator, a dot segment, a query or fragment, or any
+	// punctuation that would end a CSP source.
+	filenamePattern = regexp.MustCompile(`^assets/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,64}\.(js|css)$`)
+	entryPattern    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+)
+
+// record is one emitted file and its direct dependencies, all manifest keys.
+type record struct {
+	Type           string   `json:"type"`
+	Imports        []string `json:"imports"`        // static module imports
+	DynamicImports []string `json:"dynamicImports"` // lazy module imports
+	CSS            []string `json:"css"`            // stylesheets the chunk needs
+	Workers        []string `json:"workers"`        // dedicated worker scripts
+}
+
+// manifest maps entry names to entry chunks, and every file to its record.
+type manifest struct {
+	Version int               `json:"version"`
+	Entries map[string]string `json:"entries"`
+	Assets  map[string]record `json:"assets"`
+}
+
+// decodeManifest parses exactly one JSON object with no unknown fields.
+func decodeManifest(b []byte) (manifest, error) {
+	var m manifest
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&m); err != nil {
+		return m, err
+	}
+	if d.Decode(new(any)) != io.EOF {
+		return m, errors.New("trailing data after the manifest object")
+	}
+	return m, nil
+}
+
+// validate checks the manifest's structure without reading any file:
+// version and sizes, names and types, dependency targets, and that every
+// listed file belongs to some entry.
+func (m manifest) validate() error {
+	if m.Version != manifestVersion {
+		return fmt.Errorf("unsupported manifest version %d", m.Version)
+	}
+	if len(m.Entries) == 0 || len(m.Entries) > maxEntries {
+		return fmt.Errorf("manifest has %d entries, want 1 to %d", len(m.Entries), maxEntries)
+	}
+	if len(m.Assets) == 0 || len(m.Assets) > maxAssets {
+		return fmt.Errorf("manifest has %d assets, want 1 to %d", len(m.Assets), maxAssets)
+	}
+	if _, ok := m.Entries[PageEntry]; !ok {
+		return fmt.Errorf("required entry %q is missing", PageEntry)
+	}
+	for name, file := range m.Entries {
+		if !entryPattern.MatchString(name) || m.Assets[file].Type != typeScript {
+			return fmt.Errorf("entry %q must name a listed script", name)
+		}
+	}
+	for file, r := range m.Assets {
+		if err := m.validateRecord(file, r); err != nil {
+			return err
+		}
+	}
+	return m.validateReachable()
+}
+
+func (m manifest) validateRecord(file string, r record) error {
+	if !filenamePattern.MatchString(file) {
+		return fmt.Errorf("invalid asset filename %q", file)
+	}
+	if extensionType(file) != r.Type && !(r.Type == typeWorker && extensionType(file) == typeScript) {
+		return fmt.Errorf("asset %q has type %q, which does not match its extension", file, r.Type)
+	}
+	if r.Type == typeStyle && len(r.Imports)+len(r.DynamicImports)+len(r.CSS)+len(r.Workers) != 0 {
+		return fmt.Errorf("stylesheet %q lists dependencies", file)
+	}
+	for _, edge := range []struct {
+		deps []string
+		want string
+	}{
+		{r.Imports, typeScript},
+		{r.DynamicImports, typeScript},
+		{r.CSS, typeStyle},
+		{r.Workers, typeWorker},
+	} {
+		for _, dep := range edge.deps {
+			if target, ok := m.Assets[dep]; !ok || target.Type != edge.want {
+				return fmt.Errorf("asset %q depends on %q, which is not a listed %s", file, dep, edge.want)
+			}
+		}
+	}
+	return nil
+}
+
+// validateReachable rejects files that no entry can load: they would be
+// servable while appearing in no page's policy.
+func (m manifest) validateReachable() error {
+	seen := map[string]bool{}
+	for _, file := range m.Entries {
+		m.walk(file, allEdges, func(file string, _ record) bool {
+			seen[file] = true
+			return true
+		})
+	}
+	if len(seen) != len(m.Assets) {
+		return fmt.Errorf("%d listed assets are unreachable from every entry", len(m.Assets)-len(seen))
+	}
+	return nil
+}
+
+// extensionType is the asset type a filename's extension implies.
+func extensionType(file string) string {
+	if strings.HasSuffix(file, ".css") {
+		return typeStyle
+	}
+	return typeScript
+}
+
+// mimeType is the response type of a validated asset.
+func mimeType(t string) string {
+	if t == typeStyle {
+		return "text/css; charset=utf-8"
+	}
+	return "text/javascript; charset=utf-8"
+}
+
+// edges selects which dependency lists a walk follows.
+type edges func(record) [][]string
+
+// eagerEdges are loaded with the entry itself: its stylesheets and static
+// imports. They become HTML tags.
+func eagerEdges(r record) [][]string { return [][]string{r.CSS, r.Imports} }
+
+// allEdges include lazy imports and workers. They form a page's policy.
+func allEdges(r record) [][]string {
+	return [][]string{r.CSS, r.Imports, r.DynamicImports, r.Workers}
+}
+
+// walk visits file and its dependencies along follow, each once. visit
+// returns false to stop the walk descending below that file. Dependencies
+// must be listed; validate checks that before any walk relies on it.
+func (m manifest) walk(file string, follow edges, visit func(string, record) bool) {
+	seen := map[string]bool{}
+	var step func(string)
+	step = func(file string) {
+		if seen[file] {
+			return
+		}
+		seen[file] = true
+		r := m.Assets[file]
+		if !visit(file, r) {
+			return
+		}
+		for _, deps := range follow(r) {
+			for _, dep := range deps {
+				step(dep)
+			}
+		}
+	}
+	step(file)
+}

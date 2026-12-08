@@ -10,6 +10,8 @@
 <link rel="icon" href="{{.}}favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{.}}apple-touch-icon.png">
 {{end}}<style>{{.CSS}}</style>
+{{range .Assets.CSS}}<link rel="stylesheet" href="{{.}}">{{end}}
+{{with .Assets.Script}}<script type="module" src="{{.}}"></script>{{end}}
 </head>
 <body>{{end}}
 {{define "foot"}}<div class="foot">Shared with redrop</div></main>

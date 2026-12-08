@@ -25,6 +25,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/brand"
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/e2e"
 	"github.com/mrRedSun/redrop/internal/ids"
 	"github.com/mrRedSun/redrop/internal/netutil"
@@ -53,9 +54,9 @@ type Handler struct {
 	tunnels *tunnel.Registry      // live tunnel connections (WithTunnels); nil = all offline
 }
 
-func New(sh *sharing.Service, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger, installers http.Handler) *Handler {
+func New(sh *sharing.Service, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger, installers http.Handler, assets *ui.Assets) *Handler {
 	return &Handler{
-		sharing: sh, cfg: cfg, clients: clients, log: log, pages: newPages(cfg), install: installers,
+		sharing: sh, cfg: cfg, clients: clients, log: log, pages: newPages(cfg, assets), install: installers,
 		misses: security.NewTokenBucket(cfg.ContentMissBurst, cfg.ContentMissPerMinute, maxMissClients),
 		posts:  security.NewTokenBucket(cfg.FeedbackBurst, cfg.FeedbackPerMinute, maxMissClients),
 	}
@@ -129,6 +130,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// decrypting worker, on end-to-end encrypted artifacts' hosts only
 		// (e2eWorkerScript), which is built to do neither.
 		h.pages.notFound(w)
+		return
+	case strings.HasPrefix(r.URL.Path, ui.Prefix):
+		h.serveShareAsset(w, r)
 		return
 	case h.serveServerIcon(w, r) || serveViewerAsset(w, r):
 		return
@@ -264,6 +268,20 @@ func redirect(w http.ResponseWriter, r *http.Request, ref string, code int) {
 // (registration or update check).
 func isServiceWorkerScript(r *http.Request) bool {
 	return r.Header.Get("Sec-Fetch-Dest") == "serviceworker" || r.Header.Get("Service-Worker") == "script"
+}
+
+// serveShareAsset answers every request below ui.Prefix, on every content
+// host, without artifact or tunnel resolution: assets are the same public
+// bytes everywhere. Anything but an exact manifest path is the uniform not
+// found page, never a redirect, a directory or a fallback to another file.
+func (h *Handler) serveShareAsset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		methodNotAllowed(w)
+		return
+	}
+	if h.pages.assets == nil || !h.pages.assets.Serve(w, r) {
+		h.pages.notFound(w)
+	}
 }
 
 func (h *Handler) setHeaders(w http.ResponseWriter) {

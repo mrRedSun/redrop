@@ -22,6 +22,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/brand"
 	"github.com/mrRedSun/redrop/internal/config"
 	"github.com/mrRedSun/redrop/internal/content"
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
 	"github.com/mrRedSun/redrop/internal/httpapi"
 	"github.com/mrRedSun/redrop/internal/janitor"
@@ -37,9 +38,10 @@ import (
 
 // Options are runtime inputs that do not come from REDROP_* configuration.
 type Options struct {
-	Dashboard fs.FS  // built SPA (index.html at root); nil disables it
-	CLIDir    string // prebuilt CLI binaries for /install.sh
-	Offline   bool   // CLI administration and OpenAPI must not start mail delivery
+	Dashboard   fs.FS  // built SPA (index.html at root); nil disables it
+	ShareAssets fs.FS  // share build with manifest.json; nil uses the embedded build
+	CLIDir      string // prebuilt CLI binaries for /install.sh
+	Offline     bool   // CLI administration and OpenAPI must not start mail delivery
 }
 
 type App struct {
@@ -56,8 +58,27 @@ type App struct {
 	handler  http.Handler
 }
 
+// shareAssets loads the share build pages need. Offline administration and
+// OpenAPI generation serve no pages and may run before npm run build, so
+// they go without one unless a test supplies it.
+func shareAssets(opts Options) (*ui.Assets, error) {
+	switch {
+	case opts.ShareAssets != nil:
+		return ui.Load(opts.ShareAssets)
+	case opts.Offline:
+		return nil, nil
+	default:
+		return ui.Embedded()
+	}
+}
+
 // New opens storage and builds every component.
 func New(cfg *config.Config, log *slog.Logger, opts Options) (*App, error) {
+	// Validate the share build before opening storage or starting workers.
+	assets, err := shareAssets(opts)
+	if err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, err
 	}
@@ -148,7 +169,7 @@ func New(cfg *config.Config, log *slog.Logger, opts Options) (*App, error) {
 		cfg: cfg, log: log, db: db, Accounts: acc, Sharing: sh, API: api, Tunnels: tunnels,
 		janitor: janitor.New(sh, db, cfg.DataDir, log), notifier: webhook, mail: mailQueue,
 	}
-	a.handler = hostRouter(cfg.ContentHost(), content.New(sh, cfg, clients, log, installers).WithTunnels(tunnels), api.Handler())
+	a.handler = hostRouter(cfg.ContentHost(), content.New(sh, cfg, clients, log, installers, assets).WithTunnels(tunnels), api.Handler())
 	return a, nil
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/accounts"
 	"github.com/mrRedSun/redrop/internal/app"
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/httpapi"
 	"github.com/mrRedSun/redrop/internal/mail"
 	"github.com/mrRedSun/redrop/internal/store"
@@ -35,6 +36,7 @@ Usage:
   redrop-server mail-test --to ADDR    Send a test message and print the SMTP result
   redrop-server mail-unbounce ADDR     Let mail go to an address that permanently
                                        refused it before (works offline)
+  redrop-server check-assets           Validate the embedded share build without state
   redrop-server healthcheck            Exit 0 if the local server answers /healthz
   redrop-server version
 
@@ -63,6 +65,8 @@ func main() {
 		err = mailTest(args)
 	case "mail-unbounce":
 		err = mailUnbounce(args)
+	case "check-assets":
+		err = checkAssets()
 	case "healthcheck":
 		err = healthcheck()
 	case "version", "--version", "-v":
@@ -99,6 +103,16 @@ func dashboard() fs.FS {
 		return nil
 	}
 	return sub
+}
+
+// checkAssets validates the embedded share build. It reads no configuration
+// or state, so the image build and CI can run it anywhere.
+func checkAssets() error {
+	if _, err := ui.Embedded(); err != nil {
+		return err
+	}
+	fmt.Println("share assets: embedded build is valid")
+	return nil
 }
 
 func newApp(log *slog.Logger, offline bool) (*app.App, error) {
