@@ -1,0 +1,58 @@
+{
+  "description": "Shared Go/TS immediate-child, README, UTF-8 ordering and 200-entry paging cases. A sequence expands prefix + zero-padded index (starting at 0) + suffix, in ascending order. Expected entries are paths, with / for directories. Page start/next are entry offsets, not serialized cursors.",
+  "cases": [
+    {
+      "name": "root ordering and exact README wins",
+      "files": ["z.txt", "README.txt", "readme.md", "README.md", "src/z.go", "src/a/a.go", "docs/README.md", "é.txt", "～", "😀", "A.txt"],
+      "dir": "",
+      "entries": ["docs/", "src/", "A.txt", "README.md", "README.txt", "readme.md", "z.txt", "é.txt", "～", "😀"],
+      "readme": "README.md",
+      "pages": [{ "start": 0, "count": 10, "next": null }]
+    },
+    {
+      "name": "nested immediate children and bytewise folded README",
+      "files": ["README.md", "docs/readme.MD", "docs/ReadMe.md", "docs/README.txt", "docs/lib/README.md", "docs/lib/deep/a.go", "docs/z.txt", "docs-other/a"],
+      "dir": "docs/",
+      "entries": ["docs/lib/", "docs/README.txt", "docs/ReadMe.md", "docs/readme.MD", "docs/z.txt"],
+      "readme": "docs/ReadMe.md",
+      "pages": [{ "start": 0, "count": 5, "next": null }]
+    },
+    {
+      "name": "exact txt fallback only",
+      "files": ["README.txt", "readme.txt", "README.markdown", "child/README.md"],
+      "dir": "",
+      "entries": ["child/", "README.markdown", "README.txt", "readme.txt"],
+      "readme": "README.txt",
+      "pages": [{ "start": 0, "count": 4, "next": null }]
+    },
+    {
+      "name": "no sibling or non-ascii folded README",
+      "files": ["x/README.md", "readme.txt", "KEADME.md", "readme.md.backup"],
+      "dir": "",
+      "entries": ["x/", "readme.md.backup", "readme.txt", "KEADME.md"],
+      "readme": null,
+      "pages": [{ "start": 0, "count": 4, "next": null }]
+    },
+    {
+      "name": "empty root",
+      "files": [], "dir": "", "entries": [], "readme": null,
+      "pages": [{ "start": 0, "count": 0, "next": null }]
+    },
+    {
+      "name": "exact full page has no next",
+      "files": [{ "prefix": "f", "count": 200, "suffix": "", "width": 3 }],
+      "dir": "",
+      "entries": [{ "prefix": "f", "count": 200, "suffix": "", "width": 3 }],
+      "readme": null,
+      "pages": [{ "start": 0, "count": 200, "next": null }]
+    },
+    {
+      "name": "folders first across page boundary with final partial page",
+      "files": [{ "prefix": "a-file", "count": 205, "suffix": ".txt", "width": 3 }, { "prefix": "z-dir", "count": 205, "suffix": "/child.txt", "width": 3 }],
+      "dir": "",
+      "entries": [{ "prefix": "z-dir", "count": 205, "suffix": "/", "width": 3 }, { "prefix": "a-file", "count": 205, "suffix": ".txt", "width": 3 }],
+      "readme": null,
+      "pages": [{ "start": 0, "count": 200, "next": 200 }, { "start": 200, "count": 200, "next": 400 }, { "start": 400, "count": 10, "next": null }]
+    }
+  ]
+}

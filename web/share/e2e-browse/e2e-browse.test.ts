@@ -5,6 +5,7 @@
 // covers the real one. The controller's page has a window.fetch that fails
 // the test, so nothing here may reach the network.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { decodeTreePage } from '../browse/tree'
 import { manualTimers } from '../code/test-support'
@@ -104,6 +105,31 @@ await test('folders: immediate children, folders first, bytewise names, pages an
   assert.equal(readmeOf([file('b/readme.MD'), file('b/ReadMe.md'), file('b/README.txt')], 'b/')!.path, 'b/ReadMe.md')
   assert.equal(readmeOf([file('README.txt'), file('x/README.md')], '')!.path, 'README.txt')
   assert.equal(readmeOf(FILES, 'src/'), null)
+})
+
+type ListingName = string | { prefix: string; count: number; suffix: string; width: number }
+function expandNames(items: ListingName[]): string[] {
+  return items.flatMap(item => typeof item === 'string' ? [item] :
+    Array.from({ length: item.count }, (_, i) => item.prefix + String(i).padStart(item.width, '0') + item.suffix))
+}
+
+await test('shared Go/TS listing, README and paging vectors', () => {
+  const vectors = JSON.parse(readFileSync(new URL('../../../internal/sharing/testdata/browse-listings.json', import.meta.url), 'utf8')) as {
+    cases: Array<{ name: string; dir: string; files: ListingName[]; entries: ListingName[]; readme: string | null; pages: Array<{ start: number; count: number; next: number | null }> }>
+  }
+  for (const v of vectors.cases) {
+    const files = expandNames(v.files).map((path, i) => ({ path, size: i + 1, type: 'text/plain' }))
+    const entries = folderEntries(files, v.dir)!
+    const expected = expandNames(v.entries)
+    assert.deepEqual(entries.map(e => e.path), expected, v.name)
+    for (const p of v.pages) {
+      const got = folderPage(entries, p.start)!
+      assert.deepEqual(got.entries.map(e => e.path), expected.slice(p.start, p.start + p.count), v.name)
+      assert.equal(got.next, p.next, v.name)
+      for (const entry of got.entries) assert.equal(entry.size, entry.dir ? 0 : files.find(f => f.path === entry.path)!.size)
+    }
+    assert.equal(readmeOf(files, v.dir)?.path ?? null, v.readme, v.name)
+  }
 })
 
 await test('the local adapter answers the browse contracts from the snapshot, and nothing else', async () => {
