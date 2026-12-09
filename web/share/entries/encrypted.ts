@@ -10,6 +10,7 @@ import { createKeyStore } from '../security-core/key-store.ts'
 import { startEncryptedViewer, type EncryptedViewerOptions } from '../security-core/start.ts'
 import type { EncryptedSession } from '../security-core/viewer.ts'
 import type { QuotedFrame } from '../feedback/form.ts'
+import { browserTimers } from '../lifecycle.ts'
 import { byId, decodeVersion } from '../page-data.ts'
 import { mountPanelFeatures } from '../panel/index.ts'
 
@@ -76,8 +77,7 @@ if (frame && note) {
     guard,
     keys: createKeyStore(() => window.indexedDB),
     now: Date.now,
-    setInterval: (fn, ms) => window.setInterval(fn, ms),
-    clearInterval: id => window.clearInterval(id),
+    timers: browserTimers,
     onSession: session => showSession(frame, session),
   })
 }

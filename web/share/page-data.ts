@@ -4,18 +4,13 @@
 // they need here, and a feature whose data does not decode is not mounted, so
 // the server-rendered page stays as it is.
 
-// A version number as Go renders it: a positive decimal integer, no sign,
-// exponent or leading zero, within the safe integer range.
-const POSITIVE_INTEGER = /^[1-9][0-9]{0,15}$/
-
 // An RFC 3339 UTC time as Go's iso helper renders it.
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/
 
-export function decodeVersion(raw: string | null): number | null {
-  if (raw === null || !POSITIVE_INTEGER.test(raw)) return null
-  const value = Number(raw)
-  return Number.isSafeInteger(value) ? value : null
-}
+// A version number as Go renders it; security-core decodes the same form.
+import { decodeVersion } from './security-core/protocol.ts'
+
+export { decodeVersion }
 
 export function decodeTime(raw: string | null): Date | null {
   if (raw === null || !ISO_UTC.test(raw)) return null

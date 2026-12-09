@@ -24,11 +24,9 @@
 import { BUFFER_LIMIT, fileBinding, manifestBinding, openBytes, openStream } from './decrypt.ts'
 import { codeOf } from './errors.ts'
 import { parseManifest, resolve, type Manifest, type ManifestFile } from './manifest.ts'
+import { KEY_MESSAGE, NEED_KEY_MESSAGE, RESERVED_PREFIX, VERSION_PATH, versionURL } from './protocol.ts'
 import { imagePage, problemPage } from './worker-pages.ts'
 
-const KEY_MESSAGE = 'redrop-e2e-key'
-const NEED_KEY_MESSAGE = 'redrop-e2e-need-key'
-const VERSION_PATH = /^\/__redrop\/v\/([1-9][0-9]*)\/(.*)$/
 const KEY_WAIT_MS = 10000
 
 // Headers of the ciphertext response that every decrypted response keeps.
@@ -95,8 +93,6 @@ function httpProblem(status: number): HttpProblem {
   if (status === 429) return new HttpProblem(429, 'Too many requests. Wait a minute and reload the page.')
   return new HttpProblem(404, "This link doesn't exist, or it has expired.")
 }
-
-const objectURL = (n: number, name: string) => '/__redrop/v/' + n + '/' + name
 
 const encodePath = (p: string) => p.split('/').map(encodeURIComponent).join('/')
 
@@ -169,7 +165,7 @@ export function installWorker(scope: WorkerScope): void {
   }
 
   const fetchObject = async (n: number, name: string): Promise<Response> => {
-    const res = await scope.fetch(objectURL(n, name), { credentials: 'same-origin', cache: 'no-store', redirect: 'error' })
+    const res = await scope.fetch(versionURL(n, name), { credentials: 'same-origin', cache: 'no-store', redirect: 'error' })
     if (!res.ok) throw httpProblem(res.status)
     return res
   }
@@ -202,7 +198,7 @@ export function installWorker(scope: WorkerScope): void {
       throw new HttpProblem(404, 'Not found')
     }
     const r = resolve(m, path)
-    if (r.redirect) return Response.redirect(new URL(objectURL(n, encodePath(r.redirect)) + url.search, url).href, 301)
+    if (r.redirect) return Response.redirect(new URL(versionURL(n, encodePath(r.redirect)) + url.search, url).href, 301)
     if (!r.file) {
       throw new HttpProblem(404, r.listing
         ? 'This folder has no start page. File listings are not available for end-to-end encrypted links.'
@@ -247,10 +243,10 @@ export function installWorker(scope: WorkerScope): void {
     if (req.mode === 'navigate' && req.destination === 'document') return
     const v = VERSION_PATH.exec(url.pathname)
     if (v) {
-      e.respondWith(serve(req, url, Number(v[1]), v[2]!))
+      e.respondWith(serve(req, url, Number(v[1]), v[2]!.slice(1)))
       return
     }
-    if (url.pathname.startsWith('/__redrop/') || !e.clientId) return
+    if (url.pathname.startsWith(RESERVED_PREFIX) || !e.clientId) return
     // A root-absolute subresource (/app.css) of a page inside version N
     // resolves in version N; anything else goes to the network.
     e.respondWith(scope.clients.get(e.clientId).then(c => {

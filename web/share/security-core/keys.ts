@@ -5,8 +5,8 @@
 import { fromBase64url, toBase64url, utf8, concat, type Bytes } from './bytes.ts'
 import { E2EError } from './errors.ts'
 import { KEY_TEXT_LENGTH } from './fragment.ts'
+import { KEY_CHARS } from './protocol.ts'
 
-const KEY_CHARS = /^[A-Za-z0-9_-]+$/
 const KEY_BYTES = 32
 const KEY_CHECK_INFO = 'redrop-e2e/1 key-check\0'
 const OBJECT_INFO = 'redrop-e2e/1 object'

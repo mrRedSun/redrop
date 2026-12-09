@@ -6,9 +6,7 @@
 // differ from a full link by more than its fragment (review 33 re-check
 // B-2a); the server drops it before it builds the frame's address.
 
-export const E2E_MARK = 'redrop-e2e'
-export const VERSION_PARAM = 'redrop-version'
-const VERSION_PATH = /^\/__redrop\/v\/([1-9][0-9]*)(\/.*)$/
+import { E2E_PARAM, VERSION_PARAM, VERSION_PATH } from './protocol.ts'
 
 // The parts of a Location these functions read.
 export interface PageLocation {
@@ -18,10 +16,16 @@ export interface PageLocation {
   readonly hash: string
 }
 
+// addressOf is a location's path, query and fragment: what the address bar
+// shows of it.
+export function addressOf(loc: Pick<PageLocation, 'pathname' | 'search' | 'hash'>): string {
+  return loc.pathname + loc.search + loc.hash
+}
+
 // marked is search (with or without "?") with the live viewer's marker.
 export function marked(search: string): string {
   const query = new URLSearchParams(search)
-  query.set(E2E_MARK, '1')
+  query.set(E2E_PARAM, '1')
   return '?' + query.toString()
 }
 
@@ -39,7 +43,7 @@ export function viewerAddress(frame: PageLocation, origin: string, current: numb
   const v = frame.origin === origin ? versionPath(frame.pathname) : null
   if (!v) return null
   const version = v.version !== String(current) ? '&' + VERSION_PARAM + '=' + v.version : ''
-  return '/?' + E2E_MARK + '=1' + version + '#' + v.page + frame.search + frame.hash
+  return '/?' + E2E_PARAM + '=1' + version + '#' + v.page + frame.search + frame.hash
 }
 
 // shownLocation is the frame's location as a plain viewer would show it:

@@ -2,7 +2,8 @@
 // the address bar following the frame, and the bootstrap. The entry calls it
 // right after the guard is installed (boot.ts); the unit tests call it with
 // fake pages, so they run exactly this wiring.
-import { followFrame, type FollowedFrame, type FollowHost } from './follow.ts'
+import { viewerAddress } from './address.ts'
+import { followFrame, type FollowedFrame, type FollowHost, type IntervalTimers } from './follow.ts'
 import type { Guard } from './guard.ts'
 import type { KeyStore } from './key-store.ts'
 import { failureMessage } from './messages.ts'
@@ -17,8 +18,7 @@ export interface EncryptedViewerOptions {
   guard: Guard | null
   keys: KeyStore
   now: () => number
-  setInterval(fn: () => void, ms: number): number
-  clearInterval(id: number): void
+  timers: IntervalTimers
   onSession(session: EncryptedSession): void
 }
 
@@ -29,10 +29,10 @@ export function startEncryptedViewer(o: EncryptedViewerOptions): Promise<void> {
     followFrame(o.frame, {
       doc: o.doc,
       location: o.win.location,
-      current: page.current,
+      timers: o.timers,
+      address: frame => viewerAddress(frame, o.win.location.origin, page.current),
       replace,
-      setInterval: o.setInterval,
-      clearInterval: o.clearInterval,
+      immediate: false,
     })
   }
   return bootEncryptedViewer({

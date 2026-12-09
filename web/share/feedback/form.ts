@@ -2,7 +2,7 @@
 // redrop's panel, outside the artifact. The artifact is only read: its
 // selection (for a quote) when the panel opens, and its location (for the
 // page and version) when the form is sent.
-import { addressFor, currentAddress, frameVersion, type FrameLocation } from '../frame/address.ts'
+import { addressFor, addressOf, frameVersion, type PageLocation } from '../frame/address.ts'
 import { Scope, type Dispose, type Timers } from '../lifecycle.ts'
 import { decodeVersion, type FeedbackPageData } from '../page-data.ts'
 import type { PanelToggle } from '../panel/popover.ts'
@@ -11,7 +11,7 @@ import { quoteOf, type Selectable, type Skippable } from './quote.ts'
 
 // The artifact frame, read-only. Reads throw for another origin.
 export interface QuotedFrame {
-  readonly contentWindow: (Selectable & { readonly location: FrameLocation }) | null
+  readonly contentWindow: (Selectable & { readonly location: PageLocation }) | null
 }
 
 export interface FeedbackOptions {
@@ -20,7 +20,7 @@ export interface FeedbackOptions {
   panelElement: Skippable | null // selections inside the panel are never quotes
   frame: QuotedFrame | null // the viewer's artifact frame; null on the file page
   win: Selectable // this page's window, quoted when there is no frame
-  location: FrameLocation // this page's address
+  location: PageLocation // this page's address
   // page maps a redrop-owned view (the code browser) back to the artifact
   // page it shows; without it the address bar is the page.
   page?: () => string
@@ -84,7 +84,7 @@ export function mountFeedback(options: FeedbackOptions): Dispose {
       }
     }
     const version = decodeVersion(data.form.getAttribute('data-version')) ?? data.version
-    return { page: options.page?.() ?? currentAddress(location), version }
+    return { page: options.page?.() ?? addressOf(location), version }
   }
 
   const submit = async () => {

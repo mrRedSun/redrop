@@ -22,19 +22,10 @@ import { hasEncodedFragment, queryKeyAttempt, splitFragment } from './fragment.t
 import { INTAKE_KEY, type KeyStore } from './key-store.ts'
 import { parseManifest, type Manifest } from './manifest.ts'
 import { marked } from './address.ts'
+import { KEY_MESSAGE, NEED_KEY_MESSAGE, VERSIONS_PATH, WORKER_URL, versionURL } from './protocol.ts'
 import type { FailureCode } from './messages.ts'
 import type { Guard } from './guard.ts'
 import type { EncryptedPage } from './page.ts'
-
-// The worker's stable registration (DESIGN.md "Viewing"). Changing the URL or
-// scope would strand workers already registered in visitors' browsers.
-export const WORKER_URL = '/__redrop/e2e-sw.js'
-export const WORKER_SCOPE = '/__redrop/v/'
-
-// Messages between the viewer and the worker. Their shapes are a contract
-// with workers and viewers of other releases (upgrades and rollbacks).
-export const KEY_MESSAGE = 'redrop-e2e-key' // viewer → worker: {type, key, artifact}
-export const NEED_KEY_MESSAGE = 'redrop-e2e-need-key' // worker → viewer: {type}
 
 export interface WorkerLike {
   readonly state?: string
@@ -146,58 +137,80 @@ function activeWorker(reg: RegistrationLike): Promise<WorkerLike> {
   })
 }
 
-// bootEncryptedViewer runs the bootstrap. It settles once the frame is set
-// or a failure was reported.
+// bootEncryptedViewer runs the bootstrap: it refuses every key attempt the
+// viewer must not act on, then opens the page. It settles once the frame is
+// set or a failure was reported.
 export async function bootEncryptedViewer(o: ViewerOptions): Promise<void> {
-  const { win, guard, replace } = o
-  const loc = win.location
+  const loc = o.win.location
+  // The viewer never changes the fragment with an event (replaceState fires
+  // none), so a hashchange is the visitor's: a pasted link or an edited page.
+  // Start over with it. Until the frame exists that is safe, since nothing
+  // but the viewer runs here; once it exists the guard refuses the change.
+  o.win.addEventListener('hashchange', () => loc.reload())
+  const admitted = refuseKeyAttempts(o)
+  if (admitted) await open(o, admitted.guard, admitted.rest)
+}
+
+// refuseKeyAttempts reports a failure and returns null for an address the
+// viewer must not open: any key attempt, or no guard. Each refusal takes the
+// fragment off the address bar first. Otherwise it leaves the live viewer at
+// its marked address and returns the guard and the fragment's page part.
+function refuseKeyAttempts(o: ViewerOptions): { guard: Guard; rest: string } | null {
+  const { guard, replace } = o
+  const loc = o.win.location
   // Any fragment that could hold a key is a key attempt: a good key, or a
   // damaged one whose text must go nowhere (review 33 re-check B-2b').
   const parts = splitFragment(loc.hash.slice(1))
   const rest = parts.rest
   // The address without the key, at the live viewer's marked URL.
   const clean = loc.pathname + marked(loc.search) + (rest ? '#' + rest : '')
-  const report = (code: FailureCode) => o.onFailure({ code })
-
-  // The viewer never changes the fragment with an event (replaceState fires
-  // none), so a hashchange is the visitor's: a pasted link or an edited page.
-  // Start over with it. Until the frame exists that is safe, since nothing
-  // but the viewer runs here; once it exists the guard refuses the change.
-  win.addEventListener('hashchange', () => loc.reload())
+  const refuse = (code: FailureCode) => {
+    o.onFailure({ code })
+    return null
+  }
 
   if (hasEncodedFragment(loc.pathname)) {
     // The link's # became %23: its key is in the path. The server answers
     // these itself; this is the viewer's own refusal.
     replace('/' + marked(''))
-    return report('path')
+    return refuse('path')
   }
   if (queryKeyAttempt(loc.search.slice(1))) {
     // The link's # became ?: its key is in the query, which the frame's
     // address would carry (B-2b″). Refused before any key is used.
     replace(loc.pathname + marked(''))
-    return report('query')
+    return refuse('query')
   }
   if (parts.damaged) {
     // No part of a damaged attempt goes anywhere, and a key stored on an
     // earlier visit doesn't open the page through it.
     replace(clean)
-    return report('key')
+    return refuse('key')
   }
   if (!guard) {
     // Without the guard an open page could later see a full link opened in
     // this tab: open nothing (fail closed).
     replace(clean)
-    return report('browser')
+    return refuse('browser')
   }
   if (parts.key) {
     // Key text on this origin is never a link redrop gives out (links point
     // at the app origin's intake page). It goes nowhere, not even into the
     // key store.
     replace(clean)
-    return report('key')
+    return refuse('key')
   }
   // The live viewer is always at its marked address before a frame exists.
   if (loc.search !== marked(loc.search)) replace(clean)
+  return { guard, rest }
+}
+
+// open checks the page data and the browser, adopts or finds the key,
+// decrypts the manifest, starts the worker, arms the guard and, last, points
+// the frame at the version space.
+async function open(o: ViewerOptions, guard: Guard, rest: string): Promise<void> {
+  const { win } = o
+  const report = (code: FailureCode) => o.onFailure({ code })
   const page = o.page
   if (!page) return report('page')
   const secure = win.isSecureContext && !!win.crypto && !!win.crypto.subtle && !!win.navigator.serviceWorker
@@ -207,12 +220,12 @@ export async function bootEncryptedViewer(o: ViewerOptions): Promise<void> {
   // The frame's first page: a page in the fragment, else this path with the
   // artifact's own fragment.
   const target = rest.charAt(0) === '/'
-    ? '/__redrop/v/' + page.version + rest
+    ? versionURL(page.version, rest.slice(1))
     : page.frameSrc + (rest ? '#' + rest : '')
 
   let key: CryptoKey | null = null
   const object = async (name: string): Promise<Uint8Array> => {
-    const res = await win.fetch('/__redrop/v/' + page.version + '/' + name, { credentials: 'same-origin', cache: 'no-store' })
+    const res = await win.fetch(versionURL(page.version, name), { credentials: 'same-origin', cache: 'no-store' })
     if (!res.ok) throw httpFailure(res.status)
     return new Uint8Array(await res.arrayBuffer())
   }
@@ -244,7 +257,7 @@ export async function bootEncryptedViewer(o: ViewerOptions): Promise<void> {
     container.startMessages()
     let reg: RegistrationLike
     try {
-      reg = await container.register(WORKER_URL, { scope: WORKER_SCOPE, updateViaCache: 'none' })
+      reg = await container.register(WORKER_URL, { scope: VERSIONS_PATH, updateViaCache: 'none' })
     } catch {
       throw fail('worker')
     }
