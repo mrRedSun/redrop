@@ -185,12 +185,19 @@ func extensionType(file string) string {
 	return typeScript
 }
 
+// Response types of the build's files, shared with the stable-URL scripts and
+// stylesheets that content serves outside the manifest.
+const (
+	MIMEJavaScript = "text/javascript; charset=utf-8"
+	MIMEStylesheet = "text/css; charset=utf-8"
+)
+
 // mimeType is the response type of a validated asset.
 func mimeType(t string) string {
 	if t == typeStyle {
-		return "text/css; charset=utf-8"
+		return MIMEStylesheet
 	}
-	return "text/javascript; charset=utf-8"
+	return MIMEJavaScript
 }
 
 // workerEdges are the module imports a worker may load: static and lazy,

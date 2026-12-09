@@ -54,6 +54,7 @@ type Assets struct {
 	manifest manifest
 	files    map[string]asset  // keyed by exact URL path, never a filesystem path
 	security map[string]Script // keyed by security script name (security.go)
+	entries  map[string]Entry  // keyed by entry name, computed once at Load
 }
 
 // Embedded loads the build compiled into the binary. A checkout that has not
@@ -88,7 +89,7 @@ func Load(root fs.FS) (*Assets, error) {
 	if err != nil {
 		return nil, fmt.Errorf("share assets: %w", err)
 	}
-	return &Assets{manifest: m, files: files, security: security}, nil
+	return &Assets{manifest: m, files: files, security: security, entries: m.entries()}, nil
 }
 
 // readAssets reads every listed file, and only those, under size limits.
@@ -107,11 +108,10 @@ func readAssets(root fs.FS, m manifest) (map[string]asset, error) {
 		if total > maxBuildBytes {
 			return nil, fmt.Errorf("build exceeds %d bytes", maxBuildBytes)
 		}
-		sum := sha256.Sum256(body)
 		files[assetURL(file)] = asset{
 			body:    body,
 			mime:    mimeType(r.Type),
-			etag:    `"` + hex.EncodeToString(sum[:]) + `"`,
+			etag:    etagOf(body),
 			worker:  r.Type == typeWorker,
 			imports: workerImports(m, file, r),
 		}
@@ -153,13 +153,19 @@ func readBounded(root fs.FS, name string, limit int64) ([]byte, error) {
 	return b, nil
 }
 
+// etagOf is the strong validator of a file's bytes: its quoted SHA-256.
+func etagOf(body []byte) string {
+	sum := sha256.Sum256(body)
+	return `"` + hex.EncodeToString(sum[:]) + `"`
+}
+
 // assetURL maps a validated manifest filename ("assets/x-hash.js") to its
 // URL path. The filename pattern guarantees the result needs no escaping.
 func assetURL(file string) string { return Prefix + file[len("assets/"):] }
 
 // Entry is what one page needs from the build, as URL paths on its origin.
 // Script and CSS are the HTML tags; Scripts, Styles and Workers are the
-// page's complete policy, lazy chunks included. All lists are sorted copies.
+// page's complete policy, lazy chunks included. All lists are sorted.
 type Entry struct {
 	Script  string   // the entry module
 	CSS     []string // stylesheets loaded with the entry
@@ -188,27 +194,43 @@ func (a *Assets) Stylesheet(path string) (body []byte, etag string, ok bool) {
 	return f.body, f.etag, true
 }
 
-// Entry returns the named entry's tags and policy sources. Entry names are
-// compile-time constants, so an unknown name is a programming error.
+// Entry returns the named entry's tags and policy sources, as copies the
+// caller may keep or modify. Entry names are compile-time constants, so an
+// unknown name is a programming error.
 func (a *Assets) Entry(name string) Entry {
-	file, ok := a.manifest.Entries[name]
+	e, ok := a.entries[name]
 	if !ok {
 		panic("share assets: unknown entry " + name)
 	}
+	e.CSS, e.Scripts, e.Styles, e.Workers = slices.Clone(e.CSS), slices.Clone(e.Scripts), slices.Clone(e.Styles), slices.Clone(e.Workers)
+	return e
+}
+
+// entries computes every entry once, so a page render walks nothing.
+func (m manifest) entries() map[string]Entry {
+	out := make(map[string]Entry, len(m.Entries))
+	for name, file := range m.Entries {
+		out[name] = m.entry(file)
+	}
+	return out
+}
+
+// entry walks one entry chunk's dependencies into its tags and policy sources.
+func (m manifest) entry(file string) Entry {
 	e := Entry{Script: assetURL(file)}
-	a.manifest.walk(file, eagerEdges, func(file string, r record) bool {
+	m.walk(file, eagerEdges, func(file string, r record) bool {
 		if r.Type == typeStyle {
 			e.CSS = append(e.CSS, assetURL(file))
 		}
 		return true
 	})
-	a.manifest.walk(file, allEdges, func(file string, r record) bool {
+	m.walk(file, allEdges, func(file string, r record) bool {
 		switch r.Type {
 		case typeWorker:
 			// A worker's imports are never the document's scripts: its
 			// static module graph is worker-src, and its lazy chunks are
 			// limited by its own response policy.
-			a.manifest.walk(file, staticEdges, func(dep string, _ record) bool {
+			m.walk(file, staticEdges, func(dep string, _ record) bool {
 				e.Workers = append(e.Workers, assetURL(dep))
 				return true
 			})

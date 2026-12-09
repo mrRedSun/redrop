@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io/fs"
 )
@@ -38,8 +36,7 @@ func readSecurity(root fs.FS) (map[string]Script, error) {
 		if len(body) == 0 {
 			return nil, fmt.Errorf("security script %s is empty", name)
 		}
-		sum := sha256.Sum256(body)
-		out[name] = Script{Body: body, ETag: `"` + hex.EncodeToString(sum[:]) + `"`}
+		out[name] = Script{Body: body, ETag: etagOf(body)}
 	}
 	return out, nil
 }
