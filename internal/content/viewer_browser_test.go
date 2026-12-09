@@ -30,6 +30,7 @@ type viewerFixture struct {
 	*fixture
 	slugs  map[string]string // artifact ID to slug
 	intake *Intake           // the app origin's key intake, on the control host
+	app    http.Handler      // the rest of the app origin, if a script needs it
 }
 
 const (
@@ -118,6 +119,10 @@ func (f *viewerFixture) control(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(comments)
 		return
 	default:
+		if f.app != nil && !strings.HasPrefix(r.URL.Path, "/control/") {
+			f.app.ServeHTTP(w, r)
+			return
+		}
 		http.NotFound(w, r)
 		return
 	}
@@ -147,7 +152,7 @@ func TestPagesBrowser(t *testing.T) {
 // browser script (scripts/run.mjs NAME) against it.
 func runViewerFixture(t *testing.T, name string) {
 	requireBrowserGates(t)
-	runBrowserScript(t, name, jsonArg(t, startViewerFixture(t)), 5*time.Minute)
+	runBrowserScript(t, name, jsonArg(t, startViewerFixture(t, nil)), 5*time.Minute)
 }
 
 // siteFiles are version n of the "site" artifact.
@@ -157,14 +162,15 @@ func siteFiles(n int) map[string]string {
 
 // startViewerFixture serves the fixture until the test ends and returns what
 // the browser scripts need: artifact URLs, stored-byte hashes and the control
-// URL, which is also the app origin.
-func startViewerFixture(t *testing.T) map[string]any {
+// URL, which is also the app origin. app, if not nil, answers the app
+// origin's other paths.
+func startViewerFixture(t *testing.T, app http.Handler) map[string]any {
 	assets, err := ui.Embedded()
 	if err != nil {
 		t.Fatal(err)
 	}
 	listener, port := listenLoopback(t)
-	f := &viewerFixture{fixture: newFixture(t, assets, loopbackHosts(port)), slugs: map[string]string{}}
+	f := &viewerFixture{fixture: newFixture(t, assets, loopbackHosts(port)), slugs: map[string]string{}, app: app}
 	if f.intake, err = NewIntake(f.cfg, assets); err != nil {
 		t.Fatal(err)
 	}

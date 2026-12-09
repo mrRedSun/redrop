@@ -30,7 +30,8 @@ function blockStorage() {
 
 // The entry, its stylesheet and its lazy chunk all load under the policy,
 // through keyboard and touch, with no violation and no horizontal overflow.
-async function enhancementUnderCSP(browser, base, engine) {
+async function enhancementUnderCSP(browser, apex, engine) {
+  const base = new URL(apex).origin
   const context = await localContext(browser, sameOrigin(base), { colorScheme: 'light', viewport: { width: 320, height: 800 }, hasTouch: true })
   try {
     await context.addInitScript(blockStorage)
@@ -41,7 +42,7 @@ async function enhancementUnderCSP(browser, base, engine) {
     page.on('response', response => {
       if (new URL(response.url()).pathname.startsWith(PREFIX)) assets.push(response)
     })
-    const response = await page.goto(base + '/fixtures/apex')
+    const response = await page.goto(apex)
     assertExactPolicy(response.headers()['content-security-policy'], base)
     const button = page.locator('[data-share-theme]')
     await expect(button).toBeVisible()
@@ -79,7 +80,8 @@ async function coldLoadSizes(responses) {
 
 // Only exact manifest paths answer. Everything else is the uniform 404:
 // no redirect, directory listing, decoded alias or fallback file.
-async function exactLookup(browser, base) {
+async function exactLookup(browser, apex) {
+  const base = new URL(apex).origin
   const context = await localContext(browser, sameOrigin(base))
   try {
     const entry = manifest.entries.page.slice('assets/'.length)
@@ -95,35 +97,38 @@ async function exactLookup(browser, base) {
 }
 
 // Without JavaScript the server page is complete and the control stays hidden.
-async function withoutJS(browser, base) {
+async function withoutJS(browser, apex) {
+  const base = new URL(apex).origin
   const context = await localContext(browser, sameOrigin(base), { javaScriptEnabled: false })
   try {
     const page = await context.newPage()
-    await page.goto(base + '/fixtures/apex')
+    await page.goto(apex)
     await expect(page.locator('h1')).toHaveText('redrop')
     await expect(page.locator('[data-share-theme]')).toBeHidden()
   } finally { await context.close() }
 }
 
 // A failed lazy chunk leaves the server page usable.
-async function failedChunk(browser, base) {
+async function failedChunk(browser, apex) {
+  const base = new URL(apex).origin
   const lazy = manifest.assets[manifest.entries.page].dynamicImports[0]
   assert.ok(lazy, 'the build has a lazy chunk to fail')
   const context = await localContext(browser, sameOrigin(base))
   try {
     await context.route('**' + assetURL(lazy), route => route.abort())
     const page = await context.newPage()
-    await page.goto(base + '/fixtures/apex')
+    await page.goto(apex)
     await page.locator('[data-share-theme]').click()
     await expect(page.locator('[data-share-theme]')).toBeHidden()
     await expect(page.locator('h1')).toHaveText('redrop')
   } finally { await context.close() }
 }
 
-export async function shareGates(browser, base, engine) {
-  const sizes = await enhancementUnderCSP(browser, base, engine)
-  await exactLookup(browser, base)
-  await withoutJS(browser, base)
-  await failedChunk(browser, base)
+// shareGates runs every gate against apex, the content origin's apex page.
+export async function shareGates(browser, apex, engine) {
+  const sizes = await enhancementUnderCSP(browser, apex, engine)
+  await exactLookup(browser, apex)
+  await withoutJS(browser, apex)
+  await failedChunk(browser, apex)
   console.log(`${engine}: exact CSP and lookup, lazy chunk, storage, keyboard/touch, no-JS and failed chunk passed; cold gzip JS ${sizes.script} CSS ${sizes.style}`)
 }

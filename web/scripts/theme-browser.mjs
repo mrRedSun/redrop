@@ -1,16 +1,24 @@
-// Light/dark, JS/no-JS screenshots of the dashboard and Go-rendered pages,
-// with the real embedded assets and production CSP.
+// Light/dark, JS/no-JS screenshots of the dashboard's login and the pages the
+// production content handler serves for TestThemeBrowser's fixture, with the
+// real embedded assets and CSP.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { expect } from '@playwright/test'
-import { localContext, sameOrigin, watchCSP } from './browser-harness.mjs'
+import { fixtureHosts, localContext, watchCSP } from './browser-harness.mjs'
 import { cssColor } from './gen-tokens.mjs'
 
 const tokens = JSON.parse(await readFile(new URL('../design/tokens.json', import.meta.url), 'utf8'))
 const FIXTURES = ['login', 'gate', 'text', 'image', 'audio', 'frame']
 const WIDTHS = [1280, 320]
 const NARROW_SKIPPED = ['login', 'frame']
+
+// The URL of each fixture: the login on the app (control) origin, the others
+// published artifacts on their own hosts.
+function fixtureURL(urls, name) {
+  const artifact = { gate: 'gated', frame: 'site' }[name] ?? name
+  return name === 'login' ? urls.control + '/login' : urls[artifact]
+}
 
 // The surface whose background shows the card or panel token.
 function surfaceOf(name, js) {
@@ -66,11 +74,11 @@ async function assertTheme(page, name, theme, js, width) {
 
 // screenshots writes one PNG per fixture, theme, JS setting and width, and
 // returns their summary. Pages must report no CSP violation.
-export async function screenshots(browser, base, output) {
+export async function screenshots(browser, urls, output) {
   const summary = []
   for (const theme of ['light', 'dark']) {
     for (const js of [true, false]) {
-      const context = await localContext(browser, sameOrigin(base), { colorScheme: theme, javaScriptEnabled: js })
+      const context = await localContext(browser, fixtureHosts(urls.control), { colorScheme: theme, javaScriptEnabled: js })
       try {
         const page = await context.newPage()
         const violations = watchCSP(page)
@@ -78,7 +86,7 @@ export async function screenshots(browser, base, output) {
           for (const name of FIXTURES) {
             if (width === 320 && NARROW_SKIPPED.includes(name)) continue
             await page.setViewportSize({ width, height: 800 })
-            await page.goto(base + (name === 'login' ? '/login' : `/fixtures/${name}`), { waitUntil: 'load' })
+            await page.goto(fixtureURL(urls, name), { waitUntil: 'load' })
             await exercise(page, name, js, width)
             const foreground = await assertTheme(page, name, theme, js, width)
             const file = `${name}-${theme}-${js ? 'js' : 'no-js'}-${width}.png`

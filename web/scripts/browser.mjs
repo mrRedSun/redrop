@@ -1,5 +1,7 @@
-// Browser gates: node scripts/run.mjs browser BASE OUTPUT. The Go test
-// TestThemeBrowser starts BASE on disposable state and runs this. Chromium
+// Browser gates: node scripts/run.mjs browser FIXTURE OUTPUT. The Go test
+// TestThemeBrowser starts the production content handler on disposable state
+// (the fixture TestViewerBrowser uses, plus the dashboard on the app origin)
+// and passes FIXTURE. Chromium
 // runs the screenshots and share gates; Firefox and WebKit run the share
 // gates. REDROP_BROWSERS selects engines, e.g. "chromium".
 import assert from 'node:assert/strict'
@@ -10,8 +12,9 @@ import { launchOptions } from './browser-launch.ts'
 import { shareGates } from './share-browser.mjs'
 import { screenshots } from './theme-browser.mjs'
 
-const [base, output] = process.argv.slice(3)
-assert.match(base ?? '', /^http:\/\/127\.0\.0\.1:\d+$/, 'BASE must be a local fixture server')
+const [raw, output] = process.argv.slice(3)
+const { urls } = JSON.parse(raw ?? '{}')
+assert.match(urls?.control ?? '', /^http:\/\/127\.0\.0\.1:\d+$/, 'the control URL must be the local fixture server')
 assert.ok(output, 'OUTPUT directory is required')
 await mkdir(output, { recursive: true })
 
@@ -21,8 +24,8 @@ for (const engine of (process.env.REDROP_BROWSERS || 'chromium,firefox,webkit').
   assert.ok(engines[engine], `unknown browser ${engine}`)
   const browser = await engines[engine].launch(launchOptions(engine))
   try {
-    if (engine === 'chromium') summary = await screenshots(browser, base, output)
-    await shareGates(browser, base, engine)
+    if (engine === 'chromium') summary = await screenshots(browser, urls, output)
+    await shareGates(browser, urls.apex, engine)
   } finally { await browser.close() }
 }
 await writeFile(path.join(output, 'screenshots.json'), JSON.stringify(summary, null, 2) + '\n')
