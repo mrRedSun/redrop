@@ -1603,6 +1603,8 @@ and `TestE2EBrowseGate` (routes, misses, policy, gates, versions), and
 `TestE2EBrowser`, which browses in every engine that opens the page and
 checks that no browser request or console line, and no request or log line
 the server receives, holds a browsed name, source text or the key.
+`scripts/e2e.sh` checks the deployed route, policy and misses, and that
+`redrop set --browse-files` reaches an encrypted link's pages.
 
 ### What still works
 
