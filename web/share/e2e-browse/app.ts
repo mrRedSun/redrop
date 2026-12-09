@@ -106,6 +106,8 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
     scope.dispose()
     root?.remove()
     root = null
+    // The tab's title names the view's file or folder: drop it too.
+    doc.title = page.title
     if (code) o.onFailure(code)
   }
 
@@ -145,9 +147,12 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
       text, slot: { slot, images: new Set() }, inline: () => inline, replaces, version: snapshot.version, namespace,
       worker: page.markdown, win, timers: o.timers, fetch: local.fetch, signal, say,
     }).then(shown => {
-      // Local links leave the renderer as plaintext browse URLs; they become
-      // this page's fragment routes before anyone can follow them.
-      if (shown && !signal.aborted) localizeLinks(slot, href)
+      // Local links leave the renderer as plaintext browse URLs, whose path
+      // a click would send to the server. They become this page's fragment
+      // routes in the same microtask checkpoint as the insertion, before any
+      // input task can follow one, and unconditionally: a view being torn
+      // down stays clickable until it is removed.
+      if (shown) localizeLinks(slot, href)
     })
   }
 

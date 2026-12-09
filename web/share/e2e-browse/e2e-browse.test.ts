@@ -288,8 +288,10 @@ await test('revoked access and closing drop every view', async () => {
     await tampered.settle()
     assert.match(tampered.main.querySelector('.rd-doc')!.textContent!, /failed its integrity check/)
     assert.equal(tampered.main.querySelector('.rd-line'), null, 'nothing of a tampered file is shown')
+    assert.equal(tampered.main.ownerDocument.title, 'main.go')
     tampered.browser.close()
     assert.equal(tampered.main.querySelector('.rd-e2e-view'), null)
+    assert.equal(tampered.main.ownerDocument.title, 'Site', 'the tab title names no file once closed')
     // A link the page drew does nothing once it is closed.
     assert.deepEqual(tampered.failures, [])
   } finally {
