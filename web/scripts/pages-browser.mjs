@@ -10,7 +10,7 @@ import path from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
 import { fixtureContext, watchCSP } from './browser-harness.mjs'
-import { assetURL, closure, manifest, workerClosure } from './share-build.mjs'
+import { assetURL, filesOf, manifest, workerSources } from './share-build.mjs'
 
 const [raw, output] = process.argv.slice(3)
 const fixture = JSON.parse(raw ?? '{}')
@@ -31,7 +31,7 @@ const views = async id => (await control('views?id=' + id, 'GET')).views
 const origin = url => url.replace(/\/$/, '')
 const app = urls.control
 const port = new URL(app).port
-const files = (entry, type) => [...closure(manifest.entries[entry], true)].filter(f => manifest.assets[f].type === type).map(assetURL).sort()
+const files = (entry, type) => filesOf(manifest.entries[entry], type, true).map(assetURL).sort()
 const on = (host, paths) => paths.map(p => host + p).join(' ')
 const policy = (...parts) => ["default-src 'none'", ...parts].join('; ')
 const entry = (host, name) => [`script-src ${on(host, files(name, 'script'))}`, `style-src ${on(host, files(name, 'style'))}`]
@@ -43,8 +43,7 @@ const noForms = ["form-action 'none'", "base-uri 'none'"]
 // their static imports, and connections to the two preview prefixes and,
 // with feedback on, the feedback endpoint. Never 'unsafe-inline'.
 const code = origin(urls.code)
-const workerSources = [...new Set(Object.values(manifest.workers).flatMap(w => [...workerClosure(w, false)]))].map(assetURL).sort()
-const browseCSP = policy(...entry(code, 'browse'), "img-src 'self'", `worker-src ${on(code, workerSources)}`,
+const browseCSP = policy(...entry(code, 'browse'), "img-src 'self'", `worker-src ${on(code, workerSources().map(assetURL))}`,
   `connect-src ${code}/__redrop/browse/ ${code}/__redrop/source/ ${code}/__redrop/feedback`, ...noForms, embedded)
 assert.equal(files('browse', 'style').length, 1, 'one browse stylesheet')
 

@@ -8,7 +8,8 @@ import path from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
 import { recordViolationEvents, watchCSP } from './browser-harness.mjs'
-import { assetURL, closure, manifest, workerClosure } from './share-build.mjs'
+import { PATHS } from '../share/contract.gen.ts'
+import { assetURL, filesOf, manifest, workerClosure, workerSources } from './share-build.mjs'
 
 const [raw, output] = process.argv.slice(3)
 const fixture = JSON.parse(raw ?? '{}')
@@ -55,7 +56,7 @@ async function noViolations(page, violations, label) {
 }
 
 const workerURL = name => assetURL(manifest.workers[name])
-const fileURL = (p, query = '') => `${origin}/__redrop/browse/${p}${query}`
+const fileURL = (p, query = '') => `${origin}${PATHS.browse}${p}${query}`
 
 // ---- the file view: CSP, workers, highlighting, selection, copy, more lines ----
 async function fileGate(browser) {
@@ -70,16 +71,15 @@ async function fileGate(browser) {
     const response = await page.goto(fileURL('src/main.go', '#L3-L5'))
     const csp = response.headers()['content-security-policy']
     // The code profile: the browse entry's exact closure, and exactly its two workers.
-    const scripts = [...closure(manifest.entries.browse, true)].filter(f => manifest.assets[f].type === 'script').map(f => origin + assetURL(f))
+    const scripts = filesOf(manifest.entries.browse, 'script', true).map(f => origin + assetURL(f))
     assert.deepEqual(directive(csp, 'script-src').sort(), scripts.sort(), 'script-src is the browse closure')
     // worker-src: exactly the two workers and their static imports, which a
     // browser fetches as worker requests under this page's policy.
-    const workerSources = [...new Set(Object.values(manifest.workers).flatMap(w => [...workerClosure(w, false)]))].map(f => origin + assetURL(f))
-    assert.deepEqual(directive(csp, 'worker-src').sort(), workerSources.sort(), 'worker-src is exactly the workers and their static imports')
+    assert.deepEqual(directive(csp, 'worker-src').sort(), workerSources().map(f => origin + assetURL(f)).sort(), 'worker-src is exactly the workers and their static imports')
     assert.doesNotMatch(csp, /unsafe-|strict-dynamic|blob:|\*|'sha|'nonce/)
     assert.ok(!directive(csp, 'script-src').some(s => s === "'self'"))
     // One build stylesheet, no inline style allowance (the strict profile).
-    const styles = [...closure(manifest.entries.browse, false)].filter(f => manifest.assets[f].type === 'style').map(f => origin + assetURL(f))
+    const styles = filesOf(manifest.entries.browse, 'style', false).map(f => origin + assetURL(f))
     assert.equal(styles.length, 1, 'the browse page has one stylesheet')
     assert.deepEqual(directive(csp, 'style-src'), styles, 'style-src is the browse stylesheet')
     // The worker runs under its own policy, which lists exactly its imports.

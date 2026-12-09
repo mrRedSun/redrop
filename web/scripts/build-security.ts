@@ -12,14 +12,16 @@
 import path from 'node:path'
 import { rmSync } from 'node:fs'
 import { build, type Plugin } from 'vite'
+import { SECURITY_SCRIPTS as NAMES } from '../share/contract.gen.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 const outDir = path.resolve(root, '../internal/content/ui/dist/security')
 
-export const SECURITY_SCRIPTS: Record<string, string> = {
-  'e2e-sw': 'share/entries/e2e-worker.ts',
-  'e2e-intake': 'share/entries/e2e-intake.ts',
-  'e2e-helper': 'share/entries/e2e-helper.ts',
+// Each security script's output file name (design/share-contract.json) and entry.
+export const SECURITY_SCRIPTS: Readonly<Record<string, string>> = {
+  [NAMES.worker]: 'share/entries/e2e-worker.ts',
+  [NAMES.intake]: 'share/entries/e2e-intake.ts',
+  [NAMES.helper]: 'share/entries/e2e-helper.ts',
 }
 
 // assertSecurityModules rejects any module outside security-core: no UI,
@@ -60,7 +62,7 @@ export async function buildSecurity(): Promise<void> {
         target: 'es2022',
         rollupOptions: {
           input: path.resolve(root, entry),
-          output: { format: 'iife', entryFileNames: `${name}.js` },
+          output: { format: 'iife', entryFileNames: name },
         },
       },
     })

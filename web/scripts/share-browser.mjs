@@ -4,18 +4,17 @@ import assert from 'node:assert/strict'
 import { gzipSync } from 'node:zlib'
 import { expect } from '@playwright/test'
 import { directive, localContext, recordViolationEvents, watchCSP } from './browser-harness.mjs'
-import { ASSET_PREFIX as PREFIX, BUDGET, assetURL, closure, manifest } from './share-build.mjs'
+import { ASSET_PREFIX as PREFIX, BUDGET, assetURL, closure, filesOf, manifest } from './share-build.mjs'
 
 // The apex loads the page entry: its closure, lazy chunks included, is the
 // exact policy and the complete cold load.
 const apexFiles = closure(manifest.entries.page, true)
-const filesOfType = type => [...apexFiles].filter(file => manifest.assets[file].type === type)
 
 // The apex policy lists exactly the page entry's files, each as one full URL.
 function assertExactPolicy(csp, base) {
   assert.match(csp, /^default-src 'none';/)
-  const scripts = filesOfType('script').map(file => base + assetURL(file))
-  const styles = filesOfType('style').map(file => base + assetURL(file))
+  const scripts = filesOf(manifest.entries.page, 'script', true).map(file => base + assetURL(file))
+  const styles = filesOf(manifest.entries.page, 'style', true).map(file => base + assetURL(file))
   assert.deepEqual(directive(csp, 'script-src').sort(), scripts.sort(), 'script-src is the exact manifest closure')
   assert.deepEqual(directive(csp, 'style-src').sort(), styles.sort(), 'style-src is the exact manifest closure')
   assert.equal(directive(csp, 'worker-src'), undefined, 'no worker is built yet')

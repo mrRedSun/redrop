@@ -10,7 +10,7 @@ import path from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
 import { directive, fixtureContext, watchCSP } from './browser-harness.mjs'
-import { assetURL, closure, manifest } from './share-build.mjs'
+import { assetURL, filesOf, lazyFiles, manifest } from './share-build.mjs'
 
 const [raw, output] = process.argv.slice(3)
 const fixture = JSON.parse(raw ?? '{}')
@@ -32,8 +32,7 @@ const views = async id => (await control('views?id=' + id, 'GET')).views
 // The policy lists exactly the entry's manifest closure on the artifact
 // origin, and the legacy viewer script nowhere.
 function assertEntryPolicy(csp, entry, origin) {
-  const files = [...closure(manifest.entries[entry], true)]
-  const scripts = files.filter(f => manifest.assets[f].type === 'script').map(f => origin + assetURL(f))
+  const scripts = filesOf(manifest.entries[entry], 'script', true).map(f => origin + assetURL(f))
   assert.deepEqual(directive(csp, 'script-src').sort(), scripts.sort(), `${entry} script-src is its exact closure`)
   assert.doesNotMatch(csp, /viewer\.js|unsafe-eval|strict-dynamic|blob:|\*/)
   assert.doesNotMatch(directive(csp, 'script-src').join(' '), /unsafe-inline|'self'/)
@@ -183,8 +182,7 @@ async function nativeFallback(browser) {
     try {
       // The lazy closure is the media chunk and the shared chunks it imports
       // (the icon builder); failing the media chunk itself fails the player.
-      const lazy = [...closure(manifest.entries.file, true)].filter(f => !closure(manifest.entries.file, false).has(f))
-      const media = lazy.filter(f => /^assets\/media-/.test(f))
+      const media = lazyFiles(manifest.entries.file).filter(f => /^assets\/media-/.test(f))
       if (mode === 'failed media chunk') {
         assert.equal(media.length, 1, 'one lazy media chunk')
         await ctx.route('**' + assetURL(media[0]), route => route.abort())
