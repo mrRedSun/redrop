@@ -74,10 +74,6 @@ func checkE2EContent(c Content) error {
 
 var errE2ESPA = apperr.Invalid("SPA fallback is not available for end-to-end encrypted artifacts")
 
-// errE2EBrowse refuses browse_files for an artifact whose file names the
-// server never sees.
-var errE2EBrowse = apperr.Invalid("browsing files is not available for end-to-end encrypted artifacts")
-
 // checkE2ETarget keeps every version of a on one side: plaintext can't be
 // uploaded or published for an end-to-end artifact, nor the reverse.
 func checkE2ETarget(a *store.Artifact, encrypted bool) error {

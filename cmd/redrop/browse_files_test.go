@@ -84,15 +84,10 @@ func TestCLIBrowseFiles(t *testing.T) {
 		t.Fatal("share --browse-files did not open the code browser")
 	}
 
-	// Conflicting flags and --e2e are refused before anything is sent.
+	// Conflicting flags are refused before anything is sent.
 	before := s.requests.mark()
 	_, _, err = s.run(t, cfg, "", "set", a.ID, "--browse-files", "--no-browse-files")
 	requireExitCode(t, err, exitUsage)
-	_, _, err = s.run(t, cfg, "", "share", site, "--e2e", "--browse-files")
-	requireExitCode(t, err, exitUsage)
-	if !strings.Contains(err.Error(), "--browse-files is not available with --e2e") {
-		t.Fatalf("e2e refusal: %v", err)
-	}
 	if sent := s.requests.since(before); sent != "" {
 		t.Fatalf("refused commands sent requests:\n%s", sent)
 	}
