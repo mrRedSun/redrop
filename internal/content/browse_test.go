@@ -1,7 +1,6 @@
 package content
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -9,9 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,6 +23,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/netutil"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // browseFixture is a real handler on disposable state with bundles that
@@ -515,11 +515,11 @@ func TestBrowseTreeAndPaging(t *testing.T) {
 	}
 	// The HTML listing pages the same way, with ordinary links.
 	html := f.get("code", "/__redrop/browse/many/?redrop-version=1", "document").Body.String()
-	if strings.Count(html, `<tr><td>`) != 200 || !strings.Contains(html, `">Next files</a>`) {
+	if strings.Count(html, `<td class="rd-num">`) != 200 || !strings.Contains(html, `">Next files</a>`) {
 		t.Fatal("HTML listing paging")
 	}
 	src := f.get("code", "/__redrop/browse/src/?redrop-format=tree&redrop-version=1", "empty").Body.String()
-	if !strings.Contains(src, `"name":"a%41.txt","dir":false,"size":16,"browse":"","raw":"/__redrop/v/1/src/a%2541.txt"`) {
+	if !strings.Contains(src, `"name":"a%41.txt","dir":false,"size":16,"icon":"document","label":"Text","browse":"","raw":"/__redrop/v/1/src/a%2541.txt"`) {
 		t.Fatalf("an unbrowsable name is raw only: %s", src)
 	}
 }
@@ -563,20 +563,24 @@ func TestSourceLines(t *testing.T) {
 	}
 }
 
-// TestFileTypeIcons keeps the Go icon paths equal to the shared registry.
-func TestFileTypeIcons(t *testing.T) {
-	registry, err := os.ReadFile("../../web/shared/ui/icons.ts")
-	if err != nil {
-		t.Fatal(err)
+// TestFileTypes: every type draws an icon the contract lists, with a label the
+// folder column's JSON can carry.
+func TestFileTypes(t *testing.T) {
+	types := []fileType{folderType, otherType}
+	for _, typ := range typesByExtension {
+		types = append(types, typ)
 	}
-	for name, d := range iconPaths {
-		if !bytes.Contains(registry, []byte(name+": [line('"+d+"')]")) {
-			t.Errorf("icon %s differs from web/shared/ui/icons.ts", name)
+	for _, typ := range types {
+		if !slices.Contains(webcontract.FileTypeIcons, typ.Icon) || len(webcontract.Icons[typ.Icon]) == 0 {
+			t.Errorf("type %s has icon %q, which the contract does not draw", typ.Label, typ.Icon)
+		}
+		if typ.Label == "" || len(typ.Label) > 64 {
+			t.Errorf("label %q", typ.Label)
 		}
 	}
-	for _, typ := range typesByExtension {
-		if iconPaths[typ.Icon] == "" {
-			t.Errorf("type %s has no icon", typ.Label)
+	for name, want := range map[string]fileType{"a.PNG": {"Image", "image"}, "notes.text": {"Text", "document"}, "Makefile": otherType} {
+		if got := typeOf(name); got != want {
+			t.Errorf("typeOf(%q) = %v, want %v", name, got, want)
 		}
 	}
 }

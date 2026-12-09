@@ -24,6 +24,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 const routeTestSecret = "reserved-route-test-signing-secret"
@@ -124,20 +125,20 @@ func TestReservedRoutesUnavailableUniform(t *testing.T) {
 	// Every dynamic route, malformed version form and unknown reserved path
 	// must be the ordinary miss. Static assets intentionally remain available.
 	paths := []string{
-		reservedPrefix, reservedPrefix + "missing", reservedPrefix + "preview", reservedPrefix + "preview?t=invalid",
-		reservedPrefix + "open", reservedPrefix + "v", reservedPrefix + "v/", reservedPrefix + "v/1",
-		reservedPrefix + "v/1/", reservedPrefix + "v/1/index.html", reservedPrefix + "v/0/",
-		reservedPrefix + "v/01/", reservedPrefix + "v/nope/",
+		webcontract.ReservedPrefix, webcontract.ReservedPrefix + "missing", webcontract.ReservedPrefix + "preview", webcontract.ReservedPrefix + "preview?t=invalid",
+		webcontract.ReservedPrefix + "open", webcontract.ReservedPrefix + "v", webcontract.ReservedPrefix + "v/", webcontract.ReservedPrefix + "v/1",
+		webcontract.ReservedPrefix + "v/1/", webcontract.ReservedPrefix + "v/1/index.html", webcontract.ReservedPrefix + "v/0/",
+		webcontract.ReservedPrefix + "v/01/", webcontract.ReservedPrefix + "v/nope/",
 		// The retired legacy viewer and e2e assets.
-		reservedPrefix + "viewer.js", reservedPrefix + "viewer.css", reservedPrefix + "e2e.js",
+		webcontract.ReservedPrefix + "viewer.js", webcontract.ReservedPrefix + "viewer.css", webcontract.ReservedPrefix + "e2e.js",
 		// Code browser routes of an artifact that is not browsable here.
-		reservedPrefix + "browse", reservedPrefix + "browse/", reservedPrefix + "browse/index.html",
-		reservedPrefix + "browse/?redrop-format=tree", reservedPrefix + "source/index.html?redrop-version=1",
+		webcontract.ReservedPrefix + "browse", webcontract.ReservedPrefix + "browse/", webcontract.ReservedPrefix + "browse/index.html",
+		webcontract.ReservedPrefix + "browse/?redrop-format=tree", webcontract.ReservedPrefix + "source/index.html?redrop-version=1",
 	}
-	invariant := map[string]bool{helperScriptPath: true}
-	paths = append(paths, helperScriptPath)
+	invariant := map[string]bool{webcontract.E2EHelperScriptPath: true}
+	paths = append(paths, webcontract.E2EHelperScriptPath)
 	for _, p := range brand.Paths {
-		p = reservedPrefix + strings.TrimPrefix(p, "/")
+		p = webcontract.ReservedPrefix + strings.TrimPrefix(p, "/")
 		paths = append(paths, p)
 		invariant[p] = true
 	}
@@ -171,11 +172,11 @@ func TestReservedRoutesUnavailableUniform(t *testing.T) {
 		{"oversized form", "password=" + strings.Repeat("x", 4096), "same-origin"},
 	} {
 		t.Run("POST open/"+tc.name, func(t *testing.T) {
-			want := reservedRequest(h, nil, http.MethodPost, reservedPrefix+"open", tc.body, tc.site)
+			want := reservedRequest(h, nil, http.MethodPost, webcontract.ReservedPrefix+"open", tc.body, tc.site)
 			sameReservedResponse(t, want, reservedRequest(h, nil, http.MethodGet, "/", "", ""))
 			for _, state := range []string{"expired", "revoked", "exhausted"} {
 				t.Run(state, func(t *testing.T) {
-					sameReservedResponse(t, reservedRequest(h, artifacts[state], http.MethodPost, reservedPrefix+"open", tc.body, tc.site), want)
+					sameReservedResponse(t, reservedRequest(h, artifacts[state], http.MethodPost, webcontract.ReservedPrefix+"open", tc.body, tc.site), want)
 				})
 			}
 		})
@@ -184,7 +185,7 @@ func TestReservedRoutesUnavailableUniform(t *testing.T) {
 
 func TestReservedRouteMissBudget(t *testing.T) {
 	h, _, artifacts := reservedRouteFixture(t)
-	for _, p := range []string{reservedPrefix, reservedPrefix + "missing", reservedPrefix + "preview?t=invalid", reservedPrefix + "open", reservedPrefix + "v/1/", reservedPrefix + "v/01/", reservedPrefix + "browse/", reservedPrefix + "source/index.html?redrop-version=1"} {
+	for _, p := range []string{webcontract.ReservedPrefix, webcontract.ReservedPrefix + "missing", webcontract.ReservedPrefix + "preview?t=invalid", webcontract.ReservedPrefix + "open", webcontract.ReservedPrefix + "v/1/", webcontract.ReservedPrefix + "v/01/", webcontract.ReservedPrefix + "browse/", webcontract.ReservedPrefix + "source/index.html?redrop-version=1"} {
 		for _, state := range []string{"unknown", "expired", "revoked", "exhausted"} {
 			t.Run(p+"/"+state, func(t *testing.T) {
 				// No refill in this test, so exhaustion is independent of time.
@@ -219,7 +220,7 @@ func TestInvalidPreviewIsUniformMiss(t *testing.T) {
 			want := reservedRequest(h, nil, http.MethodGet, "/", "", "")
 			for _, state := range []string{"active", "expired", "revoked", "exhausted"} {
 				t.Run(state, func(t *testing.T) {
-					sameReservedResponse(t, reservedRequest(h, artifacts[state], http.MethodGet, reservedPrefix+"preview?t="+url.QueryEscape(token), "", ""), want)
+					sameReservedResponse(t, reservedRequest(h, artifacts[state], http.MethodGet, webcontract.ReservedPrefix+"preview?t="+url.QueryEscape(token), "", ""), want)
 				})
 			}
 		})

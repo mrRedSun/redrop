@@ -255,9 +255,10 @@ func (s *Service) PreviewText(ctx context.Context, f *store.File) (TextPreviewRe
 }
 
 // StreamSourceText streams the enhanced-preview prefix of a stored file to
-// emit, under the StreamTextPreview contract. The later source endpoint owns
-// authorization, snapshot/ETag checks and headers, and must abort its response
-// on an error or PreviewBinary summary rather than complete it.
+// emit, under the StreamTextPreview contract. The source endpoint
+// (internal/content) owns authorization, snapshot/ETag checks and headers, and
+// must abort its response on an error or PreviewBinary summary rather than
+// complete it.
 func (s *Service) StreamSourceText(ctx context.Context, f *store.File, emit func(string) error) (PreviewSummary, error) {
 	fh, err := s.OpenBlob(f)
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 func fixture(t *testing.T) fstest.MapFS {
@@ -229,12 +230,12 @@ func TestSecurityScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{ui.WorkerScript, ui.IntakeScript, ui.HelperScript} {
+	for _, name := range []string{webcontract.SecurityWorkerScript, webcontract.SecurityIntakeScript, webcontract.SecurityHelperScript} {
 		s := a.Security(name)
 		if len(s.Body) == 0 || !strings.HasPrefix(s.ETag, `"`) {
 			t.Fatalf("%s: %+v", name, s)
 		}
-		for _, target := range []string{ui.Prefix + name, ui.Prefix + "../security/" + name, "/__redrop/security/" + name} {
+		for _, target := range []string{webcontract.AssetsPath + name, webcontract.AssetsPath + "../security/" + name, "/__redrop/security/" + name} {
 			if w := httptest.NewRecorder(); a.Serve(w, httptest.NewRequest("GET", target, nil), "") {
 				t.Fatalf("%s served as a share asset", target)
 			}

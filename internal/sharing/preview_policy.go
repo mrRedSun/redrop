@@ -6,7 +6,7 @@ import (
 )
 
 // ErrPreviewLimits reports a byte/line budget outside the share-preview
-// contract, or a policy that differs from DefaultSharePreviewPolicy.
+// contract.
 var ErrPreviewLimits = errors.New("invalid share preview limits")
 
 // PreviewLimits bounds original UTF-8 bytes and logical lines. LF, CRLF and
@@ -35,9 +35,12 @@ func (l PreviewLimits) validate() error {
 // web/ generates DefaultSharePreviewPolicy (preview_policy_gen.go) and the
 // frontend's PREVIEW_LIMITS from it, and the build fails on drift.
 //
-// The Go side enforces SSR, Enhanced, DirectoryEntries and MarkdownImages. The
-// frontend enforces the remaining fields; worker deadlines start after worker
-// readiness.
+// The Go side enforces SSR, Enhanced, DirectoryEntries, MarkdownImages and
+// PathBytes. The remaining fields are the frontend's: the server never reads
+// them, but they stay here because the JSON source generates both languages'
+// modules from one list of limits, and TestSharePreviewPolicyMatchesSource
+// pins every field, so a limit can't drift in one language only. Worker
+// deadlines start after worker readiness.
 type SharePreviewPolicy struct {
 	// SSR bounds the server-rendered source preview.
 	SSR PreviewLimits
@@ -73,13 +76,4 @@ type SharePreviewPolicy struct {
 	SourceFetch time.Duration
 	// PathBytes bounds an artifact path a preview page names or links, in UTF-8 bytes.
 	PathBytes int
-}
-
-// Validate rejects any policy that is not the documented one, including the
-// zero value.
-func (p SharePreviewPolicy) Validate() error {
-	if p != DefaultSharePreviewPolicy() {
-		return ErrPreviewLimits
-	}
-	return nil
 }

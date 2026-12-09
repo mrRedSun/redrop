@@ -1,16 +1,15 @@
 package content
 
 import (
-	"bytes"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
@@ -23,23 +22,13 @@ import (
 // page's "encrypted" entry, and the worker as a classic script at its stable
 // registration URL.
 
-const (
-	// e2eWorkerPath is the worker's registration URL, on end-to-end
-	// artifacts' hosts only. Workers registered in visitors' browsers update
-	// in place at this URL, so it never changes.
-	e2eWorkerPath = reservedPrefix + "e2e-sw.js"
-	// paramE2E marks the live viewer's address (the encrypted entry keeps
-	// it), so a full link differs from it by more than the fragment. It is
-	// never part of the artifact's own page.
-	paramE2E = "redrop-e2e"
-)
-
-// e2eWorkerScript serves the worker on the host of an end-to-end encrypted
-// artifact, after its gates. Every other host gets the 404 every service
-// worker script request gets, and so does every host without a share build
-// (offline administration, which serves no pages). It keeps the content
-// host's "private, no-cache": the browser revalidates the worker on every
-// update check, so a new release replaces registered workers.
+// e2eWorkerScript serves the worker at webcontract.E2EWorkerPath, its
+// registration URL, on the host of an end-to-end encrypted artifact, after
+// its gates. Registered workers update in place at that URL, so it never
+// changes. Every other host gets the 404 every service worker script request
+// gets, and so does every host without a share build (offline
+// administration, which serves no pages). The browser revalidates the worker
+// on every update check, so a new release replaces registered workers.
 func (h *Handler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	if !a.E2E || sharing.IsTunnel(a) || h.pages.assets == nil {
 		h.notFound(w, r)
@@ -48,11 +37,7 @@ func (h *Handler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *sto
 	if _, ok := h.admit(w, r, a); !ok {
 		return
 	}
-	script := h.pages.assets.Security(ui.WorkerScript)
-	hd := w.Header()
-	hd.Set("Content-Type", "text/javascript; charset=utf-8")
-	hd.Set("ETag", script.ETag)
-	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(script.Body))
+	serveStable(w, r, scriptAsset(h.pages.assets.Security(webcontract.SecurityWorkerScript), cachePrivateStable))
 }
 
 // serveE2E answers a path of an end-to-end encrypted link outside the
@@ -62,7 +47,7 @@ func (h *Handler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *sto
 func (h *Handler) serveE2E(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision, direct bool) {
 	w.Header().Add("Vary", "Sec-Fetch-Dest")
 	if !wantsViewer(r) {
-		redirect(w, r, versionBase(snap.Version)+withoutParams(r.URL, paramVersion, paramInfo, paramE2E), http.StatusSeeOther)
+		redirect(w, r, versionBase(snap.Version)+withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo, webcontract.ParamE2E), http.StatusSeeOther)
 		return
 	}
 	h.countView(w, r, a, d)
@@ -86,9 +71,9 @@ func (h *Handler) serveE2EVersion(w http.ResponseWriter, r *http.Request, a *sto
 	w.Header().Add("Vary", "Sec-Fetch-Dest")
 	if wantsViewer(r) {
 		q := r.URL.Query()
-		q.Del(paramVersion)
+		q.Del(webcontract.ParamVersion)
 		if n != a.CurrentVersion {
-			q.Set(paramVersion, strconv.Itoa(n))
+			q.Set(webcontract.ParamVersion, strconv.Itoa(n))
 		}
 		redirect(w, r, withQuery((&url.URL{Path: "/" + sub}).EscapedPath(), q.Encode()), http.StatusSeeOther)
 		return
@@ -117,25 +102,23 @@ type e2eViewerData struct {
 // key. With the info button off, or a direct-view choice, it has no panel;
 // there is no direct view of ciphertext.
 func (h *Handler) e2eViewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, direct bool) {
-	page := withoutParams(r.URL, paramVersion, paramInfo, paramE2E)
+	page := withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo, webcontract.ParamE2E)
 	data := viewerData{
 		FrameSrc: selfRef(versionBase(snap.Version) + page),
 		Panel:    !direct && h.sharing.InfoShown(a),
 		E2E:      &e2eViewerData{Artifact: a.ID, Version: snap.Version, Current: a.CurrentVersion, KeyCheck: a.E2EKeyCheck},
 	}
 	info := h.sharing.ViewerInfo(r.Context(), a, snap)
-	if snap.Version != a.CurrentVersion {
-		data.Notice = versionNotice{Shown: snap.Version, Latest: info.Latest, Back: withoutParams(r.URL, paramVersion)}
-	}
+	data.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
 	data.Info = panelFor(info, r.URL)
 	data.Info.E2E, data.Info.Download = true, snap.Kind == api.KindFile
 	data.Info.Feedback = data.Panel && h.sharing.FeedbackOpen(a)
 	self := h.selfOrigin(a)
 	// The reporter shares the artifact's address, never its decryption key.
 	data.Info.Report = h.pages.reportLink(self + "/")
-	connect := []string{self + reservedPrefix + versionPrefix}
+	connect := []string{self + webcontract.VersionsPath}
 	if data.Info.Feedback {
-		connect = append(connect, self+feedbackPath)
+		connect = append(connect, self+webcontract.FeedbackPath)
 	}
 	// script-src is exactly the encrypted entry's files; worker-src exactly
 	// the worker's stable URL.

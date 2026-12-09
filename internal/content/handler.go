@@ -12,7 +12,9 @@
 package content
 
 import (
+	"context"
 	"log/slog"
+	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -33,7 +35,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/tunnel"
-	"github.com/mrRedSun/redrop/pkg/api"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // maxMissClients bounds the miss limiter's memory (roughly 100 bytes each).
@@ -143,104 +145,114 @@ func (h *Handler) messagePage(r *http.Request) func(http.ResponseWriter, int, st
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.setHeaders(w)
+	if h.serveUnrouted(w, r) {
+		return
+	}
+	slug, ok := h.slug(r)
+	switch {
+	case !ok && isFallbackIcon(r) && h.singleLabel(r):
+		h.favicon(w, r, "")
+	case !ok:
+		h.miss(w, r)
+	case slug == "":
+		h.serveApex(w, r)
+	case r.URL.Path == "/robots.txt":
+		RobotsTxt(w, r)
+	case isFallbackIcon(r):
+		h.favicon(w, r, slug)
+	case h.misses.Exhausted(h.clients.Network(r)):
+		h.tooManyMisses(w, r)
+	default:
+		h.serveSlug(w, r, slug)
+	}
+}
+
+// serveUnrouted answers what needs no host, slug or lookup: paths no
+// artifact has, service workers, share assets and redrop's own icons and
+// helper script. It reports whether it answered.
+func (h *Handler) serveUnrouted(w http.ResponseWriter, r *http.Request) bool {
 	switch {
 	case !singleSlash(r.URL.Path):
 		// "//host/x" and "/\host/x" would become protocol-relative URLs
 		// wherever a path is echoed (redirects, the frame, panel links).
 		// They are never artifact paths: answer before gates and routing.
 		h.miss(w, r)
-		return
-	case isServiceWorkerScript(r) && r.URL.Path != e2eWorkerPath:
+	case isServiceWorkerScript(r) && r.URL.Path != webcontract.E2EWorkerPath:
 		// A service worker would outlive revocation and could answer the
 		// viewer page's own navigations, so no content host serves one,
 		// not even redrop's own scripts. The one exception is the
 		// decrypting worker, on end-to-end encrypted artifacts' hosts only
 		// (e2eWorkerScript), which is built to do neither.
 		h.notFound(w, r)
-		return
-	case strings.HasPrefix(r.URL.Path, ui.Prefix):
+	case strings.HasPrefix(r.URL.Path, webcontract.AssetsPath):
 		h.serveShareAsset(w, r)
-		return
-	case h.serveServerIcon(w, r) || h.serveHelperScript(w, r):
-		return
+	default:
+		return h.serveServerIcon(w, r) || h.serveHelperScript(w, r)
 	}
-	slug, ok := h.slug(r)
+	return true
+}
+
+// serveSlug answers a request on a well-formed artifact host whose miss
+// budget is not spent: the end-to-end encrypted key helper, viewer feedback,
+// and the artifact link itself.
+func (h *Handler) serveSlug(w http.ResponseWriter, r *http.Request, slug string) {
 	switch {
-	case !ok && fallbackIcons[r.URL.Path] && (r.Method == http.MethodGet || r.Method == http.MethodHead) && h.singleLabel(r):
-		h.favicon(w, r, "")
-		return
-	case !ok:
-		h.miss(w, r)
-		return
-	case slug == "":
-		h.serveApex(w, r)
-		return
-	case r.URL.Path == "/robots.txt":
-		RobotsTxt(w, r)
-		return
-	case fallbackIcons[r.URL.Path] && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-		h.favicon(w, r, slug)
-		return
-	case h.misses.Exhausted(h.clients.Network(r)):
-		h.tooManyMisses(w, r)
-		return
+	case r.URL.Path == webcontract.E2EHelperPath && readMethod(r):
+		h.serveE2EHelper(w, r, slug)
+	case r.Method == http.MethodPost && r.URL.Path == webcontract.FeedbackPath:
+		h.feedback(w, r, slug)
+	default:
+		h.serveLink(w, r, slug)
 	}
-	if r.URL.Path == helperPath && slug != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-		// The app-origin intake stays syntax-only. Here, on the content
-		// origin, only a live end-to-end encrypted artifact gets the helper;
-		// every other slug (unknown, gone, plaintext, a tunnel) gets the
-		// identical miss, spending miss budget like any visit, so the helper
-		// is no free oracle and no key is ever stored on a tunnel's origin.
-		a, err := h.sharing.Lookup(r.Context(), slug)
-		grants := sharing.Grants{Visit: h.cookieValue(r, cookieVisit), Preview: h.cookieValue(r, cookiePreview)}
-		if err != nil || !a.E2E || sharing.IsTunnel(a) || h.sharing.Decide(a, grants, time.Now()) == sharing.ShowGone {
-			h.miss(w, r)
+}
+
+// serveLink answers a method and path of the artifact link: its own paths,
+// or redrop's reserved space. Only tunnels take other methods outside the
+// reserved space, and only the gate form posts into it.
+func (h *Handler) serveLink(w http.ResponseWriter, r *http.Request, slug string) {
+	reserved := strings.HasPrefix(r.URL.Path, webcontract.ReservedPrefix)
+	if !readMethod(r) {
+		switch {
+		case !reserved:
+			h.otherMethod(w, r, slug)
+			return
+		case r.Method != http.MethodPost || r.URL.Path != webcontract.OpenPath:
+			methodNotAllowed(w)
 			return
 		}
-		h.e2eIntakeHelper(w, r, slug)
-		return
-	}
-	if r.Method == http.MethodPost && r.URL.Path == feedbackPath {
-		h.feedback(w, r, slug)
-		return
-	}
-	rest, reserved := strings.CutPrefix(r.URL.Path, reservedPrefix)
-	otherMethod := r.Method != http.MethodGet && r.Method != http.MethodHead
-	if otherMethod && reserved && !(r.Method == http.MethodPost && rest == "open") {
-		methodNotAllowed(w)
-		return
-	}
-	if otherMethod && !reserved {
-		h.otherMethod(w, r, slug)
-		return
 	}
 	a, err := h.sharing.Lookup(r.Context(), slug)
-	if err != nil {
+	switch {
+	case err != nil:
 		h.miss(w, r)
-		return
+	case reserved:
+		h.serveReserved(w, r, a)
+	default:
+		h.serve(w, r, a)
 	}
-	if reserved {
-		switch {
-		case rest == "preview":
-			h.preview(w, r, a)
-		case rest == "open":
-			h.open(w, r, a)
-		case rest == "e2e-sw.js":
-			h.e2eWorkerScript(w, r, a)
-		case rest == "live":
-			h.live(w, r, a)
-		case strings.HasPrefix(rest, versionPrefix):
-			h.serveOldVersion(w, r, a, strings.TrimPrefix(rest, versionPrefix))
-		case strings.HasPrefix(rest, browseRoutePrefix):
-			h.browse(w, r, a)
-		case strings.HasPrefix(rest, sourceRoutePrefix):
-			h.source(w, r, a)
-		default:
-			h.miss(w, r)
-		}
-		return
+}
+
+// serveReserved answers a path of redrop's reserved space on a's host; every
+// unknown one is the uniform miss.
+func (h *Handler) serveReserved(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+	switch p := r.URL.Path; {
+	case p == previewPath:
+		h.preview(w, r, a)
+	case p == webcontract.OpenPath:
+		h.open(w, r, a)
+	case p == webcontract.E2EWorkerPath:
+		h.e2eWorkerScript(w, r, a)
+	case p == webcontract.LivePath:
+		h.live(w, r, a)
+	case strings.HasPrefix(p, webcontract.VersionsPath):
+		h.serveOldVersion(w, r, a, strings.TrimPrefix(p, webcontract.VersionsPath))
+	case strings.HasPrefix(p, webcontract.BrowsePath):
+		h.browse(w, r, a)
+	case strings.HasPrefix(p, webcontract.SourcePath):
+		h.source(w, r, a)
+	default:
+		h.miss(w, r)
 	}
-	h.serve(w, r, a)
 }
 
 // otherMethod answers a method other than GET and HEAD on a path outside the
@@ -249,18 +261,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // available artifact also spends miss budget, like every miss, so probing
 // with other methods costs what probing with GET does.
 func (h *Handler) otherMethod(w http.ResponseWriter, r *http.Request, slug string) {
-	a, err := h.sharing.Lookup(r.Context(), slug)
-	d := sharing.ShowGone
-	if err == nil {
-		d = h.sharing.Decide(a, sharing.Grants{Visit: h.cookieValue(r, cookieVisit), Preview: h.cookieValue(r, cookiePreview)}, time.Now())
-	}
+	a, d := h.lookup(r, slug)
 	switch {
 	case d == sharing.ShowGone:
-		if !h.misses.Take(h.clients.Network(r)) {
-			h.tooManyMisses(w, r)
-			return
-		}
-		methodNotAllowed(w)
+		h.unavailableMethod(w, r)
 	case !sharing.IsTunnel(a):
 		methodNotAllowed(w)
 	default:
@@ -273,6 +277,22 @@ func (h *Handler) otherMethod(w http.ResponseWriter, r *http.Request, slug strin
 func methodNotAllowed(w http.ResponseWriter) {
 	w.Header().Set("Allow", "GET, HEAD")
 	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+}
+
+// unavailableMethod answers a method no link takes there, for a link that
+// doesn't resolve to an available artifact: the same 405, but it also spends
+// miss budget, so probing with other methods costs what probing with GET does.
+func (h *Handler) unavailableMethod(w http.ResponseWriter, r *http.Request) {
+	if !h.misses.Take(h.clients.Network(r)) {
+		h.tooManyMisses(w, r)
+		return
+	}
+	methodNotAllowed(w)
+}
+
+// readMethod reports GET or HEAD, the only methods most paths take.
+func readMethod(r *http.Request) bool {
+	return r.Method == http.MethodGet || r.Method == http.MethodHead
 }
 
 // singleSlash reports whether p starts with exactly one slash, not followed
@@ -302,12 +322,12 @@ func isServiceWorkerScript(r *http.Request) bool {
 	return strings.EqualFold(r.Header.Get("Sec-Fetch-Dest"), "serviceworker") || strings.EqualFold(r.Header.Get("Service-Worker"), "script")
 }
 
-// serveShareAsset answers every request below ui.Prefix, on every content
+// serveShareAsset answers every request below webcontract.AssetsPath, on every content
 // host, without artifact or tunnel resolution: assets are the same public
 // bytes everywhere. Anything but an exact manifest path is the uniform not
 // found page, never a redirect, a directory or a fallback to another file.
 func (h *Handler) serveShareAsset(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if !readMethod(r) {
 		methodNotAllowed(w)
 		return
 	}
@@ -371,27 +391,48 @@ func wantsViewer(r *http.Request) bool {
 	return r.Header.Get("Sec-Fetch-Dest") == "document"
 }
 
-// Query parameters and paths the artifact link understands.
-const (
-	paramInfo     = "redrop-info"    // "0": the direct, frameless view; "1": back to the viewer
-	paramVersion  = "redrop-version" // N: an older version, when the owner allows it
-	versionPrefix = "v/"             // /__redrop/v/<N>/<path>: version N's files
-)
+// versionBase is where version n's files are served:
+// webcontract.VersionsPath + "<N>/<path>".
+func versionBase(n int) string { return webcontract.VersionsPath + strconv.Itoa(n) }
 
-// versionBase is where version n's files are served.
-func versionBase(n int) string { return reservedPrefix + versionPrefix + strconv.Itoa(n) }
+// grants are the proofs of access r carries.
+func (h *Handler) grants(r *http.Request) sharing.Grants {
+	return sharing.Grants{Visit: h.cookieValue(r, cookieVisit), Preview: h.cookieValue(r, cookiePreview)}
+}
+
+// decide is the access decision for r's visitor on a, now. Every route that
+// shows or streams a's content starts from it.
+func (h *Handler) decide(r *http.Request, a *store.Artifact) sharing.Decision {
+	return h.sharing.Decide(a, h.grants(r), time.Now())
+}
+
+// lookup resolves slug and decides access to it. A slug that doesn't resolve
+// is sharing.ShowGone, with a nil artifact.
+func (h *Handler) lookup(r *http.Request, slug string) (*store.Artifact, sharing.Decision) {
+	a, err := h.sharing.Lookup(r.Context(), slug)
+	if err != nil {
+		return nil, sharing.ShowGone
+	}
+	return a, h.decide(r, a)
+}
 
 // admit runs the gates for a request on a. It returns false when it has
-// already answered the request (a miss or a gate).
+// already answered the request (a miss or a gate): a page navigation gets
+// the gate page, anything else a typed refusal.
 func (h *Handler) admit(w http.ResponseWriter, r *http.Request, a *store.Artifact) (sharing.Decision, bool) {
-	grants := sharing.Grants{Visit: h.cookieValue(r, cookieVisit), Preview: h.cookieValue(r, cookiePreview)}
-	d := h.sharing.Decide(a, grants, time.Now())
+	return h.admitAs(w, r, a, isDocument(r))
+}
+
+// admitAs is admit for a request known to want a page or a typed response.
+// Only a page navigation sees the gate page and records its impression.
+func (h *Handler) admitAs(w http.ResponseWriter, r *http.Request, a *store.Artifact, page bool) (sharing.Decision, bool) {
+	d := h.decide(r, a)
 	switch d {
 	case sharing.ShowGone:
 		h.miss(w, r)
 		return d, false
 	case sharing.ShowGate:
-		if !isDocument(r) {
+		if !page {
 			http.Error(w, "access required", http.StatusForbidden)
 			return d, false
 		}
@@ -424,14 +465,9 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, a *store.Artifac
 	}
 	direct := h.directView(w, r, a)
 	snap := sharing.CurrentSnapshot(a)
-	if v := r.URL.Query().Get(paramVersion); v != "" {
-		n, err := strconv.Atoi(v)
-		if err == nil && v == strconv.Itoa(n) {
-			snap, err = h.sharing.SelectVersion(r.Context(), a, n)
-		} else {
-			err = sharing.ErrVersionUnavailable
-		}
-		if err != nil {
+	if v := r.URL.Query().Get(webcontract.ParamVersion); v != "" {
+		var err error
+		if snap, err = h.selectVersion(r.Context(), a, v); err != nil {
 			// Closed, unknown or malformed: the same miss as the version path.
 			h.miss(w, r)
 			return
@@ -454,7 +490,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, a *store.Artifac
 		h.serveContent(w, r, a, snap, versionBase(snap.Version), "/", direct)
 	case old:
 		// Version N's files live under its own path space.
-		redirect(w, r, versionBase(snap.Version)+withoutParams(r.URL, paramVersion), http.StatusSeeOther)
+		redirect(w, r, versionBase(snap.Version)+withoutParams(r.URL, webcontract.ParamVersion), http.StatusSeeOther)
 	default:
 		h.countView(w, r, a, d)
 		h.serveContent(w, r, a, snap, "", r.URL.Path, direct)
@@ -495,8 +531,8 @@ func (h *Handler) serveOldVersion(w http.ResponseWriter, r *http.Request, a *sto
 		return
 	}
 	num, sub, _ := strings.Cut(rest, "/")
-	n, err := strconv.Atoi(num)
-	if err != nil || n <= 0 || num != strconv.Itoa(n) {
+	n, ok := parseVersion(num)
+	if !ok {
 		h.miss(w, r)
 		return
 	}
@@ -521,7 +557,7 @@ func (h *Handler) serveOldVersion(w http.ResponseWriter, r *http.Request, a *sto
 	if h.getsViewer(w, r, a, snap, direct) {
 		// The viewer form of this page: <path>?redrop-version=N.
 		q := r.URL.Query()
-		q.Set(paramVersion, strconv.Itoa(n))
+		q.Set(webcontract.ParamVersion, strconv.Itoa(n))
 		redirect(w, r, withQuery((&url.URL{Path: p}).EscapedPath(), q.Encode()), http.StatusSeeOther)
 		return
 	}
@@ -540,7 +576,7 @@ func (h *Handler) serveOldVersion(w http.ResponseWriter, r *http.Request, a *sto
 // viewer off for the visitor's next visits.
 func (h *Handler) directView(w http.ResponseWriter, r *http.Request, a *store.Artifact) bool {
 	choose := r.Method == http.MethodGet && visitorNavigation(r)
-	switch r.URL.Query().Get(paramInfo) {
+	switch r.URL.Query().Get(webcontract.ParamInfo) {
 	case "0":
 		if choose {
 			h.setCookie(w, cookieDirect, h.sharing.DirectChoice(a), false)
@@ -577,11 +613,33 @@ func visitorNavigation(r *http.Request) bool {
 
 // withoutParams returns u's path and query without the named parameters.
 func withoutParams(u *url.URL, names ...string) string {
-	q := u.Query()
-	for _, n := range names {
-		q.Del(n)
+	return selfRef(withQuery(u.EscapedPath(), withoutValues(u.Query(), names...).Encode()))
+}
+
+// withoutValues copies v without the named parameters.
+func withoutValues(v url.Values, names ...string) url.Values {
+	out := maps.Clone(v)
+	for _, name := range names {
+		out.Del(name)
 	}
-	return selfRef(withQuery(u.EscapedPath(), q.Encode()))
+	return out
+}
+
+// parseVersion reads a version number in its one canonical form, a positive
+// decimal without sign, padding or leading zeros.
+func parseVersion(s string) (int, bool) {
+	n, err := strconv.Atoi(s)
+	return n, err == nil && n > 0 && s == strconv.Itoa(n)
+}
+
+// selectVersion is the snapshot of version raw, as SelectVersion allows it;
+// a malformed number is as unavailable as a closed one.
+func (h *Handler) selectVersion(ctx context.Context, a *store.Artifact, raw string) (sharing.Snapshot, error) {
+	n, ok := parseVersion(raw)
+	if !ok {
+		return sharing.Snapshot{}, sharing.ErrVersionUnavailable
+	}
+	return h.sharing.SelectVersion(ctx, a, n)
 }
 
 func withQuery(p, rawQuery string) string {
@@ -606,7 +664,10 @@ func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.
 			v := h.sharing.ViewerInfo(r.Context(), a, snap)
 			info = &v
 		}
-		h.pages.fileViewer(r.Context(), w, h.sharing, t.File, h.selfOrigin(a), base, h.fileBrowseLink(r.Context(), a, snap, t.File), info, info != nil && h.sharing.FeedbackOpen(a), h.pages.reportLink(h.selfOrigin(a)+selfRef(r.URL.RequestURI())))
+		h.pages.fileViewer(w, h.selfOrigin(a), h.fileData(r.Context(), fileInput{
+			File: t.File, Base: base, Browse: h.browseLink(r.Context(), a, snap, t.File.Path),
+			Info: info, Feedback: info != nil && h.sharing.FeedbackOpen(a), Report: h.reportLink(a, r),
+		}))
 	case sharing.TargetListing:
 		h.pages.listing(w, h.selfOrigin(a), t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir), h.browseLink(r.Context(), a, snap, t.Dir))
 	case sharing.TargetRedirect:
@@ -615,6 +676,14 @@ func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.
 		h.notFound(w, r)
 	}
 }
+
+// reportLink is the app origin's report form for r's page on a's host.
+func (h *Handler) reportLink(a *store.Artifact, r *http.Request) string {
+	return h.pages.reportLink(h.selfOrigin(a) + selfRef(r.URL.RequestURI()))
+}
+
+// blobETag is the strong validator of a stored file: its blob's hash.
+func blobETag(f *store.File) string { return `"` + f.Blob + `"` }
 
 // selfOrigin is the artifact's own origin, scheme://<slug>.<content domain>[:port].
 func (h *Handler) selfOrigin(a *store.Artifact) string {
@@ -630,7 +699,7 @@ func (h *Handler) sendFile(w http.ResponseWriter, r *http.Request, f *store.File
 	defer fh.Close()
 	hd := w.Header()
 	hd.Set("Content-Type", f.ContentType)
-	hd.Set("ETag", `"`+f.Blob+`"`)
+	hd.Set("ETag", blobETag(f))
 	disposition := "inline"
 	if download {
 		disposition = "attachment"
@@ -692,14 +761,27 @@ func (h *Handler) open(w http.ResponseWriter, r *http.Request, a *store.Artifact
 	redirect(w, r, next, http.StatusSeeOther)
 }
 
-// reservedPrefix is redrop's own path space on every content host: gates,
-// previews, viewer assets, icons, and older versions' files. Artifacts can't
-// upload under it.
-const reservedPrefix = "/" + api.ReservedPrefix + "/"
+// reservedRoot is redrop's own path space without its closing slash
+// (webcontract.ReservedPrefix: gates, previews, share assets, icons and older
+// versions' files). Artifacts can't upload under it.
+const reservedRoot = "/" + webcontract.ReservedSegment
+
+// inReservedSpace reports p, as given, as the reserved space's root or below
+// it.
+func inReservedSpace(p string) bool {
+	return p == reservedRoot || strings.HasPrefix(p, webcontract.ReservedPrefix)
+}
+
+// previewPath redeems an owner preview link. It is the one reserved route
+// the web frontend never names.
+const previewPath = webcontract.ReservedPrefix + "preview"
 
 // fallbackIcons are the paths browsers request without being told to. On an
 // artifact origin they fall back to the redrop icon when the artifact has none.
 var fallbackIcons = map[string]bool{"/favicon.ico": true, "/apple-touch-icon.png": true}
+
+// isFallbackIcon reports a read of a path browsers request an icon from.
+func isFallbackIcon(r *http.Request) bool { return fallbackIcons[r.URL.Path] && readMethod(r) }
 
 // cacheFallbackIcon keeps the default icon out of shared caches on artifact
 // origins: a CDN must not pin it over an artifact's own icon once a visitor
@@ -710,10 +792,10 @@ const cacheFallbackIcon = "private, max-age=86400"
 // /__redrop/<icon> on any content host (linked by server-rendered pages) and
 // the root icons on the apex.
 func (h *Handler) serveServerIcon(w http.ResponseWriter, r *http.Request) bool {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if !readMethod(r) {
 		return false
 	}
-	name, reserved := strings.CutPrefix(r.URL.Path, reservedPrefix)
+	name, reserved := strings.CutPrefix(r.URL.Path, webcontract.ReservedPrefix)
 	if !reserved {
 		if label, ok := h.label(r); !ok || label != "" {
 			return false
@@ -733,8 +815,7 @@ func (h *Handler) serveServerIcon(w http.ResponseWriter, r *http.Request) bool {
 // icon requests cannot tell hits from misses. Icon requests never record or
 // consume a view.
 func (h *Handler) favicon(w http.ResponseWriter, r *http.Request, slug string) {
-	grants := sharing.Grants{Visit: h.cookieValue(r, cookieVisit), Preview: h.cookieValue(r, cookiePreview)}
-	seen := h.cookieValue(r, cookieSeen)
+	grants, seen := h.grants(r), h.cookieValue(r, cookieSeen)
 	if slug != "" && (grants.Visit != "" || grants.Preview != "" || seen != "") {
 		if a, err := h.sharing.Lookup(r.Context(), slug); err == nil {
 			d := h.sharing.Decide(a, grants, time.Now())
@@ -762,7 +843,7 @@ func safeNext(p string) string {
 	if p == "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
 		return "/"
 	}
-	if strings.HasPrefix(p, "/"+api.ReservedPrefix) && !browseNext(p) {
+	if strings.HasPrefix(p, reservedRoot) && !browseNext(p) {
 		return "/"
 	}
 	return p
@@ -770,11 +851,11 @@ func safeNext(p string) string {
 
 // serveApex answers the bare content domain: landing page, robots,
 // security.txt, installers. redrop's reserved space is answered earlier
-// (assets, icons, viewer scripts); anything else in it, such as
+// (share assets, icons, the key helper's script); anything else in it, such as
 // "/__redrop//assets/x" or a dot segment, is the uniform not found page,
 // never the installers' mux, which would redirect it to a cleaned path.
 func (h *Handler) serveApex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/"+api.ReservedPrefix || strings.HasPrefix(r.URL.Path, reservedPrefix) {
+	if inReservedSpace(r.URL.Path) {
 		h.notFound(w, r)
 		return
 	}

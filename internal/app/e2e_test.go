@@ -27,6 +27,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/internal/e2e"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
 )
@@ -270,7 +271,7 @@ func TestE2EShareStoresAndServesOnlyCiphertext(t *testing.T) {
 	// The worker script: on this host only, past the gates; nowhere else.
 	r = h.fetchContent(a.URL, "/__redrop/e2e-sw.js", nil, swHeaders...)
 	expectStatus(t, r, 200, "worker script")
-	if js := body(r); js != string(testAssets(t).Security(ui.WorkerScript).Body) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") || r.Header.Get("Cache-Control") != "private, no-cache" {
+	if js := body(r); js != string(testAssets(t).Security(webcontract.SecurityWorkerScript).Body) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") || r.Header.Get("Cache-Control") != "private, no-cache" {
 		t.Fatalf("worker script: %s", r.Header.Get("Content-Type"))
 	}
 	plainFile := writeFile(t, dir, "plain.html", "<p>plain</p>")
@@ -907,7 +908,7 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 		t.Fatalf("intake stylesheet: %d %s %q", r.StatusCode, r.Header.Get("Content-Type"), css)
 	}
 	r = h.raw("GET", "/e2e/intake.js", "", nil)
-	if js := body(r); r.StatusCode != 200 || js != string(testAssets(t).Security(ui.IntakeScript).Body) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") || r.Header.Get("Cache-Control") != "public, no-cache" {
+	if js := body(r); r.StatusCode != 200 || js != string(testAssets(t).Security(webcontract.SecurityIntakeScript).Body) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") || r.Header.Get("Cache-Control") != "public, no-cache" {
 		t.Fatalf("intake script: %d %s", r.StatusCode, r.Header.Get("Content-Type"))
 	}
 
@@ -935,7 +936,7 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 		}
 	}
 	r = h.fetchContent(a.URL, "/__redrop/e2e-intake.js", nil, fetchHeaders...)
-	if js := body(r); r.StatusCode != 200 || js != string(testAssets(t).Security(ui.HelperScript).Body) || r.Header.Get("Cache-Control") != "public, no-cache" {
+	if js := body(r); r.StatusCode != 200 || js != string(testAssets(t).Security(webcontract.SecurityHelperScript).Body) || r.Header.Get("Cache-Control") != "public, no-cache" {
 		t.Fatalf("helper script: %d", r.StatusCode)
 	}
 	expectStatus(t, h.fetchContent("http://content.test/", "/__redrop/e2e-intake", nil, docHeaders...), 404, "helper on the apex")

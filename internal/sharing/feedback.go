@@ -10,6 +10,7 @@ import (
 
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
@@ -18,14 +19,8 @@ import (
 // reads them. Comments are untrusted text and are stored without any client
 // detail (no IP address, user agent or cookie).
 
-// Comment limits, in Unicode code points except the page (bytes).
-const (
-	maxCommentBody  = 4000
-	maxCommentName  = 80
-	maxCommentPage  = 2048
-	maxQuoteExact   = 500
-	maxQuoteContext = 64
-)
+// Comment limits (webcontract: code points, except the page's bytes) are the
+// frontend's too: the feedback form and the quote it takes keep within them.
 
 // TextQuote anchors a comment to selected text: a W3C TextQuoteSelector.
 type TextQuote struct {
@@ -80,12 +75,12 @@ func (s *Service) PostFeedback(ctx context.Context, a *store.Artifact, p Feedbac
 // validComment checks and normalizes a post into a row for a.
 func validComment(a *store.Artifact, p FeedbackPost) (*store.Comment, error) {
 	body := strings.TrimSpace(cleanText(p.Body, true))
-	if n := utf8.RuneCountInString(body); n == 0 || n > maxCommentBody {
-		return nil, apperr.Invalid("Write a comment of up to %d characters.", maxCommentBody)
+	if n := utf8.RuneCountInString(body); n == 0 || n > webcontract.CommentBodyChars {
+		return nil, apperr.Invalid("Write a comment of up to %d characters.", webcontract.CommentBodyChars)
 	}
 	name := strings.TrimSpace(cleanText(p.Name, false))
-	if utf8.RuneCountInString(name) > maxCommentName {
-		return nil, apperr.Invalid("The name can have up to %d characters.", maxCommentName)
+	if utf8.RuneCountInString(name) > webcontract.CommentNameChars {
+		return nil, apperr.Invalid("The name can have up to %d characters.", webcontract.CommentNameChars)
 	}
 	if p.Version < 1 || p.Version > max(a.LastVersion, a.CurrentVersion) {
 		return nil, apperr.Invalid("Unknown version.")
@@ -99,10 +94,10 @@ func validComment(a *store.Artifact, p FeedbackPost) (*store.Comment, error) {
 		switch {
 		case exact == "" && (prefix != "" || suffix != ""):
 			return nil, apperr.Invalid("A quote needs its text.")
-		case utf8.RuneCountInString(exact) > maxQuoteExact:
-			return nil, apperr.Invalid("The quote can have up to %d characters.", maxQuoteExact)
-		case utf8.RuneCountInString(prefix) > maxQuoteContext || utf8.RuneCountInString(suffix) > maxQuoteContext:
-			return nil, apperr.Invalid("The text around the quote can have up to %d characters.", maxQuoteContext)
+		case utf8.RuneCountInString(exact) > webcontract.QuoteExactChars:
+			return nil, apperr.Invalid("The quote can have up to %d characters.", webcontract.QuoteExactChars)
+		case utf8.RuneCountInString(prefix) > webcontract.QuoteContextChars || utf8.RuneCountInString(suffix) > webcontract.QuoteContextChars:
+			return nil, apperr.Invalid("The text around the quote can have up to %d characters.", webcontract.QuoteContextChars)
 		}
 		c.QuoteExact, c.QuotePrefix, c.QuoteSuffix = exact, prefix, suffix
 	}
@@ -113,7 +108,7 @@ func validComment(a *store.Artifact, p FeedbackPost) (*store.Comment, error) {
 // exactly one leading slash, no control characters, outside redrop's own
 // path space, and bounded.
 func validPage(p string) bool {
-	if len(p) > maxCommentPage || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, `/\`) || !utf8.ValidString(p) {
+	if len(p) > webcontract.CommentPageBytes || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, `/\`) || !utf8.ValidString(p) {
 		return false
 	}
 	path, _, _ := strings.Cut(p, "?")

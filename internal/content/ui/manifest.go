@@ -8,6 +8,8 @@ import (
 	"io"
 	"regexp"
 	"strings"
+
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // manifestVersion is the format written by web/vite.share.config.ts.
@@ -87,7 +89,7 @@ func (m manifest) validate() error {
 	if len(m.Assets) == 0 || len(m.Assets) > maxAssets {
 		return fmt.Errorf("manifest has %d assets, want 1 to %d", len(m.Assets), maxAssets)
 	}
-	for _, name := range requiredEntries {
+	for _, name := range webcontract.Entries {
 		if _, ok := m.Entries[name]; !ok {
 			return fmt.Errorf("required entry %q is missing", name)
 		}

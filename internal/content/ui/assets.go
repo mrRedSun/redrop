@@ -12,16 +12,15 @@ import (
 	"io/fs"
 	"slices"
 	"sort"
+
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 //go:embed all:dist
 var dist embed.FS
 
-// Prefix is the reserved content-origin path of every share asset.
-const Prefix = "/__redrop/assets/"
-
 // Entry names. Go selects one per page kind, and every build must contain
-// all of them, so a page never lacks its entry at run time.
+// all of webcontract.Entries, so a page never lacks its entry at run time.
 const (
 	PageEntry      = "page"      // the content apex; its stylesheet styles every card page
 	GateEntry      = "gate"      // the gate, which keeps the link's fragment through Open
@@ -31,13 +30,11 @@ const (
 	BrowseEntry    = "browse"    // the code browser, which starts the preview workers
 )
 
-// Worker names. The code browser entry starts both.
+// Worker names (webcontract.Workers). The code browser entry starts both.
 const (
 	HighlightWorker = "highlight" // syntax highlighting, with lazy grammar chunks
 	MarkdownWorker  = "markdown"  // Markdown parsing for the rendered preview
 )
-
-var requiredEntries = []string{PageEntry, GateEntry, FrameEntry, FileEntry, EncryptedEntry, BrowseEntry}
 
 // asset is one validated file, ready to serve. imports is set on workers
 // only: the URL paths of every chunk the worker may import, for its policy.
@@ -161,7 +158,7 @@ func etagOf(body []byte) string {
 
 // assetURL maps a validated manifest filename ("assets/x-hash.js") to its
 // URL path. The filename pattern guarantees the result needs no escaping.
-func assetURL(file string) string { return Prefix + file[len("assets/"):] }
+func assetURL(file string) string { return webcontract.AssetsPath + file[len("assets/"):] }
 
 // Entry is what one page needs from the build, as URL paths on its origin.
 // Script and CSS are the HTML tags; Scripts, Styles and Workers are the

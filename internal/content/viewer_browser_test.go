@@ -31,6 +31,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // viewerFixture is one disposable content server for the viewer browser
@@ -179,10 +180,10 @@ func (f *viewerFixture) control(w http.ResponseWriter, r *http.Request) {
 		r.SetPathValue("slug", strings.TrimPrefix(r.URL.Path, "/e/"))
 		f.intake.Page(w, r)
 		return
-	case r.URL.Path == intakeScriptPath:
+	case r.URL.Path == webcontract.E2EIntakeScriptPath:
 		f.intake.Script(w, r)
 		return
-	case r.URL.Path == intakeStylePath:
+	case r.URL.Path == webcontract.E2EIntakeStylePath:
 		f.intake.Style(w, r)
 		return
 	}

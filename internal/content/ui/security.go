@@ -3,21 +3,17 @@ package ui
 import (
 	"fmt"
 	"io/fs"
+
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
-// Security scripts are the end-to-end encryption's classic scripts, built by
-// web/scripts/build-security.ts into dist/security/ beside the manifest.
-// Each is self-contained and served at a stable URL, never under Prefix: a
-// registered service worker updates in place only at its registration URL,
-// and the intake pages pin their one script by exact path. They are not
-// manifest assets, so no page policy can reach them through a manifest walk.
-const (
-	WorkerScript = "e2e-sw.js"     // the decrypting worker, /__redrop/e2e-sw.js
-	IntakeScript = "e2e-intake.js" // the app origin's intake, /e2e/intake.js
-	HelperScript = "e2e-helper.js" // the content origin's helper, /__redrop/e2e-intake.js
-)
-
-var securityScripts = []string{WorkerScript, IntakeScript, HelperScript}
+// Security scripts (webcontract.SecurityScripts) are the end-to-end
+// encryption's classic scripts, built by web/scripts/build-security.ts into
+// dist/security/ beside the manifest. Each is self-contained and served at a
+// stable URL, never under webcontract.AssetsPath: a registered service worker
+// updates in place only at its registration URL, and the intake pages pin
+// their one script by exact path. They are not manifest assets, so no page
+// policy can reach them through a manifest walk.
 
 // Script is one validated security script.
 type Script struct {
@@ -27,8 +23,8 @@ type Script struct {
 
 // readSecurity reads every security script; each must exist and be non-empty.
 func readSecurity(root fs.FS) (map[string]Script, error) {
-	out := make(map[string]Script, len(securityScripts))
-	for _, name := range securityScripts {
+	out := make(map[string]Script, len(webcontract.SecurityScripts))
+	for _, name := range webcontract.SecurityScripts {
 		body, err := readBounded(root, "security/"+name, maxAssetBytes)
 		if err != nil {
 			return nil, fmt.Errorf("security script %s: %w", name, err)
@@ -41,7 +37,7 @@ func readSecurity(root fs.FS) (map[string]Script, error) {
 	return out, nil
 }
 
-// Security returns a security script by name. Names are the constants above,
+// Security returns a security script by name. Names are the webcontract constants,
 // so an unknown name is a programming error.
 func (a *Assets) Security(name string) Script {
 	s, ok := a.security[name]

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/sharing"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // deadlineStream records the deadline net/http will inherit when it writes
@@ -68,7 +69,7 @@ func TestLiveEndKeepsFinalWriteBounded(t *testing.T) {
 					}
 				}
 			}
-			r := httptest.NewRequest(http.MethodGet, "https://"+a.Slug+".usercontent.example"+livePath, nil)
+			r := httptest.NewRequest(http.MethodGet, "https://"+a.Slug+".usercontent.example"+webcontract.LivePath, nil)
 			h.live(w, r, a)
 			end := "event: end\ndata: {}\n\n"
 			if reason == "shutdown" {

@@ -20,6 +20,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 	"github.com/mrRedSun/redrop/internal/webui"
 )
 
@@ -100,7 +101,7 @@ func TestThemeBrowser(t *testing.T) {
 	var p *pages
 	var intake *Intake
 	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, ui.Prefix) {
+		if strings.HasPrefix(r.URL.Path, webcontract.AssetsPath) {
 			// Use production reserved dispatch, not a test filesystem server.
 			(&Handler{cfg: p.cfg, pages: p}).ServeHTTP(w, r)
 			return
@@ -113,12 +114,14 @@ func TestThemeBrowser(t *testing.T) {
 		case "/fixtures/gate":
 			p.gate(w, server.URL, 200, &store.Artifact{PasswordHash: "fixture"}, "", "/")
 		case "/fixtures/text", "/fixtures/image", "/fixtures/audio":
-			d := fileData{Name: "Fixture", Type: "text/plain", Size: 1024, Text: "Escaped source <script> is text.\nSecond line.", Actions: fileActions{Raw: "/fixtures/raw.svg", Download: "/fixtures/raw.svg?download"}, Info: &info}
+			d := fileData{Name: "Fixture", Type: "text/plain", Size: 1024, Actions: fileActions{Raw: "/fixtures/raw.svg", Download: downloadHref("/fixtures/raw.svg")}, Info: &info}
+			text := newTextPreview(sharing.TextPreviewResult{PreviewSummary: sharing.PreviewSummary{State: sharing.PreviewText}, Text: "Escaped source <script> is text.\nSecond line."}, "/fixtures/raw.svg")
+			d.Text = &text
 			if strings.HasSuffix(r.URL.Path, "image") {
-				d.Text, d.Image, d.Type = "", true, "image/svg+xml"
+				d.Text, d.Image, d.Type = nil, true, "image/svg+xml"
 			}
 			if strings.HasSuffix(r.URL.Path, "audio") {
-				d.Text, d.Audio, d.Type, d.Actions = "", true, "audio/wav", fileActions{Raw: "/fixtures/raw.wav", Download: "/fixtures/raw.wav?download"}
+				d.Text, d.Audio, d.Type, d.Actions = nil, true, "audio/wav", fileActions{Raw: "/fixtures/raw.wav", Download: downloadHref("/fixtures/raw.wav")}
 			}
 			p.render(w, 200, "file.html", pageData{layout{Title: "Fixture"}.loads(fileEntry), d}, filePolicy(server.URL, fileEntry, false, srcNone))
 		case "/fixtures/frame":

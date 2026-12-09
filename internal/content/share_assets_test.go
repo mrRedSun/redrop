@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 func TestShareAssetDispatch(t *testing.T) {
@@ -18,7 +18,7 @@ func TestShareAssetDispatch(t *testing.T) {
 		if w.Code != 200 || w.Header().Get("Location") != "" || strings.Contains(w.Body.String(), "owner preview bytes") {
 			t.Fatalf("static asset depends on artifact: %s", state)
 		}
-		for _, target := range []string{ui.Prefix, ui.Prefix + "../viewer.js", ui.Prefix + "%2e%2e/viewer.js", ui.Prefix + "%70age-12345678.js", ui.Prefix + "page-12345678.js/", ui.Prefix + "page-12345678.js?x", ui.Prefix + "missing-12345678.js", ui.Prefix + "index.html"} {
+		for _, target := range []string{webcontract.AssetsPath, webcontract.AssetsPath + "../viewer.js", webcontract.AssetsPath + "%2e%2e/viewer.js", webcontract.AssetsPath + "%70age-12345678.js", webcontract.AssetsPath + "page-12345678.js/", webcontract.AssetsPath + "page-12345678.js?x", webcontract.AssetsPath + "missing-12345678.js", webcontract.AssetsPath + "index.html"} {
 			got := reservedRequest(h, a, "GET", target, "", "")
 			want := httptest.NewRecorder()
 			h.setHeaders(want)
@@ -56,7 +56,7 @@ func TestApexReservedMisses(t *testing.T) {
 	want := httptest.NewRecorder()
 	h.setHeaders(want)
 	h.pages.notFound(want, "https://usercontent.example")
-	asset := strings.TrimPrefix(h.pages.assets.Entry("page").Script, ui.Prefix)
+	asset := strings.TrimPrefix(h.pages.assets.Entry("page").Script, webcontract.AssetsPath)
 	for _, target := range []string{
 		"/__redrop", "/__redrop//assets/" + asset, "/__redrop/x/../assets/" + asset, "/__redrop/./assets/" + asset,
 		"/__redrop/assets/../viewer.js", "/__redrop/e2e-intake", "/__redrop/v/1/", "/__redrop/missing",

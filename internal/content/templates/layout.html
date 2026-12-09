@@ -33,6 +33,13 @@ are open to browsing; a fileActions. */}}
 the current folder and has no link. */}}
 {{define "breadcrumbs"}}<nav class="rd-crumbs" aria-label="Folders"><ol>{{range .}}<li>{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}<span aria-current="page">{{.Name}}</span>{{end}}</li>{{end}}</ol></nav>
 {{end}}
+{{/* What a page tells instead of showing a file's text, when the file is
+binary or empty; a textPreview. The file's own links are offered either way. */}}
+{{define "text-state"}}{{if eq .State "binary"}}<p class="rd-state">This file isn't shown as text: it is binary or not valid UTF-8.
+<a href="{{.Raw}}">Open it raw</a> or <a href="{{.Download}}">download it</a>.</p>
+{{else if eq .State "empty"}}<p class="rd-state">This file is empty.</p>
+{{end}}{{end}}
+
 {{/* One listing row; a listItem. */}}
 {{define "dir-row"}}<li><a href="{{.Href}}">{{.Name}}<span>{{if .IsDir}}folder{{else}}{{bytes .Size}}{{end}}</span></a></li>
 {{end}}

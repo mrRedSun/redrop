@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -14,22 +14,18 @@ import (
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // The code browser (docs/design/share-frontend.md, "Code browsing contract"):
 // redrop-owned views of a plaintext snapshot's stored files, at
-// /__redrop/browse/<path> and the text-only /__redrop/source/<path>. They
-// never change what the artifact's own URLs answer. Both run after the same
-// access decision as content; every refusal is the uniform miss.
+// webcontract.BrowsePath and the text-only webcontract.SourcePath. They never
+// change what the artifact's own URLs answer. Both run after the same access
+// decision as content; every refusal is the uniform miss.
 const (
-	browseRoutePrefix = "browse/"
-	sourceRoutePrefix = "source/"
-
 	paramCursor = "redrop-cursor" // the next page of a directory listing
 	paramView   = "redrop-view"   // a Markdown file's "rendered" or "source" view
-	paramFormat = "redrop-format" // "tree": the folder column's JSON listing
-	formatTree  = "tree"
 
 	viewRendered = "rendered"
 	viewSource   = "source"
@@ -37,6 +33,10 @@ const (
 	// sourceWriteTimeout bounds how long a slow client may hold a source
 	// stream and its open blob.
 	sourceWriteTimeout = 2 * time.Minute
+
+	// typedPolicy is the policy of the typed responses, JSON and source text:
+	// they are fetched by the page's script, never shown or run as documents.
+	typedPolicy = "default-src 'none'; sandbox"
 )
 
 // browsable reports whether a's links can have code browser views: stored
@@ -44,32 +44,19 @@ const (
 // artifact's paths are unknown to the server.
 func browsable(a *store.Artifact) bool { return !a.E2E && !sharing.IsTunnel(a) }
 
-// browseLink is the "Browse files" destination for dir of snap: plaintext
-// bundles whose files are open to browsing (sharing.BrowseOpen) only, pinned
-// to an older version when one is shown.
-func (h *Handler) browseLink(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, dir string) string {
-	if snap.Kind != api.KindBundle || !h.sharing.BrowseOpen(ctx, a, snap) {
+// browseLink is the "Browse files" destination for p of snap: the directory
+// p ("" for the root) of a bundle, or the file p of a single-file artifact,
+// when snap is open to browsing (sharing.BrowseOpen), pinned to an older
+// version when one is shown. It is "" for any other kind of artifact.
+func (h *Handler) browseLink(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, p string) string {
+	if (snap.Kind != api.KindBundle && snap.Kind != api.KindFile) || !h.sharing.BrowseOpen(ctx, a, snap) {
 		return ""
 	}
 	q := browseQuery{}
 	if snap.Version != a.CurrentVersion {
 		q.version = snap.Version
 	}
-	return browseHref(dir, q, nil)
-}
-
-// fileBrowseLink is the file page's "Browse files" destination: the shown
-// file's code browser view, when its snapshot is open to browsing
-// (sharing.BrowseOpen), pinned to an older version when one is shown.
-func (h *Handler) fileBrowseLink(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, f *store.File) string {
-	if snap.Kind != api.KindFile || !h.sharing.BrowseOpen(ctx, a, snap) {
-		return ""
-	}
-	q := browseQuery{}
-	if snap.Version != a.CurrentVersion {
-		q.version = snap.Version
-	}
-	return browseHref(f.Path, q, nil)
+	return browseHref(p, q, nil)
 }
 
 // previewSnapshot selects the snapshot a browse or source request names:
@@ -78,19 +65,14 @@ func (h *Handler) fileBrowseLink(ctx context.Context, a *store.Artifact, snap sh
 // parameter. An answer of false has already sent the miss.
 func (h *Handler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *store.Artifact, required bool) (sharing.Snapshot, bool) {
 	snap := sharing.CurrentSnapshot(a)
-	v, given := r.URL.Query()[paramVersion]
+	v, given := r.URL.Query()[webcontract.ParamVersion]
 	var err error
 	switch {
 	case !given && !required:
 	case len(v) != 1:
 		err = sharing.ErrVersionUnavailable
 	default:
-		n, convErr := strconv.Atoi(v[0])
-		if convErr != nil || v[0] != strconv.Itoa(n) {
-			err = sharing.ErrVersionUnavailable
-		} else {
-			snap, err = h.sharing.SelectVersion(r.Context(), a, n)
-		}
+		snap, err = h.selectVersion(r.Context(), a, v[0])
 	}
 	if err != nil || !h.sharing.BrowseOpen(r.Context(), a, snap) {
 		h.miss(w, r)
@@ -99,11 +81,11 @@ func (h *Handler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *sto
 	return snap, true
 }
 
-// browse answers /__redrop/browse/<path>: a directory listing or a file view,
-// or the folder column's JSON listing of a directory.
+// browse answers the browse route: a directory listing or a file view, or
+// the folder column's JSON listing of a directory.
 func (h *Handler) browse(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
-	route, p, err := sharing.ParsePreviewPath(r.URL.EscapedPath())
-	if err != nil || route != sharing.BrowseRoute || !browsable(a) {
+	route, p, err := parsePreviewPath(r.URL.EscapedPath())
+	if err != nil || route != browseRoute || !browsable(a) {
 		h.miss(w, r)
 		return
 	}
@@ -116,11 +98,11 @@ func (h *Handler) browse(w http.ResponseWriter, r *http.Request, a *store.Artifa
 		return
 	}
 	q := browseQuery{}
-	if r.URL.Query().Has(paramVersion) {
+	if r.URL.Query().Has(webcontract.ParamVersion) {
 		q.version = snap.Version
 	}
 	dir := p == "" || strings.HasSuffix(p, "/")
-	tree := r.URL.Query().Get(paramFormat) == formatTree
+	tree := r.URL.Query().Get(webcontract.ParamFormat) == webcontract.FormatTree
 	switch {
 	case tree && dir:
 		h.browseTree(w, r, a, snap, p, q)
@@ -163,10 +145,19 @@ func nextHref(dir string, page sharing.DirectoryPage, q browseQuery, extra url.V
 		return ""
 	}
 	v := url.Values{paramCursor: {page.NextCursor}}
-	for name, values := range extra {
-		v[name] = values
-	}
+	maps.Copy(v, extra)
 	return browseHref(dir, q, v)
+}
+
+// newTreeView is the folder column for dir's page: its rows, the way up and
+// the next page. base is where the snapshot's raw files are served, and
+// active the file shown beside the column, if any.
+func newTreeView(dir string, page sharing.DirectoryPage, base string, q browseQuery, active string) treeView {
+	t := treeView{Heading: "/" + dir, Rows: rowsFor(page.Entries, dir, base, q, active), Next: nextHref(dir, page, q, nil)}
+	if dir != "" {
+		t.Parent = browseHref(parentDir(dir), q, nil)
+	}
+	return t
 }
 
 func (h *Handler) browseDir(w http.ResponseWriter, r *http.Request, a *store.Artifact, d sharing.Decision, snap sharing.Snapshot, dir string, q browseQuery) {
@@ -177,7 +168,8 @@ func (h *Handler) browseDir(w http.ResponseWriter, r *http.Request, a *store.Art
 		h.previewFailed(w, r, err)
 		return
 	}
-	view := &dirView{Path: "/" + dir, Rows: rowsFor(page.Entries, dir, snap, a.CurrentVersion, q, ""), Next: nextHref(dir, page, q, nil)}
+	tree := newTreeView(dir, page, snapshotBase(snap, a.CurrentVersion), q, "")
+	view := &dirView{Path: "/" + dir, Rows: tree.Rows, Next: tree.Next}
 	if cursor == "" {
 		readme, err := h.sharing.ReadmeFile(ctx, snap, dir)
 		if err != nil {
@@ -189,16 +181,12 @@ func (h *Handler) browseDir(w http.ResponseWriter, r *http.Request, a *store.Art
 				h.previewFailed(w, r, err)
 				return
 			}
-			view.Readme.Text = escapeSource(view.Readme.text)
+			view.Readme.Text = escapeSource(view.Readme.Decoded)
 		}
 	}
 	h.countView(w, r, a, d)
 	model := h.browseModel(r, a, snap, dir, q)
-	model.Tree = treeView{Heading: "/" + dir, Rows: view.Rows, Next: view.Next}
-	if dir != "" {
-		model.Tree.Parent = browseHref(parentDir(dir), q, nil)
-	}
-	model.Dir = view
+	model.Tree, model.Dir = tree, view
 	h.renderBrowse(w, a, model)
 }
 
@@ -209,7 +197,7 @@ func (h *Handler) browseFile(w http.ResponseWriter, r *http.Request, a *store.Ar
 		// A directory named without its slash goes to its listing, like the
 		// artifact's own directories.
 		if page, listErr := h.sharing.ListDirPage(ctx, snap, p+"/", ""); listErr == nil && len(page.Entries) > 0 {
-			if to := browseHref(p+"/", q, withoutValues(r.URL.Query(), paramVersion)); to != "" {
+			if to := browseHref(p+"/", q, withoutValues(r.URL.Query(), webcontract.ParamVersion)); to != "" {
 				http.Redirect(w, r, to, http.StatusMovedPermanently)
 				return
 			}
@@ -230,45 +218,26 @@ func (h *Handler) browseFile(w http.ResponseWriter, r *http.Request, a *store.Ar
 		h.previewFailed(w, r, err)
 		return
 	}
-	view.Lines = sourceLines(view.text)
+	view.Lines = sourceLines(view.Decoded)
 	h.countView(w, r, a, d)
 	model := h.browseModel(r, a, snap, p, q)
-	model.Tree = treeView{Heading: "/" + dir, Rows: rowsFor(page.Entries, dir, snap, a.CurrentVersion, q, p), Next: nextHref(dir, page, q, nil)}
-	if dir != "" {
-		model.Tree.Parent = browseHref(parentDir(dir), q, nil)
-	}
-	model.File = view
+	model.Tree, model.File = newTreeView(dir, page, snapshotBase(snap, a.CurrentVersion), q, p), view
 	h.renderBrowse(w, a, model)
 }
 
-// withoutValues copies v without the named parameters.
-func withoutValues(v url.Values, names ...string) url.Values {
-	out := url.Values{}
-	for name, values := range v {
-		out[name] = values
-	}
-	for _, name := range names {
-		out.Del(name)
-	}
-	return out
-}
-
-// textView reads f's SSR preview into the view's unexported text, which a
-// file view escapes into numbered lines and a README into Text.
+// textView reads f's SSR preview into a view: a file view escapes its text
+// into numbered lines, a README into Text.
 func (h *Handler) textView(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, f *store.File, q browseQuery, choice string) (*textView, error) {
-	preview, err := h.sharing.PreviewText(ctx, f)
+	result, err := h.sharing.PreviewText(ctx, f)
 	if err != nil {
 		return nil, err
 	}
-	raw := rawHref(f.Path, snap, a.CurrentVersion)
 	view := &textView{
-		Name: f.Path, Href: browseHref(f.Path, q, nil), Raw: raw, Download: raw + "?download",
-		Source: sourceHref(f.Path, snap.Version), ETag: `"` + f.Blob + `"`, Size: f.Size,
-		Type: typeOf(f.Path, f.ContentType), PreviewSummary: preview.PreviewSummary,
+		Name: f.Path, Href: browseHref(f.Path, q, nil),
+		Source: sourceHref(f.Path, snap.Version), ETag: blobETag(f), Size: f.Size, Type: typeOf(f.Path),
+		textPreview: newTextPreview(result, rawHref(f.Path, snapshotBase(snap, a.CurrentVersion))),
 	}
-	view.text = preview.Text // empty unless the state is text
-
-	if sharing.IsMarkdownPath(f.Path) && preview.State == sharing.PreviewText {
+	if sharing.IsMarkdownPath(f.Path) && result.State == sharing.PreviewText {
 		md := &markdownView{
 			Rendered:     choice != viewSource,
 			RenderedHref: browseHref(f.Path, q, url.Values{paramView: {viewRendered}}),
@@ -291,32 +260,28 @@ func (h *Handler) textView(ctx context.Context, a *store.Artifact, snap sharing.
 // version bar, page data and the info panel.
 func (h *Handler) browseModel(r *http.Request, a *store.Artifact, snap sharing.Snapshot, p string, q browseQuery) *browsePage {
 	model := &browsePage{
-		Title: a.Title, Crumbs: crumbs(a.Title, p, q), Version: snap.Version,
-		Page: rawHref(p, sharing.Snapshot{Version: a.CurrentVersion}, a.CurrentVersion),
+		Title: a.Title, Crumbs: browseCrumbs(a.Title, p, q), Version: snap.Version,
+		Page: rawHref(p, ""), // the matching artifact path at its current version, for feedback
 		Pin:  h.sharing.OldVersionsOpen(a),
 	}
 	if model.Title == "" {
 		model.Title = "Files"
 		model.Crumbs[0].Name = "Files"
 	}
-	var info *sharing.ViewerInfo
 	showPanel := h.sharing.InfoShown(a) && !h.sharing.Direct(a, h.cookieValue(r, cookieDirect))
 	if showPanel || snap.Version != a.CurrentVersion {
-		v := h.sharing.ViewerInfo(r.Context(), a, snap)
-		info = &v
-	}
-	if snap.Version != a.CurrentVersion {
-		model.Notice = versionNotice{Shown: snap.Version, Latest: info.Latest, Back: withoutParams(r.URL, paramVersion)}
+		info := h.sharing.ViewerInfo(r.Context(), a, snap)
+		model.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
+		if showPanel {
+			panel := panelFor(info, r.URL)
+			panel.Feedback = h.sharing.FeedbackOpen(a)
+			panel.Report = h.reportLink(a, r)
+			model.Info = &panel
+		}
 	}
 	if h.pages.assets != nil {
 		model.Highlight = h.pages.assets.Worker(ui.HighlightWorker)
 		model.Markdown = h.pages.assets.Worker(ui.MarkdownWorker)
-	}
-	if showPanel {
-		panel := panelFor(*info, r.URL)
-		panel.Feedback = h.sharing.FeedbackOpen(a)
-		panel.Report = h.pages.reportLink(h.selfOrigin(a) + selfRef(r.URL.RequestURI()))
-		model.Info = &panel
 	}
 	return model
 }
@@ -335,6 +300,32 @@ func (h *Handler) renderBrowse(w http.ResponseWriter, a *store.Artifact, model *
 	h.pages.render(w, http.StatusOK, "browse.html", page, browsePolicy(h.selfOrigin(a), entry, feedback, h.pages.embedders))
 }
 
+// treeEntry is one entry of the folder column's JSON listing, from the same
+// row the server-rendered column and listing use. Its icon is one of
+// webcontract.FileTypeIcons.
+type treeEntry struct {
+	Name   string `json:"name"`
+	Dir    bool   `json:"dir"`
+	Size   int64  `json:"size"`
+	Icon   string `json:"icon"`
+	Label  string `json:"label"`
+	Browse string `json:"browse"`
+	Raw    string `json:"raw,omitempty"`
+	Tree   string `json:"tree,omitempty"`
+}
+
+func (row browseRow) treeEntry() treeEntry {
+	return treeEntry{Name: row.Name, Dir: row.IsDir, Size: row.Size, Icon: row.Type.Icon, Label: row.Type.Label, Browse: row.Href, Raw: row.Raw, Tree: row.Tree}
+}
+
+// setTypedHeaders marks a response the page's script fetches, not a document:
+// the given type, no capabilities, and readable by this origin only.
+func setTypedHeaders(hd http.Header, contentType string) {
+	hd.Set("Content-Type", contentType)
+	hd.Set("Content-Security-Policy", typedPolicy)
+	hd.Set("Cross-Origin-Resource-Policy", "same-origin")
+}
+
 // browseTree answers the folder column's request for one directory page as
 // JSON. It never counts a view or records a gate impression.
 func (h *Handler) browseTree(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, dir string, q browseQuery) {
@@ -343,45 +334,29 @@ func (h *Handler) browseTree(w http.ResponseWriter, r *http.Request, a *store.Ar
 		h.previewFailed(w, r, err)
 		return
 	}
-	type entry struct {
-		Name   string `json:"name"`
-		Dir    bool   `json:"dir"`
-		Size   int64  `json:"size"`
-		Browse string `json:"browse"`
-		Raw    string `json:"raw,omitempty"`
-		Tree   string `json:"tree,omitempty"`
-	}
 	out := struct {
-		Entries []entry `json:"entries"`
-		Next    string  `json:"next"`
-	}{Entries: []entry{}, Next: nextHref(dir, page, q, url.Values{paramFormat: {formatTree}})}
-	for _, row := range rowsFor(page.Entries, dir, snap, a.CurrentVersion, q, "") {
-		out.Entries = append(out.Entries, entry{Name: row.Name, Dir: row.IsDir, Size: row.Size, Browse: row.Href, Raw: row.Raw, Tree: row.Tree})
+		Entries []treeEntry `json:"entries"`
+		Next    string      `json:"next"`
+	}{Entries: []treeEntry{}, Next: nextHref(dir, page, q, url.Values{webcontract.ParamFormat: {webcontract.FormatTree}})}
+	for _, row := range rowsFor(page.Entries, dir, snapshotBase(snap, a.CurrentVersion), q, "") {
+		out.Entries = append(out.Entries, row.treeEntry())
 	}
-	hd := w.Header()
-	hd.Set("Content-Type", "application/json; charset=utf-8")
-	hd.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	hd.Set("Cross-Origin-Resource-Policy", "same-origin")
+	setTypedHeaders(w.Header(), "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(out)
 }
 
-// source answers /__redrop/source/<path>?redrop-version=N: the file's text
-// prefix within the enhanced preview cap, never executed and never counted.
-// Every request repeats the access and version decision; the ETag is only a
+// source answers the source route, ?redrop-version=N: the file's text prefix
+// within the enhanced preview cap, never executed and never counted. Every
+// request repeats the access and version decision; the ETag is only a
 // snapshot precondition, not a grant.
 func (h *Handler) source(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
-	route, p, err := sharing.ParsePreviewPath(r.URL.EscapedPath())
-	if err != nil || route != sharing.SourceRoute || !browsable(a) {
+	route, p, err := parsePreviewPath(r.URL.EscapedPath())
+	if err != nil || route != sourceRoute || !browsable(a) {
 		h.miss(w, r)
 		return
 	}
-	switch h.sharing.Decide(a, sharing.Grants{Visit: h.cookieValue(r, cookieVisit), Preview: h.cookieValue(r, cookiePreview)}, time.Now()) {
-	case sharing.ShowGone:
-		h.miss(w, r)
-		return
-	case sharing.ShowGate:
-		// A typed fetch, not a page: no gate page and no gate impression.
-		http.Error(w, "access required", http.StatusForbidden)
+	// A typed fetch, not a page: no gate page and no gate impression.
+	if _, ok := h.admitAs(w, r, a, false); !ok {
 		return
 	}
 	snap, ok := h.previewSnapshot(w, r, a, true)
@@ -393,10 +368,9 @@ func (h *Handler) source(w http.ResponseWriter, r *http.Request, a *store.Artifa
 		h.previewFailed(w, r, err)
 		return
 	}
-	etag := `"` + f.Blob + `"`
+	etag := blobETag(f)
 	hd := w.Header()
-	hd.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	hd.Set("Cross-Origin-Resource-Policy", "same-origin")
+	setTypedHeaders(hd, "text/plain; charset=utf-8")
 	if match := r.Header.Get("If-Match"); match != "" && !etagListHas(match, etag) {
 		http.Error(w, "the file changed", http.StatusPreconditionFailed)
 		return
@@ -406,7 +380,6 @@ func (h *Handler) source(w http.ResponseWriter, r *http.Request, a *store.Artifa
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	hd.Set("Content-Type", "text/plain; charset=utf-8")
 	if r.Method == http.MethodHead {
 		w.WriteHeader(http.StatusOK)
 		return
@@ -458,6 +431,6 @@ func etagListHas(header, etag string) bool {
 // view, which the gate may return to with its line fragment.
 func browseNext(p string) bool {
 	escaped, _, _ := strings.Cut(p, "?")
-	route, _, err := sharing.ParsePreviewPath(escaped)
-	return err == nil && route == sharing.BrowseRoute
+	route, _, err := parsePreviewPath(escaped)
+	return err == nil && route == browseRoute
 }
