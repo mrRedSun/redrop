@@ -29,15 +29,19 @@ const (
 	FileEntry      = "file"      // the file page, with the lazily loaded media player
 	EncryptedEntry = "encrypted" // the end-to-end encrypted viewer page
 	BrowseEntry    = "browse"    // the code browser, which starts the preview workers
+	// EncryptedBrowseEntry is the end-to-end encrypted code browser: the
+	// browse modules over a snapshot decrypted in the page, behind the
+	// navigation guard. It starts the same preview workers.
+	EncryptedBrowseEntry = "encrypted-browse"
 )
 
-// Worker names. The code browser entry starts both.
+// Worker names. Both code browser entries start both.
 const (
 	HighlightWorker = "highlight" // syntax highlighting, with lazy grammar chunks
 	MarkdownWorker  = "markdown"  // Markdown parsing for the rendered preview
 )
 
-var requiredEntries = []string{PageEntry, GateEntry, FrameEntry, FileEntry, EncryptedEntry, BrowseEntry}
+var requiredEntries = []string{PageEntry, GateEntry, FrameEntry, FileEntry, EncryptedEntry, BrowseEntry, EncryptedBrowseEntry}
 
 // asset is one validated file, ready to serve. imports is set on workers
 // only: the URL paths of every chunk the worker may import, for its policy.

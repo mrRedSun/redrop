@@ -348,8 +348,9 @@ func TestBrowseUniformMisses(t *testing.T) {
 			}
 		}
 	}
-	// An encrypted artifact has no code browser view at all.
-	if got := f.get("e2e", "/__redrop/browse/", "document"); got.Code != http.StatusNotFound {
+	// An encrypted artifact has no server-rendered view: its one browse page
+	// is the encrypted code browser (e2e_browse.go), which names no file.
+	if got := f.get("e2e", "/__redrop/browse/", "document"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `id="rd-e2e-browse"`) || strings.Contains(got.Body.String(), "rd-files") {
 		t.Fatalf("e2e browse: %d", got.Code)
 	}
 }
