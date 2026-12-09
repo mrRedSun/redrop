@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "description": "The share-preview policy (docs/design/share-frontend.md, \"Source, lines, and large files\"). The single source for the Go server and the share frontend: scripts/gen-preview-policy.mjs generates internal/sharing/preview_policy_gen.go and web/share/code/preview-policy.gen.ts from it. These are preview budgets, not upload limits, and not operator configuration.",
+  "description": "The share-preview policy (docs/design/share-frontend.md, \"Source, lines, and large files\"). The single source for the Go server and the share frontend: scripts/gen-preview-policy.mjs generates internal/sharing/preview_policy_gen.go and web/share/preview/policy.gen.ts from it. These are preview budgets, not upload limits, and not operator configuration.",
   "limits": {
     "ssrBytes": { "value": 131072, "unit": "bytes", "go": "SSR.Bytes", "doc": "Server-rendered source preview: original UTF-8 bytes." },
     "ssrLines": { "value": 2000, "unit": "count", "go": "SSR.Lines", "doc": "Server-rendered source preview: logical lines." },
