@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
 )
@@ -69,8 +70,8 @@ func TestViewerFrame(t *testing.T) {
 		t.Fatalf("frame src %q, want the same path and query", src)
 	}
 	csp := r.Header.Get("Content-Security-Policy")
-	entry := fixtureEntry(t, ui.FrameEntry)
-	for _, want := range []string{"default-src 'none'", "script-src " + cspSources(self, entry.Scripts) + ";", "style-src " + cspSources(self, entry.Styles) + ";",
+	entry := uitest.Entry(t, ui.FrameEntry)
+	for _, want := range []string{"default-src 'none'", "script-src " + uitest.Sources(self, entry.Scripts) + ";", "style-src " + uitest.Sources(self, entry.Styles) + ";",
 		"frame-src 'self' http: https:", "frame-ancestors 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("viewer CSP lacks %q: %s", want, csp)
@@ -359,11 +360,11 @@ func TestFilePagePanel(t *testing.T) {
 	a := shareFile(t, c, "notes.txt", "hello notes", client.PublishOptions{})
 	r, b := h.page("GET", a.URL, "/", nav)
 	expectStatus(t, r, 200, "file page")
-	entry := fixtureEntry(t, ui.FileEntry)
+	entry := uitest.Entry(t, ui.FileEntry)
 	if !strings.Contains(b, `id="rd-info"`) || !strings.Contains(b, `<script type="module" src="`+entry.Script+`"></script>`) || strings.Contains(b, "rd-frame") {
 		t.Fatal("file page panel missing, or framed")
 	}
-	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src "+cspSources(strings.TrimSuffix(a.URL, "/"), entry.Scripts)+";") {
+	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src "+uitest.Sources(strings.TrimSuffix(a.URL, "/"), entry.Scripts)+";") {
 		t.Errorf("file page CSP %q", csp)
 	}
 	if _, raw := h.page("GET", a.URL, "/notes.txt", nav); raw != "hello notes" {

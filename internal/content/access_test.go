@@ -3,98 +3,48 @@ package content
 import (
 	"context"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/mrRedSun/redrop/internal/blob"
 	"github.com/mrRedSun/redrop/internal/brand"
-	"github.com/mrRedSun/redrop/internal/config"
-	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
-	"github.com/mrRedSun/redrop/internal/netutil"
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
-const routeTestSecret = "reserved-route-test-signing-secret"
 const routeTestContent = "<!doctype html><p>owner preview bytes</p>"
 
-// Exercise the real handler and services without opening a listening socket.
+// reservedRouteFixture exercises the real handler and services without
+// opening a listening socket: one framed page per state an artifact link can
+// be in, keyed by that state.
 func reservedRouteFixture(t *testing.T) (*Handler, *store.Store, map[string]*store.Artifact) {
 	t.Helper()
-	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "redrop.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if _, err := db.DB.Exec(`INSERT INTO users (id, username, quota_bytes, created_at) VALUES ('owner', 'owner', 0, 1)`); err != nil {
-		t.Fatal(err)
-	}
-	blobs, err := blob.New(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hash, size, err := blobs.Put(strings.NewReader(routeTestContent), int64(len(routeTestContent)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := &config.Config{
-		DataDir: dir, PublicURL: &url.URL{Scheme: "https", Host: "redrop.example.com"},
-		ContentURL:       &url.URL{Scheme: "https", Host: "usercontent.example"},
-		ContentMissBurst: 10_000, ContentMissPerMinute: 1,
-		ViewWindowLimited: time.Hour, ViewWindowPassword: 12 * time.Hour,
-		InfoButtonDefault: true, LiveLease: time.Minute, LiveKeepAlive: 20 * time.Second,
-		LiveMaxStreams: 1000, LiveMaxStreamsPerArtifact: 100,
-	}
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	sh, err := sharing.New(db, blobs, cfg, []byte(routeTestSecret), log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(sh.Close)
+	f := newFixture(t, uitest.Assets(t))
+	ctx := context.Background()
+	long := time.Unix(946684800, 0) // an absolute date avoids waits and expiry-boundary assertions
 	artifacts := map[string]*store.Artifact{}
-	for i, state := range []string{"active", "expired", "revoked", "exhausted"} {
-		id := state
-		// Fixed legacy-format slugs keep the fixture and unknown host disjoint.
-		slug := strings.Repeat(string(rune('a'+i)), 26)
-		if _, err := db.DB.Exec(`INSERT INTO artifacts (id, slug, user_id, current_version, created_at, updated_at, last_version) VALUES (?, ?, 'owner', 1, 1, 1, 1)`, id, slug); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.DB.Exec(`INSERT INTO versions (artifact_id, number, kind, size, files, entry, created_at) VALUES (?, 1, 'html', ?, 1, 'index.html', 1)`, id, size); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.DB.Exec(`INSERT INTO files (artifact_id, version, path, blob, size, content_type) VALUES (?, 1, 'index.html', ?, ?, 'text/html')`, id, hash, size); err != nil {
-			t.Fatal(err)
-		}
+	for state, na := range map[string]store.NewArtifact{
+		"active": {}, "revoked": {}, "expired": {ExpiresAt: &long}, "exhausted": {MaxViews: 1},
+	} {
+		na.ID = state
+		artifacts[state] = f.publish(publication{NewArtifact: na, Kind: "html", Entry: "index.html", Files: map[string]string{"index.html": routeTestContent}})
 	}
-	// Absolute fixture dates avoid waits and expiry-boundary assertions.
-	if _, err := db.DB.Exec(`UPDATE artifacts SET expires_at = 946684800 WHERE id = 'expired'; UPDATE artifacts SET revoked = 1 WHERE id = 'revoked'; UPDATE artifacts SET max_views = 1, views = 1 WHERE id = 'exhausted'`); err != nil {
+	f.update("revoked", store.ArtifactUpdate{Revoked: ptr(true)})
+	if _, err := f.db.ConsumeView(ctx, "exhausted", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, state := range []string{"active", "expired", "revoked", "exhausted"} {
-		a, err := db.ArtifactByID(context.Background(), state)
-		if err != nil {
-			t.Fatal(err)
-		}
-		artifacts[state] = a
+	for state := range artifacts {
+		artifacts[state] = f.artifact(state)
 	}
-	assets, err := ui.Load(uitest.FS())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return New(sh, cfg, &netutil.ClientResolver{}, log, http.NotFoundHandler(), assets), db, artifacts
+	return f.h, f.db, artifacts
 }
 
 func reservedRequest(h *Handler, a *store.Artifact, method, target, body, site string) *httptest.ResponseRecorder {
@@ -205,7 +155,7 @@ func TestReservedRouteMissBudget(t *testing.T) {
 
 func TestInvalidPreviewIsUniformMiss(t *testing.T) {
 	h, _, artifacts := reservedRouteFixture(t)
-	signer := security.NewSigner([]byte(routeTestSecret), "preview")
+	signer := security.NewSigner([]byte(testSecret), "preview")
 	active := artifacts["active"]
 	payload := fmt.Sprintf("%s|%d", active.ID, active.AccessGen)
 	future := time.Unix(4102444800, 0) // 2100-01-01

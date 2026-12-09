@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/mrRedSun/redrop/internal/config"
-	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
@@ -323,26 +322,6 @@ func TestAdminUsersAndInvites(t *testing.T) {
 	if len(list.Items) != 1 || list.Items[0].URL != "" {
 		t.Fatalf("invite list must not repeat the secret URL: %+v", list.Items)
 	}
-}
-
-// fixtureEntry is a share build entry of the fixture build every harness
-// serves, the single source for expected asset tags and CSP sources.
-func fixtureEntry(t *testing.T, name string) ui.Entry {
-	t.Helper()
-	assets, err := ui.Load(uitest.FS())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return assets.Entry(name)
-}
-
-// cspSources is the space-separated list of each path on origin.
-func cspSources(origin string, paths []string) string {
-	sources := make([]string, len(paths))
-	for i, p := range paths {
-		sources[i] = origin + p
-	}
-	return strings.Join(sources, " ")
 }
 
 // externalScriptsOnly reports whether every script element of page loads an

@@ -294,7 +294,7 @@ func TestFragments(t *testing.T) {
 	}
 }
 
-func TestManifestValidation(t *testing.T) {
+func TestE2EManifestValidation(t *testing.T) {
 	obj := func(c byte) string { return strings.Repeat(string(c), 26) }
 	good := Manifest{Format: 1, Kind: "bundle", Entry: "index.html", Files: []ManifestFile{
 		{Path: "index.html", Object: obj('a'), Type: "text/html", Size: 1},
