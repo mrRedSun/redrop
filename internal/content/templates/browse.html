@@ -22,7 +22,7 @@ browseRow. */}}
 {{- end}}
 
 {{/* One row of the folder column; a browseRow. */}}
-{{- define "tree-row"}}
+{{- define "tree-row" -}}
 <li{{if .IsDir}} data-tree-dir{{with .Tree}} data-tree-url="{{.}}"{{end}}{{end}}>
   {{- template "icon" .Type.Icon}}{{template "entry-link" . -}}
 </li>

@@ -27,11 +27,19 @@ and close their own <main>; the brand footer is only the footer. */}}
 {{end}}{{end}}
 {{/* A file's Open raw and Download links, and Browse files when its files
 are open to browsing; a fileActions. */}}
-{{define "file-actions"}}<div class="actions"><a class="btn secondary" href="{{.Raw}}" target="_blank" rel="noopener">Open raw</a>{{with .Browse}}<a class="btn secondary" href="{{.}}">Browse files</a>{{end}}<a class="btn rd-button" href="{{.Download}}">Download</a></div>
+{{define "file-actions"}}<div class="actions">
+  <a class="btn secondary" href="{{.Raw}}" target="_blank" rel="noopener">Open raw</a>
+  {{- with .Browse}}<a class="btn secondary" href="{{.}}">Browse files</a>{{end -}}
+  <a class="btn rd-button" href="{{.Download}}">Download</a>
+</div>
 {{end}}
 {{/* The folders above a listing, root first; a []crumb. The last crumb is
 the current folder and has no link. */}}
-{{define "breadcrumbs"}}<nav class="rd-crumbs" aria-label="Folders"><ol>{{range .}}<li>{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}<span aria-current="page">{{.Name}}</span>{{end}}</li>{{end}}</ol></nav>
+{{define "breadcrumbs"}}<nav class="rd-crumbs" aria-label="Folders"><ol>
+{{- range .}}<li>
+  {{- if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}<span aria-current="page">{{.Name}}</span>{{end -}}
+</li>{{end -}}
+</ol></nav>
 {{end}}
 {{/* What a page tells instead of showing a file's text, when the file is
 binary or empty; a textPreview. The file's own links are offered either way. */}}
