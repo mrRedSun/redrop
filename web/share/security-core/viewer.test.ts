@@ -621,7 +621,9 @@ await test('the UI session holds no key; a file artifact\'s download decrypts it
     for (const k of Reflect.ownKeys(v)) walk((v as Record<PropertyKey, unknown>)[k])
   }
   walk(session)
-  assert.deepEqual(Object.keys(session).sort(), ['file', 'title'])
+  assert.deepEqual(Object.keys(session).sort(), ['file', 'hasEntry', 'kind', 'title'])
+  assert.equal(session.kind, 'file')
+  assert.equal(session.hasEntry, true)
   assert.equal(session.file!.name, 'logo.svg')
   const blob = await session.file!.download()
   assert.equal(blob.type, 'image/svg+xml; charset=utf-8')
@@ -630,6 +632,7 @@ await test('the UI session holds no key; a file artifact\'s download decrypts it
   // A bundle has no download.
   const bundle = await open(newBrowser(), `/#k=${vectors.key}`)
   assert.equal(bundle.second.sessions[0]!.file, null)
+  assert.equal(bundle.second.sessions[0]!.kind, 'bundle')
 })
 
 // Without the guard (no Navigation API) nothing is fetched or framed, and the

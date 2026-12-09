@@ -15,16 +15,17 @@
 //   step; every failure leaves it empty (fail closed).
 // * The UI gets an EncryptedSession: the title and, for a file artifact, a
 //   decrypted download. It never gets the CryptoKey.
-import { codeOf } from './errors.ts'
 import { keyCheck } from './keys.ts'
-import { fileBinding, manifestBinding, openBytes } from './decrypt.ts'
-import { hasEncodedFragment, queryKeyAttempt, splitFragment } from './fragment.ts'
+import { admitAddress, type AddressWindow } from './admit.ts'
+import { fail, failureOf } from './failure.ts'
 import { INTAKE_KEY, type KeyStore } from './key-store.ts'
-import { parseManifest, type Manifest } from './manifest.ts'
-import { marked } from './address.ts'
+import type { ManifestKind } from './manifest.ts'
 import type { FailureCode } from './messages.ts'
 import type { Guard } from './guard.ts'
 import type { EncryptedPage } from './page.ts'
+import { openSnapshot, type SnapshotListing } from './snapshot.ts'
+
+export type { Failure } from './failure.ts'
 
 // The worker's stable registration (DESIGN.md "Viewing"). Changing the URL or
 // scope would strand workers already registered in visitors' browsers.
@@ -55,14 +56,12 @@ export interface WorkerContainer {
 }
 
 // The viewer page's window, as far as the bootstrap reads it.
-export interface ViewerWindow {
-  readonly location: { readonly pathname: string; readonly search: string; readonly hash: string; reload(): void }
+export interface ViewerWindow extends AddressWindow {
   readonly history: { readonly state: unknown; replaceState(state: unknown, unused: string, url: string): void }
   readonly isSecureContext: boolean
   readonly crypto?: { readonly subtle?: unknown }
   readonly navigator: { readonly serviceWorker?: WorkerContainer }
   fetch(url: string, init: RequestInit): Promise<Response>
-  addEventListener(type: 'hashchange', fn: () => void): void
 }
 
 // A file artifact's one file, for the panel's Download button.
@@ -71,14 +70,14 @@ export interface DecryptedFile {
   download(): Promise<Blob>
 }
 
-// EncryptedSession is all the UI learns from the bootstrap.
+// EncryptedSession is all the UI learns from the bootstrap: the title, the
+// file artifact's download, and whether the version has a start page, which
+// decides whether its files may be browsed (see the encrypted code browser).
 export interface EncryptedSession {
   readonly title: string
   readonly file: DecryptedFile | null
-}
-
-export interface Failure {
-  code: FailureCode
+  readonly kind: ManifestKind
+  readonly hasEntry: boolean
 }
 
 export interface ViewerOptions {
@@ -90,7 +89,7 @@ export interface ViewerOptions {
   keys: KeyStore
   now: () => number
   onSession(session: EncryptedSession): void
-  onFailure(failure: Failure): void
+  onFailure(failure: { code: FailureCode }): void
 }
 
 // addressWriter is how the viewer changes its own address: through the guard
@@ -98,31 +97,6 @@ export interface ViewerOptions {
 export function addressWriter(win: Pick<ViewerWindow, 'history'>, guard: Guard | null): (url: string) => void {
   if (guard) return url => guard.replace(url)
   return url => win.history.replaceState(win.history.state, '', url)
-}
-
-class ViewerFailure extends Error {
-  readonly failure: Failure
-  constructor(code: FailureCode) {
-    super(code)
-    this.failure = { code }
-  }
-}
-
-const fail = (code: FailureCode) => new ViewerFailure(code)
-
-// failureOf maps anything a step threw to what the page says.
-function failureOf(error: unknown): Failure {
-  if (error instanceof ViewerFailure) return error.failure
-  const code = codeOf(error)
-  if (code === 'auth' || code === 'format' || code === 'manifest') return { code: 'integrity' }
-  if (code === 'key' || code === 'storage') return { code }
-  return { code: 'other' }
-}
-
-function httpFailure(status: number): ViewerFailure {
-  if (status === 403) return fail('ended')
-  if (status === 404) return fail('gone')
-  return fail('other')
 }
 
 // activeWorker waits for the registration's newest worker to activate. A
@@ -149,55 +123,11 @@ function activeWorker(reg: RegistrationLike): Promise<WorkerLike> {
 // bootEncryptedViewer runs the bootstrap. It settles once the frame is set
 // or a failure was reported.
 export async function bootEncryptedViewer(o: ViewerOptions): Promise<void> {
-  const { win, guard, replace } = o
-  const loc = win.location
-  // Any fragment that could hold a key is a key attempt: a good key, or a
-  // damaged one whose text must go nowhere (review 33 re-check B-2b').
-  const parts = splitFragment(loc.hash.slice(1))
-  const rest = parts.rest
-  // The address without the key, at the live viewer's marked URL.
-  const clean = loc.pathname + marked(loc.search) + (rest ? '#' + rest : '')
+  const { win, replace } = o
   const report = (code: FailureCode) => o.onFailure({ code })
-
-  // The viewer never changes the fragment with an event (replaceState fires
-  // none), so a hashchange is the visitor's: a pasted link or an edited page.
-  // Start over with it. Until the frame exists that is safe, since nothing
-  // but the viewer runs here; once it exists the guard refuses the change.
-  win.addEventListener('hashchange', () => loc.reload())
-
-  if (hasEncodedFragment(loc.pathname)) {
-    // The link's # became %23: its key is in the path. The server answers
-    // these itself; this is the viewer's own refusal.
-    replace('/' + marked(''))
-    return report('path')
-  }
-  if (queryKeyAttempt(loc.search.slice(1))) {
-    // The link's # became ?: its key is in the query, which the frame's
-    // address would carry (B-2b″). Refused before any key is used.
-    replace(loc.pathname + marked(''))
-    return report('query')
-  }
-  if (parts.damaged) {
-    // No part of a damaged attempt goes anywhere, and a key stored on an
-    // earlier visit doesn't open the page through it.
-    replace(clean)
-    return report('key')
-  }
-  if (!guard) {
-    // Without the guard an open page could later see a full link opened in
-    // this tab: open nothing (fail closed).
-    replace(clean)
-    return report('browser')
-  }
-  if (parts.key) {
-    // Key text on this origin is never a link redrop gives out (links point
-    // at the app origin's intake page). It goes nowhere, not even into the
-    // key store.
-    replace(clean)
-    return report('key')
-  }
-  // The live viewer is always at its marked address before a frame exists.
-  if (loc.search !== marked(loc.search)) replace(clean)
+  const address = admitAddress(win, o.guard, replace)
+  if (!address.ok) return report(address.code)
+  const { guard, rest } = address
   const page = o.page
   if (!page) return report('page')
   const secure = win.isSecureContext && !!win.crypto && !!win.crypto.subtle && !!win.navigator.serviceWorker
@@ -211,11 +141,6 @@ export async function bootEncryptedViewer(o: ViewerOptions): Promise<void> {
     : page.frameSrc + (rest ? '#' + rest : '')
 
   let key: CryptoKey | null = null
-  const object = async (name: string): Promise<Uint8Array> => {
-    const res = await win.fetch('/__redrop/v/' + page.version + '/' + name, { credentials: 'same-origin', cache: 'no-store' })
-    if (!res.ok) throw httpFailure(res.status)
-    return new Uint8Array(await res.arrayBuffer())
-  }
   const sendKey = (to: { postMessage(message: unknown): void }) => {
     to.postMessage({ type: KEY_MESSAGE, key, artifact: page.artifact })
   }
@@ -251,18 +176,15 @@ export async function bootEncryptedViewer(o: ViewerOptions): Promise<void> {
     return activeWorker(reg)
   }
 
-  const session = (m: Manifest): EncryptedSession => {
-    const entry = m.kind === 'file' ? m.byPath[m.entry] : undefined
+  const session = (m: SnapshotListing, read: (path: string) => Promise<ReadableStream<Uint8Array>>): EncryptedSession => {
+    const entry = m.kind === 'file' ? m.files.find(f => f.path === m.entry) : undefined
     const file: DecryptedFile | null = entry
       ? {
           name: entry.path.slice(entry.path.lastIndexOf('/') + 1),
-          download: async () => {
-            const plain = await openBytes(await object(entry.object), key!, fileBinding(page.artifact, page.version, entry.path))
-            return new Blob([plain], { type: entry.type })
-          },
+          download: async () => new Blob([await new Response(await read(entry.path)).arrayBuffer()], { type: entry.type }),
         }
       : null
-    return { title: m.title, file }
+    return { title: m.title, file, kind: m.kind, hasEntry: m.entry !== '' }
   }
 
   try {
@@ -275,8 +197,8 @@ export async function bootEncryptedViewer(o: ViewerOptions): Promise<void> {
       throw fail('wrongkey')
     }
     // Decrypting the manifest checks the content before anything is framed.
-    const manifest = parseManifest(await openBytes(await object('manifest'), found, manifestBinding(page.artifact, page.version)))
-    o.onSession(session(manifest))
+    const snapshot = openSnapshot({ fetch: (url, init) => win.fetch(url, init), key: found, artifact: page.artifact, version: page.version })
+    o.onSession(session(await snapshot.listing(), path => snapshot.read(path)))
     const worker = await startWorker()
     sendKey(worker)
     guard.arm(() => report('guard'))
