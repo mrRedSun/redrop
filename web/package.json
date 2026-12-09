@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:tokens && npm run check:policy && tsc -b && npm run build:dashboard && npm run build:share && npm run check:share",
+    "build": "npm run check:tokens && npm run check:policy && npm run check:contract-gen && tsc -b && npm run build:dashboard && npm run build:share && npm run check:share",
     "build:dashboard": "vite build",
     "build:share": "vite build --config vite.share.config.ts && node scripts/build-security.ts",
     "check:share": "node scripts/check-share.mjs && node scripts/check-security.mjs",
@@ -13,6 +13,8 @@
     "check:tokens": "node scripts/gen-tokens.mjs --check",
     "gen:policy": "node scripts/gen-preview-policy.mjs",
     "check:policy": "node scripts/gen-preview-policy.mjs --check",
+    "gen:contract": "node scripts/gen-contract.mjs",
+    "check:contract-gen": "node scripts/gen-contract.mjs --check",
     "test:browser": "cd .. && REDROP_THEME_BROWSER=1 REDROP_E2E_BROWSER=1 go test ./internal/content ./internal/content/ui ./internal/app -run '^(TestThemeBrowser|TestViewerBrowser|TestPagesBrowser|TestE2EBrowser|TestBrowseBrowser|TestShareAssetsStartup|TestManifestValidation)$' -count=1 -timeout=20m -v",
     "test:browser:e2e": "cd .. && REDROP_E2E_BROWSER=1 go test ./internal/app -run '^TestE2EBrowser$' -count=1 -timeout=10m -v",
     "lint": "oxlint",
