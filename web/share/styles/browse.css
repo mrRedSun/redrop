@@ -297,12 +297,24 @@ body:has(> .rd-browse) {
   color: var(--rd-destructive);
   font-weight: 700;
 }
-.rd-tok-keyword { color: var(--rd-syntax-keyword); }
-.rd-tok-string { color: var(--rd-syntax-string); }
-.rd-tok-number { color: var(--rd-syntax-number); }
-.rd-tok-comment { color: var(--rd-syntax-comment); }
-.rd-tok-addition { color: var(--rd-syntax-addition); }
-.rd-tok-deletion { color: var(--rd-syntax-deletion); }
+.rd-tok-keyword {
+  color: var(--rd-syntax-keyword);
+}
+.rd-tok-string {
+  color: var(--rd-syntax-string);
+}
+.rd-tok-number {
+  color: var(--rd-syntax-number);
+}
+.rd-tok-comment {
+  color: var(--rd-syntax-comment);
+}
+.rd-tok-addition {
+  color: var(--rd-syntax-addition);
+}
+.rd-tok-deletion {
+  color: var(--rd-syntax-deletion);
+}
 @media (forced-colors: active) {
   .rd-line:target,
   .rd-line[data-selected] {

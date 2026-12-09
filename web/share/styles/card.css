@@ -14,7 +14,7 @@ body {
   background: var(--rd-canvas);
   color: var(--rd-foreground);
   font: var(--rd-text-page)/var(--rd-line-body) var(--rd-font-sans);
-  padding: 24px;
+  padding: var(--rd-space-6);
 }
 .card {
   width: 100%;
@@ -22,7 +22,7 @@ body {
   background: var(--rd-card);
   border: 1px solid var(--rd-border);
   border-radius: var(--rd-radius-lg);
-  padding: 28px;
+  padding: var(--rd-space-7);
   box-shadow: 0 1px 2px var(--rd-shadow-soft);
 }
 .wide {
@@ -34,20 +34,21 @@ body {
   word-break: break-word;
 }
 :where(.card) p {
-  margin: 0 0 16px;
+  margin: 0 0 var(--rd-space-4);
   color: var(--rd-muted-foreground);
 }
 :where(.card) input {
   width: 100%;
-  padding: 10px 12px;
+  padding: 10px var(--rd-space-3);
   border-radius: var(--rd-radius);
   border: 1px solid var(--rd-border);
   background: transparent;
   color: var(--rd-foreground);
   font: inherit;
-  margin-bottom: 12px;
+  margin-bottom: var(--rd-space-3);
 }
-:where(.card) button,.btn {
+:where(.card) button,
+.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -71,7 +72,7 @@ body {
 .err {
   color: var(--rd-destructive);
   font-size: var(--rd-text-body);
-  margin: -4px 0 12px;
+  margin: -4px 0 var(--rd-space-3);
 }
 .foot {
   margin-top: 18px;
@@ -84,14 +85,14 @@ body {
   color: var(--rd-muted-foreground);
 }
 .report {
-  margin: 16px 0 0;
+  margin: var(--rd-space-4) 0 0;
   text-align: center;
 }
 .report a {
   color: inherit;
 }
 .note {
-  margin-top: 8px;
+  margin-top: var(--rd-space-2);
 }
 .row {
   display: flex;
@@ -99,11 +100,11 @@ body {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: var(--rd-space-4);
 }
 .actions {
   display: flex;
-  gap: 8px;
+  gap: var(--rd-space-2);
 }
 .actions .btn {
   width: auto;
@@ -115,12 +116,13 @@ body {
   background: var(--rd-canvas);
 }
 .preview.pad {
-  padding: 16px;
+  padding: var(--rd-space-4);
 }
 .preview audio {
   width: 100%;
 }
-.preview img,.preview video {
+.preview img,
+.preview video {
   display: block;
   max-width: 100%;
   margin: 0 auto;
@@ -132,25 +134,27 @@ body {
   justify-content: center;
   min-height: 160px;
 }
-.rd-visual img,.rd-visual video {
-  max-height: max(160px,calc(100vh - 240px));
-  max-height: max(160px,calc(100dvh - 240px));
+.rd-visual img,
+.rd-visual video {
+  max-height: max(160px, calc(100vh - 240px));
+  max-height: max(160px, calc(100dvh - 240px));
   object-fit: contain;
 }
-@media(max-width:600px) {
+@media (max-width: 600px) {
   body:has([data-media]) {
-    padding: 16px
+    padding: var(--rd-space-4);
   }
   body:has([data-media]) .card {
-    padding: 12px
+    padding: var(--rd-space-3);
   }
   body:has([data-media]) .row {
-    gap: 8px;
-    margin-bottom: 10px
+    gap: var(--rd-space-2);
+    margin-bottom: 10px;
   }
-  .rd-visual img,.rd-visual video {
-    max-height: max(160px,calc(100vh - 280px));
-    max-height: max(160px,calc(100dvh - 280px))
+  .rd-visual img,
+  .rd-visual video {
+    max-height: max(160px, calc(100vh - 280px));
+    max-height: max(160px, calc(100dvh - 280px));
   }
 }
 .preview iframe {
@@ -160,7 +164,7 @@ body {
 }
 :where(.card) pre {
   margin: 0;
-  padding: 16px;
+  padding: var(--rd-space-4);
   overflow: auto;
   font: var(--rd-text-sm)/var(--rd-line-body) var(--rd-font-mono);
   max-height: 75vh;
@@ -175,7 +179,7 @@ body {
 .files a {
   display: flex;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: var(--rd-space-2) 10px;
   border-radius: var(--rd-radius-md);
   color: var(--rd-foreground);
   text-decoration: none;

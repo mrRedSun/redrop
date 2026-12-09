@@ -17,7 +17,9 @@
     "check:contract-gen": "node scripts/gen-contract.mjs --check",
     "test:browser": "cd .. && REDROP_THEME_BROWSER=1 REDROP_E2E_BROWSER=1 go test ./internal/content ./internal/content/ui ./internal/app -run '^(TestThemeBrowser|TestViewerBrowser|TestPagesBrowser|TestE2EBrowser|TestBrowseBrowser|TestShareAssetsStartup|TestManifestValidation)$' -count=1 -timeout=20m -v",
     "test:browser:e2e": "cd .. && REDROP_E2E_BROWSER=1 go test ./internal/app -run '^TestE2EBrowser$' -count=1 -timeout=10m -v",
-    "lint": "oxlint && node scripts/check-characters.mjs",
+    "lint": "oxlint && node scripts/check-characters.mjs && npm run check:css",
+    "check:css": "prettier --check \"share/styles/**/*.css\" \"shared/ui/*.css\"",
+    "format:css": "prettier --write \"share/styles/**/*.css\" \"shared/ui/*.css\"",
     "preview": "vite preview",
     "gen:api": "cd .. && go run ./cmd/redrop-server openapi > web/openapi.json",
     "gen:emails": "node scripts/gen-emails.mjs",
@@ -61,6 +63,7 @@
     "jiti": "^2.7.0",
     "jsdom": "31.0.1",
     "oxlint": "^1.94.0",
+    "prettier": "3.10.1",
     "typescript": "~7.0.2",
     "vite": "^8.3.6"
   }

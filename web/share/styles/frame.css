@@ -21,7 +21,7 @@ body.rd-viewer {
   display: grid;
   place-items: center;
   margin: 0;
-  padding: 24px;
+  padding: var(--rd-space-6);
   box-sizing: border-box;
   background: var(--rd-popover);
   color: var(--rd-foreground);
@@ -40,9 +40,9 @@ body.rd-viewer {
 @media print {
   body.rd-viewer {
     display: block;
-    height: auto
+    height: auto;
   }
   .rd-frame {
-    height: 100vh
+    height: 100vh;
   }
 }
