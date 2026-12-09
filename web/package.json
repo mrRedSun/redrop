@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:tokens && npm run check:policy && npm run check:contract-gen && npm run check:file-types && tsc -b && npm run build:dashboard && npm run build:share && npm run check:share",
+    "build": "tsc -b && npm run build:dashboard && npm run build:share && npm run check:share",
+    "check:generated": "npm run check:tokens && npm run check:policy && npm run check:contract-gen && npm run check:file-types",
     "build:dashboard": "vite build",
     "build:share": "vite build --config vite.share.config.ts && node scripts/build-security.ts",
     "check:share": "node scripts/check-share.mjs && node scripts/check-security.mjs",

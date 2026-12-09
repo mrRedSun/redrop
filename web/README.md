@@ -27,13 +27,14 @@ npm run test:browser   # Playwright gates; see docs/ARCHITECTURE.md
 
 `npm test` runs the generators' tests (design tokens, preview policy, invisible characters) and then `scripts/run.mjs test`, Node's test runner over the dashboard (Schema, API failure, form-mapping, redirect, redaction and atom tests), the share frontend (page decoders, viewer, panel, feedback, live reload, media player, code browser, Markdown and highlighting) and security-core (crypto, keys, fragments, intake, viewer and worker). It does not require a running server.
 
-`npm run lint` runs Oxlint, rejects invisible format characters (Unicode Cf, Zl, Zp) in `share/`, `shared/`, `scripts/` and `design/` (write them as `\u` escapes), and checks the share stylesheets' Prettier formatting (`npm run format:css` fixes it). `npm run build` also checks that the generated files match their sources:
+`npm run lint` runs Oxlint, rejects invisible format characters (Unicode Cf, Zl, Zp) in `share/`, `shared/`, `scripts/` and `design/` (write them as `\u` escapes), and checks the share stylesheets' Prettier formatting (`npm run format:css` fixes it). `npm run check:generated` checks that the generated files match their sources (CI runs it; `npm run build` does not, because the image's web stage has only `web/`):
 
 | Source | Generator | Outputs |
 | --- | --- | --- |
 | `design/tokens.json` | `npm run gen:tokens` | `shared/tokens.css`, `shared/email-tokens.ts`, `share/security-core/page-tokens.gen.ts` |
 | `design/preview-policy.json` | `npm run gen:policy` | `share/preview/policy.gen.ts`, `../internal/sharing/preview_policy_gen.go` |
 | `design/share-contract.json`, `design/icons.json` | `npm run gen:contract` | `share/contract.gen.ts`, `shared/ui/icons.gen.ts`, `../internal/webcontract/*_gen.go` |
+| `design/file-types.json` | `npm run gen:file-types` | `shared/file-types.gen.ts`, `../internal/webcontract/file_types_gen.go` |
 
 `npm run test:browser` and the end-to-end scripts (`../scripts/e2e.sh`, `../scripts/e2e-upgrade.sh`) drive Playwright or Chromium through `scripts/browser-harness.mjs`. Set `CHROMIUM` to a Chromium executable (it runs with its sandbox on) to use it instead of Playwright's pinned build.
 

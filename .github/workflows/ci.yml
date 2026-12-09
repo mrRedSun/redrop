@@ -39,6 +39,7 @@ jobs:
           npm run typecheck
           npm run lint
           npm test
+          npm run check:generated
           npm run build
       - name: Install pinned Playwright browsers
         working-directory: web
