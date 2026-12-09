@@ -273,19 +273,26 @@ async function browsing(browser, engine) {
     // Guard: a same-document change the page didn't make, by another script
     // or the visitor, is cancelled and drops everything decrypted.
     const before = page.url()
+    const clean = new URL(before)
+    clean.hash = ''
+    const historyLength = await page.evaluate(() => history.length)
     await page.evaluate(() => { history.replaceState(null, '', '#/elsewhere') })
     await page.waitForFunction(() => /new tab/.test(document.getElementById('rd-e2e-msg').textContent), null, { timeout: 5000 }).catch(() => {})
-    const after = await page.evaluate(() => ({ href: location.href, msg: document.getElementById('rd-e2e-msg').textContent, left: document.querySelectorAll('.rd-e2e-view, .rd-line').length }))
-    check(`[${engine}] browsing: the guard refuses an address it didn't write and asks for a new tab`, /new tab/.test(after.msg) && after.href === before, `${before} -> ${after.href}: ${after.msg}`)
+    const after = await page.evaluate(() => ({ href: location.href, msg: document.getElementById('rd-e2e-msg').textContent, left: document.querySelectorAll('.rd-e2e-view, .rd-line').length, historyLength: history.length }))
+    check(`[${engine}] browsing: the guard refuses an address it didn't write, clears the route and asks for a new tab`, /new tab/.test(after.msg) && after.href === clean.href && after.historyLength === historyLength, `${before} -> ${after.href}: ${after.msg}`)
     check(`[${engine}]   and nothing decrypted stays on the page`, after.left === 0, String(after.left))
 
-    // A fresh load of the same address, then objects the page didn't get as
+    // Reload the cleared address and reopen the file through the page's own
+    // links (another same-document goto would correctly trip the guard).
+    // Then objects the page didn't get as
     // stored. A changed ciphertext byte (an attacker with the server's
     // storage) shows that file's integrity failure and nothing of it, while
     // the authentic manifest still lists. The uniform miss the server gives
     // once access ends (revoked, expired, older versions closed: see
     // TestE2EBrowsePage) stops the next in-page step and drops every view.
     await page.reload()
+    await page.locator('.rd-files a', { hasText: 'src/' }).click()
+    await page.locator('.rd-files a', { hasText: 'main.go' }).click()
     await page.locator('.rd-line').first().waitFor({ timeout: 10000 })
     await page.route('**/__redrop/v/**', async route => {
       const res = await route.fetch()
@@ -302,8 +309,8 @@ async function browsing(browser, engine) {
     await page.route('**/__redrop/v/**', route => route.fulfill({ status: 404, body: '' }))
     await page.locator('.rd-files a', { hasText: 'src/' }).click()
     await page.waitForFunction(() => !document.getElementById('rd-e2e-msg').hidden, null, { timeout: 10000 }).catch(() => {})
-    const ended = await page.evaluate(() => ({ msg: document.getElementById('rd-e2e-msg').textContent, left: document.querySelectorAll('.rd-e2e-view').length, text: document.body.innerText, title: document.title }))
-    check(`[${engine}] browsing: access that ended stops in-page navigation and drops every view`, /doesn't exist/.test(ended.msg) && ended.left === 0 && leaks(ended.text + ended.title).length === 0 && !/README\.md|src\//.test(ended.text), `${ended.msg} ${ended.left} ${ended.title}`)
+    const ended = await page.evaluate(() => ({ msg: document.getElementById('rd-e2e-msg').textContent, left: document.querySelectorAll('.rd-e2e-view').length, text: document.body.innerText, title: document.title, href: location.href }))
+    check(`[${engine}] browsing: access that ended stops in-page navigation and drops every view`, /doesn't exist/.test(ended.msg) && ended.left === 0 && ended.href === clean.href && leaks(ended.text + ended.title).length === 0 && !/README\.md|src\//.test(ended.text), `${ended.msg} ${ended.left} ${ended.title}`)
     await page.unroute('**/__redrop/v/**')
   } finally { await ctx.close() }
 }
