@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
 )
@@ -41,6 +42,9 @@ func newHarnessWith(t *testing.T, log *slog.Logger, opts Options) *harness {
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if opts.ShareAssets == nil {
+		opts.ShareAssets = uitest.FS()
 	}
 	a, err := New(cfg, log, opts)
 	if err != nil {
@@ -319,3 +323,11 @@ func TestAdminUsersAndInvites(t *testing.T) {
 		t.Fatalf("invite list must not repeat the secret URL: %+v", list.Items)
 	}
 }
+
+// externalScriptsOnly reports whether every script element of page loads an
+// external file and has no inline text.
+func externalScriptsOnly(page string) bool {
+	return strings.Count(page, "<script") == len(externalScript.FindAllString(page, -1))
+}
+
+var externalScript = regexp.MustCompile(`<script( type="module")? src="[^"]+"( defer)?></script>`)

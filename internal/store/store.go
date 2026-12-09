@@ -139,7 +139,13 @@ CREATE TABLE mail_alerts (
     last_attempt INTEGER NOT NULL DEFAULT 0
 );`
 
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10}
+// schemaV11 adds whether viewers may browse the files of a bundle with an
+// entry page (DESIGN.md "Code browser"). Off for every existing artifact:
+// such a bundle's unlinked file names stay undiscoverable until its owner
+// opts in. Artifacts whose files already have a listing ignore it.
+const schemaV11 = `ALTER TABLE artifacts ADD COLUMN browse_files INTEGER NOT NULL DEFAULT 0;`
+
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11}
 
 var ErrNotFound = errors.New("not found")
 

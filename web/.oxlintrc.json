@@ -39,6 +39,28 @@
   },
   "overrides": [
     {
+      "files": ["share/**", "shared/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [{
+            "group": ["@/**", "**/src/**", "react", "react-dom", "react-dom/**", "react-router", "effect", "effect/**", "@effect/**"],
+            "message": "Share and shared modules cannot import dashboard or application runtimes. The build also checks resolved transitive imports."
+          }]
+        }]
+      }
+    },
+    {
+      "files": ["share/security-core/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [{
+            "group": ["../*", "../**", "@/**", "**/src/**", "react", "react-dom", "react-dom/**", "react-router", "effect", "effect/**", "@effect/**", "markdown-it", "markdown-it/**", "dompurify", "highlight.js", "highlight.js/**"],
+            "message": "security-core imports only its own modules: no UI, Markdown, highlighting, media, analytics or dashboard code. This list repeats the share/** list on purpose, as defence in depth: an override replaces the rule, so security-core restates every runtime ban. The security build also checks resolved modules."
+          }]
+        }]
+      }
+    },
+    {
       "files": [
         "src/features/*/endpoints.ts",
         "src/api/**",

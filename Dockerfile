@@ -1,20 +1,20 @@
 # syntax=docker/dockerfile:1.7
 # Multi-arch image: build stages run on the build platform and cross-compile.
+# Base images are pinned by tag and multi-arch index digest; Dependabot
+# proposes updates to both together.
 
-ARG GO_VERSION=1.26
-ARG NODE_VERSION=24
-
-# --- Dashboard (embedded into the server binary) ---
-FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine AS web
+# --- Dashboard and separate share build (both embedded into the server) ---
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 COPY internal/webui/dist/.gitkeep /src/internal/webui/dist/.gitkeep
+COPY internal/content/ui/dist/.gitkeep /src/internal/content/ui/dist/.gitkeep
 RUN npm run build
 
 # --- Go module cache shared by the CLI and server stages ---
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS gobase
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:7092ef53ed1c692a612acc4547cd4f7779deff8936f5e12bd0da12e61fc06b95 AS gobase
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -44,13 +44,16 @@ ARG DATE=
 ARG TARGETOS
 ARG TARGETARCH
 COPY --from=web /src/internal/webui/dist ./internal/webui/dist
+COPY --from=web /src/internal/content/ui/dist ./internal/content/ui/dist
+# Run on the build platform before cross-compilation; validates embedded bytes.
+RUN go run ./cmd/redrop-server check-assets
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X github.com/mrRedSun/redrop/internal/httpapi.Version=${VERSION} -X github.com/mrRedSun/redrop/internal/httpapi.Commit=${COMMIT} -X github.com/mrRedSun/redrop/internal/httpapi.Date=${DATE}" \
       -o /out/redrop-server ./cmd/redrop-server \
  && mkdir -p /out/data
 
 # --- Runtime: distroless, non-root ---
-FROM gcr.io/distroless/static-debian13:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="redrop" \
       org.opencontainers.image.description="Self-hosted sharing for agent artifacts" \

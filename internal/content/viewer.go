@@ -1,66 +1,22 @@
 package content
 
 import (
-	"crypto/sha256"
-	"embed"
-	"encoding/hex"
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
-	"time"
 
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // The viewer page (DESIGN.md "Viewer frame") is redrop's own page on the
 // artifact's origin. It frames the artifact from the same origin and owns the
-// info button outside the frame. It runs no inline script: its behaviour is
-// the static /__redrop/viewer.js, its look /__redrop/viewer.css.
-
-//go:embed static/viewer.js static/viewer.css static/e2e.js
-var viewerFS embed.FS
-
-type viewerAsset struct {
-	body        []byte
-	contentType string
-	etag        string
-}
-
-func newViewerAsset(b []byte, contentType string) viewerAsset {
-	sum := sha256.Sum256(b)
-	return viewerAsset{body: b, contentType: contentType, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
-}
-
-var viewerAssets = func() map[string]viewerAsset {
-	out := map[string]viewerAsset{}
-	for name, ct := range map[string]string{"viewer.js": "text/javascript; charset=utf-8", "viewer.css": "text/css; charset=utf-8", "e2e.js": "text/javascript; charset=utf-8"} {
-		b, err := viewerFS.ReadFile("static/" + name)
-		if err != nil {
-			panic(err)
-		}
-		out[reservedPrefix+name] = newViewerAsset(b, ct)
-	}
-	// The intake helper's script (intake.go), served like these.
-	out[helperScriptPath] = helperScript
-	return out
-}()
-
-// serveViewerAsset serves the viewer's static script and stylesheet on any
-// content host, before any lookup: they never depend on an artifact.
-func serveViewerAsset(w http.ResponseWriter, r *http.Request) bool {
-	a, ok := viewerAssets[r.URL.Path]
-	if !ok || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
-		return false
-	}
-	hd := w.Header()
-	hd.Set("Content-Type", a.contentType)
-	hd.Set("Cache-Control", "public, no-cache")
-	hd.Set("ETag", a.etag)
-	http.ServeContent(w, r, "", time.Time{}, strings.NewReader(string(a.body)))
-	return true
-}
+// info button outside the frame. It runs no inline script: a plaintext
+// viewer's behaviour is the share build's frame entry; an end-to-end
+// encrypted viewer's is its encrypted entry (see e2e.go). Both entries carry
+// the viewer stylesheet.
 
 // viewer renders the viewer page for snap: the info button and panel, and a
 // full-viewport frame of the same path and query on this origin (under
@@ -74,52 +30,54 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 			redirect(w, r, withQuery(t.Location, r.URL.RawQuery), http.StatusMovedPermanently)
 			return
 		case sharing.TargetNotFound:
-			h.pages.notFound(w)
+			h.notFound(w, r)
 			return
 		}
 	}
 	h.countView(w, r, a, d)
-	frameSrc := withoutParams(r.URL, paramVersion, paramInfo)
-	data := viewerData{FrameSrc: frameSrc, Latest: withoutParams(r.URL, paramVersion), Panel: true}
-	if snap.Version != a.CurrentVersion {
-		data.OldVersion, data.FrameSrc = snap.Version, selfRef(versionBase(snap.Version)+frameSrc)
+	frameSrc := withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo)
+	data := viewerData{FrameSrc: frameSrc, Panel: true}
+	info := h.sharing.ViewerInfo(r.Context(), a, snap)
+	data.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
+	if data.Notice.Shown != 0 {
+		data.FrameSrc = selfRef(versionBase(snap.Version) + frameSrc)
 	}
-	data.Info = panelFor(h.sharing.ViewerInfo(r.Context(), a, snap), r.URL)
+	data.Info = panelFor(info, r.URL)
 	data.Info.Feedback = h.sharing.FeedbackOpen(a)
+	data.Info.Browse = h.browseLink(r.Context(), a, snap, "")
 	// Live reload is for the current version only; a page rendered while no
 	// lease is held never opens the stream.
-	data.Info.Live = data.OldVersion == 0 && h.sharing.Live(a)
+	data.Info.Live = data.Notice.Shown == 0 && h.sharing.Live(a)
 	self := h.selfOrigin(a)
-	data.Info.Report = h.pages.reportLink(self + selfRef(r.URL.RequestURI()))
-	// frame-src also governs where the frame may navigate, so it allows the
-	// web at large; the viewer itself loads nothing but its own two files.
-	navigable := "https:"
-	if h.cfg.ContentURL.Scheme == "http" {
-		navigable = "http: https:"
-	}
-	directives := []string{"img-src 'self'", "frame-src 'self' " + navigable, "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'"}
+	data.Info.Report = h.reportLink(a, r)
 	// connect-src names exactly the endpoints this page uses.
 	var connect []string
 	if data.Info.Feedback {
-		connect = append(connect, self+feedbackPath)
+		connect = append(connect, self+webcontract.FeedbackPath)
 	}
 	if data.Info.Live {
-		connect = append(connect, self+livePath)
+		connect = append(connect, self+webcontract.LivePath)
 	}
-	if len(connect) > 0 {
-		directives = append(directives, "connect-src "+strings.Join(connect, " "))
+	entry := h.pages.entry(ui.FrameEntry)
+	page := pageData{layout{Title: a.Title, IconBase: serverIcons, BodyClass: "rd-viewer"}.loads(entry), data}
+	h.pages.render(w, http.StatusOK, "viewer.html", page, framePolicy(self, entry, h.navigable(), connect))
+}
+
+// navigable is where a viewer's frame may navigate: the web at large, over
+// HTTPS, or HTTP too on a content domain served over HTTP.
+func (h *Handler) navigable() string {
+	if h.cfg.ContentURL.Scheme == "http" {
+		return "http: https:"
 	}
-	csp := pagePolicy(self, "", directives...)
-	h.pages.renderWithCSP(w, http.StatusOK, "viewer.html", a.Title, serverIcons, data, csp)
+	return "https:"
 }
 
 type viewerData struct {
-	Info       panelData
-	Panel      bool // the info button and panel are shown
-	FrameSrc   string
-	OldVersion int            // the older version shown, 0 for the current one
-	Latest     string         // this page without the version parameter
-	E2E        *e2eViewerData // end-to-end encrypted: the frame is set by the script
+	Info     panelData
+	Panel    bool // the info button and panel are shown
+	FrameSrc string
+	Notice   versionNotice
+	E2E      *e2eViewerData // end-to-end encrypted: the frame is set by the script
 }
 
 // panelData is the info panel as templates render it, shared by the viewer
@@ -132,11 +90,12 @@ type panelData struct {
 	Download  bool   // the panel offers the end-to-end encrypted file for download
 	Report    string // the report form for this page, on the app origin
 	Live      bool   // the viewer page opens the live reload stream
+	Browse    string // the code browser view of the version's files, "" for none
+	Icon      string // redrop's icon, for the footer
+	// BodyChars and NameChars are the feedback form's field limits, the same
+	// the server enforces.
+	BodyChars, NameChars int
 }
-
-// feedbackConnect lets a page with the feedback form post to the
-// endpoint, and nowhere else.
-func feedbackConnect(self string) string { return "connect-src " + self + feedbackPath }
 
 type revisionRow struct {
 	sharing.Revision
@@ -147,16 +106,19 @@ type revisionRow struct {
 // panelFor builds the panel for page u: revision links keep u's path and
 // other parameters and only set or drop the version parameter.
 func panelFor(info sharing.ViewerInfo, u *url.URL) panelData {
-	p := panelData{ViewerInfo: info}
+	p := panelData{
+		ViewerInfo: info, Icon: serverIcons + "favicon.svg",
+		BodyChars: webcontract.CommentBodyChars, NameChars: webcontract.CommentNameChars,
+	}
 	for _, rev := range info.Revisions {
 		row := revisionRow{Revision: rev, Viewing: rev.Number == info.Version}
 		switch {
 		case rev.Current:
-			row.Href = withoutParams(u, paramVersion, paramInfo)
+			row.Href = withoutParams(u, webcontract.ParamVersion, webcontract.ParamInfo)
 		case info.CanOpen:
 			q := u.Query()
-			q.Del(paramInfo)
-			q.Set(paramVersion, strconv.Itoa(rev.Number))
+			q.Del(webcontract.ParamInfo)
+			q.Set(webcontract.ParamVersion, strconv.Itoa(rev.Number))
 			row.Href = selfRef(u.EscapedPath() + "?" + q.Encode())
 		}
 		p.Revisions = append(p.Revisions, row)

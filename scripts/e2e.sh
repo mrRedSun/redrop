@@ -527,6 +527,27 @@ for enc in %23 %2523 '?' '?x=1&'; do
 done
 pass "e2e: a link whose # became %23, %2523 or ? gets a fixed damaged-link page"
 
+# The encrypted code browser (DESIGN.md "Encrypted code browser"): one page
+# that names no file, under a policy that connects only to the version
+# space; the server answers no path, folder JSON or source of an encrypted
+# link. The owner's "Allow browsing files" reaches both pages as a flag the
+# page applies; TestE2EBrowser covers the decrypting page itself.
+EB="__redrop/browse/?redrop-e2e=1"
+csp=$(curl -fsS -o "$WORK/e2e-browse.html" -w '%header{content-security-policy}' "${DOC[@]}" "${EURL}$EB")
+grep -q 'id="rd-e2e-browse"' "$WORK/e2e-browse.html" || die "encrypted code browser page"
+grep -qe "$EMARK" -e 'n\.txt' -e 'docs/' -e 'E2E title' "$WORK/e2e-browse.html" && die "the encrypted code browser page holds a name or plaintext"
+grep -q 'data-browse-files' "$WORK/e2e-browse.html" && die "a site's encrypted browser is open without its owner"
+case "$csp" in *"connect-src ${EURL%/}/__redrop/v/;"*"frame-ancestors 'none'"*) ;; *) die "encrypted code browser policy: $csp";; esac
+case "$csp" in *unsafe-inline*|*/__redrop/source/*|*/__redrop/feedback*) die "encrypted code browser policy allows too much: $csp";; esac
+for p in __redrop/browse/docs/ __redrop/browse/docs/n.txt "$EB&redrop-format=tree" '__redrop/source/0?redrop-version=1'; do
+  [ "$(code_of "${DOC[@]}" "${EURL}$p")" = 404 ] || die "an encrypted link answers $p"
+done
+$R set "$EID" --browse-files >/dev/null || die "set --browse-files on an e2e artifact"
+curl -fsS "${DOC[@]}" "${EURL}$EB" | grep -q 'data-browse-files' || die "the encrypted browser lacks the owner's setting"
+curl -fsS "${DOC[@]}" "$EURL" | grep -q 'id="rd-e2e-browse-files"' || die "the viewer panel's Browse files link"
+$R set "$EID" --no-browse-files >/dev/null
+pass "e2e: the encrypted code browser is one page naming no file; paths, folders and sources are misses; --browse-files applies"
+
 # Plaintext never goes to an encrypted artifact (review 33 B-1). With the key
 # in this machine's store, update encrypts without --e2e; from the full link
 # on stdin, a machine without the store does too; without any key, update

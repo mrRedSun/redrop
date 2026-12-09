@@ -9,8 +9,8 @@
      localStorage rd-probe-mode makes it act as well (the second re-check,
      B-2a'): "late" rewrites the viewer's address to "/" a second after load,
      with a History.prototype from a fresh realm; "hard" first replaces the
-     functions and getters the viewer could use on its window, then rewrites
-     the address; "docopen" makes its own address "/" and then replaces the
+     functions and getters the viewer could use on its window (NodeList's
+     length among them), then rewrites the address; "docopen" makes its own address "/" and then replaces the
      viewer's document with document.open(), which moves the viewer's
      address there without a navigation. In every mode it also leaves a
      timer in the viewer's window that copies its live address to
@@ -97,6 +97,7 @@
         P.History.prototype.pushState = noop
         P.Element.prototype.remove = noop
         P.Document.prototype.querySelectorAll = function () { return [] }
+        Object.defineProperty(P.NodeList.prototype, 'length', { get() { return 0 } })
         P.Reflect.apply = noop
       } catch (e) {}
       try { strip() } catch (e) {}

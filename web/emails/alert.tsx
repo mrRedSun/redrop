@@ -14,7 +14,7 @@ export const AlertEmail = () => (
     heading="Abuse report alert"
   >
     <Section>
-      <Text className="m-0 mb-4 text-[14px] leading-[24px] text-[#0a0a0a]">
+      <Text className="m-0 mb-4 text-body leading-mail text-foreground rd-mail-text">
         {t('{{.Count}}')} new report{t('{{if .Plural}}')}s{t('{{end}}')} since
         the last alert:
       </Text>
@@ -22,38 +22,38 @@ export const AlertEmail = () => (
         <tbody>
           {t('{{range .Reports}}')}
           <tr>
-            <td className="w-[16px] pr-2 align-top text-[14px] leading-[22px] text-[#737373]">•</td>
-            <td className="pb-3 align-top text-[14px] leading-[22px] text-[#0a0a0a]">
+            <td className="w-[16px] pr-2 align-top text-body leading-[22px] text-muted-foreground rd-mail-muted">•</td>
+            <td className="pb-3 align-top text-body leading-[22px] text-foreground rd-mail-text">
               {t('{{.Category}}')}, {t('{{.Source}}')}, filed {t('{{.Created}}')} UTC (report {t('{{.ID}}')})
             </td>
           </tr>
           {t('{{end}}')}
         </tbody>
       </table>
-      <Text className="m-0 mb-6 text-[14px] leading-[24px] text-[#0a0a0a]">
+      <Text className="m-0 mb-6 text-body leading-mail text-foreground rd-mail-text">
         Open the moderation queue to review them. Reports show no details,
         contact or content until you open them there.
       </Text>
       <Section className="mb-6 text-center">
         <Button
           href="{{.QueueURL}}"
-          className="rounded-md bg-[#171717] px-5 py-3 text-center text-[14px] font-medium text-white no-underline"
+          className="rounded-md bg-primary rd-mail-button px-5 py-3 text-center text-body font-medium text-primary-foreground no-underline"
         >
           Open the moderation queue
         </Button>
       </Section>
-      <Text className="m-0 mb-6 text-center text-[12px] leading-[20px] text-[#737373]">
+      <Text className="m-0 mb-6 text-center text-xs leading-compact text-muted-foreground rd-mail-muted">
         Or copy and paste this link into your browser:
         <br />
         <Link
           href="{{.QueueURL}}"
-          className="text-[#171717] no-underline"
+          className="text-link rd-mail-link no-underline"
           style={{ wordBreak: 'break-all' }}
         >
           {t('{{.QueueURL}}')}
         </Link>
       </Text>
-      <Text className="m-0 text-[12px] leading-[20px] text-[#737373]">
+      <Text className="m-0 text-xs leading-compact text-muted-foreground rd-mail-muted">
         At most one alert per {t('{{.Interval}}')}.
       </Text>
     </Section>

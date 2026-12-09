@@ -1,0 +1,330 @@
+/* The version notice and the info panel, shared by the viewer and file pages. */
+.rd-bar {
+  flex: none;
+  padding: 6px var(--rd-space-3);
+  font: var(--rd-text-sm)/var(--rd-line-compact) var(--rd-font-sans);
+  background: var(--rd-notice);
+  color: var(--rd-notice-foreground);
+  border-bottom: 1px solid var(--rd-warning);
+}
+.rd-bar a {
+  color: inherit;
+  font-weight: 600;
+}
+.rd-i,
+.rd-info-toggle > summary {
+  position: fixed;
+  z-index: 2147483647;
+  right: max(var(--rd-space-3), env(safe-area-inset-right));
+  bottom: max(var(--rd-space-3), env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: var(--rd-control-sm);
+  height: var(--rd-control-sm);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--rd-border);
+  border-radius: 50%;
+  background: var(--rd-popover);
+  color: var(--rd-foreground);
+  font:
+    italic 600 16px/1 Georgia,
+    "Times New Roman",
+    serif;
+  cursor: pointer;
+  opacity: 0.75;
+  box-shadow: 0 1px 3px var(--rd-shadow);
+}
+.rd-i:hover,
+.rd-i:focus-visible,
+.rd-info-toggle > summary:hover,
+.rd-info-toggle > summary:focus-visible {
+  opacity: 1;
+}
+.rd-i:focus-visible,
+.rd-info-toggle > summary:focus-visible {
+  outline: var(--rd-focus-width) solid var(--rd-ring);
+  outline-offset: var(--rd-focus-offset);
+}
+@media (pointer: coarse) {
+  .rd-i,
+  .rd-info-toggle > summary {
+    width: var(--rd-control-touch);
+    height: var(--rd-control-touch);
+  }
+}
+.rd-panel {
+  position: fixed;
+  inset: auto;
+  right: max(var(--rd-space-3), env(safe-area-inset-right));
+  bottom: calc(max(var(--rd-space-3), env(safe-area-inset-bottom)) + 48px);
+  margin: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  padding: var(--rd-space-3) 14px;
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius);
+  background: var(--rd-popover);
+  color: var(--rd-foreground);
+  font: 13px/1.45 var(--rd-font-sans);
+  text-align: left;
+  box-shadow: 0 6px 24px var(--rd-shadow);
+}
+.rd-panel h2 {
+  margin: 0 0 6px;
+  font-size: var(--rd-text-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rd-panel h3 {
+  margin: 10px 0 var(--rd-space-1);
+  font-size: var(--rd-text-xs);
+  font-weight: 600;
+  color: var(--rd-muted-foreground);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.rd-panel ul,
+.rd-panel ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rd-panel li {
+  margin: 6px 0;
+}
+.rd-panel small {
+  display: block;
+  color: var(--rd-muted-foreground);
+  font-size: var(--rd-text-xs);
+}
+.rd-panel small:empty {
+  display: none;
+}
+.rd-panel a {
+  color: var(--rd-link);
+}
+.rd-panel a:focus-visible {
+  outline: var(--rd-focus-width) solid var(--rd-ring);
+  outline-offset: 1px;
+}
+.rd-revs li[aria-current] {
+  font-weight: 600;
+}
+.rd-tag {
+  font-size: 11px;
+  padding: 0 5px;
+  border: 1px solid var(--rd-border);
+  border-radius: 999px;
+  color: var(--rd-muted-foreground);
+  font-weight: 400;
+}
+.rd-live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.rd-live[hidden] {
+  display: none;
+}
+.rd-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rd-success);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rd-dot {
+    animation: rd-pulse 2s ease-in-out infinite;
+  }
+}
+@keyframes rd-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.rd-note {
+  display: block;
+  color: var(--rd-muted-foreground);
+  font-size: var(--rd-text-xs);
+  overflow-wrap: anywhere;
+}
+.rd-fb {
+  margin: 0;
+  padding: 0;
+}
+.rd-fb[hidden],
+.rd-fb-quote[hidden] {
+  display: none;
+}
+.rd-fb label {
+  display: block;
+  margin: var(--rd-space-2) 0 2px;
+  font-weight: 600;
+  font-size: var(--rd-text-xs);
+}
+.rd-fb-opt {
+  font-weight: 400;
+  color: var(--rd-muted-foreground);
+}
+.rd-fb textarea,
+.rd-fb input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 6px var(--rd-space-2);
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-popover);
+  color: var(--rd-foreground);
+  font: inherit;
+  resize: vertical;
+}
+.rd-fb textarea:focus-visible,
+.rd-fb input:focus-visible,
+.rd-fb button:focus-visible {
+  outline: var(--rd-focus-width) solid var(--rd-ring);
+  outline-offset: 1px;
+}
+.rd-fb button {
+  margin-top: var(--rd-space-2);
+  padding: 5px var(--rd-space-3);
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-popover);
+  color: var(--rd-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.rd-fb button[type="submit"] {
+  background: var(--rd-primary);
+  border-color: var(--rd-primary);
+  color: var(--rd-primary-foreground);
+  font-weight: 600;
+}
+.rd-fb button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.rd-fb-note,
+.rd-fb-status {
+  margin: var(--rd-space-1) 0 0;
+  color: var(--rd-muted-foreground);
+  font-size: var(--rd-text-xs);
+}
+.rd-fb-status:empty {
+  display: none;
+}
+.rd-fb-quote {
+  margin: var(--rd-space-2) 0 0;
+  padding: 6px var(--rd-space-2);
+  border-left: 3px solid var(--rd-link);
+  background: color-mix(in srgb, var(--rd-link) 8%, transparent);
+  font-size: var(--rd-text-xs);
+  overflow-wrap: anywhere;
+}
+.rd-fb-quote q {
+  display: block;
+  max-height: 6em;
+  overflow: auto;
+}
+.rd-fb-quote button {
+  margin-top: var(--rd-space-1);
+  padding: 2px var(--rd-space-2);
+  font-size: var(--rd-text-xs);
+}
+@media (pointer: coarse) {
+  .rd-fb button {
+    min-height: var(--rd-control-touch);
+  }
+}
+.rd-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: var(--rd-space-2);
+  border-top: 1px solid var(--rd-border);
+  color: var(--rd-muted-foreground);
+  font-size: var(--rd-text-xs);
+}
+.rd-foot img {
+  width: 16px;
+  height: 16px;
+}
+.rd-report {
+  margin-left: auto;
+  color: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rd-panel:popover-open {
+    animation: rd-in 0.12s ease-out;
+  }
+}
+@keyframes rd-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.rd-e2e-download {
+  margin-top: 10px;
+  padding: 5px var(--rd-space-3);
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-popover);
+  color: var(--rd-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.rd-e2e-download[hidden] {
+  display: none;
+}
+.rd-e2e-download:focus-visible {
+  outline: var(--rd-focus-width) solid var(--rd-ring);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .rd-e2e-download {
+    min-height: var(--rd-control-touch);
+  }
+}
+/* Without the Popover API the button is replaced by a details toggle, so the
+   panel opens and closes without JavaScript (see templates/panel.html). */
+.rd-info-toggle {
+  display: none;
+}
+@supports not selector(:popover-open) {
+  .rd-i {
+    display: none;
+  }
+  .rd-info-toggle {
+    display: block;
+  }
+  .rd-info-toggle > summary {
+    list-style: none;
+  }
+  .rd-info-toggle > summary::-webkit-details-marker {
+    display: none;
+  }
+  .rd-panel {
+    display: none;
+  }
+  .rd-info-toggle[open] + .rd-panel {
+    display: block;
+  }
+}
+@media print {
+  .rd-i,
+  .rd-info-toggle,
+  .rd-panel,
+  .rd-bar {
+    display: none !important;
+  }
+}

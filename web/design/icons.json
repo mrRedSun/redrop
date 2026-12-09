@@ -1,0 +1,23 @@
+{
+  "formatVersion": 1,
+  "description": "Icon path data shared by redrop's own UIs: the share frontend and the code browser's server-rendered pages. Paths use a 24x24 view box and are drawn with currentColor: stroked, or filled when fill is true. Icons are decorative; every control carries a text label. fileTypes are the icons a file type may use. scripts/gen-contract.mjs generates web/shared/ui/icons.gen.ts and internal/webcontract/icons_gen.go from it.",
+  "fileTypes": ["folder", "file", "code", "document", "image"],
+  "icons": {
+    "play": [{ "d": "M8 5v14l11-7Z", "fill": true }],
+    "pause": [{ "d": "M6 5h4v14H6ZM14 5h4v14h-4Z", "fill": true }],
+    "sound": [{ "d": "M11 4 6 8H3v8h3l5 4ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" }],
+    "muted": [{ "d": "M11 4 6 8H3v8h3l5 4ZM16 9l6 6M22 9l-6 6" }],
+    "previous": [{ "d": "M18 5 7 12l11 7Z", "fill": true }, { "d": "M5 5v14" }],
+    "next": [{ "d": "M6 5v14l11-7Z", "fill": true }, { "d": "M19 5v14" }],
+    "loop": [{ "d": "M17 2l4 4-4 4M21 6H7a4 4 0 0 0-4 4M7 22l-4-4 4-4M3 18h14a4 4 0 0 0 4-4" }],
+    "pip": [{ "d": "M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" }, { "d": "M12 12h6v6h-6Z", "fill": true }],
+    "fullscreen": [{ "d": "M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5" }],
+    "exitFullscreen": [{ "d": "M3 8h5V3M21 8h-5V3M8 21v-5H3M16 21v-5h5" }],
+    "help": [{ "d": "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9.1 8a3 3 0 0 1 5.8 1c0 2-3 3-3 3v1M12 17h.01" }],
+    "folder": [{ "d": "M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" }],
+    "file": [{ "d": "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5" }],
+    "code": [{ "d": "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5M10 12l-2 2 2 2M14 12l2 2-2 2" }],
+    "document": [{ "d": "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5M9 13h6M9 17h6" }],
+    "image": [{ "d": "M4 4h16v16H4ZM4 16l5-5 4 4 2-2 5 5M15 9h.01" }]
+  }
+}

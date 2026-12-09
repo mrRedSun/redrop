@@ -47,6 +47,7 @@ type Settings struct {
 	InfoButton  *bool // nil = server default
 	OldVersions bool  // viewers may open older versions
 	Feedback    bool  // viewers may leave comments
+	BrowseFiles bool  // viewers may browse the files of a bundle with an entry page
 }
 
 // Patch changes an artifact's settings (nil = unchanged).
@@ -61,6 +62,7 @@ type Patch struct {
 	InfoButton  *bool
 	OldVersions *bool
 	Feedback    *bool
+	BrowseFiles *bool
 }
 
 // --- validation and policy ---
@@ -299,7 +301,7 @@ func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settin
 	}
 	id, err := s.db.CreateArtifact(ctx, &store.NewArtifact{
 		ID: reserved, UserID: actor.UserID, TokenID: actor.TokenID, TokenName: actor.TokenName,
-		Title: title, PasswordHash: pwHash, MaxViews: set.MaxViews, ExpiresAt: exp, InfoButton: set.InfoButton, OldVersions: set.OldVersions, Feedback: set.Feedback,
+		Title: title, PasswordHash: pwHash, MaxViews: set.MaxViews, ExpiresAt: exp, InfoButton: set.InfoButton, OldVersions: set.OldVersions, Feedback: set.Feedback, BrowseFiles: set.BrowseFiles,
 		E2E: c.E2E != nil, E2EKeyCheck: keyCheck,
 	}, v, s.cfg.MaxTotalBytes)
 	if err != nil {
@@ -469,6 +471,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, p Patch) (
 		return Artifact{}, apperr.Forbidden("an administrator revoked this artifact; only an administrator can restore it")
 	}
 	u.ResetViews, u.Revoked, u.SPA, u.InfoButton, u.OldVersions, u.Feedback = p.ResetViews, p.Revoked, p.SPA, p.InfoButton, p.OldVersions, p.Feedback
+	u.BrowseFiles = p.BrowseFiles
 	if err := s.db.UpdateArtifact(ctx, a.ID, u); err != nil {
 		return Artifact{}, mapStore(err)
 	}

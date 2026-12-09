@@ -301,7 +301,7 @@ func TestLiveViewerPage(t *testing.T) {
 
 	expectStatus(t, h.holdLive(token, a.ID, liveSession), http.StatusOK, "hold")
 	r, b = h.page("GET", a.URL, "/", nav)
-	if !strings.Contains(b, `id="rd-live"`) || !strings.Contains(b, `data-src="/__redrop/live"`) || !strings.Contains(b, `data-version="1"`) {
+	if !strings.Contains(b, `id="rd-live"`) || !strings.Contains(b, `data-version="1"`) {
 		t.Fatalf("viewer page without the live row: %s", b)
 	}
 	if !strings.Contains(r.Header.Get("Content-Security-Policy"), "connect-src "+self+"/__redrop/feedback "+self+"/__redrop/live") {

@@ -17,7 +17,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Includes installing the pinned Playwright browsers.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,7 +39,17 @@ jobs:
           npm run typecheck
           npm run lint
           npm test
+          npm run check:generated
           npm run build
+      - name: Install pinned Playwright browsers
+        working-directory: web
+        # The locked @playwright/test version pins the browser builds.
+        run: npx --no-install playwright install --with-deps chromium firefox webkit
+      - name: Dashboard screenshots and share browser gates
+        working-directory: web
+        run: npm run test:browser
+      - name: Validate embedded share manifest
+        run: go run ./cmd/redrop-server check-assets
       - name: Email templates are up to date
         working-directory: web
         run: |
@@ -108,6 +119,8 @@ jobs:
             DATE=${{ steps.ver.outputs.date }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Verify share manifest in the runtime image
+        run: docker run --rm --network=none --read-only redrop:scan check-assets
       - name: Scan image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

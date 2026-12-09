@@ -1,0 +1,219 @@
+/* Card documents: the apex, gates, messages, listings and the file page.
+   Element rules are scoped to the card with :where(), which keeps their
+   specificity, so the info panel (rendered after the card) and the viewer
+   never inherit them. */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--rd-canvas);
+  color: var(--rd-foreground);
+  font: var(--rd-text-page)/var(--rd-line-body) var(--rd-font-sans);
+  padding: var(--rd-space-6);
+}
+.card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--rd-card);
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius-lg);
+  padding: var(--rd-space-7);
+  box-shadow: 0 1px 2px var(--rd-shadow-soft);
+}
+.wide {
+  max-width: 960px;
+}
+:where(.card) h1 {
+  font-size: var(--rd-text-lg);
+  margin: 0 0 6px;
+  word-break: break-word;
+}
+:where(.card) p {
+  margin: 0 0 var(--rd-space-4);
+  color: var(--rd-muted-foreground);
+}
+:where(.card) input {
+  width: 100%;
+  padding: 10px var(--rd-space-3);
+  border-radius: var(--rd-radius);
+  border: 1px solid var(--rd-border);
+  background: transparent;
+  color: var(--rd-foreground);
+  font: inherit;
+  margin-bottom: var(--rd-space-3);
+}
+:where(.card) button,
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--rd-radius);
+  background: var(--rd-primary);
+  color: var(--rd-primary-foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.btn.secondary {
+  background: transparent;
+  color: var(--rd-foreground);
+  border: 1px solid var(--rd-border);
+}
+.err {
+  color: var(--rd-destructive);
+  font-size: var(--rd-text-body);
+  margin: -4px 0 var(--rd-space-3);
+}
+.foot {
+  margin-top: 18px;
+  font-size: var(--rd-text-xs);
+  color: var(--rd-muted-foreground);
+  text-align: center;
+}
+.meta {
+  font-size: var(--rd-text-sm);
+  color: var(--rd-muted-foreground);
+}
+.report {
+  margin: var(--rd-space-4) 0 0;
+  text-align: center;
+}
+.report a {
+  color: inherit;
+}
+.note {
+  margin-top: var(--rd-space-2);
+}
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: var(--rd-space-4);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rd-space-2);
+}
+.actions .btn {
+  width: auto;
+}
+.preview {
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius);
+  overflow: hidden;
+  background: var(--rd-canvas);
+}
+.preview.pad {
+  padding: var(--rd-space-4);
+}
+.preview audio {
+  width: 100%;
+}
+.preview img,
+.preview video {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+/* Fit remains usable without JavaScript or the enhanced player stylesheet. */
+.rd-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+}
+.rd-visual img,
+.rd-visual video {
+  max-height: max(160px, calc(100vh - 240px));
+  max-height: max(160px, calc(100dvh - 240px));
+  object-fit: contain;
+}
+@media (max-width: 600px) {
+  body:has([data-media]) {
+    padding: var(--rd-space-4);
+  }
+  body:has([data-media]) .card {
+    padding: var(--rd-space-3);
+  }
+  body:has([data-media]) .row {
+    gap: var(--rd-space-2);
+    margin-bottom: 10px;
+  }
+  .rd-visual img,
+  .rd-visual video {
+    max-height: max(160px, calc(100vh - 280px));
+    max-height: max(160px, calc(100dvh - 280px));
+  }
+}
+.preview iframe {
+  width: 100%;
+  height: 75vh;
+  border: 0;
+}
+:where(.card) pre {
+  margin: 0;
+  padding: var(--rd-space-4);
+  overflow: auto;
+  font: var(--rd-text-sm)/var(--rd-line-body) var(--rd-font-mono);
+  max-height: 75vh;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.files a {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--rd-space-2) 10px;
+  border-radius: var(--rd-radius-md);
+  color: var(--rd-foreground);
+  text-decoration: none;
+}
+.files a:hover {
+  background: var(--rd-canvas);
+}
+.files span {
+  color: var(--rd-muted-foreground);
+  font-size: var(--rd-text-sm);
+}
+/* The apex's optional theme switch, shown by the page entry. */
+[data-share-theme] {
+  margin-block-start: var(--rd-space-4);
+}
+[data-share-theme][hidden] {
+  display: none;
+}
+/* Breadcrumbs above listings and code browser views (layout.html). */
+.rd-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rd-space-1);
+  margin: 0 0 var(--rd-space-3);
+  padding: 0;
+  list-style: none;
+  font-size: var(--rd-text-sm);
+}
+.rd-crumbs li {
+  overflow-wrap: anywhere;
+}
+.rd-crumbs li + li::before {
+  content: "/";
+  margin-inline-end: var(--rd-space-1);
+  color: var(--rd-muted-foreground);
+}

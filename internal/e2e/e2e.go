@@ -1,7 +1,7 @@
 // Package e2e is the format of end-to-end encrypted redrop links (DESIGN.md
 // "End-to-end encrypted links", "Format"). The CLI encrypts with it; the
 // server only checks an object's magic; viewers decrypt with the JavaScript
-// implementation in internal/content/static/e2e.js, which the vectors in
+// implementation in web/share/security-core, which the vectors in
 // testdata keep in step with this one.
 //
 // An object is magic ‖ salt ‖ segments. Each segment is AES-256-GCM over up
@@ -321,7 +321,7 @@ func Link(artifactURL string, k Key) string {
 // empty, so no part of it is passed on as the artifact's own fragment. A
 // rest that holds any 12 characters of the key in a row, in either case
 // and however split from the rest, is damaged too (a second, damaged copy
-// of the link). The viewer's splitFragment (internal/content/static/e2e.js)
+// of the link). The viewer's splitFragment (web/share/security-core/fragment.ts)
 // follows the same rule; testdata/fragments.json holds the cases both test.
 func SplitFragment(fragment string) (key, rest string, ok bool) {
 	if len(fragment) >= 2+KeyTextLen && strings.HasPrefix(fragment, "k=") && isKeyText(fragment[2:2+KeyTextLen]) {

@@ -1,0 +1,48 @@
+/* The plaintext and encrypted viewer document: a full-viewport artifact frame. */
+body.rd-viewer {
+  margin: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--rd-popover);
+}
+.rd-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  display: block;
+  background: var(--rd-embed-background);
+}
+.rd-e2e-msg {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--rd-space-6);
+  box-sizing: border-box;
+  background: var(--rd-popover);
+  color: var(--rd-foreground);
+  font: var(--rd-text-page)/var(--rd-line-body) var(--rd-font-sans);
+  text-align: center;
+}
+.rd-e2e-msg[hidden] {
+  display: none;
+}
+/* Without JavaScript the noscript message explains instead. */
+@media (scripting: none) {
+  .rd-e2e-boot {
+    display: none;
+  }
+}
+@media print {
+  body.rd-viewer {
+    display: block;
+    height: auto;
+  }
+  .rd-frame {
+    height: 100vh;
+  }
+}

@@ -108,9 +108,9 @@ await test('proxy and network errors are typed, malformed success is a defect', 
 })
 
 await test('forms validate numbers and cross-field confirmation, and keep password/TTL omitted', () => {
-  const input = { title: '  Report  ', ttl: 'keep', passwordAction: 'keep', password: '', maxViews: '12', resetViews: false, spa: true, infoButton: true, oldVersions: false, feedback: false }
+  const input = { title: '  Report  ', ttl: 'keep', passwordAction: 'keep', password: '', maxViews: '12', resetViews: false, spa: true, infoButton: true, oldVersions: false, feedback: false, browseFiles: false }
   const values = Schema.decodeUnknownSync(ArtifactSettingsForm)(input)
-  assert.deepEqual(toUpdateRequest(values, 'bundle'), { title: 'Report', max_views: 12, spa: true, info_button: true, viewer_old_versions: false, feedback: false })
+  assert.deepEqual(toUpdateRequest(values, 'bundle'), { title: 'Report', max_views: 12, spa: true, info_button: true, viewer_old_versions: false, feedback: false, browse_files: false })
   assert(!('spa' in toUpdateRequest(values, 'file')))
   for (const maxViews of ['-1', '1.5', '1000001', 'not a number']) assert(Option.isNone(Schema.decodeUnknownOption(ArtifactSettingsForm)({ ...input, maxViews })))
   assert(Option.isNone(Schema.decodeUnknownOption(NewPasswordForm)({ password: 'example-test-only', confirm: 'different' })))
@@ -247,7 +247,7 @@ await test('viewer settings: defaults from the artifact and both are always sent
     id: 'a1', title: 'Report', kind: 'html', status: 'active', url: 'https://x.usercontent.example/', has_password: false,
     max_views: 0, views: 0, previews: 0, files: 1, size: 10, total_size: 10, version: 1, versions: 1,
     created_at: new Date(), updated_at: new Date(), expires_at: null, last_viewed_at: null, purge_at: null,
-    info_button: true, viewer_old_versions: false, feedback: false, revoked_by_admin: false, e2e: false, online: false,
+    info_button: true, viewer_old_versions: false, feedback: false, browse_files: false, revoked_by_admin: false, e2e: false, online: false,
   } as const
   const defaults = settingsDefaults(artifact, false)
   assert.equal(defaults.infoButton, true)
@@ -275,7 +275,7 @@ await test('tunnels: decode as their own kind and never send a view limit or old
     id: 't1', title: 'localhost:3000', kind: 'tunnel', status: 'active', url: 'https://x.usercontent.example/', has_password: true,
     max_views: 0, views: 0, previews: 0, files: 0, size: 0, total_size: 0, version: 1, versions: 1,
     created_at: '2026-11-13T12:00:00Z', updated_at: '2026-11-13T12:00:00Z', expires_at: null, last_viewed_at: null, purge_at: null,
-    info_button: true, viewer_old_versions: false, feedback: false, revoked_by_admin: false, e2e: false, online: true,
+    info_button: true, viewer_old_versions: false, feedback: false, browse_files: false, revoked_by_admin: false, e2e: false, online: true,
   })
   assert.equal(tunnelState(tunnel), 'online')
   assert.equal(tunnelState({ ...tunnel, online: false }), 'offline')
@@ -292,7 +292,7 @@ await test('feedback setting: defaults from the artifact, always sent explicitly
     id: 'a1', title: 'Report', kind: 'html', status: 'active', url: 'https://x.usercontent.example/', has_password: false,
     max_views: 0, views: 0, previews: 0, files: 1, size: 10, total_size: 10, version: 1, versions: 1,
     created_at: '2026-11-13T12:00:00Z', updated_at: '2026-11-13T12:00:00Z', expires_at: null, last_viewed_at: null, purge_at: null,
-    info_button: true, viewer_old_versions: false, feedback: true, revoked_by_admin: false, e2e: false, online: false,
+    info_button: true, viewer_old_versions: false, feedback: true, browse_files: false, revoked_by_admin: false, e2e: false, online: false,
   })
   const defaults = settingsDefaults(artifact, false)
   assert.equal(defaults.feedback, true)
@@ -301,6 +301,24 @@ await test('feedback setting: defaults from the artifact, always sent explicitly
   const wire: Record<string, unknown> = { ...Schema.encodeSync(Artifact)(artifact) }
   delete wire.feedback
   assert(Option.isNone(Schema.decodeUnknownOption(Artifact)(wire)), 'the field is required on the wire')
+})
+
+await test('browse files setting: off by default, always sent for stored content, never for tunnels, required on the wire', () => {
+  const wireArtifact = {
+    id: 'a1', title: 'Site', kind: 'bundle', status: 'active', url: 'https://x.usercontent.example/', has_password: false,
+    max_views: 0, views: 0, previews: 0, files: 2, size: 10, total_size: 10, version: 1, versions: 1,
+    created_at: '2026-11-13T12:00:00Z', updated_at: '2026-11-13T12:00:00Z', expires_at: null, last_viewed_at: null, purge_at: null,
+    info_button: true, viewer_old_versions: false, feedback: false, browse_files: true, revoked_by_admin: false, e2e: false, online: false,
+  }
+  const artifact = Schema.decodeUnknownSync(Artifact)(wireArtifact)
+  const defaults = settingsDefaults(artifact, false)
+  assert.equal(defaults.browseFiles, true, 'the form shows the stored value')
+  assert.equal(toUpdateRequest(Schema.decodeUnknownSync(ArtifactSettingsForm)(defaults), 'bundle').browse_files, true, 'the shown value is saved explicitly')
+  assert.equal(toUpdateRequest(Schema.decodeUnknownSync(ArtifactSettingsForm)({ ...defaults, browseFiles: false }), 'file').browse_files, false)
+  assert(!('browse_files' in toUpdateRequest(Schema.decodeUnknownSync(ArtifactSettingsForm)(defaults), 'tunnel')), 'a tunnel has no stored files')
+  const missing: Record<string, unknown> = { ...wireArtifact }
+  delete missing.browse_files
+  assert(Option.isNone(Schema.decodeUnknownOption(Artifact)(missing)), 'the field is required on the wire')
 })
 
 const commentWire = (over: Record<string, unknown> = {}) => ({

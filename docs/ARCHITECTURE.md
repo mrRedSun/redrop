@@ -55,7 +55,7 @@ func (h adminAPI) listArtifacts(c fuego.ContextNoBody) (api.ArtifactList, error)
 | `internal/notify` | The optional operator webhook: a bounded queue, one worker, bounded retries; `Notify` never blocks. |
 | `internal/mail` | Provider-neutral `Mailer`, strict STARTTLS/implicit-TLS SMTP, escaped multipart messages, a durable queue with one worker and persisted retries, and report digests. Invite rows hold no body and no token: the worker rotates the invite's hash when it claims the row (`store.ClaimMail`) and renders the email in memory with a link built by the accounts service (`Queue.SetInviteLink`). The accounts administrative port atomically commits the invite and its queue row via `store`; the sharing report announcement hook only wakes the mail worker. Offline commands never start a worker. |
 | `internal/httpapi` | Fuego routes, authentication and CSRF middleware, cookie handling, input decoding, pure DTO mapping, and RFC 9457 responses. |
-| `internal/content` | HTTP and HTML presentation on per-artifact subdomains: neutral gates, visitors' cookies, file streaming, directory listings, viewers, and the uniform miss response with its per-client miss limiter. `viewer.go` (viewer page, info panel, `static/viewer.{js,css}`) and the handler's version paths implement the viewer frame (DESIGN.md "Viewer frame"). `feedback.go` is the `POST /__redrop/feedback` endpoint: origin, content-type, access and per-client limit checks before the sharing service. `e2e.go` serves end-to-end encrypted links: the decrypting viewer page, ciphertext objects, and redrop's service worker (`static/e2e-sw.js` after `static/e2e.js`). |
+| `internal/content` | HTTP and HTML presentation on per-artifact subdomains: neutral gates, visitors' cookies, file streaming, directory listings, viewers, and the uniform miss response with its per-client miss limiter. `viewer.go` (viewer page and info panel, with the share build's `frame` entry) and the handler's version paths implement the viewer frame (DESIGN.md "Viewer frame"). `feedback.go` is the `POST /__redrop/feedback` endpoint: origin, content-type, access and per-client limit checks before the sharing service. `e2e.go` serves end-to-end encrypted links: the decrypting viewer page, ciphertext objects, and redrop's service worker, built from `web/share/security-core` and served at its stable URL (`webcontract.E2EWorkerPath`); `intake.go` serves the app-origin intake and its helper the same way, through one `serveStable` for every script and stylesheet at a stable URL. `browse.go` is the code browser (`/__redrop/browse/`, `/__redrop/source/`, DESIGN.md "Code browser") over the sharing service's preview helpers (`preview_*.go`), and `preview_routes.go` owns where its views live; `browse_view.go` is its typed page model; file classification comes from `internal/webcontract`, generated from `web/design/file-types.json` for both browsers. `e2e_browse.go` serves the encrypted code browser page, which decrypts and lists in the browser (DESIGN.md "Encrypted code browser"). `file.go` builds the file page's data, which `pages.go` only renders. Routes, query parameters and shared limits come from `internal/webcontract`, generated from `web/design/share-contract.json`. |
 | `internal/tunnel` | Live `redrop tunnel` connections (DESIGN.md "Tunnels"): the in-memory registry with per-user, stream and byte limits, the yamux session over each CLI's WebSocket, and the reverse proxy with its header rules. The API hands it upgraded connections, the content handler hands it requests that passed the access check (`content/tunnel.go`), and the sharing service reports access changes; it imports none of them. |
 | `internal/store` | SQLite records, queries, transactions, quotas, atomic view consumption, and consistent database snapshots. |
 | `internal/blob` | Content-addressed file storage and garbage collection. |
@@ -66,7 +66,7 @@ func (h adminAPI) listArtifacts(c fuego.ContextNoBody) (api.ArtifactList, error)
 | `internal/web`, `internal/webui` | SPA/install/download delivery and the embedded Vite output. |
 | `internal/brand` | The redrop icons and their HTTP serving. `iconsrc` describes the mark once and generates the SVG, ICO, and Apple touch icon using only the standard library. |
 | `internal/janitor` | Maintenance scheduling and daily SQLite snapshots. |
-| `internal/e2e` | The end-to-end encryption format (DESIGN.md "End-to-end encrypted links"): keys, key checks, segmented AES-256-GCM objects bound to artifact, version and path, the manifest, and link fragments. The CLI encrypts with it; `internal/content/static/e2e.js` is the browser's decryptor, kept in step by `testdata/vectors.json`. |
+| `internal/e2e` | The end-to-end encryption format (DESIGN.md "End-to-end encrypted links"): keys, key checks, segmented AES-256-GCM objects bound to artifact, version and path, the manifest, and link fragments. The CLI encrypts with it; `web/share/security-core` is the browser's decryptor, kept in step by `testdata/vectors.json` and `testdata/fragments.json`. |
 | `internal/contenttype` | The extension and sniffing rules for Content-Type, shared by the server (plain uploads) and the CLI (end-to-end encrypted ones). |
 | `internal/markdown` | Client-only Markdown conversion, escaped raw HTML, parsed-output sanitization, local-reference reporting, and a portable document template. Never used by the content server. |
 | `pkg/api`, `pkg/client`, `cmd/redrop` | Public JSON DTOs, the reserved upload-path constant and the publication-busy problem code, the Go API client, typed publishing options/errors, shared confined `fs.FS` bundle packing, and CLI behavior. |
@@ -207,7 +207,42 @@ Public routes are `/login`, `/setup/:token`, `/invite/:token`, `/reset/:token`, 
 
 Every page is a lazy route. The eager shells have Suspense fallbacks, and the root provides an initial hydration fallback and an error boundary. Since matched loaders run concurrently, artifact prefetch loaders await the session guard themselves before requesting private data. The HTTP service remains the authorization boundary even if a UI guard fails.
 
-Shared components have no feature imports. Tables retain textual labels; status is never color-only. Stats use labeled numbers and single-measure progress indicators rather than charts with categorical color. Light/dark rendering uses the existing shadcn tokens. Visual and browser-interaction verification remains outstanding because browser testing was explicitly skipped.
+Shared components have no feature imports. Tables retain textual labels; status is never color-only. Stats use labeled numbers and single-measure progress indicators rather than charts with categorical color. Tailwind/shadcn variables map to generated semantic tokens from `web/design/tokens.json`. The existing theme provider still selects `.light`/`.dark`. Dashboard login and Go share-page theme screenshots now run in CI; this does not replace authenticated dashboard, OIDC or cross-engine interaction testing.
+
+### Presentation generation
+
+`web/scripts/gen-tokens.mjs` is dependency-free and offline. It validates
+sRGB colors and aliases, both theme role sets, font stacks and dimensions.
+Contrast checks composite alpha against the actual surface and require 4.5:1
+for text and 3:1 for focus rings. `npm run gen:tokens` writes:
+
+- `web/shared/tokens.css`, browser variables with system and explicit themes.
+- `web/shared/email-tokens.ts`, typed literal colors and pixel dimensions.
+Do not edit those generated files. The dashboard imports the variables and
+recipes; Vite minifies its production CSS. Share pages get their CSS from
+the share build: `web/share/styles/pages/{card,file,viewer}.css` import the
+generated variables, the recipes and the share-only layout parts
+(`card.css`, `frame.css`, `panel.css`, `media.css`) in order, and each
+page kind links the one minified stylesheet its entry emits. No Go page
+embeds CSS.
+React Email uses the generated literals at export time and keeps its own
+email-specific layout, inline light fallback and optional dark-mode CSS.
+
+After changing tokens or CSS sources, run `npm run gen:tokens` followed by
+`npm run gen:emails` in `web/`. `check:tokens` checks both generated files
+and their generated-file headers. `npm test`
+also rejects invalid tokens, copied palettes, insufficient contrast and
+undefined `var(--rd-*)` references in shared/share CSS, dashboard sources,
+Go templates and email components. Token names come from the data, not a
+second inventory in the generator; contrast pairings remain code policy.
+The `--rd-*` namespace is reserved for generated design tokens. Player height
+and playback progress use `--viewer-*` properties for their runtime values.
+Go mail tests pin
+complete escaped message snapshots under `internal/mail/testdata`; update
+those deliberately with `UPDATE_MAIL_SNAPSHOTS=1 go test ./internal/mail -run
+TestEmailSnapshots` after reviewing the template changes. Revert token source,
+generator, adapters and generated outputs together to roll back presentation.
+There is no data migration.
 
 ## Adding a feature
 
@@ -269,6 +304,7 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run test:browser  # Playwright on local in-memory Go fixtures; no shared service
 npm run gen:api
 # Explicitly targets disposable development state, not production:
 BASE=http://127.0.0.1:8080 npm run check:contract
@@ -278,11 +314,52 @@ Tests must be deterministic: no wall-clock assertions, no unseeded randomness, n
 
 `go generate ./internal/brand` regenerates `internal/brand/icons/` from `internal/brand/iconsrc`. A test fails when the committed files differ from the generator output. The Vite dev server reads the same directory as its public directory. The build does not copy it, because the Go server serves the icons at the root.
 
+`npm run test:browser` runs the pinned Playwright browsers against an
+in-memory Go test server that uses the production templates, CSP builders,
+embedded dashboard and embedded share build. Chromium captures 40
+light/dark, JS/no-JS screenshots at desktop and phone widths and checks
+generated colors, overflow, native media fallback, image sizing and frame
+stylesheet isolation. Chromium, Firefox and WebKit then run the share gates:
+the apex policy lists exactly the manifest's files, the entry and its lazy
+chunk load without CSP violations through keyboard and touch with storage
+blocked, only exact asset paths answer, the cold-load gzip size stays within
+budget, and the page works without JavaScript or with a failed chunk. The
+same command runs the manifest validation and missing-manifest startup
+tests, and `TestViewerBrowser`: the production content handler on disposable
+state, with `*.localhost` artifact hosts, gates the plaintext viewer (exact
+entry CSP, frame following, unchanged frame bytes, feedback quote and
+version, live reload and its single reconnect after a restart, view
+counting) and the file page's media player (desktop and phone, light and
+dark, keyboard, native fallback, failure message, image zoom, raw and
+download bytes) in Chromium. `TestPagesBrowser` loads every page kind,
+including the encrypted viewer and the key intake, with and without
+JavaScript under its exact policy, and `TestE2EBrowser` runs the encrypted
+viewer's no-JS, storage-failure and navigation-guard cases in all three
+engines (`npm run test:browser:e2e` runs it alone). Install browsers once with `npx playwright install chromium firefox
+webkit`. `REDROP_BROWSERS=chromium` limits the engines. `CHROMIUM` names a
+Chromium executable to use instead of Playwright's, launched with its sandbox
+on; without it Playwright's Chromium runs without a sandbox, approved for
+these local disposable fixtures only. `REDROP_SCREENSHOTS` keeps the PNGs
+and their JSON summary. Every context is fresh and closed afterwards. The
+independent hostile-artifact probe in `scripts/e2e-browser.mjs` remains
+unchanged.
+
+The Go sharing tests and encrypted-browser unit tests both read
+`internal/sharing/testdata/browse-listings.json` for README choice, immediate
+children, bytewise ordering and page boundaries. Encrypted DOM tests compare
+layout, folder, README and file sections with the Go goldens under
+`web/share/browse/testdata`. They compare tags and attributes, including
+classes, ids, data attributes and ARIA, ignoring text and route values.
+Explicit exceptions cover SSR-only metadata and fallback notes, the absence
+of plaintext raw URLs and image lists, the encrypted download button and
+preview body wrappers. Both browsers read CSS's `--browse-stacked` flag to
+collapse the folder column; there is no second JavaScript breakpoint.
+
 `npm run gen:api` refreshes `openapi.json`; it no longer emits an unused openapi-fetch declaration file. `check:contract` runs the actual endpoint functions and Schemas against a server. It logs in/out, round-trips settings, and creates/revokes a token and invite. It is not a production health probe. Its defaults match the disposable e2e fixture; override credentials through the documented environment variables when appropriate.
 
 `./scripts/dev-server.sh` rebuilds the dashboard before the Go binary, builds CLI targets, and restarts the LAN-only development unit. It does not echo the bootstrap URL. The requested fresh e2e workflow must target only `/root/redrop-dev/data`, with the development unit stopped before reset. Never reset a production data directory to run tests.
 
-Vite writes to `internal/webui/dist`. The build removes only its generated `assets` directory, retaining the tracked `.gitkeep`; stale fingerprinted chunks do not accumulate. Build the frontend before compiling a distributable Go binary.
+`npm run build` runs two Vite builds with separate module graphs. The dashboard goes to `internal/webui/dist`; the share build (`vite.share.config.ts`, explicit entries under `web/share/entries/`) goes to `internal/content/ui/dist` with a `manifest.json`. Each build removes only its generated files, retaining the tracked `.gitkeep`; stale fingerprinted chunks do not accumulate. `npm run check:share` then runs `check-share.mjs`, which checks the share inventory (the seven entries `page`, `gate`, `frame`, `file`, `encrypted`, `browse` and `encrypted-browse`, and the `highlight` and `markdown` workers), per-entry gzip budgets (35 KiB startup JS, 20 KiB CSS, and 20 KiB for lazy chunks such as the file page's media player, which no other entry can load), the code browser's budgets (highlight worker 100 KiB plus 30 KiB per grammar chunk, Markdown worker and sanitizer 120 KiB, none of them reachable from another page) and that no script references a remote URL other than a few inert library strings, the dashboard API or a source map; and `check-security.mjs`, which checks that both encrypted entries import their guard chunk first and the viewer bootstrap loads nothing lazily, and that the three classic security scripts in `dist/security/` (the worker, the intake and the helper) are self-contained classic scripts within their size budget, with no remote URL, dashboard API, source map or `eval`. The names of the entries, workers and security scripts, the reserved routes and query parameters, the feedback and quote limits, the live reconnect delay and the icon registry are generated for Go and TypeScript from `web/design/share-contract.json` and `web/design/icons.json` (`npm run gen:contract`; `npm run check:generated` fails on drift); Go reads them from `internal/webcontract`, and a Go test checks that a build holds exactly those names. File labels, icons, Markdown eligibility and prose wrapping come from `web/design/file-types.json`; `npm run gen:file-types` generates `internal/webcontract/file_types_gen.go` and `web/shared/file-types.gen.ts`, and `check:file-types` rejects drift. The share build may bundle only the pinned preview packages (highlight.js, markdown-it and its dependencies, DOMPurify) from `node_modules`. `web/design/preview-policy.json` is the single source of the share-preview limits: `npm run gen:policy` generates `internal/sharing/preview_policy_gen.go` and `web/share/preview/policy.gen.ts`, and `npm run check:generated` fails on drift. The drift checks compare files outside `web/`, so they are not part of `npm run build`, which the image's web stage runs with only `web/` present; CI runs `check:generated` on the full checkout before building. The share build itself rejects any resolved module outside `web/share/` and `web/shared/`, so dashboard code, React and Effect cannot enter it even transitively; oxlint enforces the same boundary on import spelling. Build the frontend before compiling a server binary: the server refuses to start without a valid share build. Offline administration commands and `openapi` do not need it. Go unit fixtures supply the explicit manifest in `internal/content/ui/uitest`.
 
 ## Operational assumptions and remaining risks
 

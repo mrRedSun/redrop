@@ -1,0 +1,23 @@
+{
+  "formatVersion": 1,
+  "description": "Code browser labels, decorative icons, Markdown eligibility and default prose wrapping, by lowercase final extension. Unknown files use fallback; directories use folder.",
+  "folder": { "label": "Folder", "icon": "folder", "markdown": false, "prose": false },
+  "fallback": { "label": "File", "icon": "file", "markdown": false, "prose": false },
+  "types": [
+    { "extensions": [".go"], "label": "Go", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".js", ".mjs", ".cjs", ".jsx"], "label": "JavaScript", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".ts", ".mts", ".cts", ".tsx"], "label": "TypeScript", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".html", ".htm"], "label": "HTML", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".xml"], "label": "XML", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".css"], "label": "CSS", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".json"], "label": "JSON", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".sh", ".bash", ".zsh"], "label": "Shell script", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".py"], "label": "Python", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".yml", ".yaml"], "label": "YAML", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".md", ".markdown"], "label": "Markdown", "icon": "document", "markdown": true, "prose": true },
+    { "extensions": [".diff", ".patch"], "label": "Diff", "icon": "code", "markdown": false, "prose": false },
+    { "extensions": [".txt", ".text", ".log"], "label": "Text", "icon": "document", "markdown": false, "prose": true },
+    { "extensions": [".svg"], "label": "SVG image", "icon": "image", "markdown": false, "prose": false },
+    { "extensions": [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico"], "label": "Image", "icon": "image", "markdown": false, "prose": false }
+  ]
+}

@@ -15,7 +15,8 @@ const ttlLabels = { keep: 'Keep current expiry', '1h': '1 hour from now', '1d': 
 const passwordLabels = { keep: 'Keep current setting', set: 'Set a new password', remove: 'Remove password' } as const
 
 /**
- * Title, expiry, password, view limit, SPA, and the viewer settings. No request shape here: the atom
+ * Title, expiry, password, view limit, SPA, and the viewer settings (info button, older
+ * versions, feedback, browsing files). No request shape here: the atom
  * maps form values to the PATCH body (toUpdateRequest) and declares the toast
  * and refresh; server failures render on the form.
  */
@@ -145,6 +146,20 @@ export function SettingsForm({ artifact, spa }: { artifact: Artifact; spa: boole
             <FormControl><Switch checked={field.value} disabled={!infoButton} onCheckedChange={field.onChange} /></FormControl>
           </FormItem>
         )} />
+        {/* Single files and HTML artifacts always show their files, so the switch has no effect there. */}
+        {artifact.kind === 'bundle' && (
+          <FormField control={form.control} name="browseFiles" render={({ field }) => (
+            <FormItem className="flex items-center justify-between gap-4 rounded-lg border p-3">
+              <div className="space-y-0.5">
+                <FormLabel>Allow browsing files</FormLabel>
+                <FormDescription>
+                  Viewers of a site (a bundle with a start page) can open Browse files and see every file name and its source, in every version, including files no page links to. Off keeps those unlisted. A bundle without a start page always shows its files.
+                </FormDescription>
+              </div>
+              <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+            </FormItem>
+          )} />
+        )}
         <FormRootError control={form.control} />
         <div className="flex gap-2">
           <Button type="submit" disabled={form.formState.isSubmitting || !form.formState.isDirty}>Save changes</Button>

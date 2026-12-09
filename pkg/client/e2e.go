@@ -118,7 +118,7 @@ func (c *Client) ShareE2E(ctx context.Context, src *Source, opts PublishOptions,
 	a, err := c.CreateArtifact(ctx, &api.CreateArtifactRequest{
 		PublishRequest: req,
 		Title:          opts.Title, TTL: opts.TTL, Password: opts.Password, MaxViews: opts.MaxViews,
-		InfoButton: opts.InfoButton, OldVersions: opts.OldVersions, Feedback: opts.Feedback,
+		InfoButton: opts.InfoButton, OldVersions: opts.OldVersions, Feedback: opts.Feedback, BrowseFiles: opts.BrowseFiles,
 	})
 	return a, key, err
 }
@@ -127,19 +127,9 @@ func (c *Client) ShareE2E(ctx context.Context, src *Source, opts PublishOptions,
 // of an end-to-end encrypted artifact, encrypted with key. The link stays the
 // same. A failure after opts were applied is an *ErrSettingsOnly.
 func (c *Client) UpdateE2E(ctx context.Context, artifactID string, key E2EKey, src *Source, opts VersionOptions, progress Progress) (*api.Artifact, error) {
-	applied := false
-	apply := func() error {
-		if applied || (opts.InfoButton == nil && opts.OldVersions == nil && opts.Feedback == nil) {
-			return nil
-		}
-		if _, err := c.UpdateArtifact(ctx, artifactID, &api.UpdateArtifactRequest{InfoButton: opts.InfoButton, OldVersions: opts.OldVersions, Feedback: opts.Feedback}); err != nil {
-			return err
-		}
-		applied = true
-		return nil
-	}
+	apply, applied := c.applyOnce(ctx, artifactID, opts)
 	_, a, err := c.publishE2E(ctx, artifactID, key, src, progress, apply, true)
-	if err != nil && applied {
+	if err != nil && applied() {
 		return nil, &ErrSettingsOnly{Err: err}
 	}
 	return a, err

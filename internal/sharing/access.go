@@ -2,7 +2,7 @@ package sharing
 
 import (
 	"context"
-	"io"
+	"errors"
 	"os"
 	"path"
 	"regexp"
@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/ids"
@@ -337,10 +336,8 @@ func (s *Service) ResolvePath(ctx context.Context, snap Snapshot, urlPath string
 	p := strings.TrimPrefix(path.Clean(urlPath), "/")
 	trailing := strings.HasSuffix(urlPath, "/")
 	if p == "" || p == "." {
-		if snap.Entry != "" {
-			if f := s.fileAt(ctx, snap, snap.Entry); f != nil {
-				return Target{Kind: TargetFile, File: f}
-			}
+		if f, _ := s.rootEntry(ctx, snap); f != nil {
+			return Target{Kind: TargetFile, File: f}
 		}
 		return Target{Kind: TargetListing}
 	}
@@ -367,6 +364,37 @@ func (s *Service) ResolvePath(ctx context.Context, snap Snapshot, urlPath string
 	return Target{}
 }
 
+// rootEntry is the entry page a bundle's root serves, or nil when its root
+// is a directory listing: no entry, or an entry file that is not stored.
+func (s *Service) rootEntry(ctx context.Context, snap Snapshot) (*store.File, error) {
+	if snap.Entry == "" {
+		return nil, nil
+	}
+	f, err := s.db.FileAt(ctx, snap.ArtifactID, snap.Version, snap.Entry)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	return f, err
+}
+
+// BrowseOpen reports whether viewers may see snap's file names in the code
+// browser (DESIGN.md "Code browser"). The names of a single-file artifact,
+// or of a bundle whose root is already a directory listing, are not secret,
+// so those are always open. A bundle with an entry page keeps its unlinked
+// files undiscoverable unless the owner turned on browse_files. Encrypted
+// snapshots and tunnels have no names the server can show. A storage error
+// answers closed.
+func (s *Service) BrowseOpen(ctx context.Context, a *store.Artifact, snap Snapshot) bool {
+	switch {
+	case snap.E2E || IsTunnel(a):
+		return false
+	case a.BrowseFiles || snap.Kind != api.KindBundle:
+		return true
+	}
+	entry, err := s.rootEntry(ctx, snap)
+	return err == nil && entry == nil
+}
+
 // OpenBlob opens stored content for streaming.
 func (s *Service) OpenBlob(f *store.File) (*os.File, error) {
 	fh, err := s.blobs.Open(f.Blob)
@@ -377,20 +405,6 @@ func (s *Service) OpenBlob(f *store.File) (*os.File, error) {
 	return fh, nil
 }
 
-// TextPreview returns up to max bytes of a text file as valid UTF-8.
-func (s *Service) TextPreview(f *store.File, max int64) (text string, truncated, ok bool) {
-	fh, err := s.blobs.Open(f.Blob)
-	if err != nil {
-		return "", false, false
-	}
-	defer fh.Close()
-	b, _ := io.ReadAll(io.LimitReader(fh, max))
-	if !utf8.Valid(b) && int64(len(b)) < max {
-		return "", false, false
-	}
-	return strings.ToValidUTF8(string(b), "�"), f.Size > max, true
-}
-
 // DirEntry is one row of a directory listing.
 type DirEntry struct {
 	Name  string
@@ -398,7 +412,8 @@ type DirEntry struct {
 	Size  int64
 }
 
-// List returns the immediate children of dir in the current version.
+// ListDir returns the immediate children of dir in snap, for the artifact's
+// own directory listing; the code browser pages with ListDirPage instead.
 func (s *Service) ListDir(ctx context.Context, snap Snapshot, dir string) []DirEntry {
 	files, _ := s.db.DirFiles(ctx, snap.ArtifactID, snap.Version, dir)
 	seen := map[string]bool{}

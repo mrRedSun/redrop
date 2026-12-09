@@ -140,9 +140,10 @@ Every content response sets:
   `Permissions-Policy`.
 
 Paths under `/__redrop/` are reserved for redrop (gate, preview, viewer
-assets, icons, older versions' files under `/__redrop/v/<N>/`, and the
-feedback endpoint, see [Viewer feedback](#viewer-feedback)) and cannot be
-uploaded.
+assets, share build assets, icons, older versions' files under `/__redrop/v/<N>/`, the
+feedback endpoint, see [Viewer feedback](#viewer-feedback), and the code
+browser's `/__redrop/browse/` and `/__redrop/source/`, see
+[Code browser](#code-browser)) and cannot be uploaded.
 
 A request path that starts with `//`, or with a backslash after the first
 slash (`/\`), gets the identical miss before gates, view counting and
@@ -151,6 +152,141 @@ redirect, a frame `src` or a link would send the visitor to another site.
 Every URL the content handler emits for its own origin (`Location`, the
 viewer's frame, panel and file-page links) is also built by one helper,
 `selfRef`, that guarantees exactly one leading slash.
+
+### Shared presentation tokens
+
+`web/design/tokens.json` is the source for redrop-owned browser pages and
+emails. Its semantic light/dark colors use sRGB channel values, with alpha
+where needed. It also defines system font stacks, syntax roles, typography,
+spacing, radii, control sizes and focus dimensions. The offline generator
+produces CSS variables and a typed literal email module. There are no
+hand-maintained browser/email palette copies.
+
+The dashboard maps its existing Tailwind/shadcn variables to these tokens
+and retains its class-based theme provider. Share pages follow the system
+color scheme without JavaScript; explicit `.light`/`.dark` or
+`data-theme="light"`/`"dark"` overrides apply only to the redrop document.
+The panel and file/media pages use the same neutral colors, with named link
+and focus colors. Their existing layouts and native no-script controls stay
+in place. Shared `rd-*` recipes contain no Tailwind reset. No stylesheet or
+other change enters an uploaded artifact document.
+
+Emails inline generated light colors and pixel dimensions. Supported clients
+can apply the generated dark colors through a media query; stripping that
+query leaves the light fallback readable. No remote fonts, images, styles or
+CSS-variable support are needed. The key intake page and its helper link
+the card stylesheet by exact URL (the app origin serves the same bytes as
+`/e2e/intake.css`); no encryption code or access policy changes with this
+styling.
+
+### Share build assets
+
+`web/vite.share.config.ts` builds redrop's own share-page code, separately
+from the dashboard, into `internal/content/ui/dist`. The server embeds that
+build and validates its `manifest.json` before it opens storage: a missing,
+malformed or inconsistent build stops startup with an error that names
+`npm run build`. `redrop-server check-assets` runs the same validation
+without configuration or state. The manifest lists every file with its type
+and its static, lazy, stylesheet and worker dependencies. Filenames are
+restricted to `assets/<name>-<hash>.js|css`, every dependency must be a
+listed file of the right type, and every file must be reachable from an
+entry. Dedicated module workers are named in the manifest's `workers` map
+(format version 2), never entries: a page reaches one only through its
+entry's worker edge.
+
+* A file is served only when the request path is exactly
+  `/__redrop/assets/<name>-<hash>.<ext>` for a listed file: no percent
+  escapes, query, path cleaning, filesystem lookup, redirect or fallback.
+  Anything else under `/__redrop/assets/` gets the uniform not-found page,
+  and methods other than GET and HEAD get 405. The service-worker ban
+  applies.
+* Responses are the same on every content host and never resolve, gate or
+  count an artifact. They carry `nosniff`, a strong content-hash ETag,
+  `Cache-Control: private, max-age=31536000, immutable`,
+  `Cross-Origin-Resource-Policy: same-origin` and
+  `Content-Security-Policy: default-src 'none'`.
+* A page that loads an entry gets its tags and its CSP from the same
+  manifest. `script-src` and `style-src` list each file of the entry's
+  closure, lazy chunks included, as one exact URL on the content origin;
+  never `'self'`, a directory, a path wildcard, a hash, a nonce,
+  `unsafe-inline`, `unsafe-eval` or `strict-dynamic`.
+* All page CSS comes from the build: no page has a `<style>` element or a
+  `style` attribute. Each page kind loads exactly one stylesheet, linked
+  with its entry: `card` (tokens, recipes and card rules), `file` (card,
+  info panel and player), `browse` (card, info panel and code browser) or
+  `viewer` (frame and info panel). Card and frame
+  documents never share layout rules. No lazy chunk carries CSS, so Vite's
+  preload helper never injects a stylesheet at run time; the build check
+  rejects one that does, and stylesheets that reference anything remote,
+  protocol-relative or imported.
+* Only an entry that starts workers gets `worker-src`: each worker's exact
+  URL and its static imports, which browsers fetch with the page's policy
+  as worker requests. A worker's own response replaces `default-src 'none'`
+  with a `script-src` listing exactly the chunks it may import, static and
+  lazy, on the request's own origin (nothing for any other Host header), so
+  it can load its grammar chunks and connect nowhere. These workers are
+  never service workers; the service-worker ban still applies.
+* The dashboard build is never served on content hosts.
+
+Seven entries exist, and every build must contain all of them:
+
+* `page`, on the content apex: a small optional theme switch, hidden
+  without JavaScript. Its stylesheet is the card stylesheet, which pages
+  that run no script (messages, misses, listings and the key intake
+  helper) link on their own.
+* `gate`, on the gate: it copies the link's fragment onto the Open form's
+  action. Go runs it as a classic script right after the form, so it runs
+  before any submit, as the inline script it replaces did; the build check
+  keeps it free of imports, exports and module syntax.
+* `frame`, on the plaintext viewer page: the info panel's times and
+  countdown, the address bar following the frame, feedback and live reload.
+* `file`, on the file page: the same panel features, plus the media player
+  as a lazy chunk that only media previews request. Its CSP lists that chunk
+  on every file page.
+* `encrypted`, on the end-to-end encrypted viewer page: `web/share/
+  security-core`'s viewer, with the info panel. Its first import installs the
+  navigation guard at module evaluation, and it loads nothing lazily. The
+  guard (`boot.ts` and `guard.ts`) is a chunk of its own, the entry's first
+  import, which imports nothing, so it evaluates before every other chunk
+  the entry loads; the build check enforces this. It uses the viewer
+  stylesheet, like `frame`.
+* `browse`, on the code browser: folder expansion, the file view's tools,
+  and the Markdown sanitizer as a lazy chunk. It starts the `highlight` and
+  `markdown` workers, shared with the encrypted code browser.
+* `encrypted-browse`, on the encrypted code browser: the guard chunk first,
+  then the same preview workers and lazy Markdown sanitizer over a local
+  authenticated snapshot adapter. No ordinary viewer entry loads
+  highlighting or Markdown code; `npm run check:share` enforces that and
+  the workers' gzip budgets.
+
+Each enhancement mounts on one redrop-owned part of the page, decodes the
+data attributes it needs first (and stays unmounted when they do not
+decode), and can be disposed. Message and listing pages load no share
+script. The decrypting worker, the key intake and its helper are classic
+scripts outside the manifest, served at their stable URLs (see "End-to-end
+encrypted links").
+
+Every redrop page's policy starts from `default-src 'none'` and is one of
+these profiles (`internal/content/csp.go`); `<o>` is the page's origin and
+`<app>` the app origin:
+
+| Profile | Pages | Policy after `default-src 'none'` |
+| --- | --- | --- |
+| Neutral | apex, messages, misses, listings | `script-src` (apex only: the page entry), `style-src` the card stylesheet, `img-src 'self'`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
+| Gate | password and Open pages | `script-src` the gate entry, `style-src` the card stylesheet, `img-src 'self'`, `form-action 'self'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
+| File/media | file page | `script-src` the file entry, its imports and lazy media chunk, `style-src` the file stylesheet, `img-src`, `media-src` and `frame-src 'self'`, `connect-src <o>/__redrop/feedback` with feedback only, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
+| Plain frame | plaintext viewer page | `script-src` the frame entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src` the enabled feedback and live endpoints, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+| Encrypted frame | end-to-end encrypted viewer page | `script-src` the encrypted entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src <o>/__redrop/v/` plus feedback when enabled, `worker-src <o>/__redrop/e2e-sw.js`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+| Code browser | `/__redrop/browse/` views | `script-src` the browse entry, its imports and lazy sanitizer chunk, `style-src` the browse stylesheet, `img-src 'self'`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/__redrop/browse/ <o>/__redrop/source/` plus feedback when enabled, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
+| Intake/helper | `<app>/e/<slug>`, `<o>/__redrop/e2e-intake` | `script-src` its one script, `style-src` the card stylesheet (`<app>/e2e/intake.css` on the app origin), `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+
+The gate, file, viewer, code browser, listing and helper pages list their
+files on the artifact's own origin. A miss or message on an artifact host lists the card
+stylesheet's exact path on `<scheme>://*.<content domain>` instead: misses
+must look identical on every artifact host, valid slug or not, so their
+policy names no host. The value comes from configuration, never from the
+`Host` header; only redrop serves `/__redrop/`, and assets are
+same-origin only.
 
 ### Icons
 
@@ -212,7 +348,9 @@ anyway. Look-alikes were already possible.
   * With the info button off, they are served **directly**, as before the
     frame existed.
   * `file` artifacts always get redrop's **file page**, which renders the
-    info panel natively when the button is on.
+    info panel natively when the button is on. A text file's page shows the
+    beginning of the file within the share-preview SSR budget (128 KiB and
+    2,000 lines), and nothing for binary or invalid UTF-8 content.
 * **Which requests get the viewer page.** Only `Sec-Fetch-Dest: document`
   for a framed artifact without a direct-view choice. Everything else gets
   the stored bytes, untouched, with the blob ETag, exactly as before:
@@ -232,9 +370,14 @@ anyway. Look-alikes were already possible.
     `allow="fullscreen; clipboard-write"` and no `sandbox`, so PDFs,
     downloads, modals and printing behave as in a tab.
   * The "i" button and the panel sit outside the frame.
-  * No inline script; it loads only `/__redrop/viewer.js` and
-    `/__redrop/viewer.css`. Its CSP is `default-src 'none'`, with
-    `script-src` and `style-src` pinned to those two paths, `img-src 'self'`,
+  * No inline script or style. A plaintext viewer loads the share build's
+    `frame` entry with its stylesheet; an end-to-end encrypted viewer loads
+    the `encrypted` entry with the same stylesheet (see "Share build
+    assets"). Its
+    CSP is `default-src 'none'`, with `script-src` listing exactly those
+    scripts (for the entry, its manifest closure, lazy chunks included) and
+    `style-src` exactly those stylesheets on the artifact origin,
+    `img-src 'self'`,
     `frame-src 'self' https:` (the parent's `frame-src` also governs where
     the frame navigates), `form-action 'none'`, `base-uri 'none'`, and
     `frame-ancestors 'none'`.
@@ -344,15 +487,19 @@ anyway. Look-alikes were already possible.
     point at the version path.
 * **Rendering:** the panel is server-rendered (`html/template`) and opens
   with the native `popover` attribute (Esc and outside clicks close it).
-  `viewer.js` only adds local and relative times, the countdown while the
-  panel is open, and the address bar below. The panel is keyboard-accessible,
+  The viewer script only adds local and relative times, the countdown while
+  the panel is open, and the address bar below. Where the browser lacks the
+  Popover API, CSS replaces the button with a `details` toggle that opens
+  and closes the panel without JavaScript; on plaintext pages the script
+  adds Esc and outside clicks. The panel is keyboard-accessible,
   works at phone width and on touch, and respects `prefers-color-scheme` and
   `prefers-reduced-motion`.
 
 ### Address bar
 
 The address bar follows the frame without anything from the artifact. The
-frame is on the same origin, so `viewer.js` reads its location directly:
+frame is on the same origin, so the viewer script reads its location
+directly:
 
 * on every frame `load`;
 * on every same-document URL change in the frame's current document: a
@@ -377,7 +524,7 @@ frame is on the same origin, so `viewer.js` reads its location directly:
   on the same page;
 * reads are wrapped in `try`/`catch`: when the frame navigated to another
   origin, the address bar stays as it was;
-* the server never sees a URL fragment, so `viewer.js` hands the visitor's
+* the server never sees a URL fragment, so the viewer script hands the visitor's
   `#fragment` to the frame when the page loads.
 
 Nothing is added to the artifact and nothing in its window is written or
@@ -430,6 +577,123 @@ within 250 ms rather than at once.
 * Blobs are content-addressed (SHA-256) and reference counted, so versions and
   identical files are deduplicated on disk. Quota counts logical bytes of all
   retained versions.
+
+### Code browser
+
+The code browser is redrop's own view of a plaintext snapshot's stored
+files ([share-frontend.md](design/share-frontend.md), "Code browsing
+contract"). It never changes what an artifact URL answers: `/`, an HTML
+entry, `/README.md` and every raw file keep their uploaded response, and
+the browser's routes resolve stored files directly, never a bundle entry,
+index page or SPA fallback.
+
+* **Routes.** `/__redrop/browse/<path>` shows a directory (a trailing slash,
+  or the root) or a file; `/__redrop/source/<path>?redrop-version=N` streams
+  a file's text. Paths are built and parsed by one helper
+  (`sharing.BuildPreviewPath`/`ParsePreviewPath`): one decoding, no dot,
+  empty, encoded-slash, backslash, control or reserved-prefix segments, and
+  no literal `%HH` in a name. A stored file whose name the helper refuses is
+  listed with a raw link only. A directory named without its slash
+  redirects to it, keeping the query and, in the browser, the fragment.
+* **Who may browse.** The code browser shows every stored name, so it is open
+  only where names are not secret already. A snapshot that is a single file
+  (an `html` or `file` version), or a bundle whose root `/` is a directory
+  listing (no entry, or an entry that is not stored), is always browsable:
+  the listing shows those names anyway. A bundle with an entry page (a site
+  with `index.html` or `--entry`) is closed: its files that no page links to
+  (source maps, config backups, `.env`) stay undiscoverable. Its owner may
+  open it with the per-artifact setting **Allow browsing files**
+  (`browse_files` in the API and database, `--browse-files` /
+  `--no-browse-files` on `share`, `update` and `set`; off by default and for
+  every artifact that existed before it). The rule is decided per request
+  for the snapshot shown (`sharing.BrowseOpen`), so a change applies at once
+  to every version, and an older listing version stays browsable while a
+  newer site version is closed. A closed snapshot answers browse pages,
+  README previews, `?redrop-format=tree` and the source stream with the
+  uniform miss, and no page links "Browse files". Tunnels refuse the
+  setting. An end-to-end encrypted artifact stores it, and its encrypted
+  code browser applies the same rule in the page (see "Encrypted code
+  browser").
+* **Access.** Both routes run after the same artifact decision as content:
+  tunnels, unknown or unavailable links,
+  snapshots closed to browsing, malformed paths, missing files and
+  directories, bad cursors and closed or malformed versions all get the
+  uniform miss. An end-to-end encrypted artifact answers only the
+  encrypted code browser page there; every path below the browse route,
+  the folder JSON and the source stream are its uniform miss. A gated link shows its gate before any of these, so a closed
+  code browser looks the same as an open one until the link is unlocked. `redrop-version=N` follows
+  `?redrop-version` on artifact pages: the current version, or an older one
+  while viewers may open older versions. A gated link shows its gate to a
+  document request; *Open* returns to the browse view (the gate's `next`
+  accepts browse paths) and the browser keeps its `#L10` fragment. Typed
+  fetches of a gated link get `403` with no gate page and no gate
+  impression.
+* **Counting.** A top-level browse visit counts like any page under the
+  usual rule. The folder column's JSON listing
+  (`?redrop-format=tree`) and the source stream never count.
+* **Pages.** Breadcrumbs; a folder column (a collapsible `details`, closed by
+  the script on narrow screens, so it is the `Files` disclosure above the
+  document) with the parent folder and the current directory's rows;
+  directories first, then bytewise names, at most 200 rows per page with
+  ordinary next-page links; text type labels with decorative icons. A file
+  shows numbered lines with `id="L<n>"` anchors within 128 KiB and 2,000
+  lines, cut on UTF-8 boundaries with an explicit truncation or partial-line
+  label, and explicit empty and binary states. Line endings stay in the
+  DOM exactly (a CR is written as `&#13;`), so copied text matches the file.
+  A README below a listing is `README.md`, else the bytewise-first
+  `readme.md` ignoring ASCII case, else `README.txt`, as escaped source.
+  Bundle listings, bundle viewer panels and a text file's page link
+  "Browse files" when the snapshot is open to browsing. The page has the
+  strict code browser profile (see "Share build assets"): its stylesheet
+  comes from the build, and neither the highlighter's spans nor the
+  sanitized Markdown (which never keeps a `style` attribute) need inline
+  styles. The info panel appears as on file pages; feedback from a
+  browse view is filed against the artifact path it shows.
+* **Source endpoint.** `text/plain; charset=utf-8`, `nosniff`,
+  `Cache-Control: private, no-cache`, `Content-Security-Policy:
+  default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`,
+  no CORS. The ETag is the stored file's hash; a request's `If-Match` must
+  name it exactly or it gets `412`. Every request repeats the access and
+  version decision, so a page whose version stops being viewable reads no
+  further; an ETag is not a grant. The body is the file's text within 8 MiB
+  and 20,000 lines. Binary or invalid UTF-8 found before the first byte is
+  sent is `415`; after it, or on a read error, the response is aborted so it
+  never looks complete. A slow reader is cut off after two minutes.
+* **Script.** Without JavaScript the page is complete apart from range
+  selection, loading more lines and rendered Markdown. With it: `#L10` and
+  `#L10-L20` selection (click, Shift-click and a typed `Lines` field),
+  copy file (only when the whole file is loaded, otherwise "Copy loaded
+  text"), copy lines and links (a version-pinned link only while older
+  versions are viewable, with a note that it is revocable), wrap (off for
+  code, on for prose; the one stored preference), "Show more lines"
+  (streams the snapshot once and appends 2,000 lines per action), folder
+  expansion (at most two open requests per tab), and bidi/control-character
+  warnings that never alter copied text. Highlighting runs in the
+  `highlight` worker on sources up to 256 KiB with lines up to 16 KiB,
+  within 200 ms after the worker is ready; the worker is terminated on
+  timeout and the page builds text nodes and allowlisted spans from verified
+  token spans, never HTML. Any failure leaves plain source.
+* **Markdown.** A `.md` file view and a README offer rendered and source
+  views as real links (`?redrop-view=rendered|source`, rendered by default).
+  The page always holds the escaped source; the script replaces it with a
+  rendering parsed by the `markdown` worker (raw HTML off, 512 KiB, 50,000
+  nodes, 500 ms after ready) and sanitized with DOMPurify before
+  insertion. The rendered HTML may be at most 8 characters per source
+  character plus 64 Ki characters, checked in the worker, again when the
+  page decodes its reply and, against the budget of a 512 KiB source,
+  before the sanitizer parses it: one long reference URL repeated by many
+  short references would otherwise turn a small source into megabytes of
+  HTML. Over the bound the escaped source stays. Links resolve within the snapshot to browse views that keep
+  the version; images show only when they name an image file of the same
+  snapshot (the page lists up to 1,000); external images and active schemes
+  are dropped. A `#L` fragment keeps the source view.
+
+Every limit above comes from `web/design/preview-policy.json`, which
+generates both `sharing.DefaultSharePreviewPolicy` and the frontend's
+`PREVIEW_LIMITS`; the build fails on drift. File labels, icons, Markdown
+eligibility and prose wrapping come from `web/design/file-types.json`,
+generated into Go's `internal/webcontract` and TypeScript. The encrypted
+browser uses the same labels and icons as plaintext listings.
 
 ## Viewer feedback
 
@@ -555,10 +819,13 @@ client) also counts these POSTs.
 
 * The panel template renders a "Feedback" form (comment, optional name, a
   quote preview, Send) only when feedback is open. It is `hidden` until
-  `viewer.js` runs, so without scripts there is no form that can't be sent.
+  the viewer script runs, so without scripts there is no form that can't be
+  sent. The script posts only to the reserved endpoint, with a 15 s timeout
+  and no redirects, and shows at most 300 characters of a JSON error
+  message from a response of at most 4,096 characters.
   The page's CSP adds `connect-src <origin>/__redrop/feedback` only then; the
   form has no action and `form-action` stays `'none'`.
-* **Anchoring.** When the panel opens, `viewer.js` reads the frame's
+* **Anchoring.** When the panel opens, the viewer script reads the frame's
   selection passively: `frame.contentWindow.getSelection()`, `toString()`,
   and detached `Range` objects from `createRange()` for the 64 characters
   before and after. A selection longer than 500 characters is shortened, and
@@ -812,7 +1079,8 @@ any URL the visitor opened; the viewer can't remove that.
      the slug, counts no view and opens no gate. It is never cached
      (`no-store`), framed (`frame-ancestors 'none'`) or referred
      (`no-referrer`); its policy allows only its own script
-     (`/e2e/intake.js`, the decryptor and the intake) and its pinned style.
+     (`/e2e/intake.js`, built from `web/share/security-core`) and its
+     pinned style.
      It has `Cross-Origin-Opener-Policy: same-origin-allow-popups`, which
      cuts any window that opened it and keeps only the popup it opens
      itself. Logs redact the slug in `/e/` paths like a token.
@@ -913,8 +1181,13 @@ any URL the visitor opened; the viewer can't remove that.
     but code the artifact left outside them (a frame inside a shadow root
     of the viewer's page, a popup holding a reference, a timer it set on
     the viewer's window) could see the new URL, which since the intake
-    moved can hold the key only if the visitor typed it there. Firefox
-    and Safari were not tested.
+    moved can hold the key only if the visitor typed it there. A
+    cross-engine browser test (`TestE2EBrowser`) checks address rewrites,
+    fragment changes and Navigation API navigations by the artifact in
+    Chromium and WebKit: each is cancelled, unseen by a later capturing
+    listener, and ends the artifact. The pinned Playwright Firefox lacks
+    the Navigation API, so there the viewer opens nothing (below); Safari
+    itself was not tested.
   * The viewer's own address updates go through the guard, which knows
     each by the exact URL it goes to, not by a flag, and hides it from
     later listeners too. So a write the artifact makes while one is
@@ -956,10 +1229,11 @@ any URL the visitor opened; the viewer can't remove that.
 * **Gates stay where they were.** The intake page and its helper run no
   gate and count no view: the key is stored before the visitor reaches the
   artifact, whose gate then works as for any link and counts the view
-  once, on the viewer page. The password and Open pages carry one small
-  script, pinned in their policy by its hash, that adds the page's
-  fragment to the form's action, so the link's rest (a page, or the
-  artifact's own fragment) and a plain link's own `#part` survive the gate.
+  once, on the viewer page. The password and Open pages run one small
+  script, the share build's `gate` entry listed by its exact URL, right
+  after the form; it adds the page's fragment to the form's action, so the
+  link's rest (a page, or the artifact's own fragment) and a plain link's
+  own `#part` survive the gate.
   Without scripts that fragment is lost, but not the key, which is already
   stored.
 * **The key never reaches the server.** It is not in any query string,
@@ -1054,8 +1328,9 @@ segment  = AES-256-GCM ciphertext of up to 65536 plaintext bytes, then its 16-by
   `application/octet-stream`. It can't check the rest: only a key holder
   can.
 * **Implementations:** `internal/e2e` (Go: the CLI encrypts, tests
-  decrypt) and `internal/content/static/e2e.js` (browser and Node:
-  decrypt, manifest, path resolution). `internal/e2e/testdata/vectors.json`
+  decrypt) and `web/share/security-core` (strict TypeScript for browsers,
+  and Node for `scripts/e2e-decrypt.mjs`: decrypt, manifest, path
+  resolution). `internal/e2e/testdata/vectors.json`
   holds vectors produced by the Go encryptor with fixed randomness; a Go
   test keeps the file current, and the web test suite decrypts every
   vector with the JavaScript code and checks that tampered variants fail.
@@ -1141,8 +1416,10 @@ something that answers requests on that origin. The options:
 **Decision: bundles are supported, through redrop's own service worker.**
 The design stays within the rules of "Viewer frame":
 
-* **It is redrop's script**, `/__redrop/e2e-sw.js` (the shared
-  `e2e.js` followed by the worker), served only on the host of an
+* **It is redrop's script**, `/__redrop/e2e-sw.js` (one self-contained
+  classic script built from `web/share/security-core`; its URL, scope and
+  messages are stable, so a worker registered by an earlier release is
+  replaced in place), served only on the host of an
   end-to-end artifact, only after that artifact's gates, with
   `Cache-Control: no-cache`. Every other content host, and every other
   service worker script request, still gets `404`. Artifacts still can't
@@ -1191,14 +1468,22 @@ counting. It differs from the plain viewer:
   the key check as data attributes. The artifact ID is needed for the
   authenticated data; an ID grants nothing without the owner's token.
   This is the one exception to "the panel never shows IDs".
-* Its script (`viewer.js`, with `e2e.js`) adopts the intake `CryptoKey`
+* Its script (the share build's `encrypted` entry, whose first module
+  installs the navigation guard) adopts the intake `CryptoKey`
   as described in "Where the key goes in the browser", or reads a key
   stored on an earlier visit. It checks the key and decrypts the
   manifest (which checks the content before anything is framed, and gives
   the tab title), registers the worker, gives it the key, and only then
   points the frame at `/__redrop/v/<N>/<page>`. The
-  CSP adds `e2e.js` to `script-src`, `worker-src` for the worker script
-  and `connect-src` for `/__redrop/v/`, nothing else.
+  CSP lists exactly the entry's files in `script-src`, the worker script in
+  `worker-src` and `/__redrop/v/` in `connect-src`, nothing else. Without
+  JavaScript the page says that opening it needs JavaScript and frames
+  nothing. With JavaScript on, the page shows its own "could not be
+  opened" text until the entry runs and removes it, so an entry or chunk
+  that fails to load leaves an explanation, not a blank page. That path
+  cannot clear a key-like fragment from the address bar: no redrop script
+  runs on it, and the policy admits no inline script. Key text belongs on
+  the app-origin intake, which clears it first.
 * **A fragment the visitor changes** (an edited address, a pasted full
   link) reloads the viewer while no frame exists yet, for example while it
   shows "the key is missing", and the reloaded page reads it. Once the
@@ -1236,6 +1521,101 @@ counting. It differs from the plain viewer:
   `application/octet-stream` attachments. A script with the key can
   decrypt them; `scripts/e2e-decrypt.mjs` does, with Node's WebCrypto.
 
+### Encrypted code browser
+
+The code browser for an end-to-end encrypted link (share-frontend.md, PR 8)
+runs entirely in the browser. It extends "What stops working" above for
+directory listings: the server still lists nothing, but the page does.
+
+* **One page, paths in the fragment.** The only URL is
+  `/__redrop/browse/?redrop-e2e=1` (plus `&redrop-version=N` for an older
+  version that viewers may open). What it shows is the fragment, as the
+  viewer keeps its page: `#/docs/`, `#/docs/?redrop-cursor=200`,
+  `#/docs/a.md?redrop-view=source#L10-L20`, one percent-encoded segment per
+  name. A reload sends the server the marker and the version only. The
+  server answers that page after the usual gates, damaged-link check and
+  view counting, for a top-level page load only; every path below the
+  route, `?redrop-format=tree`, `?redrop-cursor` and `/__redrop/source/` is
+  the uniform miss. The page holds the viewer's data attributes (artifact
+  ID, versions, key check) and the owner's browse setting, and names no
+  file.
+* **Who may browse.** The plaintext rule, decided in the page because only
+  the decrypted manifest says whether a version has a start page: a single
+  file or a bundle without a start page is browsable; a site needs "Allow
+  browsing files", which an encrypted artifact now stores like any other.
+  The flag is server-visible but reveals no name, and the rule is a
+  presentation rule, not a secrecy boundary: whoever holds the key can
+  decrypt the manifest, which names every file. A closed site shows that
+  browsing is off and reads no file. The viewer's info panel renders its
+  "Browse files" link hidden; the viewer's script shows it when the rule
+  allows.
+* **Decryption.** `web/share/security-core/browser.ts` is the bootstrap: the
+  viewer's own address checks (`admit.ts`: key attempts in the fragment,
+  query or path, no Navigation API) before anything else, then the guard is
+  armed, then a key stored by an earlier visit of the full link is read
+  (the intake always opens the viewer, so the browser takes no intake key
+  and never reads one from its address) and must pass the key check. It
+  hands the UI an `EncryptedSnapshot` (`snapshot.ts`), never the key: a
+  listing that fetches and authenticates the version's manifest, and reads
+  that fetch `/__redrop/v/<N>/<object>` by opaque name. Objects up to 64 MiB
+  are decrypted whole before any byte is released; larger ones stream one
+  authenticated segment at a time, as the worker does, and the page never
+  reads past the 8 MiB preview cap. A tampered, truncated or swapped object
+  shows the integrity message for that file and nothing of it.
+* **Access that ends.** Nothing is cached: every view after the first
+  authenticates the manifest again through the gates, and every file view,
+  "Show more lines", folder expansion and download fetches its object
+  again. Revocation, expiry, a used-up visit, or older versions being
+  closed stops the next step, and the page drops everything it decrypted
+  and says why. Closing also resets the tab title and removes the fragment
+  route through the guard's address writer, so no decrypted path stays in
+  the current history entry. Downloads are cancelled when their view ends
+  and cannot save a result after closing or navigating. An open page keeps
+  what it already shows until the next step, like a plaintext page.
+* **The browse modules, unchanged.** The page builds browse.html's markup
+  from decrypted names and mounts the plaintext browser's modules (folder
+  expansion, the file view's tools, highlighting, rendered Markdown) over a
+  local adapter (`web/share/e2e-browse/local-fetch.ts`) that answers the
+  folder JSON and source contracts from the snapshot. That fetch never
+  reaches the network; source URLs carry an opaque handle, folder URLs keep
+  their path in the fragment. The preview limits and workers are the
+  plaintext browser's. Rendered Markdown shows no image (an `<img>` request
+  would carry its path) and its local links become fragment routes.
+* **The guard.** The page installs the navigation guard first, as the viewer
+  does. Every address change it makes, line selections included, is the
+  guard's `replace` (so it adds no history entry, and Back leaves the
+  page); every same-document link it draws is routed by its own click
+  handler. Any other same-document navigation, by a script holding the
+  window or a fragment the visitor types, is cancelled and closes the page:
+  everything decrypted is removed and the page asks for a new tab.
+* **Links.** "Copy link" copies `https://<slug>…/__redrop/browse/?redrop-e2e=1#/a.ts#L10`
+  (with `&redrop-version=N` for the pinned link, offered only while older
+  versions are viewable). It is a navigation hint for someone who already
+  holds the full link or a stored key, never a decrypting link: no key
+  text exists on the content origin to copy. "Open raw" opens the file in
+  the viewer (`/?redrop-e2e=1#/a.ts`); Download decrypts in the page.
+* **Policy.** `encryptedBrowsePolicy`: the `encrypted-browse` entry's exact
+  scripts (the shared guard chunk first, checked by `check-security.mjs`)
+  and stylesheet, `worker-src` naming exactly the preview workers and their
+  static imports, `connect-src` naming only the version space, `img-src
+  'self'`, and `frame-ancestors 'none'`. It has no service worker, frame or
+  feedback endpoint: feedback would carry a plaintext path, so the page has
+  no info panel.
+* **Without JavaScript** the page says that browsing encrypted files needs
+  it; a failed entry or chunk leaves the page's own "could not be opened"
+  text, as on the viewer.
+
+Tests: `security-core/browser.test.ts` (opaque requests, refusals before any
+key read, tampered and swapped objects, revoked and closed access),
+`e2e-browse/e2e-browse.test.ts` (routes, folders, the adapter, the
+controller with a page whose `fetch` fails the test), `TestE2EBrowsePage`
+and `TestE2EBrowseGate` (routes, misses, policy, gates, versions), and
+`TestE2EBrowser`, which browses in every engine that opens the page and
+checks that no browser request or console line, and no request or log line
+the server receives, holds a browsed name, source text or the key.
+`scripts/e2e.sh` checks the deployed route, policy and misses, and that
+`redrop set --browse-files` reaches an encrypted link's pages.
+
 ### What still works
 
 * **Gates and lifecycle:** passwords, expiry, view limits and `--once`,
@@ -1261,8 +1641,10 @@ counting. It differs from the plain viewer:
   reload flow.
 * **SPA fallback** (refused) and path-based routing in general: inside the
   frame, `location.pathname` is `/__redrop/v/<N>/…`. Hash routers work.
-* **Directory listings:** a bundle without a start page answers `404` at
-  its root. Name the start page with `--entry` or add an `index.html`.
+* **Directory listings in the frame:** a bundle without a start page
+  answers `404` at its root inside the viewer, whose page says to use
+  Browse files: the encrypted code browser lists its files in the browser
+  (see "Encrypted code browser"). The server still lists nothing.
 * **Server-side content handling:** `<title>` extraction (the dashboard
   shows the ID unless `--title` is given; viewers see the decrypted
   title), content-type sniffing on the server (the CLI does it before
@@ -1430,6 +1812,12 @@ quota, and isolation boundaries. The trade-off is that direct API uploads are
 not automatically rendered and older CLIs keep their previous behavior. Rendering
 is deterministic for a given source, bundle layout, and CLI build. There are no
 network lookups or timestamps in the output.
+
+Separately, the [code browser](#code-browser) previews raw `.md` files and
+READMEs inside stored artifacts in the visitor's browser. That preview never
+replaces a stored file or a CLI-rendered page, and shares the malicious-input
+corpus (`web/share/markdown/testdata/malicious-inputs.json`) with this
+renderer's tests.
 
 ### Publishing contract
 
@@ -2947,12 +3335,12 @@ stream.
 ### Viewer side
 
 * The viewer page renders a hidden "Live" row in the info panel
-  (`#rd-live`, with the stream path and the shown version) only while live
-  mode is on, and its CSP adds `connect-src <origin>/__redrop/live`.
-  `viewer.js` opens an `EventSource`; the row shows while the stream is
+  (`#rd-live`, with the shown version) only while live mode is on, and its
+  CSP adds `connect-src <origin>/__redrop/live`. The frame entry opens an
+  `EventSource` on that fixed path; the row shows while the stream is
   open and hides when it ends or fails for good.
 * **Reload.** On a `version` event for a version other than the one shown,
-  `viewer.js` calls `location.reload()` on the frame's window, so the frame
+  the frame entry calls `location.reload()` on the frame's window, so the frame
   keeps its path, query and fragment and adds no history entry. It skips the
   reload when the frame is on another origin or on a `/__redrop/` page (an
   older version's files). Events that arrive during a reload trigger one

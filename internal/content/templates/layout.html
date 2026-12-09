@@ -1,4 +1,7 @@
-{{define "head"}}<!doctype html>
+{{/* Shared layout partials. Every page renders a pageData: its layout fields
+are the document's own, and .Data is the page's typed view model. Pages open
+and close their own <main>; the brand footer is only the footer. */}}
+{{define "document-start"}}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -9,9 +12,42 @@
 {{with .IconBase}}<link rel="icon" href="{{.}}favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="{{.}}favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{.}}apple-touch-icon.png">
-{{end}}<style>{{.CSS}}</style>
-</head>
-<body>{{end}}
-{{define "foot"}}<div class="foot">Shared with redrop</div></main>
-</body>
-</html>{{end}}
+{{end}}{{range .Styles}}<link rel="stylesheet" href="{{.}}">
+{{end}}{{with .Script}}<script type="module" src="{{.}}"></script>
+{{end}}</head>
+<body{{with .BodyClass}} class="{{.}}"{{end}}>
+{{end}}
+{{define "document-end"}}</body>
+</html>
+{{end}}
+{{define "brand-footer"}}<footer class="foot">Shared with redrop</footer>
+{{end}}
+{{/* The notice above an older version's page; a versionNotice. */}}
+{{define "version-notice"}}{{if .Shown}}<div class="rd-bar" role="status">Viewing version {{.Shown}} of {{.Latest}} · <a href="{{.Back}}">Back to latest</a></div>
+{{end}}{{end}}
+{{/* A file's Open raw and Download links, and Browse files when its files
+are open to browsing; a fileActions. */}}
+{{define "file-actions"}}<div class="actions">
+  <a class="btn secondary" href="{{.Raw}}" target="_blank" rel="noopener">Open raw</a>
+  {{- with .Browse}}<a class="btn secondary" href="{{.}}">Browse files</a>{{end -}}
+  <a class="btn rd-button" href="{{.Download}}">Download</a>
+</div>
+{{end}}
+{{/* The folders above a listing, root first; a []crumb. The last crumb is
+the current folder and has no link. */}}
+{{define "breadcrumbs"}}<nav class="rd-crumbs" aria-label="Folders"><ol>
+{{- range .}}<li>
+  {{- if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}<span aria-current="page">{{.Name}}</span>{{end -}}
+</li>{{end -}}
+</ol></nav>
+{{end}}
+{{/* What a page tells instead of showing a file's text, when the file is
+binary or empty; a textPreview. The file's own links are offered either way. */}}
+{{define "text-state"}}{{if eq .State "binary"}}<p class="rd-state">This file isn't shown as text: it is binary or not valid UTF-8.
+<a href="{{.Raw}}">Open it raw</a> or <a href="{{.Download}}">download it</a>.</p>
+{{else if eq .State "empty"}}<p class="rd-state">This file is empty.</p>
+{{end}}{{end}}
+
+{{/* One listing row; a listItem. */}}
+{{define "dir-row"}}<li><a href="{{.Href}}">{{.Name}}<span>{{if .IsDir}}folder{{else}}{{bytes .Size}}{{end}}</span></a></li>
+{{end}}

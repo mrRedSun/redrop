@@ -1,0 +1,60 @@
+{
+  "description": "Display line counts of a source preview. LF, CRLF and lone CR each end a line; a final unterminated line counts; an empty file and the empty position after a final line break do not add a line. Shared by the share frontend (code/lines.test.ts) and the Go preview (internal/sharing).",
+  "cases": [
+    {
+      "name": "empty file",
+      "source": "",
+      "lines": 0
+    },
+    {
+      "name": "one unterminated line",
+      "source": "a",
+      "lines": 1
+    },
+    {
+      "name": "LF after the last line adds no line",
+      "source": "a\n",
+      "lines": 1
+    },
+    {
+      "name": "CRLF after the last line adds no line",
+      "source": "a\r\n",
+      "lines": 1
+    },
+    {
+      "name": "lone CR after the last line adds no line",
+      "source": "a\r",
+      "lines": 1
+    },
+    {
+      "name": "unterminated last line counts",
+      "source": "a\nb",
+      "lines": 2
+    },
+    {
+      "name": "an empty line before the final LF counts",
+      "source": "a\n\n",
+      "lines": 2
+    },
+    {
+      "name": "one empty line",
+      "source": "\n",
+      "lines": 1
+    },
+    {
+      "name": "two empty CRLF lines",
+      "source": "\r\n\r\n",
+      "lines": 2
+    },
+    {
+      "name": "CRLF, lone CR and LF each end a line",
+      "source": "a\r\nb\rc\n",
+      "lines": 3
+    },
+    {
+      "name": "CR then CRLF are two breaks",
+      "source": "\r\r\n",
+      "lines": 2
+    }
+  ]
+}

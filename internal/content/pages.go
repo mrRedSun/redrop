@@ -2,9 +2,7 @@ package content
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"embed"
-	"encoding/base64"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -13,122 +11,85 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/pkg/api"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
-//go:embed templates/*.html templates/style.css
+//go:embed templates/*.html
 var templateFS embed.FS
 
 type pages struct {
-	cfg  *config.Config
-	tmpl *template.Template
-	css  template.CSS
-	csp  string
-	// gateCSP is csp plus the gate's one inline script, pinned by hash.
-	gateCSP string
-	// pageDirectives are the default policy's directives after style-src,
-	// shared with the file page's policy (see pagePolicy).
-	pageDirectives []string
+	assets *ui.Assets
+	cfg    *config.Config
+	tmpl   *template.Template
+	// embedders may frame pages on artifact hosts: the host itself and the
+	// app origin, whose dashboard previews them.
+	embedders string
 }
 
-// The viewer's static files, served on every content host.
-const (
-	viewerJS  = reservedPrefix + "viewer.js"
-	viewerCSS = reservedPrefix + "viewer.css"
-)
-
-// pagePolicy builds the Content-Security-Policy of a server page: nothing
-// by default, style-src from styles, then directives. With self (this
-// origin) set, it also allows the viewer's script and stylesheet, pinned to
-// their paths on that origin.
-func pagePolicy(self, styles string, directives ...string) string {
-	return pagePolicyScripts(self, styles, nil, directives...)
-}
-
-// pagePolicyScripts is pagePolicy that also allows the given reserved
-// scripts on this origin, before the viewer's.
-func pagePolicyScripts(self, styles string, scripts []string, directives ...string) string {
-	parts := []string{"default-src 'none'"}
-	if self != "" {
-		styles = strings.TrimSpace(styles + " " + self + viewerCSS)
-	}
-	if styles != "" {
-		parts = append(parts, "style-src "+styles)
-	}
-	if self != "" {
-		src := "script-src"
-		for _, s := range scripts {
-			src += " " + self + s
-		}
-		parts = append(parts, src+" "+self+viewerJS)
-	}
-	return strings.Join(append(parts, directives...), "; ")
-}
-
-func newPages(cfg *config.Config) *pages {
-	css, err := templateFS.ReadFile("templates/style.css")
-	if err != nil {
-		panic(err)
-	}
+func newPages(cfg *config.Config, assets *ui.Assets) *pages {
 	t := template.Must(template.New("").Funcs(template.FuncMap{
-		"bytes": humanBytes,
-		"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-		"utc":   func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
+		"bytes":    humanBytes,
+		"icon":     func(name string) []webcontract.IconPath { return webcontract.Icons[name] },
+		"baseName": baseName,
+		"iso":      func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"utc":      func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
 	}).ParseFS(templateFS, "templates/*.html"))
-	directives := []string{"img-src 'self'", "media-src 'self'", "frame-src 'self'", "form-action 'self'", "base-uri 'none'", "frame-ancestors 'self' " + cfg.PublicOrigin()}
-	gate := append([]string{"script-src '" + gateScriptHash() + "'"}, directives...)
-	return &pages{
-		cfg:            cfg,
-		tmpl:           t,
-		css:            template.CSS(css),
-		csp:            pagePolicy("", "'unsafe-inline'", directives...),
-		gateCSP:        pagePolicy("", "'unsafe-inline'", gate...),
-		pageDirectives: directives,
-	}
+	return &pages{assets: assets, cfg: cfg, tmpl: t, embedders: srcSelf + " " + cfg.PublicOrigin()}
 }
 
-// gateScriptHash is the CSP source of gate.html's inline script, which
-// keeps the link's fragment through the gate (DESIGN.md "End-to-end
-// encrypted links", "What still works").
-func gateScriptHash() string {
-	b, err := templateFS.ReadFile("templates/gate.html")
-	if err != nil {
-		panic(err)
-	}
-	_, script, ok := strings.Cut(string(b), "<script>")
-	script, _, ok2 := strings.Cut(script, "</script>")
-	if !ok || !ok2 {
-		panic("gate.html has no inline script")
-	}
-	sum := sha256.Sum256([]byte(script))
-	return "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
+// layout is the document around every server page (templates/layout.html).
+type layout struct {
+	Title     string
+	IconBase  string   // "" leaves the icon to the browser's /favicon.ico request
+	Styles    []string // stylesheet URLs
+	Script    string   // the share entry, a module; "" runs no entry
+	BodyClass string
 }
 
+// pageData is what a template renders: its layout and its own typed view
+// model in Data (messageData, gateData, fileData, ...).
 type pageData struct {
-	Title    string
-	CSS      template.CSS
-	IconBase string // "" leaves the icon to the browser's /favicon.ico request
-	Data     any
+	layout
+	Data any
+}
+
+// loads sets the document's tags for a share build entry: its stylesheet
+// and, unless it is a styles-only entry, its module script.
+func (l layout) loads(e ui.Entry) layout {
+	l.Styles, l.Script = e.CSS, e.Script
+	return l
 }
 
 // Icon links for server-rendered pages.
 const (
-	serverIcons   = reservedPrefix // redrop's own pages: always the redrop icon (reserved, so never an artifact file)
-	artifactIcons = ""             // pages showing artifact content: /favicon.ico decides
+	serverIcons   = webcontract.ReservedPrefix // redrop's own pages: always the redrop icon (reserved, so never an artifact file)
+	artifactIcons = ""                         // pages showing artifact content: /favicon.ico decides
 )
 
-// render writes a server page with the default policy.
-func (p *pages) render(w http.ResponseWriter, status int, name, title, icons string, data any) {
-	p.renderWithCSP(w, status, name, title, icons, data, p.csp)
+// entry returns a share build entry's tags and policy sources, or no entry
+// when the handler has no build (offline administration, which serves no
+// pages): the page then loads no stylesheet or script.
+func (p *pages) entry(name string) ui.Entry {
+	if p.assets == nil {
+		return ui.Entry{}
+	}
+	return p.assets.Entry(name)
 }
 
-// renderWithCSP writes a server page with its own policy.
-func (p *pages) renderWithCSP(w http.ResponseWriter, status int, name, title, icons string, data any, csp string) {
+// cardStyles is the card stylesheet, as a styles-only entry, for pages
+// that run no script.
+func (p *pages) cardStyles() ui.Entry {
+	return p.entry(ui.PageEntry).StylesOnly()
+}
+
+// render writes a server page with its policy.
+func (p *pages) render(w http.ResponseWriter, status int, name string, page pageData, csp string) {
 	var buf bytes.Buffer
-	if err := p.tmpl.ExecuteTemplate(&buf, name, pageData{Title: title, CSS: p.css, IconBase: icons, Data: data}); err != nil {
+	if err := p.tmpl.ExecuteTemplate(&buf, name, page); err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
@@ -139,25 +100,46 @@ func (p *pages) renderWithCSP(w http.ResponseWriter, status int, name, title, ic
 	w.Write(buf.Bytes())
 }
 
-func (p *pages) message(w http.ResponseWriter, status int, heading, body string) {
-	p.render(w, status, "message.html", "redrop", serverIcons, map[string]string{"Heading": heading, "Body": body})
+type messageData struct{ Heading, Body string }
+
+// message renders a neutral page whose stylesheet is listed on origin (see
+// Handler.pageOrigin).
+func (p *pages) message(w http.ResponseWriter, origin string, status int, heading, body string) {
+	styles := p.cardStyles()
+	page := pageData{layout{Title: "redrop", IconBase: serverIcons}.loads(styles), messageData{heading, body}}
+	p.render(w, status, "message.html", page, neutralPolicy(origin, styles, p.embedders))
 }
 
-func (p *pages) notFound(w http.ResponseWriter) {
-	p.message(w, http.StatusNotFound, "Not found", "This link doesn't exist, or it has expired.")
+func (p *pages) notFound(w http.ResponseWriter, origin string) {
+	p.message(w, origin, http.StatusNotFound, "Not found", "This link doesn't exist, or it has expired.")
+}
+
+type gateData struct {
+	Password  bool
+	Remaining int // opens left on a view-limited link, 0 without a limit
+	Error     string
+	Next      string // where Open returns to
+	Action    string
+	Report    string
+	Script    string // the gate entry, run as a classic script after the form
 }
 
 // gate never reveals the artifact title or kind (link previews see it too).
-func (p *pages) gate(w http.ResponseWriter, status int, a *store.Artifact, errMsg, next string) {
+// self is the artifact's origin.
+func (p *pages) gate(w http.ResponseWriter, self string, status int, a *store.Artifact, errMsg, next string) {
 	remaining := 0
 	if a.MaxViews > 0 {
 		remaining = a.MaxViews - a.Views
 	}
-	p.renderWithCSP(w, status, "gate.html", "Shared link", serverIcons, map[string]any{
-		"Password": a.PasswordHash != "", "Remaining": remaining, "Error": errMsg, "Next": next,
-		"Action": "/" + api.ReservedPrefix + "/open",
-		"Report": p.reportLink(strings.TrimSuffix(p.cfg.ArtifactURL(a.Slug), "/") + selfRef(next)),
-	}, p.gateCSP)
+	data := gateData{
+		Password: a.PasswordHash != "", Remaining: remaining, Error: errMsg, Next: next,
+		Action: webcontract.OpenPath,
+		Report: p.reportLink(self + selfRef(next)),
+	}
+	entry := p.entry(ui.GateEntry)
+	data.Script = entry.Script
+	page := pageData{layout{Title: "Shared link", IconBase: serverIcons}.loads(entry.StylesOnly()), data}
+	p.render(w, status, "gate.html", page, gatePolicy(self, entry, p.embedders))
 }
 
 // reportLink is the app origin's report form for page, a URL on an
@@ -172,56 +154,32 @@ func (p *pages) reportLink(page string) string {
 	return link
 }
 
-type fileData struct {
-	Name, Type, Raw, Download string
-	Size                      int64
-	Image, Video, Audio, PDF  bool
-	Text                      string
-	Truncated                 bool
-	Info                      *panelData // nil without the info button
-	OldVersion                int        // the older version shown, 0 for the current one
-	Latest                    string
+// versionNotice is the bar above an older version's page.
+type versionNotice struct {
+	Shown  int    // the older version shown; 0 shows no bar
+	Latest int    // the newest version
+	Back   string // this page at its current version
 }
 
-// fileViewer renders redrop's own page for a file artifact, with the info
-// panel rendered natively when info is set. base is where the shown
-// version's files are served ("" for the current version); self is this
-// origin, for the policy that allows the viewer's script and stylesheet.
-func (p *pages) fileViewer(w http.ResponseWriter, sh *sharing.Service, f *store.File, self, base string, info *sharing.ViewerInfo, feedback bool, report string) {
-	ct := f.ContentType
-	raw := selfRef(base + "/" + url.PathEscape(f.Path))
-	d := fileData{Name: f.Path, Type: strings.Split(ct, ";")[0], Raw: raw, Download: raw + "?download", Size: f.Size, Latest: "/"}
-	switch {
-	case strings.HasPrefix(ct, "image/"):
-		d.Image = true
-	case strings.HasPrefix(ct, "video/"):
-		d.Video = true
-	case strings.HasPrefix(ct, "audio/"):
-		d.Audio = true
-	case strings.HasPrefix(ct, "application/pdf"):
-		d.PDF = true
-	case strings.HasPrefix(ct, "text/") || strings.HasPrefix(ct, "application/json") || strings.HasPrefix(ct, "application/xml"):
-		if text, truncated, ok := sh.TextPreview(f, maxInlineText); ok {
-			d.Text, d.Truncated = text, truncated
-		}
+// noticeFor is the bar for the version info describes: none for the current
+// version, else a link back to back, this page at its current version.
+func noticeFor(info sharing.ViewerInfo, back string) versionNotice {
+	if info.Version == info.Current {
+		return versionNotice{}
 	}
-	csp := p.csp
-	if info != nil {
-		// The file page lives at "/" only; its version links point there.
-		panel := panelFor(*info, &url.URL{Path: "/"})
-		panel.Feedback = feedback
-		panel.Report = report
-		d.Info = &panel
-		if info.Version != info.Current {
-			d.OldVersion = info.Version
-		}
-		directives := p.pageDirectives
-		if feedback {
-			directives = append(directives[:len(directives):len(directives)], feedbackConnect(self))
-		}
-		csp = pagePolicy(self, "'unsafe-inline'", directives...)
-	}
-	p.renderWithCSP(w, http.StatusOK, "file.html", f.Path, artifactIcons, d, csp)
+	return versionNotice{Shown: info.Version, Latest: info.Latest, Back: back}
+}
+
+// fileViewer renders the file page for d, redrop's own page for a file
+// artifact (see Handler.fileData) with the info panel rendered natively. self
+// is this origin, where the file entry is listed. The entry's lazy media
+// chunk is in the policy on every file page; it is only requested on media
+// previews.
+func (p *pages) fileViewer(w http.ResponseWriter, self string, d fileData) {
+	feedback := d.Info != nil && d.Info.Feedback
+	entry := p.entry(ui.FileEntry)
+	page := pageData{layout{Title: d.Name, IconBase: artifactIcons}.loads(entry), d}
+	p.render(w, http.StatusOK, "file.html", page, filePolicy(self, entry, feedback, p.embedders))
 }
 
 type listItem struct {
@@ -230,7 +188,58 @@ type listItem struct {
 	IsDir      bool
 }
 
-func (p *pages) listing(w http.ResponseWriter, dir string, entries []sharing.DirEntry) {
+type listingData struct {
+	Dir    string // "" for the root, else "dir/"
+	Crumbs []crumb
+	Items  []listItem
+	Browse string // the code browser view of this folder, "" for none
+}
+
+// crumb is one step of a breadcrumb trail.
+type crumb struct {
+	Name string
+	Href string // "" for the current page
+}
+
+// crumbTrail is root and then each folder of p, root first, linking each
+// step through link, which is given the folder's path ("" for the root,
+// otherwise ending in "/"). p may end in a file name. The last step is the
+// current page and has no link.
+func crumbTrail(root, p string, link func(dir string) string) []crumb {
+	trail := []crumb{{Name: root, Href: link("")}}
+	dir := ""
+	if p != "" {
+		for _, name := range strings.Split(strings.TrimSuffix(p, "/"), "/") {
+			dir += name + "/"
+			trail = append(trail, crumb{Name: name, Href: link(dir)})
+		}
+	}
+	trail[len(trail)-1].Href = ""
+	return trail
+}
+
+// breadcrumbs are the folders from the root down to dir ("a/b/"), each
+// linked relatively, so the links keep an older version's path space. The
+// root alone needs none.
+func breadcrumbs(dir string) []crumb {
+	if dir == "" {
+		return nil
+	}
+	depth := strings.Count(dir, "/")
+	return crumbTrail("Files", dir, func(folder string) string {
+		return strings.Repeat("../", depth-strings.Count(folder, "/"))
+	})
+}
+
+// browseCrumbs are the code browser's: the root (the artifact's title) and
+// each folder down to p, linked to their views.
+func browseCrumbs(title, p string, q browseQuery) []crumb {
+	return crumbTrail(title, p, func(dir string) string { return browseHref(dir, q, nil) })
+}
+
+// listing renders a directory of an artifact on origin self; browse is its
+// code browser view, "" when it has none. Its rows stay raw file links.
+func (p *pages) listing(w http.ResponseWriter, self, dir string, entries []sharing.DirEntry, browse string) {
 	items := make([]listItem, 0, len(entries))
 	for _, e := range entries {
 		it := listItem{Name: e.Name, Href: url.PathEscape(e.Name), Size: e.Size, IsDir: e.IsDir}
@@ -240,12 +249,33 @@ func (p *pages) listing(w http.ResponseWriter, dir string, entries []sharing.Dir
 		}
 		items = append(items, it)
 	}
-	p.render(w, http.StatusOK, "listing.html", "Files", artifactIcons, map[string]any{"Dir": dir, "Items": items})
+	styles := p.cardStyles()
+	page := pageData{layout{Title: "Files", IconBase: artifactIcons}.loads(styles), listingData{Dir: dir, Crumbs: breadcrumbs(dir), Items: items, Browse: browse}}
+	p.render(w, http.StatusOK, "listing.html", page, neutralPolicy(self, styles, p.embedders))
 }
 
-// Apex renders the content-domain landing page.
+type apexData struct{ Report string }
+
+// apex renders the content-domain landing page: the page entry, for its
+// optional theme switch.
 func (p *pages) apex(w http.ResponseWriter) {
-	p.render(w, http.StatusOK, "apex.html", "redrop", "/", map[string]string{"Report": p.reportLink("")})
+	entry := p.entry(ui.PageEntry)
+	page := pageData{layout{Title: "redrop", IconBase: "/"}.loads(entry), apexData{Report: p.reportLink("")}}
+	p.render(w, http.StatusOK, "apex.html", page, neutralPolicy(p.contentOrigin(), entry, p.embedders))
+}
+
+// contentOrigin is the content apex's origin.
+func (p *pages) contentOrigin() string {
+	return p.cfg.ContentURL.Scheme + "://" + p.cfg.ContentURL.Host
+}
+
+// artifactHosts is every artifact origin as one CSP host source,
+// scheme://*.<content domain>[:port]. Neutral pages list their stylesheet's
+// exact path on it, so a miss names no host. Only redrop serves the
+// reserved /__redrop/ space, so the source admits the same bytes on every
+// host, and assets are same-origin only (Cross-Origin-Resource-Policy).
+func (p *pages) artifactHosts() string {
+	return p.cfg.ContentURL.Scheme + "://*." + p.cfg.ContentURL.Host
 }
 
 func humanBytes(n int64) string {

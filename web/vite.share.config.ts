@@ -1,0 +1,121 @@
+import path from 'node:path'
+import { rmSync } from 'node:fs'
+import { defineConfig } from 'vite'
+import type { Plugin, Rollup } from 'vite'
+import { ENTRIES, WORKERS } from './share/contract.gen.ts'
+import { assertShareModules } from './scripts/share-graph.ts'
+import type { AssetRecord, AssetType, Manifest } from './scripts/share-rules.ts'
+
+// The share build: a separate module graph and output from the dashboard,
+// with no dashboard plugins, aliases, public files or CSS reset. Go embeds
+// the output and validates manifest.json at startup (internal/content/ui).
+const root = import.meta.dirname
+const outDir = path.resolve(root, '../internal/content/ui/dist')
+
+// Explicit entries, named as design/share-contract.json lists them. Go
+// selects one by name for each page kind.
+const entries: Record<(typeof ENTRIES)[number], string> = {
+  page: path.resolve(root, 'share/entries/page.ts'), // the content apex; its stylesheet styles every card page
+  gate: path.resolve(root, 'share/entries/gate.ts'), // the gate: fragment-preserving Open
+  frame: path.resolve(root, 'share/entries/frame.ts'), // the plaintext viewer page
+  file: path.resolve(root, 'share/entries/file.ts'), // the file page
+  // The end-to-end encrypted viewer page. Its worker, intake and helper are
+  // classic scripts at stable URLs, built by scripts/build-security.ts.
+  encrypted: path.resolve(root, 'share/entries/encrypted.ts'),
+  browse: path.resolve(root, 'share/entries/browse.ts'), // the code browser
+  // The end-to-end encrypted code browser: the browse modules over a version
+  // decrypted in the page, behind the same guard chunk as the viewer.
+  'encrypted-browse': path.resolve(root, 'share/entries/encrypted-browse.ts'),
+}
+
+// Dedicated module workers, built as separate inputs so their imports are
+// ordinary manifest chunks. Go names each in the page that starts it and
+// serves it with a policy listing exactly its own imports.
+const workers: Record<(typeof WORKERS)[number], string> = {
+  highlight: path.resolve(root, 'share/code/highlight-worker.ts'),
+  markdown: path.resolve(root, 'share/markdown/markdown-worker.ts'),
+}
+// The entries whose pages may start each worker: their worker-src.
+const workerUsers: Record<string, (keyof typeof workers)[]> = { browse: ['highlight', 'markdown'], 'encrypted-browse': ['highlight', 'markdown'] }
+const workerInput = (name: string) => `${name}-worker`
+
+function chunkRecord(chunk: Rollup.OutputChunk, type: AssetType): AssetRecord {
+  return {
+    type,
+    imports: chunk.imports,
+    dynamicImports: chunk.dynamicImports,
+    css: [...(chunk.viteMetadata?.importedCss ?? [])],
+    workers: [],
+  }
+}
+
+const styleRecord = (): AssetRecord => ({ type: 'style', imports: [], dynamicImports: [], css: [], workers: [] })
+
+// shareManifest writes manifest.json: entry names to entry chunks, and each
+// emitted file to its type and direct dependencies. It also rejects any
+// resolved module outside web/share and web/shared.
+function shareManifest(): Plugin {
+  return {
+    name: 'share-manifest',
+    buildStart() {
+      // Remove only generated files; dist/.gitkeep is tracked.
+      rmSync(path.join(outDir, 'assets'), { recursive: true, force: true })
+      rmSync(path.join(outDir, 'manifest.json'), { force: true })
+    },
+    // After Vite's own bundle hooks, which drop chunks holding only CSS
+    // (such as the card stylesheet shared by the page and gate entries) and
+    // move that CSS onto their importers.
+    generateBundle: { order: 'post', handler(_options, bundle) {
+      assertShareModules([...this.getModuleIds()], root)
+      const manifestEntries: Record<string, string> = {}
+      const manifestWorkers: Record<string, string> = {}
+      const assets: Record<string, AssetRecord> = {}
+      const workerNames = new Map(Object.keys(workers).map(name => [workerInput(name), name]))
+      for (const [file, item] of Object.entries(bundle)) {
+        if (item.type === 'chunk') {
+          const worker = item.isEntry ? workerNames.get(item.name) : undefined
+          if (worker) manifestWorkers[worker] = file
+          else if (item.isEntry) manifestEntries[item.name] = file
+          assets[file] = chunkRecord(item, worker ? 'worker' : 'script')
+          if (worker && assets[file].css.length) this.error(`Worker ${worker} imports CSS`)
+        } else if (file.endsWith('.css')) {
+          assets[file] = styleRecord()
+        } else {
+          this.error(`Unexpected share asset: ${file}`)
+        }
+      }
+      for (const [entry, names] of Object.entries(workerUsers)) {
+        assets[manifestEntries[entry]!]!.workers = names.map(name => manifestWorkers[name]!)
+      }
+      const manifest: Manifest = { version: 2, entries: manifestEntries, workers: manifestWorkers, assets }
+      const source = JSON.stringify(manifest, null, 2) + '\n'
+      this.emitFile({ type: 'asset', fileName: 'manifest.json', source })
+    } },
+  }
+}
+
+export default defineConfig({
+  base: './', // relative chunk imports
+  publicDir: false,
+  plugins: [shareManifest()],
+  build: {
+    outDir,
+    emptyOutDir: false, // keep the tracked embed placeholder
+    cssCodeSplit: true,
+    // Go emits the tags, so no JS preloads. This does not stop Vite's preload
+    // helper injecting a lazy chunk's CSS; check-share forbids lazy CSS.
+    modulePreload: false,
+    rollupOptions: {
+      input: { ...entries, ...Object.fromEntries(Object.entries(workers).map(([name, file]) => [workerInput(name), file])) },
+      output: {
+        entryFileNames: 'assets/[name]-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
+        assetFileNames: 'assets/[name]-[hash][extname]',
+        // The encrypted pages' guard is a chunk of its own, each entry's
+        // first import, so it evaluates before any other chunk, the panel's
+        // included (check-security.mjs).
+        manualChunks: id => (/[\\/]share[\\/]security-core[\\/](boot|guard)\.ts$/.test(id) ? 'guard' : undefined),
+      },
+    },
+  },
+})

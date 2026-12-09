@@ -9,16 +9,14 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/sharing"
 )
 
-// feedbackPath is where the viewer posts comments (DESIGN.md "Viewer
+// The viewer posts comments to webcontract.FeedbackPath (DESIGN.md "Viewer
 // feedback"). Only POST is routed there, and only while the artifact takes
 // comments; otherwise it answers like any other reserved path.
-const feedbackPath = reservedPrefix + "feedback"
 
 // maxFeedbackRequest bounds a post's body. The largest valid post, every
 // field at its limit in astral characters and every character escaped as a
@@ -47,18 +45,10 @@ type feedbackRequest struct {
 // first: origin, content type, access, the per-client limit, the body.
 // Posting never records or consumes a view.
 func (h *Handler) feedback(w http.ResponseWriter, r *http.Request, slug string) {
-	a, err := h.sharing.Lookup(r.Context(), slug)
-	d := sharing.ShowGone
-	if err == nil {
-		d = h.sharing.Decide(a, sharing.Grants{Visit: h.cookieValue(r, cookieVisit), Preview: h.cookieValue(r, cookiePreview)}, time.Now())
-	}
+	a, d := h.lookup(r, slug)
 	switch {
 	case d == sharing.ShowGone:
-		if !h.misses.Take(h.clients.Network(r)) {
-			h.tooManyMisses(w)
-			return
-		}
-		methodNotAllowed(w)
+		h.unavailableMethod(w, r)
 		return
 	case !h.sharing.FeedbackOpen(a):
 		methodNotAllowed(w)

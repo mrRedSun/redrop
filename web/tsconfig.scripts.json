@@ -7,6 +7,8 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.scripts.tsbuildinfo"
   },
   "include": [
-    "scripts/**/*.ts"
+    "scripts/**/*.ts",
+    "emails/**/*.tsx",
+    "shared/**/*.ts"
   ]
 }

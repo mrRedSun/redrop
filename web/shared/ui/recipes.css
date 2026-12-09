@@ -1,0 +1,64 @@
+/* Scoped recipes. No reset or element rules enter an artifact document. */
+.rd-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rd-space-2);
+  min-height: var(--rd-control);
+  padding: var(--rd-space-2) var(--rd-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-primary);
+  color: var(--rd-primary-foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.rd-field {
+  box-sizing: border-box;
+  min-height: var(--rd-control);
+  padding: var(--rd-space-2) var(--rd-space-3);
+  border: 1px solid var(--rd-input);
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-card);
+  color: var(--rd-foreground);
+  font: inherit;
+}
+.rd-button:focus-visible,
+.rd-field:focus-visible,
+.rd-focus:focus-visible {
+  outline: var(--rd-focus-width) solid var(--rd-ring);
+  outline-offset: var(--rd-focus-offset);
+}
+.rd-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.rd-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rd-space-2);
+  color: var(--rd-muted-foreground);
+  font-size: var(--rd-text-sm);
+}
+.rd-copy-status,
+.rd-file-label {
+  color: var(--rd-muted-foreground);
+  font-size: var(--rd-text-xs);
+}
+.rd-copy-status:empty {
+  display: none;
+}
+@media (pointer: coarse) {
+  .rd-button,
+  .rd-field {
+    min-height: var(--rd-control-touch);
+  }
+}
+@media (forced-colors: active) {
+  .rd-button,
+  .rd-field {
+    border: 1px solid ButtonText;
+  }
+}

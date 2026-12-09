@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "description": "Names and limits the Go server and the share frontend must agree on: the reserved URL space, query parameters, share build entry and script names, and the feedback and live-reload limits. scripts/gen-contract.mjs generates internal/webcontract/contract_gen.go and web/share/contract.gen.ts from it. security-core keeps its own copies of the protocol strings it needs, checked against this file by scripts/security-boundary.test.ts.",
+  "reservedSegment": "__redrop",
+  "paths": {
+    "assets": { "value": "/__redrop/assets/", "go": "AssetsPath", "doc": "Hashed share build assets." },
+    "browse": { "value": "/__redrop/browse/", "go": "BrowsePath", "doc": "The code browser: a directory listing or a file view." },
+    "source": { "value": "/__redrop/source/", "go": "SourcePath", "doc": "A text file's source, pinned to one version." },
+    "versions": { "value": "/__redrop/v/", "go": "VersionsPath", "doc": "Version N's files, at /__redrop/v/N/<path>." },
+    "feedback": { "value": "/__redrop/feedback", "go": "FeedbackPath", "doc": "Posts a visitor comment." },
+    "live": { "value": "/__redrop/live", "go": "LivePath", "doc": "The live-reload event stream." },
+    "open": { "value": "/__redrop/open", "go": "OpenPath", "doc": "The gate's Open form action." },
+    "e2eWorker": { "value": "/__redrop/e2e-sw.js", "go": "E2EWorkerPath", "doc": "The decrypting service worker of an end-to-end encrypted artifact." },
+    "e2eHelper": { "value": "/__redrop/e2e-intake", "go": "E2EHelperPath", "doc": "The content origin's key intake helper page." },
+    "e2eHelperScript": { "value": "/__redrop/e2e-intake.js", "go": "E2EHelperScriptPath", "doc": "The helper page's one script." },
+    "e2eIntakeScript": { "value": "/e2e/intake.js", "go": "E2EIntakeScriptPath", "doc": "The app origin's key intake script." },
+    "e2eIntakeStyle": { "value": "/e2e/intake.css", "go": "E2EIntakeStylePath", "doc": "The app origin's key intake stylesheet." }
+  },
+  "params": {
+    "version": { "value": "redrop-version", "go": "ParamVersion", "doc": "N: an older version, when the owner allows it." },
+    "info": { "value": "redrop-info", "go": "ParamInfo", "doc": "0: the direct, frameless view; 1: back to the viewer." },
+    "e2e": { "value": "redrop-e2e", "go": "ParamE2E", "doc": "1: the encrypted viewer's address, the page in the fragment." },
+    "format": { "value": "redrop-format", "go": "ParamFormat", "doc": "tree: the code browser's JSON directory listing." }
+  },
+  "formats": {
+    "tree": { "value": "tree", "go": "FormatTree", "doc": "The redrop-format value of the folder column's JSON listing." }
+  },
+  "entries": ["page", "gate", "frame", "file", "encrypted", "browse", "encrypted-browse"],
+  "workers": ["highlight", "markdown"],
+  "securityScripts": {
+    "worker": { "value": "e2e-sw.js", "go": "SecurityWorkerScript", "doc": "The decrypting worker, served at e2eWorker." },
+    "intake": { "value": "e2e-intake.js", "go": "SecurityIntakeScript", "doc": "The app origin's intake, served at e2eIntakeScript." },
+    "helper": { "value": "e2e-helper.js", "go": "SecurityHelperScript", "doc": "The content origin's helper, served at e2eHelperScript." }
+  },
+  "limits": {
+    "commentBodyChars": { "value": 4000, "unit": "count", "go": "CommentBodyChars", "doc": "Longest comment body, in code points." },
+    "commentNameChars": { "value": 80, "unit": "count", "go": "CommentNameChars", "doc": "Longest commenter name, in code points." },
+    "commentPageBytes": { "value": 2048, "unit": "bytes", "go": "CommentPageBytes", "doc": "Longest page path a comment names." },
+    "quoteExactChars": { "value": 500, "unit": "count", "go": "QuoteExactChars", "doc": "Longest quoted text, in code points." },
+    "quoteContextChars": { "value": 64, "unit": "count", "go": "QuoteContextChars", "doc": "Longest text kept on each side of a quote, in code points." },
+    "liveRetryMs": { "value": 25000, "unit": "ms", "go": "LiveRetry", "doc": "Delay before the live stream reconnects after the server ends it." }
+  }
+}

@@ -22,9 +22,21 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run test:browser   # Playwright gates; see docs/ARCHITECTURE.md
 ```
 
-`npm test` runs deterministic Schema, API failure, form-mapping, redirect, redaction, and atom tests with Node's test runner. It does not require a running server.
+`npm test` runs the generators' tests (design tokens, preview policy, invisible characters) and then `scripts/run.mjs test`, Node's test runner over the dashboard (Schema, API failure, form-mapping, redirect, redaction and atom tests), the share frontend (page decoders, viewer, panel, feedback, live reload, media player, code browser, Markdown and highlighting) and security-core (crypto, keys, fragments, intake, viewer and worker). It does not require a running server.
+
+`npm run lint` runs Oxlint, rejects invisible format characters (Unicode Cf, Zl, Zp) in `share/`, `shared/`, `scripts/` and `design/` (write them as `\u` escapes), and checks the share stylesheets' Prettier formatting (`npm run format:css` fixes it). `npm run check:generated` checks that the generated files match their sources (CI runs it; `npm run build` does not, because the image's web stage has only `web/`):
+
+| Source | Generator | Outputs |
+| --- | --- | --- |
+| `design/tokens.json` | `npm run gen:tokens` | `shared/tokens.css`, `shared/email-tokens.ts`, `share/security-core/page-tokens.gen.ts` |
+| `design/preview-policy.json` | `npm run gen:policy` | `share/preview/policy.gen.ts`, `../internal/sharing/preview_policy_gen.go` |
+| `design/share-contract.json`, `design/icons.json` | `npm run gen:contract` | `share/contract.gen.ts`, `shared/ui/icons.gen.ts`, `../internal/webcontract/*_gen.go` |
+| `design/file-types.json` | `npm run gen:file-types` | `shared/file-types.gen.ts`, `../internal/webcontract/file_types_gen.go` |
+
+`npm run test:browser` and the end-to-end scripts (`../scripts/e2e.sh`, `../scripts/e2e-upgrade.sh`) drive Playwright or Chromium through `scripts/browser-harness.mjs`. Set `CHROMIUM` to a Chromium executable (it runs with its sandbox on) to use it instead of Playwright's pinned build.
 
 For the live Schema contract check, use disposable development state initialized by `scripts/e2e.sh`:
 
@@ -49,6 +61,6 @@ Forms use React Hook Form and the Standard Schema resolver over Effect Schema. S
 
 ## Build
 
-`npm run build` writes to `../internal/webui/dist`. It keeps `.gitkeep` and replaces the generated assets. Compile the Go server only after building the dashboard. A server binary built from an unbuilt checkout can run its API without the dashboard.
+`npm run build` writes the dashboard to `../internal/webui/dist` and the share build to `../internal/content/ui/dist`. Both keep `.gitkeep` and replace their generated assets. Compile the Go server only after building: a server binary from an unbuilt checkout refuses to start because the share manifest is missing. See [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#development-and-checks) for the share build's boundaries and checks.
 
 TanStack Query, openapi-fetch, zod, and Effect v3 platform packages are not used. Install with `npm ci` so local and release builds use the lockfile.

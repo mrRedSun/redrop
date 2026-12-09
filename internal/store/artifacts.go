@@ -35,6 +35,7 @@ type Artifact struct {
 	InfoButton     *bool  // nil = server default
 	OldVersions    bool   // viewers may open older versions
 	Feedback       bool   // viewers may leave comments
+	BrowseFiles    bool   // viewers may browse the files of a bundle with an entry page
 	LastVersion    int    // highest version number ever used
 	E2E            bool   // end-to-end encrypted: every version is ciphertext
 	E2EKeyCheck    string // the key check every version must match ("" when plaintext)
@@ -96,7 +97,7 @@ func (v *NewVersion) size() int64 {
 }
 
 const artifactSelect = `SELECT a.id, a.slug, a.user_id, u.username, coalesce(a.token_id,''), a.token_name, a.title, a.current_version, a.password_hash,
-	a.max_views, a.views, a.previews, a.access_gen, a.revoked, a.admin_revoked, a.created_at, a.updated_at, a.expires_at, a.exhausted_at, a.last_viewed_at, a.info_button, a.viewer_old_versions, a.feedback, a.last_version,
+	a.max_views, a.views, a.previews, a.access_gen, a.revoked, a.admin_revoked, a.created_at, a.updated_at, a.expires_at, a.exhausted_at, a.last_viewed_at, a.info_button, a.viewer_old_versions, a.feedback, a.browse_files, a.last_version,
 	a.e2e, a.e2e_key_check,
 	coalesce(v.kind,''), coalesce(v.size,0), coalesce(v.files,0), coalesce(v.entry,''), coalesce(v.spa,0), coalesce(v.created_at,0), coalesce(v.e2e,0),
 	(SELECT coalesce(sum(size),0) FROM versions WHERE artifact_id = a.id),
@@ -111,7 +112,7 @@ func scanArtifact(r scanner) (*Artifact, error) {
 	var exp, exh, last sql.NullInt64
 	var info sql.NullBool
 	err := r.Scan(&a.ID, &a.Slug, &a.UserID, &a.OwnerUsername, &a.TokenID, &a.TokenName, &a.Title, &a.CurrentVersion, &a.PasswordHash,
-		&a.MaxViews, &a.Views, &a.Previews, &a.AccessGen, &a.Revoked, &a.AdminRevoked, &created, &updated, &exp, &exh, &last, &info, &a.OldVersions, &a.Feedback, &a.LastVersion,
+		&a.MaxViews, &a.Views, &a.Previews, &a.AccessGen, &a.Revoked, &a.AdminRevoked, &created, &updated, &exp, &exh, &last, &info, &a.OldVersions, &a.Feedback, &a.BrowseFiles, &a.LastVersion,
 		&a.E2E, &a.E2EKeyCheck,
 		&a.Kind, &a.Size, &a.Files, &a.Entry, &a.SPA, &published, &a.CurrentE2E, &a.TotalSize, &a.Versions)
 	if err != nil {
@@ -204,6 +205,7 @@ type NewArtifact struct {
 	InfoButton   *bool // nil = server default
 	OldVersions  bool
 	Feedback     bool
+	BrowseFiles  bool
 	E2E          bool   // end-to-end encrypted
 	E2EKeyCheck  string // required with E2E
 }
@@ -266,8 +268,8 @@ func (s *Store) CreateArtifact(ctx context.Context, na *NewArtifact, v *NewVersi
 		if err := s.withNewSlug(func(slug string) error {
 			// An owner suspended while this publication ran gets an artifact
 			// revoked from the start (DESIGN.md "Abuse handling").
-			_, err := tx.ExecContext(ctx, `INSERT INTO artifacts (id, slug, user_id, token_id, token_name, title, current_version, password_hash, max_views, created_at, updated_at, expires_at, info_button, viewer_old_versions, feedback, last_version, e2e, e2e_key_check, admin_revoked)
-			VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,1,?,?,(SELECT disabled FROM users WHERE id = ?))`, id, slug, na.UserID, tok, na.TokenName, na.Title, na.PasswordHash, na.MaxViews, n, n, nullTime(na.ExpiresAt), nullBool(na.InfoButton), na.OldVersions, na.Feedback, na.E2E, na.E2EKeyCheck, na.UserID)
+			_, err := tx.ExecContext(ctx, `INSERT INTO artifacts (id, slug, user_id, token_id, token_name, title, current_version, password_hash, max_views, created_at, updated_at, expires_at, info_button, viewer_old_versions, feedback, browse_files, last_version, e2e, e2e_key_check, admin_revoked)
+			VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,1,?,?,(SELECT disabled FROM users WHERE id = ?))`, id, slug, na.UserID, tok, na.TokenName, na.Title, na.PasswordHash, na.MaxViews, n, n, nullTime(na.ExpiresAt), nullBool(na.InfoButton), na.OldVersions, na.Feedback, na.BrowseFiles, na.E2E, na.E2EKeyCheck, na.UserID)
 			return err
 		}); err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed: artifacts.id") {
@@ -340,6 +342,7 @@ type ArtifactUpdate struct {
 	InfoButton   *bool
 	OldVersions  *bool
 	Feedback     *bool
+	BrowseFiles  *bool
 }
 
 func (s *Store) UpdateArtifact(ctx context.Context, id string, u ArtifactUpdate) error {
@@ -379,6 +382,9 @@ func (s *Store) UpdateArtifact(ctx context.Context, id string, u ArtifactUpdate)
 		}
 		if u.Feedback != nil {
 			set, args = append(set, "feedback = ?"), append(args, *u.Feedback)
+		}
+		if u.BrowseFiles != nil {
+			set, args = append(set, "browse_files = ?"), append(args, *u.BrowseFiles)
 		}
 		slugArg := -1
 		if u.RotateSlug {

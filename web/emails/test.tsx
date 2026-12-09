@@ -9,12 +9,12 @@ import { EmailLayout, t } from './layout'
 export const TestEmail = () => (
   <EmailLayout title="Mail test" preheaderText="This is a test message from redrop" heading="Mail test">
     <Section>
-      <Text className="m-0 mb-4 text-[14px] leading-[24px] text-[#0a0a0a]">
+      <Text className="m-0 mb-4 text-body leading-mail text-foreground rd-mail-text">
         This is a test message from redrop.
       </Text>
-      <Text className="m-0 text-[14px] leading-[24px] text-[#0a0a0a]">
+      <Text className="m-0 text-body leading-mail text-foreground rd-mail-text">
         If you can read this, outbound mail works on server{' '}
-        <strong className="font-semibold text-[#0a0a0a]">{t('{{.ServerName}}')}</strong>.
+        <strong className="font-semibold text-foreground rd-mail-text">{t('{{.ServerName}}')}</strong>.
       </Text>
     </Section>
   </EmailLayout>
