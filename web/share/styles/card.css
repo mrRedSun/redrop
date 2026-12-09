@@ -104,6 +104,7 @@ body {
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--rd-space-2);
 }
 .actions .btn {

@@ -171,7 +171,6 @@ body:has(> .rd-browse) {
 .rd-file-head p {
   margin: 0;
 }
-.rd-file-head .actions,
 .rd-code-tools {
   flex-wrap: wrap;
 }
