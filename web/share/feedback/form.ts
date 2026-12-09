@@ -28,7 +28,7 @@ export interface FeedbackOptions {
   timers: Timers
 }
 
-export function feedbackMessage(result: FeedbackResult): string {
+function feedbackMessage(result: FeedbackResult): string {
   switch (result.kind) {
     case 'sent':
       return 'Thanks, your feedback was sent.'

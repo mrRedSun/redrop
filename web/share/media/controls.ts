@@ -37,7 +37,7 @@ export function labelIconButton(b: HTMLButtonElement, name: string, iconName: Ic
   b.setAttribute('data-icon', iconName)
 }
 
-export function iconButton(doc: Document, name: string, iconName: IconName, shortcut = ''): HTMLButtonElement {
+function iconButton(doc: Document, name: string, iconName: IconName, shortcut = ''): HTMLButtonElement {
   const b = textButton(doc, name, '')
   b.className = 'rd-icon-button'
   labelIconButton(b, name, iconName, shortcut)

@@ -92,7 +92,7 @@ export function decodePlainFrame(doc: Pick<Document, 'getElementById'>): HTMLIFr
   return frame
 }
 
-export type MediaKind = 'image' | 'video' | 'audio'
+type MediaKind = 'image' | 'video' | 'audio'
 
 // The file page's single media preview.
 export interface MediaPageData {

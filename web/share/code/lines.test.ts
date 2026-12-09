@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { copyLine, copyLineRange, copyLoadedText, splitSourceLines } from './lines'
+import { copyLineRange, splitSourceLines } from './lines'
 
 await test('lines split on LF, CRLF and CR, with CRLF as one break', () => {
   const cases: readonly (readonly [string, readonly string[]])[] = [
@@ -24,8 +24,7 @@ await test('the original buffer is kept for copying and line copies never includ
   const source = 'one\r\ntwo\nthree\r\n'
   const document = splitSourceLines(source)
   assert.equal(document.source, source)
-  assert.equal(copyLoadedText(document), source)
-  assert.equal(copyLine(document, 2), 'two')
+  assert.equal(copyLineRange(document, 2), 'two')
   // Internal separators keep their original form; the break after the last line is not included.
   assert.equal(copyLineRange(document, 1, 3), 'one\r\ntwo\nthree')
   assert.equal(copyLineRange(document, 1, document.lines.length), source)

@@ -18,7 +18,7 @@ export interface MountedPanel {
   dispose: Dispose
 }
 
-export function supportsPopover(panel: HTMLElement): boolean {
+function supportsPopover(panel: HTMLElement): boolean {
   return typeof panel.showPopover === 'function'
 }
 

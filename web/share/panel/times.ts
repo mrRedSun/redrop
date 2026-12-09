@@ -47,7 +47,7 @@ function eachTime(root: ParentNode, attribute: string, write: (element: Element,
   }
 }
 
-export function renderAbsoluteTimes(root: ParentNode): void {
+function renderAbsoluteTimes(root: ParentNode): void {
   eachTime(root, 'data-abs', (element, at) => { element.textContent = absoluteTime(at) })
 }
 

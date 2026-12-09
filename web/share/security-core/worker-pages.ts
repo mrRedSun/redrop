@@ -7,7 +7,7 @@ const PAGE_HEAD = '<!doctype html><meta charset="utf-8"><meta name="viewport" co
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
-export function escapeHTML(s: string): string {
+function escapeHTML(s: string): string {
   return s.replace(/[&<>"']/g, c => ESCAPES[c]!)
 }
 

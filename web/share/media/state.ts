@@ -10,7 +10,7 @@ export const MODES: ReadonlyArray<{ mode: MediaMode; label: string }> = [
 ]
 
 export const MODE_STORAGE_KEY = 'redrop-media-mode'
-export const MIN_MEDIA_HEIGHT = 160
+const MIN_MEDIA_HEIGHT = 160
 export const CONTROLS_HIDE_MS = 2500
 export const SEEK_SHORT = 5
 export const SEEK_LONG = 10
