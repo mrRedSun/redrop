@@ -344,6 +344,17 @@ and their JSON summary. Every context is fresh and closed afterwards. The
 independent hostile-artifact probe in `scripts/e2e-browser.mjs` remains
 unchanged.
 
+The Go sharing tests and encrypted-browser unit tests both read
+`internal/sharing/testdata/browse-listings.json` for README choice, immediate
+children, bytewise ordering and page boundaries. Encrypted DOM tests compare
+layout, folder, README and file sections with the Go goldens under
+`web/share/browse/testdata`. They compare tags and attributes, including
+classes, ids, data attributes and ARIA, ignoring text and route values.
+Explicit exceptions cover SSR-only metadata and fallback notes, the absence
+of plaintext raw URLs and image lists, the encrypted download button and
+preview body wrappers. Both browsers read CSS's `--browse-stacked` flag to
+collapse the folder column; there is no second JavaScript breakpoint.
+
 `npm run gen:api` refreshes `openapi.json`; it no longer emits an unused openapi-fetch declaration file. `check:contract` runs the actual endpoint functions and Schemas against a server. It logs in/out, round-trips settings, and creates/revokes a token and invite. It is not a production health probe. Its defaults match the disposable e2e fixture; override credentials through the documented environment variables when appropriate.
 
 `./scripts/dev-server.sh` rebuilds the dashboard before the Go binary, builds CLI targets, and restarts the LAN-only development unit. It does not echo the bootstrap URL. The requested fresh e2e workflow must target only `/root/redrop-dev/data`, with the development unit stopped before reset. Never reset a production data directory to run tests.
