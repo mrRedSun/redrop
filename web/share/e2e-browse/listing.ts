@@ -4,15 +4,15 @@
 // folder's immediate children, folders first, then names in bytewise
 // (UTF-8) order, at most PREVIEW_LIMITS.directoryEntries per page, and one
 // README chosen as "Code browser" describes.
+import { fileTypeForPath, FOLDER_TYPE } from '../../shared/file-types.ts'
 import type { FileTypeIcon } from '../../shared/ui/icons.ts'
 import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
+import type { SnapshotFile } from '../security-core/snapshot.ts'
 
-import { fileTypeForPath, FOLDER_TYPE } from '../../shared/file-types.ts'
-
+/** The decorative icon of a listing entry, from the shared file-type table. */
 export function iconFor(entry: { readonly name: string; readonly dir: boolean }): FileTypeIcon {
   return (entry.dir ? FOLDER_TYPE : fileTypeForPath(entry.name)).icon
 }
-import type { SnapshotFile } from '../security-core/snapshot.ts'
 
 export interface FolderEntry {
   readonly name: string
