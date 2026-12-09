@@ -9,8 +9,9 @@ import (
 
 // FS mirrors the real build's shape: one stylesheet per page kind (the page
 // and gate entries share the card stylesheet), a shared panel chunk, the
-// file entry's lazy media chunk, and the browse entry's two named workers
-// with a shared static import and a lazy grammar chunk.
+// encrypted entry's guard chunk, which evaluates before everything else, the
+// file entry's lazy media chunk, and the browse entry's two named workers with
+// a shared static import and a lazy grammar chunk.
 func FS() fs.FS {
 	return fstest.MapFS{
 		"manifest.json": {Data: []byte(`{"version":2,` +
@@ -23,7 +24,8 @@ func FS() fs.FS {
 			`"assets/frame-12345678.css":{"type":"style","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
 			`"assets/file-12345678.js":{"type":"script","imports":["assets/panel-12345678.js"],"dynamicImports":["assets/media-12345678.js"],"css":["assets/file-12345678.css"],"workers":[]},` +
 			`"assets/file-12345678.css":{"type":"style","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
-			`"assets/encrypted-12345678.js":{"type":"script","imports":["assets/panel-12345678.js"],"dynamicImports":[],"css":["assets/frame-12345678.css"],"workers":[]},` +
+			`"assets/encrypted-12345678.js":{"type":"script","imports":["assets/guard-12345678.js","assets/panel-12345678.js"],"dynamicImports":[],"css":["assets/frame-12345678.css"],"workers":[]},` +
+			`"assets/guard-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
 			`"assets/panel-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
 			`"assets/media-12345678.js":{"type":"script","imports":["assets/panel-12345678.js"],"dynamicImports":[],"css":[],"workers":[]},` +
 			`"assets/browse-12345678.js":{"type":"script","imports":["assets/panel-12345678.js"],"dynamicImports":["assets/render-12345678.js"],"css":["assets/browse-12345678.css"],"workers":["assets/highlight-worker-12345678.js","assets/markdown-worker-12345678.js"]},` +
@@ -40,7 +42,8 @@ func FS() fs.FS {
 		"assets/frame-12345678.css":           {Data: []byte(`.rd-frame { border: 0 }`)},
 		"assets/file-12345678.js":             {Data: []byte(`import "./panel-12345678.js";`)},
 		"assets/file-12345678.css":            {Data: []byte(`.rd-controls { display: flex }`)},
-		"assets/encrypted-12345678.js":        {Data: []byte(`import "./panel-12345678.js";`)},
+		"assets/encrypted-12345678.js":        {Data: []byte(`import "./guard-12345678.js";import "./panel-12345678.js";`)},
+		"assets/guard-12345678.js":            {Data: []byte(`export const guard = true;`)},
 		"assets/panel-12345678.js":            {Data: []byte(`export const panel = true;`)},
 		"assets/media-12345678.js":            {Data: []byte(`export const media = true;`)},
 		"assets/browse-12345678.js":           {Data: []byte(`import "./panel-12345678.js";`)},

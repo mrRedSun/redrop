@@ -27,6 +27,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/internal/e2e"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
 )
@@ -197,7 +198,7 @@ func TestE2EShareStoresAndServesOnlyCiphertext(t *testing.T) {
 
 	// A top-level page load gets the decrypting viewer, at any path: the
 	// share build's encrypted entry, and nothing of the legacy scripts.
-	entry := testAssets(t).Entry(ui.EncryptedEntry)
+	entry := uitest.Assets(t).Entry(ui.EncryptedEntry)
 	for _, path := range []string{"/", "/docs/notes.txt", "/no/such/page"} {
 		r := h.fetchContent(a.URL, path, nil, docHeaders...)
 		expectStatus(t, r, 200, "viewer "+path)
@@ -270,7 +271,7 @@ func TestE2EShareStoresAndServesOnlyCiphertext(t *testing.T) {
 	// The worker script: on this host only, past the gates; nowhere else.
 	r = h.fetchContent(a.URL, "/__redrop/e2e-sw.js", nil, swHeaders...)
 	expectStatus(t, r, 200, "worker script")
-	if js := body(r); js != string(testAssets(t).Security(ui.WorkerScript).Body) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") || r.Header.Get("Cache-Control") != "private, no-cache" {
+	if js := body(r); js != string(uitest.Assets(t).Security(webcontract.SecurityWorkerScript).Body) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") || r.Header.Get("Cache-Control") != "private, no-cache" {
 		t.Fatalf("worker script: %s", r.Header.Get("Content-Type"))
 	}
 	plainFile := writeFile(t, dir, "plain.html", "<p>plain</p>")
@@ -286,16 +287,6 @@ func TestE2EShareStoresAndServesOnlyCiphertext(t *testing.T) {
 	for _, p := range []string{"/__redrop/viewer.js", "/__redrop/e2e.js"} {
 		expectStatus(t, h.fetchContent(a.URL, p, nil, fetchHeaders...), 404, "retired "+p)
 	}
-}
-
-// testAssets is the share build fixture the test app serves (uitest).
-func testAssets(t *testing.T) *ui.Assets {
-	t.Helper()
-	a, err := ui.Load(uitest.FS())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a
 }
 
 // Every version of an artifact is on one side of the line, uses its key,
@@ -819,8 +810,8 @@ func TestE2EFragmentsAreNeverLogged(t *testing.T) {
 }
 
 // M1 of review 33: the gate keeps the link's fragment through Open. Its one
-// script is the gate entry, a module listed by its exact URL; the gate runs
-// no inline code. The browser gate covers the fragment itself.
+// script is the gate entry, a classic script (not a module, which could run
+// after a quick submit) listed by its exact URL; the gate runs no inline code. The browser gate covers the fragment itself.
 func TestGateScriptIsExact(t *testing.T) {
 	h := newHarness(t)
 	c := client.New(h.srv.URL, h.setupAdmin())
@@ -832,13 +823,13 @@ func TestGateScriptIsExact(t *testing.T) {
 	r := h.fetchContent(a.URL, "/", nil, docHeaders...)
 	expectStatus(t, r, 200, "gate")
 	html := body(r)
-	gate := fixtureEntry(t, ui.GateEntry)
+	gate := uitest.Entry(t, ui.GateEntry)
 	if strings.Count(html, "<script") != 1 || !strings.Contains(html, "</form>\n<script src=\""+gate.Script+"\"></script>") || !strings.Contains(html, "data-keep-fragment") {
 		t.Fatalf("gate script: %s", html)
 	}
 	origin := strings.TrimSuffix(a.URL, "/")
 	csp := r.Header.Get("Content-Security-Policy")
-	if want := "script-src " + cspSources(origin, gate.Scripts) + ";"; !strings.Contains(csp, want) || len(gate.Scripts) != 1 {
+	if want := "script-src " + uitest.Sources(origin, gate.Scripts) + ";"; !strings.Contains(csp, want) || len(gate.Scripts) != 1 {
 		t.Fatalf("gate CSP %q lacks exactly %q", csp, want)
 	}
 	if strings.Contains(csp, "'sha256-") || strings.Contains(csp, "'unsafe-inline'") {
@@ -882,10 +873,10 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 		if hd.Get("Cache-Control") != "no-store" || hd.Get("Referrer-Policy") != "no-referrer" || hd.Get("Cross-Origin-Opener-Policy") != "same-origin-allow-popups" {
 			t.Fatalf("intake headers: %v", hd)
 		}
-		csp := hd.Get("Content-Security-Policy")
-		want := "default-src 'none'; script-src http://app.test/e2e/intake.js; style-src http://app.test/e2e/intake.css; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
-		if csp != want {
-			t.Fatalf("intake CSP\n%s\nwant\n%s", csp, want)
+		// The exact policy is pinned in content's profile table and browser
+		// gate; here only that the app mounts the page under the intake's.
+		if csp := hd.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src http://app.test/e2e/intake.js;") || !strings.Contains(csp, "style-src http://app.test/e2e/intake.css;") {
+			t.Fatalf("intake CSP: %s", csp)
 		}
 		if !strings.Contains(b, `data-content="http://`+s+`.content.test/"`) || !strings.Contains(b, `<script src="/e2e/intake.js"></script>`) ||
 			!strings.Contains(b, `<link rel="stylesheet" href="/e2e/intake.css">`) || strings.Contains(b, "<style") {
@@ -907,7 +898,7 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 		t.Fatalf("intake stylesheet: %d %s %q", r.StatusCode, r.Header.Get("Content-Type"), css)
 	}
 	r = h.raw("GET", "/e2e/intake.js", "", nil)
-	if js := body(r); r.StatusCode != 200 || js != string(testAssets(t).Security(ui.IntakeScript).Body) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") || r.Header.Get("Cache-Control") != "public, no-cache" {
+	if js := body(r); r.StatusCode != 200 || js != string(uitest.Assets(t).Security(webcontract.SecurityIntakeScript).Body) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/javascript") || r.Header.Get("Cache-Control") != "public, no-cache" {
 		t.Fatalf("intake script: %d %s", r.StatusCode, r.Header.Get("Content-Type"))
 	}
 
@@ -919,15 +910,13 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 	if r.Header.Get("Cache-Control") != "no-store" || !strings.Contains(b, `data-app="http://app.test"`) || !strings.Contains(b, `<script src="/__redrop/e2e-intake.js"></script>`) {
 		t.Fatalf("helper: %v %s", r.Header, b)
 	}
-	card := fixtureEntry(t, ui.PageEntry).CSS[0]
-	helperPolicy := "default-src 'none'; script-src http://" + slug + ".content.test/__redrop/e2e-intake.js; style-src http://" + slug + ".content.test" + card + "; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+	card := uitest.Entry(t, ui.PageEntry).CSS[0]
 	if !strings.Contains(b, `<link rel="stylesheet" href="`+card+`">`) {
 		t.Fatalf("helper stylesheet: %s", b)
 	}
-	// Compare the whole allowlist. A word slug may contain
-	// "unsafe", which is not an unsafe CSP keyword inside an exact URL.
-	if csp := r.Header.Get("Content-Security-Policy"); csp != helperPolicy {
-		t.Fatalf("helper CSP %q, want %q", csp, helperPolicy)
+	// The exact policy is pinned in content's profile table.
+	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src http://"+slug+".content.test/__redrop/e2e-intake.js;") {
+		t.Fatalf("helper CSP %q", csp)
 	}
 	for _, leak := range []string{a.ID, "Plans title", a.E2EKeyCheck, "password"} {
 		if strings.Contains(b, leak) {
@@ -935,7 +924,7 @@ func TestE2EIntakeOnTheAppOrigin(t *testing.T) {
 		}
 	}
 	r = h.fetchContent(a.URL, "/__redrop/e2e-intake.js", nil, fetchHeaders...)
-	if js := body(r); r.StatusCode != 200 || js != string(testAssets(t).Security(ui.HelperScript).Body) || r.Header.Get("Cache-Control") != "public, no-cache" {
+	if js := body(r); r.StatusCode != 200 || js != string(uitest.Assets(t).Security(webcontract.SecurityHelperScript).Body) || r.Header.Get("Cache-Control") != "public, no-cache" {
 		t.Fatalf("helper script: %d", r.StatusCode)
 	}
 	expectStatus(t, h.fetchContent("http://content.test/", "/__redrop/e2e-intake", nil, docHeaders...), 404, "helper on the apex")

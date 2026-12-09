@@ -8,6 +8,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // The viewer page (DESIGN.md "Viewer frame") is redrop's own page on the
@@ -34,11 +35,11 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 		}
 	}
 	h.countView(w, r, a, d)
-	frameSrc := withoutParams(r.URL, paramVersion, paramInfo)
+	frameSrc := withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo)
 	data := viewerData{FrameSrc: frameSrc, Panel: true}
 	info := h.sharing.ViewerInfo(r.Context(), a, snap)
-	if snap.Version != a.CurrentVersion {
-		data.Notice = versionNotice{Shown: snap.Version, Latest: info.Latest, Back: withoutParams(r.URL, paramVersion)}
+	data.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
+	if data.Notice.Shown != 0 {
 		data.FrameSrc = selfRef(versionBase(snap.Version) + frameSrc)
 	}
 	data.Info = panelFor(info, r.URL)
@@ -48,14 +49,14 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 	// lease is held never opens the stream.
 	data.Info.Live = data.Notice.Shown == 0 && h.sharing.Live(a)
 	self := h.selfOrigin(a)
-	data.Info.Report = h.pages.reportLink(self + selfRef(r.URL.RequestURI()))
+	data.Info.Report = h.reportLink(a, r)
 	// connect-src names exactly the endpoints this page uses.
 	var connect []string
 	if data.Info.Feedback {
-		connect = append(connect, self+feedbackPath)
+		connect = append(connect, self+webcontract.FeedbackPath)
 	}
 	if data.Info.Live {
-		connect = append(connect, self+livePath)
+		connect = append(connect, self+webcontract.LivePath)
 	}
 	entry := h.pages.entry(ui.FrameEntry)
 	page := pageData{layout{Title: a.Title, IconBase: serverIcons, BodyClass: "rd-viewer"}.loads(entry), data}
@@ -90,6 +91,10 @@ type panelData struct {
 	Report    string // the report form for this page, on the app origin
 	Live      bool   // the viewer page opens the live reload stream
 	Browse    string // the code browser view of the version's files, "" for none
+	Icon      string // redrop's icon, for the footer
+	// BodyChars and NameChars are the feedback form's field limits, the same
+	// the server enforces.
+	BodyChars, NameChars int
 }
 
 type revisionRow struct {
@@ -101,16 +106,19 @@ type revisionRow struct {
 // panelFor builds the panel for page u: revision links keep u's path and
 // other parameters and only set or drop the version parameter.
 func panelFor(info sharing.ViewerInfo, u *url.URL) panelData {
-	p := panelData{ViewerInfo: info}
+	p := panelData{
+		ViewerInfo: info, Icon: serverIcons + "favicon.svg",
+		BodyChars: webcontract.CommentBodyChars, NameChars: webcontract.CommentNameChars,
+	}
 	for _, rev := range info.Revisions {
 		row := revisionRow{Revision: rev, Viewing: rev.Number == info.Version}
 		switch {
 		case rev.Current:
-			row.Href = withoutParams(u, paramVersion, paramInfo)
+			row.Href = withoutParams(u, webcontract.ParamVersion, webcontract.ParamInfo)
 		case info.CanOpen:
 			q := u.Query()
-			q.Del(paramInfo)
-			q.Set(paramVersion, strconv.Itoa(rev.Number))
+			q.Del(webcontract.ParamInfo)
+			q.Set(webcontract.ParamVersion, strconv.Itoa(rev.Number))
 			row.Href = selfRef(u.EscapedPath() + "?" + q.Encode())
 		}
 		p.Revisions = append(p.Revisions, row)

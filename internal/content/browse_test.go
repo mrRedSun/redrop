@@ -1,43 +1,28 @@
 package content
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/mrRedSun/redrop/internal/blob"
-	"github.com/mrRedSun/redrop/internal/config"
-	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
-	"github.com/mrRedSun/redrop/internal/netutil"
-	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
-// browseFixture is a real handler on disposable state with bundles that
-// have an entry page and browsing turned on: "code" (open, two versions,
-// older versions viewable), "gated" (limited views) and "e2e" (end-to-end
-// encrypted).
+// browseFixture is the shared fixture with bundles that have an entry page
+// and browsing turned on: "code" (open, two versions, older versions
+// viewable), "gated" (limited views) and "e2e" (end-to-end encrypted).
 type browseFixture struct {
-	t     *testing.T
-	h     *Handler
-	db    *store.Store
-	blobs *blob.Store
+	*fixture
+	slugs map[string]string
 }
-
-const browseSecret = "code-browser-test-signing-secret-0123"
 
 // Stored bytes the tests compare against exactly.
 var (
@@ -70,96 +55,23 @@ func browseFiles() map[string]string {
 	return files
 }
 
-func contentTypeOf(name string) string {
-	switch {
-	case strings.HasSuffix(name, ".png"):
-		return "image/png"
-	case strings.HasSuffix(name, ".html"):
-		return "text/html; charset=utf-8"
-	case strings.HasSuffix(name, ".dat"):
-		return "application/octet-stream"
-	}
-	return "text/plain; charset=utf-8"
-}
-
-func (f *browseFixture) exec(query string, args ...any) {
-	f.t.Helper()
-	if _, err := f.db.DB.Exec(query, args...); err != nil {
-		f.t.Fatal(err)
-	}
-}
-
-func (f *browseFixture) putVersion(id string, n int, files map[string]string) {
-	f.exec(`INSERT INTO versions (artifact_id, number, kind, size, files, entry, created_at) VALUES (?, ?, 'bundle', 1, ?, 'index.html', 1)`, id, n, len(files))
-	for name, body := range files {
-		hash, size, err := f.blobs.Put(strings.NewReader(body), int64(len(body)))
-		if err != nil {
-			f.t.Fatal(err)
-		}
-		f.exec(`INSERT INTO files (artifact_id, version, path, blob, size, content_type) VALUES (?, ?, ?, ?, ?, ?)`, id, n, name, hash, size, contentTypeOf(name))
-	}
-}
-
 func newBrowseFixture(t *testing.T) *browseFixture {
 	t.Helper()
-	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "redrop.db"))
-	if err != nil {
-		t.Fatal(err)
+	f := &browseFixture{fixture: newFixture(t, uitest.Assets(t)), slugs: map[string]string{}}
+	for id, na := range map[string]store.NewArtifact{
+		"code":  {OldVersions: true},
+		"gated": {MaxViews: 5},
+		"e2e":   {E2E: true, E2EKeyCheck: "fixture-key-check"},
+	} {
+		na.ID, na.Title, na.BrowseFiles = id, "Fixture code", true
+		f.slugs[id] = f.publish(publication{NewArtifact: na, Entry: "index.html", Files: browseFiles()}).Slug
 	}
-	t.Cleanup(func() { db.Close() })
-	blobs, err := blob.New(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := &browseFixture{t: t, db: db, blobs: blobs}
-	f.exec(`INSERT INTO users (id, username, quota_bytes, created_at) VALUES ('owner', 'owner', 0, 1)`)
-	for i, id := range []string{"code", "gated", "e2e"} {
-		slug := strings.Repeat(string(rune('a'+i)), 26)
-		f.exec(`INSERT INTO artifacts (id, slug, user_id, title, current_version, created_at, updated_at, last_version, info_button, viewer_old_versions, browse_files)
-			VALUES (?, ?, 'owner', 'Fixture code', 1, 1, 1, 1, 1, 1, 1)`, id, slug)
-		f.putVersion(id, 1, browseFiles())
-	}
-	f.putVersion("code", 2, map[string]string{"index.html": "v2", "src/main.go": "package v2\n"})
-	f.exec(`UPDATE artifacts SET last_version = 2, current_version = 2 WHERE id = 'code'`)
-	f.exec(`UPDATE artifacts SET max_views = 5 WHERE id = 'gated'`)
-	f.exec(`UPDATE artifacts SET e2e = 1 WHERE id = 'e2e'`)
-	f.exec(`UPDATE versions SET e2e = 1 WHERE artifact_id = 'e2e'`)
-	f.restart()
+	f.addVersion("code", "bundle", "index.html", map[string]string{"index.html": "v2", "src/main.go": "package v2\n"})
 	return f
 }
 
 // restart builds a new handler, as after a settings change.
-func (f *browseFixture) restart() {
-	cfg := &config.Config{
-		DataDir: f.t.TempDir(), PublicURL: &url.URL{Scheme: "https", Host: "redrop.example.com"},
-		ContentURL:       &url.URL{Scheme: "https", Host: "usercontent.example"},
-		ContentMissBurst: 10_000, ContentMissPerMinute: 1,
-		ViewWindowLimited: time.Hour, ViewWindowPassword: 12 * time.Hour,
-		InfoButtonDefault: true, LiveLease: time.Minute, LiveKeepAlive: 20 * time.Second,
-		LiveMaxStreams: 10, LiveMaxStreamsPerArtifact: 10,
-	}
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	sh, err := sharing.New(f.db, f.blobs, cfg, []byte(browseSecret), log)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	f.t.Cleanup(sh.Close)
-	assets, err := ui.Load(uitest.FS())
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	f.h = New(sh, cfg, &netutil.ClientResolver{}, log, http.NotFoundHandler(), assets)
-}
-
-func (f *browseFixture) artifact(id string) *store.Artifact {
-	f.t.Helper()
-	a, err := f.db.ArtifactByID(context.Background(), id)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	return a
-}
+func (f *browseFixture) restart() { f.start() }
 
 // get requests target on the artifact's host. dest is Sec-Fetch-Dest ("" to
 // omit Fetch Metadata); header pairs follow.
@@ -181,10 +93,6 @@ func (f *browseFixture) get(id, target, dest string, header ...string) *httptest
 	w := httptest.NewRecorder()
 	f.h.ServeHTTP(w, r)
 	return w
-}
-
-func (f *browseFixture) views(id string) int {
-	return f.artifact(id).Views
 }
 
 func directiveOf(csp, name string) []string {
@@ -296,7 +204,7 @@ func TestBrowseFile(t *testing.T) {
 		}
 	}
 	// The raw link answers the stored bytes, unchanged by the code browser.
-	if raw := f.get("code", "/__redrop/v/1/README.md", "iframe"); raw.Body.String() != readmeSource || raw.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+	if raw := f.get("code", "/__redrop/v/1/README.md", "iframe"); raw.Body.String() != readmeSource || raw.Header().Get("Content-Type") != "text/markdown; charset=utf-8" {
 		t.Fatalf("raw README: %q %s", raw.Body.String(), raw.Header().Get("Content-Type"))
 	}
 	// A Markdown file shows its source and the rendered/source switch as links.
@@ -359,7 +267,7 @@ func TestBrowseOldVersionsOff(t *testing.T) {
 	if w := f.get("code", "/__redrop/source/src/main.go?redrop-version=1", "empty"); w.Code != http.StatusOK || w.Body.String() != crlfSource {
 		t.Fatalf("old version source while allowed: %d", w.Code)
 	}
-	f.exec(`UPDATE artifacts SET viewer_old_versions = 0 WHERE id = 'code'`)
+	f.update("code", store.ArtifactUpdate{OldVersions: ptr(false)})
 	for _, p := range []string{"/__redrop/source/src/main.go?redrop-version=1", "/__redrop/browse/?redrop-version=1"} {
 		if w := f.get("code", p, "empty"); w.Code != http.StatusNotFound {
 			t.Fatalf("%s with older versions off: %d", p, w.Code)
@@ -372,7 +280,7 @@ func TestBrowseOldVersionsOff(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	etag := w.Header().Get("ETag")
-	f.exec(`UPDATE artifacts SET current_version = 1 WHERE id = 'code'`)
+	f.setCurrent("code", 1)
 	if w := f.get("code", "/__redrop/source/src/main.go?redrop-version=2", "empty", "If-Match", etag); w.Code != http.StatusNotFound {
 		t.Fatalf("formerly current version: %d", w.Code)
 	}
@@ -515,19 +423,18 @@ func TestBrowseTreeAndPaging(t *testing.T) {
 	}
 	// The HTML listing pages the same way, with ordinary links.
 	html := f.get("code", "/__redrop/browse/many/?redrop-version=1", "document").Body.String()
-	if strings.Count(html, `<tr><td>`) != 200 || !strings.Contains(html, `">Next files</a>`) {
+	if strings.Count(html, `<td class="rd-num">`) != 200 || !strings.Contains(html, `">Next files</a>`) {
 		t.Fatal("HTML listing paging")
 	}
 	src := f.get("code", "/__redrop/browse/src/?redrop-format=tree&redrop-version=1", "empty").Body.String()
-	if !strings.Contains(src, `"name":"a%41.txt","dir":false,"size":16,"browse":"","raw":"/__redrop/v/1/src/a%2541.txt"`) {
+	if !strings.Contains(src, `"name":"a%41.txt","dir":false,"size":16,"icon":"document","label":"Text","browse":"","raw":"/__redrop/v/1/src/a%2541.txt"`) {
 		t.Fatalf("an unbrowsable name is raw only: %s", src)
 	}
 }
 
 func TestBrowseLinks(t *testing.T) {
 	f := newBrowseFixture(t)
-	// Bundles without an index list their files with an explicit browse link.
-	f.exec(`UPDATE versions SET entry = '' WHERE artifact_id = 'code' AND number = 1`)
+	// A folder's listing links its code view, pinned to the older version.
 	w := f.get("code", "/__redrop/v/1/docs/", "iframe")
 	if !strings.Contains(w.Body.String(), `<a href="/__redrop/browse/docs/?redrop-version=1">Browse files</a>`) {
 		t.Fatalf("listing: %s", w.Body)
@@ -563,20 +470,64 @@ func TestSourceLines(t *testing.T) {
 	}
 }
 
-// TestFileTypeIcons keeps the Go icon paths equal to the shared registry.
-func TestFileTypeIcons(t *testing.T) {
-	registry, err := os.ReadFile("../../web/shared/ui/icons.ts")
-	if err != nil {
-		t.Fatal(err)
+// TestFileTypes: every type draws an icon the contract lists, with a label the
+// folder column's JSON can carry.
+func TestFileTypes(t *testing.T) {
+	types := []fileType{folderType, otherType}
+	for _, typ := range typesByExtension {
+		types = append(types, typ)
 	}
-	for name, d := range iconPaths {
-		if !bytes.Contains(registry, []byte(name+": [line('"+d+"')]")) {
-			t.Errorf("icon %s differs from web/shared/ui/icons.ts", name)
+	for _, typ := range types {
+		if !slices.Contains(webcontract.FileTypeIcons, typ.Icon) || len(webcontract.Icons[typ.Icon]) == 0 {
+			t.Errorf("type %s has icon %q, which the contract does not draw", typ.Label, typ.Icon)
+		}
+		if typ.Label == "" || len(typ.Label) > 64 {
+			t.Errorf("label %q", typ.Label)
 		}
 	}
-	for _, typ := range typesByExtension {
-		if iconPaths[typ.Icon] == "" {
-			t.Errorf("type %s has no icon", typ.Label)
+	for name, want := range map[string]fileType{"a.PNG": {"Image", "image"}, "notes.text": {"Text", "document"}, "Makefile": otherType} {
+		if got := typeOf(name); got != want {
+			t.Errorf("typeOf(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// TestBrowseRowParity: a folder's entries come from the same rows in the
+// listing page, the folder column and its JSON, so what a name links to, its
+// icon and its type label cannot differ between what the server renders and
+// what the page's script fetches.
+func TestBrowseRowParity(t *testing.T) {
+	f := newBrowseFixture(t)
+	const dir = "/__redrop/browse/src/"
+	var tree struct {
+		Entries []treeEntry
+	}
+	if err := json.Unmarshal(f.get("code", dir+"?redrop-format=tree&redrop-version=1", "empty").Body.Bytes(), &tree); err != nil {
+		t.Fatal(err)
+	}
+	html := f.get("code", dir+"?redrop-version=1", "document").Body.String()
+	if len(tree.Entries) < 3 {
+		t.Fatalf("fixture lost its entries: %+v", tree.Entries)
+	}
+	for _, e := range tree.Entries {
+		typ := typeOf(e.Name)
+		if e.Dir {
+			typ = folderType
+		}
+		if e.Icon != typ.Icon || e.Label != typ.Label {
+			t.Errorf("%s: JSON says %s/%s, the type table %s/%s", e.Name, e.Icon, e.Label, typ.Icon, typ.Label)
+		}
+		for _, link := range []string{e.Browse, e.Raw, e.Tree} {
+			// Ampersands are escaped in attributes; the rest of a link is not.
+			if link != "" && e.Tree != link && !strings.Contains(html, `href="`+strings.ReplaceAll(link, "&", "&amp;")+`"`) {
+				t.Errorf("%s: the listing does not link %s", e.Name, link)
+			}
+		}
+		if !strings.Contains(html, "<td>"+typ.Label+"</td>") {
+			t.Errorf("%s: the listing does not show the label %q", e.Name, typ.Label)
+		}
+		if e.Dir && !strings.Contains(html, `data-tree-url="`+strings.ReplaceAll(e.Tree, "&", "&amp;")+`"`) {
+			t.Errorf("%s: the folder column does not carry %s", e.Name, e.Tree)
 		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/tunnel"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // Tunnels (DESIGN.md "Tunnels") share the artifact host's lookup, gates,
@@ -82,8 +83,7 @@ func sameSiteRefused(r *http.Request) bool {
 
 // reservedPath reports a path in redrop's reserved space once cleaned.
 func reservedPath(p string) bool {
-	c := path.Clean("/" + p)
-	return c == strings.TrimSuffix(reservedPrefix, "/") || strings.HasPrefix(c, reservedPrefix)
+	return inReservedSpace(path.Clean("/" + p))
 }
 
 // withoutLinkParams drops the link's own parameters (redrop-info,
@@ -96,7 +96,7 @@ func withoutLinkParams(r *http.Request) *http.Request {
 	kept := make([]string, 0, len(parts))
 	for _, p := range parts {
 		k, _, _ := strings.Cut(p, "=")
-		if name, err := url.QueryUnescape(k); err == nil && (name == paramInfo || name == paramVersion) {
+		if name, err := url.QueryUnescape(k); err == nil && (name == webcontract.ParamInfo || name == webcontract.ParamVersion) {
 			continue
 		}
 		kept = append(kept, p)

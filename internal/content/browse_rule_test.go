@@ -5,19 +5,23 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/mrRedSun/redrop/internal/store"
 )
 
 // addArtifact stores a one-version plaintext artifact with browsing off.
-func (f *browseFixture) addArtifact(id, slugLetter, kind, entry string, files map[string]string) {
+func (f *browseFixture) addArtifact(id, kind, entry string, files map[string]string) {
 	f.t.Helper()
-	f.exec(`INSERT INTO artifacts (id, slug, user_id, title, current_version, created_at, updated_at, last_version, info_button)
-		VALUES (?, ?, 'owner', 'Rule fixture', 1, 1, 1, 1, 1)`, id, strings.Repeat(slugLetter, 26))
-	f.putVersion(id, 1, files)
-	f.exec(`UPDATE versions SET kind = ?, entry = ? WHERE artifact_id = ?`, kind, entry, id)
+	f.publish(publication{NewArtifact: store.NewArtifact{ID: id, Title: "Rule fixture"}, Kind: kind, Entry: entry, Files: files})
 }
 
 func (f *browseFixture) setBrowseFiles(id string, on bool) {
-	f.exec(`UPDATE artifacts SET browse_files = ? WHERE id = ?`, on, id)
+	f.update(id, store.ArtifactUpdate{BrowseFiles: &on})
+}
+
+// openOldVersions lets viewers open id's older versions.
+func (f *browseFixture) openOldVersions(id string) {
+	f.update(id, store.ArtifactUpdate{OldVersions: ptr(true)})
 }
 
 // isMissRecorder reports whether w is exactly the uniform miss.
@@ -53,9 +57,9 @@ func entryBundleFiles() map[string]string {
 // browse_files, and the change applies at once to every version.
 func TestBrowseEntryBundleClosed(t *testing.T) {
 	f := newBrowseFixture(t)
-	f.addArtifact("site", "d", "bundle", "index.html", entryBundleFiles())
-	f.putVersion("site", 2, map[string]string{"index.html": "v2", "src/main.go": "package v2\n", "README.md": readmeSource, "docs/Readme.md": "mixed readme"})
-	f.exec(`UPDATE artifacts SET current_version = 2, last_version = 2, viewer_old_versions = 1 WHERE id = 'site'`)
+	f.addArtifact("site", "bundle", "index.html", entryBundleFiles())
+	f.addVersion("site", "bundle", "index.html", map[string]string{"index.html": "v2", "src/main.go": "package v2\n", "README.md": readmeSource, "docs/Readme.md": "mixed readme"})
+	f.openOldVersions("site")
 	before := f.views("site")
 	for _, p := range closedPaths {
 		if w := f.get("site", p.target, p.dest); !f.isMissRecorder(w) {
@@ -112,11 +116,10 @@ func TestBrowseEntryBundleClosed(t *testing.T) {
 // entry that is not stored). The rule follows each version.
 func TestBrowseListableOpen(t *testing.T) {
 	f := newBrowseFixture(t)
-	f.addArtifact("single", "e", "file", "notes.txt", map[string]string{"notes.txt": "hello"})
-	f.addArtifact("page", "f", "html", "index.html", map[string]string{"index.html": "<p>page</p>"})
-	f.addArtifact("listing", "g", "bundle", "", map[string]string{"README.md": "# Read me", "src/a.go": "package a"})
-	f.addArtifact("noentry", "h", "bundle", "index.html", map[string]string{"src/a.go": "package a"})
-	f.exec(`DELETE FROM files WHERE artifact_id IN ('listing', 'noentry') AND path = 'index.html'`)
+	f.addArtifact("single", "file", "notes.txt", map[string]string{"notes.txt": "hello"})
+	f.addArtifact("page", "html", "index.html", map[string]string{"index.html": "<p>page</p>"})
+	f.addArtifact("listing", "bundle", "", map[string]string{"README.md": "# Read me", "src/a.go": "package a"})
+	f.addArtifact("noentry", "bundle", "index.html", map[string]string{"src/a.go": "package a"})
 	for id, file := range map[string]string{"single": "notes.txt", "page": "index.html", "listing": "src/a.go", "noentry": "src/a.go"} {
 		if w := f.get(id, "/__redrop/browse/", "document"); w.Code != http.StatusOK {
 			t.Errorf("%s: browse root %d", id, w.Code)
@@ -147,23 +150,21 @@ func TestBrowseListableOpen(t *testing.T) {
 		t.Fatal("an HTML page's viewer links the code browser")
 	}
 	// A binary file's page keeps Open raw and Download only.
-	f.addArtifact("picture", "i", "file", "logo.png", map[string]string{"logo.png": "\x89PNG\r\n"})
-	f.exec(`UPDATE files SET content_type = 'image/png' WHERE artifact_id = 'picture'`)
+	f.addArtifact("picture", "file", "logo.png", map[string]string{"logo.png": "\x89PNG\r\n"})
 	if body := f.get("picture", "/", "document").Body.String(); !strings.Contains(body, "Download") || strings.Contains(body, "Browse files") {
 		t.Fatal("an image's file page links the code browser")
 	}
 	// An older version's file page links the view pinned to that version.
-	f.putVersion("single", 2, map[string]string{"notes.txt": "hello again"})
-	f.exec(`UPDATE versions SET kind = 'file', entry = 'notes.txt' WHERE artifact_id = 'single'`)
-	f.exec(`UPDATE artifacts SET current_version = 2, last_version = 2, viewer_old_versions = 1 WHERE id = 'single'`)
+	f.addVersion("single", "file", "notes.txt", map[string]string{"notes.txt": "hello again"})
+	f.openOldVersions("single")
 	if body := f.get("single", "/__redrop/v/1/", "document").Body.String(); !strings.Contains(body, `href="/__redrop/browse/notes.txt?redrop-version=1">Browse files</a>`) {
 		t.Fatalf("older file page: no pinned browse link: %s", body)
 	}
 
 	// Each version follows its own shape: a later version with an entry
 	// page is closed while the earlier listing stays open.
-	f.putVersion("listing", 2, map[string]string{"index.html": "site", "hidden.txt": "x"})
-	f.exec(`UPDATE artifacts SET current_version = 2, last_version = 2, viewer_old_versions = 1 WHERE id = 'listing'`)
+	f.addVersion("listing", "bundle", "index.html", map[string]string{"index.html": "site", "hidden.txt": "x"})
+	f.openOldVersions("listing")
 	if w := f.get("listing", "/__redrop/browse/", "document"); !f.isMissRecorder(w) {
 		t.Fatalf("entry version: %d, not the miss", w.Code)
 	}
@@ -187,5 +188,22 @@ func TestBrowseClosedGate(t *testing.T) {
 	}
 	if w := f.get("gated", "/__redrop/source/src/main.go?redrop-version=1", "empty"); w.Code != http.StatusForbidden {
 		t.Fatalf("typed fetch: %d", w.Code)
+	}
+}
+
+// TestFilePageTextStates: the file page tells an empty or binary text file
+// what the code browser tells, and keeps its own links either way.
+func TestFilePageTextStates(t *testing.T) {
+	f := newBrowseFixture(t)
+	for id, tc := range map[string]struct{ body, want string }{
+		"empty":  {"", "This file is empty."},
+		"binary": {"abc\x00def", "it is binary or not valid UTF-8."},
+		"text":   {"hello", "<pre>hello</pre>"},
+	} {
+		f.publish(publication{NewArtifact: store.NewArtifact{ID: id}, Kind: "file", Entry: id + ".txt", Files: map[string]string{id + ".txt": tc.body}})
+		page := f.get(id, "/", "document").Body.String()
+		if !strings.Contains(page, tc.want) || !strings.Contains(page, "?download") {
+			t.Errorf("%s: file page lacks %q or its download link", id, tc.want)
+		}
 	}
 }

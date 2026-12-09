@@ -19,8 +19,8 @@ import (
 var ErrDirectoryCursor = errors.New("invalid directory cursor")
 
 // maxDirectoryCursorBytes bounds cursor decoding. A key holds one path segment
-// of at most maxPreviewArtifactPathBytes, which JSON may expand sixfold.
-const maxDirectoryCursorBytes = 8 * maxPreviewArtifactPathBytes
+// of at most maxPathBytes, which JSON may expand sixfold.
+func maxDirectoryCursorBytes() int { return 8 * maxPathBytes() }
 
 // DirectoryPage is a nonrecursive listing. NextCursor is empty on the final
 // page. Cursors are stable keys within the same immutable snapshot/directory;
@@ -52,13 +52,13 @@ func directoryScope(snap Snapshot, dir string) string {
 // checks. Encrypted snapshots have no server-known paths and are refused.
 // Bundle entry and SPA policy do not affect browsing. A nonexistent/empty
 // directory returns an empty page; the transport decides how to present its
-// uniform miss. An entry whose name BuildPreviewPath rejects is still listed,
+// uniform miss. An entry whose name ValidatePreviewPath rejects is still listed,
 // so the transport links such an entry to raw content only.
 func (s *Service) ListDirPage(ctx context.Context, snap Snapshot, dir, cursor string) (DirectoryPage, error) {
 	if snap.E2E {
 		return DirectoryPage{}, apperr.NotFound("not found")
 	}
-	if err := validatePreviewArtifactPath(dir); err != nil {
+	if err := ValidatePreviewPath(dir); err != nil {
 		return DirectoryPage{}, err
 	}
 	if dir != "" && !strings.HasSuffix(dir, "/") {
@@ -105,7 +105,7 @@ func decodeDirectoryCursor(scope, cursor string) (*store.DirectoryEntry, error) 
 	if cursor == "" {
 		return nil, nil
 	}
-	if len(cursor) > maxDirectoryCursorBytes {
+	if len(cursor) > maxDirectoryCursorBytes() {
 		return nil, ErrDirectoryCursor
 	}
 	encoded, err := base64.RawURLEncoding.Strict().DecodeString(cursor)
@@ -124,9 +124,9 @@ func decodeDirectoryCursor(scope, cursor string) (*store.DirectoryEntry, error) 
 	return &store.DirectoryEntry{Name: key.Name, IsDir: key.IsDir}, nil
 }
 
-// validCursorName allows names BuildPreviewPath would refuse (for example a
+// validCursorName allows names ValidatePreviewPath would refuse (for example a
 // literal %41), so such a stored name never stops a cursor advancing.
 func validCursorName(name string) bool {
-	return name != "" && len(name) <= maxPreviewArtifactPathBytes && utf8.ValidString(name) &&
+	return name != "" && len(name) <= maxPathBytes() && utf8.ValidString(name) &&
 		!strings.ContainsAny(name, "/\\\x00")
 }

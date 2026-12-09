@@ -9,18 +9,14 @@ import (
 
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
-// livePath is the live reload stream (DESIGN.md "Live reload"): server-sent
-// events on the artifact's own host, open only while the owner's watch holds
-// a lease. Every refusal is the identical miss, so with live mode off the
-// path can't be told apart from an unknown reserved path.
-const livePath = reservedPrefix + "live"
-
+// The live reload stream (DESIGN.md "Live reload", at webcontract.LivePath):
+// server-sent events on the artifact's own host, open only while the owner's
+// watch holds a lease. Every refusal is the identical miss, so with live mode
+// off the path can't be told apart from an unknown reserved path.
 const (
-	// liveRetry is the delay advertised for a graceful shutdown's single
-	// reconnect. Errors never retry automatically.
-	liveRetry = 25 * time.Second
 	// liveWriteTimeout bounds a write once socket buffers fill. Idle streams
 	// remain open even if the viewer isn't reading; admission caps bound them.
 	liveWriteTimeout = 10 * time.Second
@@ -44,10 +40,9 @@ type liveEvent struct {
 // grant or a lapsed lease ends the stream. Nothing here records or consumes
 // a view.
 func (h *Handler) live(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
-	grants := sharing.Grants{Visit: h.cookieValue(r, cookieVisit), Preview: h.cookieValue(r, cookiePreview)}
 	slug := a.Slug
 	allowed := func(a *store.Artifact) bool {
-		d := h.sharing.Decide(a, grants, time.Now())
+		d := h.decide(r, a)
 		return (d == sharing.Serve || d == sharing.ServeOwnerPreview) && h.sharing.Live(a)
 	}
 	site := r.Header.Get("Sec-Fetch-Site")
@@ -94,7 +89,7 @@ func (h *Handler) live(w http.ResponseWriter, r *http.Request, a *store.Artifact
 	}
 	// The first event carries the current version, so a page that missed
 	// a change between its load and this request catches up.
-	if !send("retry: " + strconv.FormatInt(liveRetry.Milliseconds(), 10) + "\n" + version(a)) {
+	if !send("retry: " + strconv.FormatInt(webcontract.LiveRetry.Milliseconds(), 10) + "\n" + version(a)) {
 		return
 	}
 	// recheck reads the artifact again; it reports the message to send and

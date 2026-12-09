@@ -1,4 +1,4 @@
-package sharing
+package content
 
 import (
 	"net/url"
@@ -19,21 +19,21 @@ func TestPreviewPathRoundTrip(t *testing.T) {
 		{"__redropish/file", "__redropish/file"},
 		{strings.Repeat("a", 1024), strings.Repeat("a", 1024)},
 	} {
-		for _, route := range []PreviewRoute{BrowseRoute, SourceRoute} {
-			if route == SourceRoute && (tt.path == "" || strings.HasSuffix(tt.path, "/")) {
+		for _, route := range []previewRoute{browseRoute, sourceRoute} {
+			if route == sourceRoute && (tt.path == "" || strings.HasSuffix(tt.path, "/")) {
 				continue
 			}
-			got, err := BuildPreviewPath(route, tt.path)
-			want := "/__redrop/" + string(route) + "/" + tt.escaped
+			got, err := buildPreviewPath(route, tt.path)
+			want := string(route) + tt.escaped
 			if err != nil || got != want {
 				t.Fatalf("Build(%q,%q)=%q,%v want=%q", route, tt.path, got, err, want)
 			}
-			kind, decoded, err := ParsePreviewPath(got)
+			kind, decoded, err := parsePreviewPath(got)
 			if err != nil || kind != route || decoded != tt.path {
 				t.Fatalf("Parse(%q)=%q,%q,%v", got, kind, decoded, err)
 			}
 			u, err := url.Parse(got)
-			if err != nil || u.Host != "" || u.Scheme != "" || u.RawQuery != "" || u.Fragment != "" || !strings.HasPrefix(u.Path, "/__redrop/"+string(route)+"/") {
+			if err != nil || u.Host != "" || u.Scheme != "" || u.RawQuery != "" || u.Fragment != "" || !strings.HasPrefix(u.Path, string(route)) {
 				t.Fatalf("unsafe URL built: %q", got)
 			}
 		}
@@ -48,7 +48,7 @@ func TestPreviewPathRejectsHostileInput(t *testing.T) {
 		"a\u2028b", "a\u2029b", "a/\u2028",
 		"%2fother", "%5cother", "%2e%2e/x", "%5f%5fredrop/x", "%252f", "a/%41",
 	} {
-		if got, err := BuildPreviewPath(BrowseRoute, input); err == nil {
+		if got, err := buildPreviewPath(browseRoute, input); err == nil {
 			t.Errorf("built hostile path %q => %q", input, got)
 		}
 	}
@@ -65,11 +65,11 @@ func TestPreviewPathRejectsHostileInput(t *testing.T) {
 		"/__redrop/browse/a%E2%80%A8b", "/__redrop/browse/a%C2%85b", "/__redrop/browse/a%09b", "/__redrop/browse/a%7Fb",
 		"/__redrop/source/", "/__redrop/source/dir/", "/__redrop/source/%2f", "/__redrop/browse/" + strings.Repeat("a", 1025),
 	} {
-		if route, path, err := ParsePreviewPath(input); err == nil {
+		if route, path, err := parsePreviewPath(input); err == nil {
 			t.Errorf("parsed hostile path %q => %q,%q", input, route, path)
 		}
 	}
-	if _, err := BuildPreviewPath(PreviewRoute("../open"), "a"); err == nil {
+	if _, err := buildPreviewPath(previewRoute("../open"), "a"); err == nil {
 		t.Fatal("accepted unknown route")
 	}
 }
@@ -79,12 +79,12 @@ func FuzzPreviewPaths(f *testing.F) {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, input string) {
-		for _, route := range []PreviewRoute{BrowseRoute, SourceRoute} {
-			built, err := BuildPreviewPath(route, input)
+		for _, route := range []previewRoute{browseRoute, sourceRoute} {
+			built, err := buildPreviewPath(route, input)
 			if err != nil {
 				continue
 			}
-			kind, decoded, err := ParsePreviewPath(built)
+			kind, decoded, err := parsePreviewPath(built)
 			if err != nil || kind != route || decoded != input {
 				t.Fatalf("roundtrip %q => %q => %q %q %v", input, built, kind, decoded, err)
 			}
@@ -93,15 +93,15 @@ func FuzzPreviewPaths(f *testing.F) {
 				t.Fatalf("unsafe built path %q", built)
 			}
 		}
-		kind, decoded, err := ParsePreviewPath(input)
+		kind, decoded, err := parsePreviewPath(input)
 		if err != nil {
 			return
 		}
-		built, err := BuildPreviewPath(kind, decoded)
+		built, err := buildPreviewPath(kind, decoded)
 		if err != nil {
 			t.Fatalf("parsed path cannot be rebuilt: %q", input)
 		}
-		kind2, decoded2, err := ParsePreviewPath(built)
+		kind2, decoded2, err := parsePreviewPath(built)
 		if err != nil || kind2 != kind || decoded2 != decoded {
 			t.Fatalf("unstable parsed path %q", input)
 		}

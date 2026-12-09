@@ -18,7 +18,7 @@ func (s *Service) PreviewFile(ctx context.Context, snap Snapshot, p string) (*st
 	if snap.E2E {
 		return nil, apperr.NotFound("not found")
 	}
-	if err := validatePreviewArtifactPath(p); err != nil || p == "" || strings.HasSuffix(p, "/") {
+	if err := ValidatePreviewPath(p); err != nil || p == "" || strings.HasSuffix(p, "/") {
 		return nil, ErrPreviewPath
 	}
 	f, err := s.db.FileAt(ctx, snap.ArtifactID, snap.Version, p)
@@ -36,7 +36,7 @@ func (s *Service) ReadmeFile(ctx context.Context, snap Snapshot, dir string) (*s
 	if snap.E2E {
 		return nil, apperr.NotFound("not found")
 	}
-	if err := validatePreviewArtifactPath(dir); err != nil || (dir != "" && !strings.HasSuffix(dir, "/")) {
+	if err := ValidatePreviewPath(dir); err != nil || (dir != "" && !strings.HasSuffix(dir, "/")) {
 		return nil, ErrPreviewPath
 	}
 	lookups := []func() (*store.File, error){

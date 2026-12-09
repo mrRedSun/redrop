@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
 	"golang.org/x/net/html"
@@ -45,7 +46,7 @@ func TestFileMediaViewer(t *testing.T) {
 				}
 
 				t.Run("template", func(t *testing.T) {
-					assertFileViewerAssets(t, doc, fixtureEntry(t, ui.FileEntry))
+					assertFileViewerAssets(t, doc, uitest.Entry(t, ui.FileEntry))
 					main := fileViewerElements(doc, func(n *html.Node) bool { return n.Data == "main" })
 					if len(main) != 1 {
 						t.Fatalf("file viewer main elements = %d, want 1", len(main))
@@ -121,7 +122,7 @@ func TestFileMediaViewer(t *testing.T) {
 				})
 
 				t.Run("policy", func(t *testing.T) {
-					assertFileViewerPolicy(t, r.Header.Get("Content-Security-Policy"), strings.TrimSuffix(a.URL, "/"), fixtureEntry(t, ui.FileEntry))
+					assertFileViewerPolicy(t, r.Header.Get("Content-Security-Policy"), strings.TrimSuffix(a.URL, "/"), uitest.Entry(t, ui.FileEntry))
 				})
 				t.Run("raw-bytes", func(t *testing.T) {
 					var etag string
@@ -230,8 +231,8 @@ func assertFileViewerPolicy(t *testing.T, policy, origin string, entry ui.Entry)
 	}
 	for name, want := range map[string][]string{
 		"default-src": {"'none'"},
-		"script-src":  strings.Fields(cspSources(origin, entry.Scripts)),
-		"style-src":   strings.Fields(cspSources(origin, entry.Styles)),
+		"script-src":  strings.Fields(uitest.Sources(origin, entry.Scripts)),
+		"style-src":   strings.Fields(uitest.Sources(origin, entry.Styles)),
 		"img-src":     {"'self'"},
 		"media-src":   {"'self'"},
 		"base-uri":    {"'none'"},

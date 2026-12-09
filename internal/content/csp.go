@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // Content-Security-Policy profiles of redrop's own pages (docs/design/
@@ -86,7 +87,7 @@ func filePolicy(origin string, e ui.Entry, feedback bool, ancestors string) stri
 		add("media-src", srcSelf).
 		add("frame-src", srcSelf)
 	if feedback {
-		c = c.add("connect-src", origin+feedbackPath)
+		c = c.add("connect-src", origin+webcontract.FeedbackPath)
 	}
 	return c.add("form-action", srcNone).
 		add("base-uri", srcNone).
@@ -116,7 +117,7 @@ func encryptedPolicy(origin string, e ui.Entry, navigable string, connect []stri
 		add("img-src", srcSelf).
 		add("frame-src", srcSelf, navigable).
 		add("connect-src", connect...).
-		add("worker-src", origin+e2eWorkerPath).
+		add("worker-src", origin+webcontract.E2EWorkerPath).
 		add("form-action", srcNone).
 		add("base-uri", srcNone).
 		add("frame-ancestors", srcNone).String()
@@ -129,9 +130,9 @@ func encryptedPolicy(origin string, e ui.Entry, navigable string, connect []stri
 // connect-src naming the two typed preview prefixes, and feedback when the
 // form is shown.
 func browsePolicy(origin string, e ui.Entry, feedback bool, ancestors string) string {
-	connect := []string{origin + reservedPrefix + browseRoutePrefix, origin + reservedPrefix + sourceRoutePrefix}
+	connect := []string{origin + webcontract.BrowsePath, origin + webcontract.SourcePath}
 	if feedback {
-		connect = append(connect, origin+feedbackPath)
+		connect = append(connect, origin+webcontract.FeedbackPath)
 	}
 	return newCSP().entry(origin, e).
 		add("img-src", srcSelf).

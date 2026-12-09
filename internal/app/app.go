@@ -33,6 +33,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/tunnel"
 	"github.com/mrRedSun/redrop/internal/web"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 	apitypes "github.com/mrRedSun/redrop/pkg/api"
 )
 
@@ -161,8 +162,8 @@ func New(cfg *config.Config, log *slog.Logger, opts Options) (*App, error) {
 	}
 	api.Mount(apitypes.E2EIntakePrefix+"{slug}", intake.Page)
 	api.Mount(apitypes.E2EIntakePrefix+"{slug}/{$}", intake.Page)
-	api.Mount("/e2e/intake.js", intake.Script)
-	api.Mount("/e2e/intake.css", intake.Style)
+	api.Mount(webcontract.E2EIntakeScriptPath, intake.Script)
+	api.Mount(webcontract.E2EIntakeStylePath, intake.Style)
 	api.Mount(content.SecurityTxtPath, content.SecurityTxt(cfg, cfg.PublicOrigin()))
 	for _, p := range brand.Paths {
 		api.Mount(p, brand.Handler)

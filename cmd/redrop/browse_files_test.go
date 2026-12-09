@@ -76,6 +76,16 @@ func TestCLIBrowseFiles(t *testing.T) {
 		t.Fatalf("info when off: %q", out)
 	}
 
+	// A single file always has it: info says so instead of showing a switch.
+	note := filepath.Join(t.TempDir(), "notes.txt")
+	os.WriteFile(note, []byte("notes"), 0o600)
+	if out, _, err = s.run(t, cfg, "", "share", note, "--json"); err != nil {
+		t.Fatal(err)
+	}
+	if info, _, _ := s.run(t, cfg, "", "info", decodeArtifact(t, out).ID); !strings.Contains(info, "always on (a single file") {
+		t.Fatalf("info of a single file: %q", info)
+	}
+
 	out, _, err = s.run(t, cfg, "", "share", site, "--browse-files", "--json")
 	if err != nil {
 		t.Fatal(err)

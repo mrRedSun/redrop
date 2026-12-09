@@ -8,6 +8,8 @@ import (
 	"io"
 	"regexp"
 	"strings"
+
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // manifestVersion is the format written by web/vite.share.config.ts.
@@ -87,7 +89,7 @@ func (m manifest) validate() error {
 	if len(m.Assets) == 0 || len(m.Assets) > maxAssets {
 		return fmt.Errorf("manifest has %d assets, want 1 to %d", len(m.Assets), maxAssets)
 	}
-	for _, name := range requiredEntries {
+	for _, name := range webcontract.Entries {
 		if _, ok := m.Entries[name]; !ok {
 			return fmt.Errorf("required entry %q is missing", name)
 		}
@@ -185,12 +187,19 @@ func extensionType(file string) string {
 	return typeScript
 }
 
+// Response types of the build's files, shared with the stable-URL scripts and
+// stylesheets that content serves outside the manifest.
+const (
+	MIMEJavaScript = "text/javascript; charset=utf-8"
+	MIMEStylesheet = "text/css; charset=utf-8"
+)
+
 // mimeType is the response type of a validated asset.
 func mimeType(t string) string {
 	if t == typeStyle {
-		return "text/css; charset=utf-8"
+		return MIMEStylesheet
 	}
-	return "text/javascript; charset=utf-8"
+	return MIMEJavaScript
 }
 
 // workerEdges are the module imports a worker may load: static and lazy,

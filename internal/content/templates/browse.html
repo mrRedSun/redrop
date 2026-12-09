@@ -1,54 +1,171 @@
-{{define "icon"}}<svg class="rd-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{icon .}}"/></svg>{{end}}
-{{- define "tree-row"}}<li{{if .IsDir}} data-tree-dir{{with .Tree}} data-tree-url="{{.}}"{{end}}{{end}}>{{template "icon" .Type.Icon}}{{if .Href}}<a href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}}{{if .IsDir}}/{{end}}</a>{{else if .Raw}}<a href="{{.Raw}}">{{.Name}}</a> <span class="rd-meta">raw file</span>{{else}}{{.Name}}{{if .IsDir}}/{{end}}{{end}}</li>{{end}}
-{{- define "readme"}}<section class="rd-readme" aria-labelledby="rd-readme-title" data-readme data-name="{{.Name}}" data-source="{{.Source}}" data-etag="{{.ETag}}" data-size="{{.Size}}"{{if .Complete}} data-complete{{end}}>
-<h2 id="rd-readme-title">{{template "icon" .Type.Icon}}{{if .Href}}<a href="{{.Href}}">{{baseName .Name}}</a>{{else}}{{baseName .Name}}{{end}}</h2>
-{{if eq .State "binary"}}<p class="rd-state">This file isn't shown as text: it is binary or not valid UTF-8. <a href="{{.Raw}}">Open it raw</a>.</p>
-{{else if eq .State "empty"}}<p class="rd-state">This file is empty.</p>
-{{else}}{{with .Markdown}}{{if .Rendered}}<div class="rd-markdown" data-markdown data-images="{{.Images}}" hidden></div>
-{{end}}{{end}}<pre class="rd-readme-source" data-text>{{.Text}}</pre>
-{{if .Truncated}}<p class="rd-state">Showing the beginning of this file. <a href="{{.Raw}}">Open it raw</a> for the rest.</p>
-{{end}}{{end}}</section>{{end}}
-{{- template "document-start" .}}{{with .Data}}{{template "version-notice" .Notice}}<main class="card wide rd-browse" data-browse data-version="{{.Version}}" data-page="{{.Page}}"{{if .Pin}} data-pin{{end}}{{with .Highlight}} data-highlight-worker="{{.}}"{{end}}{{with .Markdown}} data-markdown-worker="{{.}}"{{end}}>
-{{template "breadcrumbs" .Crumbs}}<div class="rd-browse-layout">
+{{/* The code browser (a browsePage). Elements sit one per line wherever the
+text around them is not significant; partials below keep each repeated block
+in one place. */}}
+
+{{- define "icon" -}}
+<svg class="rd-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"
+  fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+{{- range icon .}}<path d="{{.D}}"{{if .Fill}} fill="currentColor" stroke="none"{{end}}/>{{end -}}
+</svg>
+{{- end}}
+
+{{/* A file or folder's name as a link: its code view, else its raw file. A
+browseRow. */}}
+{{- define "entry-link" -}}
+{{- if .Href -}}
+<a href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}}{{if .IsDir}}/{{end}}</a>
+{{- else if .Raw -}}
+<a href="{{.Raw}}">{{.Name}}</a> <span class="rd-meta">raw file</span>
+{{- else -}}
+{{.Name}}{{if .IsDir}}/{{end}}
+{{- end -}}
+{{- end}}
+
+{{/* One row of the folder column; a browseRow. */}}
+{{- define "tree-row" -}}
+<li{{if .IsDir}} data-tree-dir{{with .Tree}} data-tree-url="{{.}}"{{end}}{{end}}>
+  {{- template "icon" .Type.Icon}}{{template "entry-link" . -}}
+</li>
+{{- end}}
+
+{{/* The rendered Markdown's slot, which the page's script fills; a
+markdownView. */}}
+{{- define "markdown-slot" -}}
+<div class="rd-markdown" data-markdown data-images="{{.Images}}" hidden></div>
+{{- end}}
+
+{{/* One numbered source line. It is a single line of source because a
+pre keeps every byte of whitespace. */}}
+{{- define "code-line" -}}
+<span class="rd-line" id="L{{.N}}"><a class="rd-ln" href="#L{{.N}}" tabindex="-1" aria-hidden="true" data-n="{{.N}}"></a><span class="rd-lc">{{.HTML}}</span></span>
+{{- end}}
+
+{{/* The README below a folder listing; a textView. */}}
+{{- define "readme" -}}
+<section class="rd-readme" aria-labelledby="rd-readme-title" data-readme data-name="{{.Name}}"
+  data-source="{{.Source}}" data-etag="{{.ETag}}" data-size="{{.Size}}"{{if .Complete}} data-complete{{end}}>
+<h2 id="rd-readme-title">
+  {{- template "icon" .Type.Icon}}{{if .Href}}<a href="{{.Href}}">{{baseName .Name}}</a>{{else}}{{baseName .Name}}{{end -}}
+</h2>
+{{if or (eq .State "binary") (eq .State "empty") -}}
+{{template "text-state" .}}
+{{else -}}
+{{with .Markdown}}{{if .Rendered}}{{template "markdown-slot" .}}
+{{end}}{{end -}}
+<pre class="rd-readme-source" data-text>{{.Text}}</pre>
+{{if .Truncated -}}
+<p class="rd-state">Showing the beginning of this file. <a href="{{.Raw}}">Open it raw</a> for the rest.</p>
+{{end -}}
+{{end -}}
+</section>
+{{- end}}
+
+{{/* A folder's listing and its README; a dirView. */}}
+{{- define "folder" -}}
+<section aria-labelledby="rd-doc-title">
+<h1 id="rd-doc-title" class="rd-doc-title">{{.Path}}</h1>
+{{if .Rows -}}
+<div class="rd-files-wrap"><table class="rd-files">
+<caption class="rd-sr">Files in {{.Path}}, folders first</caption>
+<thead><tr>
+  <th scope="col">Name</th>
+  <th scope="col">Type</th>
+  <th scope="col" class="rd-num">Size</th>
+</tr></thead>
+<tbody>
+{{- range .Rows}}
+<tr>
+  <td>
+    {{- template "icon" .Type.Icon}}{{template "entry-link" .}}
+    {{- if and .Href .Raw}} <a class="rd-raw" href="{{.Raw}}">raw<span class="rd-sr"> file</span></a>{{end -}}
+  </td>
+  <td>{{.Type.Label}}</td>
+  <td class="rd-num">{{if not .IsDir}}{{bytes .Size}}{{end}}</td>
+</tr>
+{{- end}}
+</tbody></table></div>
+{{else -}}
+<p class="rd-state">This folder is empty.</p>
+{{end -}}
+{{with .Next}}<p class="rd-next"><a href="{{.}}">Next files</a></p>
+{{end -}}
+{{with .Readme}}{{template "readme" .}}
+{{end -}}
+</section>
+{{- end}}
+
+{{/* A file's source and its actions; a textView. */}}
+{{- define "file" -}}
+<section aria-labelledby="rd-doc-title" data-file data-name="{{.Name}}" data-source="{{.Source}}"
+  data-etag="{{.ETag}}" data-size="{{.Size}}" data-state="{{.State}}" data-loaded-bytes="{{.Bytes}}"
+  data-loaded-lines="{{len .Lines}}"{{if .Complete}} data-complete{{end}}{{if .Type.Prose}} data-prose{{end}}>
+<header class="rd-file-head">
+<h1 id="rd-doc-title" class="rd-doc-title">{{template "icon" .Type.Icon}}{{baseName .Name}}</h1>
+<p class="meta">{{.Type.Label}} · {{bytes .Size}}
+  {{- if eq .State "text"}} · {{if .Truncated}}first {{len .Lines}} lines shown
+  {{- else}}{{len .Lines}} line{{if ne (len .Lines) 1}}s{{end}}{{end}}{{end}}</p>
+<div class="actions rd-file-actions" data-file-actions>
+  {{- with .Markdown}}
+  <nav class="rd-switch" aria-label="Markdown view">
+    <a href="{{.RenderedHref}}"{{if .Rendered}} aria-current="page"{{end}}>Rendered</a>
+    <a href="{{.SourceHref}}"{{if not .Rendered}} aria-current="page"{{end}}>Source</a>
+  </nav>
+  {{- end}}
+  <a class="btn secondary" href="{{.Raw}}">Open raw</a>
+  <a class="btn rd-button" href="{{.Download}}">Download</a>
+</div>
+</header>
+<p class="rd-status" id="rd-status" role="status" aria-live="polite"></p>
+{{if or (eq .State "binary") (eq .State "empty") -}}
+{{template "text-state" .}}
+{{else -}}
+{{with .Markdown}}{{if .Rendered -}}
+{{template "markdown-slot" .}}
+<p class="rd-state" data-markdown-note>The rendered view needs JavaScript; the source is shown below.</p>
+{{end}}{{end -}}
+<div class="rd-code" id="rd-code" role="region" aria-label="Source of {{baseName .Name}}" tabindex="0">
+<pre class="rd-source"><code>{{range .Lines}}{{template "code-line" .}}{{end}}</code></pre></div>
+{{if .Truncated -}}
+<p class="rd-state" id="rd-truncated">Showing the first {{len .Lines}} lines ({{bytes .Bytes}}) of {{bytes .Size}}
+  {{- if .PartialLine}}; the last line shown is cut short{{end}}.
+  <a href="{{.Raw}}">Open raw</a> or <a href="{{.Download}}">download</a> the whole file.</p>
+{{end -}}
+{{end -}}
+</section>
+{{- end}}
+
+{{- template "document-start" .}}
+{{- with .Data}}
+{{template "version-notice" .Notice}}
+<main class="card wide rd-browse" data-browse data-version="{{.Version}}" data-page="{{.Page}}"
+  {{- if .Pin}} data-pin{{end}}
+  {{- with .Highlight}} data-highlight-worker="{{.}}"{{end}}
+  {{- with .Markdown}} data-markdown-worker="{{.}}"{{end}}>
+{{template "breadcrumbs" .Crumbs}}
+<div class="rd-browse-layout">
 <details class="rd-tree" id="rd-tree" open>
 <summary>Files</summary>
 <nav aria-label="Files in {{.Tree.Heading}}">
 <p class="rd-tree-heading">{{.Tree.Heading}}</p>
 <ul class="rd-tree-list" data-tree-root>
 {{with .Tree.Parent}}<li><a href="{{.}}">Parent folder</a></li>
-{{end}}{{range .Tree.Rows}}{{template "tree-row" .}}
-{{end}}</ul>
+{{end -}}
+{{range .Tree.Rows}}{{template "tree-row" .}}
+{{end -}}
+</ul>
 {{with .Tree.Next}}<p class="rd-next"><a href="{{.}}">More files</a></p>
-{{end}}</nav>
+{{end -}}
+</nav>
 </details>
 <div class="rd-doc">
-{{with .Dir}}<section aria-labelledby="rd-doc-title">
-<h1 id="rd-doc-title" class="rd-doc-title">{{.Path}}</h1>
-{{if .Rows}}<div class="rd-files-wrap"><table class="rd-files">
-<caption class="rd-sr">Files in {{.Path}}, folders first</caption>
-<thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col" class="rd-num">Size</th></tr></thead>
-<tbody>{{range .Rows}}
-<tr><td>{{template "icon" .Type.Icon}}{{if .Href}}<a href="{{.Href}}">{{.Name}}{{if .IsDir}}/{{end}}</a>{{with .Raw}} <a class="rd-raw" href="{{.}}">raw<span class="rd-sr"> file</span></a>{{end}}{{else if .Raw}}<a href="{{.Raw}}">{{.Name}}</a> <span class="rd-meta">raw file</span>{{else}}{{.Name}}{{if .IsDir}}/{{end}}{{end}}</td><td>{{.Type.Label}}</td><td class="rd-num">{{if not .IsDir}}{{bytes .Size}}{{end}}</td></tr>{{end}}
-</tbody></table></div>
-{{else}}<p class="rd-state">This folder is empty.</p>
-{{end}}{{with .Next}}<p class="rd-next"><a href="{{.}}">Next files</a></p>
-{{end}}{{with .Readme}}{{template "readme" .}}
-{{end}}</section>
-{{end}}{{with .File}}<section aria-labelledby="rd-doc-title" data-file data-name="{{.Name}}" data-source="{{.Source}}" data-etag="{{.ETag}}" data-size="{{.Size}}" data-state="{{.State}}" data-loaded-bytes="{{.Bytes}}" data-loaded-lines="{{len .Lines}}"{{if .Complete}} data-complete{{end}}>
-<header class="rd-file-head">
-<h1 id="rd-doc-title" class="rd-doc-title">{{template "icon" .Type.Icon}}{{baseName .Name}}</h1>
-<p class="meta">{{.Type.Label}} · {{bytes .Size}}{{if eq .State "text"}} · {{if .Truncated}}first {{len .Lines}} lines shown{{else}}{{len .Lines}} line{{if ne (len .Lines) 1}}s{{end}}{{end}}{{end}}</p>
-<div class="actions rd-file-actions" data-file-actions>{{with .Markdown}}<nav class="rd-switch" aria-label="Markdown view"><a href="{{.RenderedHref}}"{{if .Rendered}} aria-current="page"{{end}}>Rendered</a><a href="{{.SourceHref}}"{{if not .Rendered}} aria-current="page"{{end}}>Source</a></nav>{{end}}<a class="btn secondary" href="{{.Raw}}">Open raw</a><a class="btn rd-button" href="{{.Download}}">Download</a></div>
-</header>
-<p class="rd-status" id="rd-status" role="status" aria-live="polite"></p>
-{{if eq .State "binary"}}<p class="rd-state">This file isn't shown as text: it is binary or not valid UTF-8. Open it raw or download it.</p>
-{{else if eq .State "empty"}}<p class="rd-state">This file is empty.</p>
-{{else}}{{with .Markdown}}{{if .Rendered}}<div class="rd-markdown" data-markdown data-images="{{.Images}}" hidden></div>
-<p class="rd-state" data-markdown-note>The rendered view needs JavaScript; the source is shown below.</p>
-{{end}}{{end}}<div class="rd-code" id="rd-code" role="region" aria-label="Source of {{baseName .Name}}" tabindex="0"><pre class="rd-source"><code>{{range .Lines}}<span class="rd-line" id="L{{.N}}"><a class="rd-ln" href="#L{{.N}}" tabindex="-1" aria-hidden="true" data-n="{{.N}}"></a><span class="rd-lc">{{.HTML}}</span></span>{{end}}</code></pre></div>
-{{if .Truncated}}<p class="rd-state" id="rd-truncated">Showing the first {{len .Lines}} lines ({{bytes .Bytes}}) of {{bytes .Size}}{{if .PartialLine}}; the last line shown is cut short{{end}}. <a href="{{.Raw}}">Open raw</a> or <a href="{{.Download}}">download</a> the whole file.</p>
-{{end}}{{end}}</section>
-{{end}}</div>
+{{with .Dir}}{{template "folder" .}}
+{{end -}}
+{{with .File}}{{template "file" .}}
+{{end -}}
+</div>
 </div>
 {{template "brand-footer"}}</main>
-{{/* The panel follows the card, so no card rule reaches it. */}}{{with .Info}}{{template "panel" .}}{{end}}{{end}}{{template "document-end"}}
+{{/* The panel follows the card, so no card rule reaches it. */}}
+{{- with .Info}}{{template "panel" .}}{{end}}
+{{- end}}
+{{- template "document-end"}}

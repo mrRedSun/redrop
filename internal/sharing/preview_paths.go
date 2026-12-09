@@ -10,82 +10,26 @@ import (
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
-// PreviewRoute identifies only redrop-owned preview destinations, never raw
-// artifact routes. Access, version queries and selfRef remain transport-owned.
-type PreviewRoute string
-
-const (
-	BrowseRoute PreviewRoute = "browse"
-	SourceRoute PreviewRoute = "source"
-)
+// The rules for an artifact-relative path that redrop's own views (the code
+// browser) may name: what a path may contain, and how it is escaped into and
+// out of one URL path segment at a time. Where a transport puts such a path
+// in its URLs is the transport's business (internal/content); this file knows
+// no route. Raw artifact URLs and uploaded names are not changed by this
+// policy.
 
 var ErrPreviewPath = errors.New("invalid preview path")
 
-const maxPreviewArtifactPathBytes = 1024
+// maxPathBytes is the longest artifact path a preview page names or links.
+func maxPathBytes() int { return DefaultSharePreviewPolicy().PathBytes }
 
-// BuildPreviewPath escapes each segment of a decoded artifact-relative path.
-// "" is the root directory; other directories end in "/". SourceRoute requires
-// a file. A leading slash, dot/empty segments, backslashes, control characters
-// and the reserved top-level namespace are rejected, never cleaned away.
-// Encoding-looking names containing a literal %HH are rejected to avoid
-// ambiguous second decoding. Other literal percent signs are supported.
-// Raw artifact URLs and uploaded names are not changed by this policy.
-func BuildPreviewPath(route PreviewRoute, artifactPath string) (string, error) {
-	if route != BrowseRoute && route != SourceRoute {
-		return "", ErrPreviewPath
-	}
-	if err := validatePreviewArtifactPath(artifactPath); err != nil {
-		return "", err
-	}
-	if route == SourceRoute && (artifactPath == "" || strings.HasSuffix(artifactPath, "/")) {
-		return "", ErrPreviewPath
-	}
-	segments := strings.Split(artifactPath, "/")
-	for i, segment := range segments {
-		segments[i] = url.PathEscape(segment)
-	}
-	return "/" + api.ReservedPrefix + "/" + string(route) + "/" + strings.Join(segments, "/"), nil
-}
-
-// ParsePreviewPath validates an escaped URL path, not URL.Path after decoding,
-// nor a URL with query/fragment. HTTP adapters must pass URL.EscapedPath(). It
-// returns the same decoded artifact-relative representation BuildPreviewPath
-// accepts. A path is decoded exactly once. Encoded separators, malformed
-// encodings and reserved-prefix escapes fail closed without path.Clean.
-func ParsePreviewPath(escapedPath string) (PreviewRoute, string, error) {
-	// At most three escaped bytes per decoded byte. Reject oversized input
-	// before splitting or unescaping an untrusted request path.
-	if len(escapedPath) > len("/"+api.ReservedPrefix+"/browse/")+3*maxPreviewArtifactPathBytes {
-		return "", "", ErrPreviewPath
-	}
-	var route PreviewRoute
-	var tail string
-	for _, candidate := range []PreviewRoute{BrowseRoute, SourceRoute} {
-		if rest, ok := strings.CutPrefix(escapedPath, "/"+api.ReservedPrefix+"/"+string(candidate)+"/"); ok {
-			route, tail = candidate, rest
-			break
-		}
-	}
-	if route == "" || strings.ContainsAny(tail, "?#\\") {
-		return "", "", ErrPreviewPath
-	}
-	segments := strings.Split(tail, "/")
-	for i, segment := range segments {
-		decoded, err := url.PathUnescape(segment)
-		if err != nil || strings.ContainsAny(decoded, "/\\") {
-			return "", "", ErrPreviewPath
-		}
-		segments[i] = decoded
-	}
-	decoded := strings.Join(segments, "/")
-	if _, err := BuildPreviewPath(route, decoded); err != nil {
-		return "", "", err
-	}
-	return route, decoded, nil
-}
-
-func validatePreviewArtifactPath(p string) error {
-	if len(p) > maxPreviewArtifactPathBytes || !utf8.ValidString(p) || strings.HasPrefix(p, "/") || strings.ContainsRune(p, '\\') {
+// ValidatePreviewPath checks a decoded artifact-relative path. "" is the root
+// directory; other directories end in "/". A leading slash, dot or empty
+// segments, backslashes, control characters, overlong paths and the reserved
+// top-level namespace are rejected, never cleaned away. Encoding-looking names
+// containing a literal %HH are rejected to avoid ambiguous second decoding.
+// Other literal percent signs are supported.
+func ValidatePreviewPath(p string) error {
+	if len(p) > maxPathBytes() || !utf8.ValidString(p) || strings.HasPrefix(p, "/") || strings.ContainsRune(p, '\\') {
 		return ErrPreviewPath
 	}
 	if p == "" {
@@ -107,6 +51,45 @@ func validatePreviewArtifactPath(p string) error {
 		}
 	}
 	return nil
+}
+
+// EscapeArtifactPath escapes each segment of a decoded artifact-relative path
+// for use in a URL path, keeping its slashes. It does not validate: callers
+// that build a view URL check ValidatePreviewPath first; a stored file's raw
+// URL is escaped as it is named.
+func EscapeArtifactPath(p string) string {
+	segments := strings.Split(p, "/")
+	for i, segment := range segments {
+		segments[i] = url.PathEscape(segment)
+	}
+	return strings.Join(segments, "/")
+}
+
+// UnescapeArtifactPath decodes an escaped URL path segment by segment, and
+// validates the result (ValidatePreviewPath). It takes the escaped path, not
+// URL.Path after decoding, and no query or fragment: HTTP adapters pass
+// URL.EscapedPath() below their route prefix. A path is decoded exactly once.
+// Encoded separators, malformed encodings and reserved-prefix escapes fail
+// closed without path.Clean.
+func UnescapeArtifactPath(escaped string) (string, error) {
+	// At most three escaped bytes per decoded byte. Reject oversized input
+	// before splitting or unescaping an untrusted request path.
+	if len(escaped) > 3*maxPathBytes() || strings.ContainsAny(escaped, "?#\\") {
+		return "", ErrPreviewPath
+	}
+	segments := strings.Split(escaped, "/")
+	for i, segment := range segments {
+		decoded, err := url.PathUnescape(segment)
+		if err != nil || strings.ContainsAny(decoded, "/\\") {
+			return "", ErrPreviewPath
+		}
+		segments[i] = decoded
+	}
+	decoded := strings.Join(segments, "/")
+	if err := ValidatePreviewPath(decoded); err != nil {
+		return "", err
+	}
+	return decoded, nil
 }
 
 func isHex(c byte) bool {

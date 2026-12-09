@@ -2,7 +2,6 @@ package content
 
 import (
 	"bytes"
-	"context"
 	"embed"
 	"fmt"
 	"html/template"
@@ -16,7 +15,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/dashpaths"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/pkg/api"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 //go:embed templates/*.html
@@ -34,7 +33,7 @@ type pages struct {
 func newPages(cfg *config.Config, assets *ui.Assets) *pages {
 	t := template.Must(template.New("").Funcs(template.FuncMap{
 		"bytes":    humanBytes,
-		"icon":     func(name string) string { return iconPaths[name] },
+		"icon":     func(name string) []webcontract.IconPath { return webcontract.Icons[name] },
 		"baseName": baseName,
 		"iso":      func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
 		"utc":      func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
@@ -67,8 +66,8 @@ func (l layout) loads(e ui.Entry) layout {
 
 // Icon links for server-rendered pages.
 const (
-	serverIcons   = reservedPrefix // redrop's own pages: always the redrop icon (reserved, so never an artifact file)
-	artifactIcons = ""             // pages showing artifact content: /favicon.ico decides
+	serverIcons   = webcontract.ReservedPrefix // redrop's own pages: always the redrop icon (reserved, so never an artifact file)
+	artifactIcons = ""                         // pages showing artifact content: /favicon.ico decides
 )
 
 // entry returns a share build entry's tags and policy sources, or no entry
@@ -134,7 +133,7 @@ func (p *pages) gate(w http.ResponseWriter, self string, status int, a *store.Ar
 	}
 	data := gateData{
 		Password: a.PasswordHash != "", Remaining: remaining, Error: errMsg, Next: next,
-		Action: "/" + api.ReservedPrefix + "/open",
+		Action: webcontract.OpenPath,
 		Report: p.reportLink(self + selfRef(next)),
 	}
 	entry := p.entry(ui.GateEntry)
@@ -162,63 +161,24 @@ type versionNotice struct {
 	Back   string // this page at its current version
 }
 
-// fileActions are a file's raw and download links, and its code browser
-// view when its files are open to browsing.
-type fileActions struct{ Raw, Download, Browse string }
-
-type fileData struct {
-	Name, Type               string
-	Size                     int64
-	Actions                  fileActions
-	Image, Video, Audio, PDF bool
-	Text                     string
-	Truncated                bool
-	Info                     *panelData // nil without the info button
-	Notice                   versionNotice
+// noticeFor is the bar for the version info describes: none for the current
+// version, else a link back to back, this page at its current version.
+func noticeFor(info sharing.ViewerInfo, back string) versionNotice {
+	if info.Version == info.Current {
+		return versionNotice{}
+	}
+	return versionNotice{Shown: info.Version, Latest: info.Latest, Back: back}
 }
 
-// fileViewer renders redrop's own page for a file artifact, with the info
-// panel rendered natively when info is set. base is where the shown
-// version's files are served ("" for the current version); self is this
-// origin, where the file entry is listed. The entry's lazy media chunk is in
-// the policy on every file page; it is only requested on media previews.
-// browse is the file's code browser view, "" when its files are closed to
-// browsing; only a text file's page links it.
-func (p *pages) fileViewer(ctx context.Context, w http.ResponseWriter, sh *sharing.Service, f *store.File, self, base, browse string, info *sharing.ViewerInfo, feedback bool, report string) {
-	ct := f.ContentType
-	raw := selfRef(base + "/" + url.PathEscape(f.Path))
-	d := fileData{Name: f.Path, Type: strings.Split(ct, ";")[0], Actions: fileActions{Raw: raw, Download: raw + "?download"}, Size: f.Size}
-	switch {
-	case strings.HasPrefix(ct, "image/"):
-		d.Image = true
-	case strings.HasPrefix(ct, "video/"):
-		d.Video = true
-	case strings.HasPrefix(ct, "audio/"):
-		d.Audio = true
-	case strings.HasPrefix(ct, "application/pdf"):
-		d.PDF = true
-	case strings.HasPrefix(ct, "text/") || strings.HasPrefix(ct, "application/json") || strings.HasPrefix(ct, "application/xml"):
-		// Only a text file has a code view worth offering; media, PDFs and
-		// other binary files keep Open raw and Download.
-		d.Actions.Browse = browse
-		// The SSR budget of the share-preview policy. A read error or a
-		// binary prefix shows no preview; Open raw and Download remain.
-		if preview, err := sh.PreviewText(ctx, f); err == nil && preview.State == sharing.PreviewText {
-			d.Text, d.Truncated = preview.Text, preview.Truncated
-		}
-	}
-	if info != nil {
-		// The file page lives at "/" only; its version links point there.
-		panel := panelFor(*info, &url.URL{Path: "/"})
-		panel.Feedback = feedback
-		panel.Report = report
-		d.Info = &panel
-		if info.Version != info.Current {
-			d.Notice = versionNotice{Shown: info.Version, Latest: info.Latest, Back: "/"}
-		}
-	}
+// fileViewer renders the file page for d, redrop's own page for a file
+// artifact (see Handler.fileData) with the info panel rendered natively. self
+// is this origin, where the file entry is listed. The entry's lazy media
+// chunk is in the policy on every file page; it is only requested on media
+// previews.
+func (p *pages) fileViewer(w http.ResponseWriter, self string, d fileData) {
+	feedback := d.Info != nil && d.Info.Feedback
 	entry := p.entry(ui.FileEntry)
-	page := pageData{layout{Title: f.Path, IconBase: artifactIcons}.loads(entry), d}
+	page := pageData{layout{Title: d.Name, IconBase: artifactIcons}.loads(entry), d}
 	p.render(w, http.StatusOK, "file.html", page, filePolicy(self, entry, feedback, p.embedders))
 }
 
@@ -235,6 +195,29 @@ type listingData struct {
 	Browse string // the code browser view of this folder, "" for none
 }
 
+// crumb is one step of a breadcrumb trail.
+type crumb struct {
+	Name string
+	Href string // "" for the current page
+}
+
+// crumbTrail is root and then each folder of p, root first, linking each
+// step through link, which is given the folder's path ("" for the root,
+// otherwise ending in "/"). p may end in a file name. The last step is the
+// current page and has no link.
+func crumbTrail(root, p string, link func(dir string) string) []crumb {
+	trail := []crumb{{Name: root, Href: link("")}}
+	dir := ""
+	if p != "" {
+		for _, name := range strings.Split(strings.TrimSuffix(p, "/"), "/") {
+			dir += name + "/"
+			trail = append(trail, crumb{Name: name, Href: link(dir)})
+		}
+	}
+	trail[len(trail)-1].Href = ""
+	return trail
+}
+
 // breadcrumbs are the folders from the root down to dir ("a/b/"), each
 // linked relatively, so the links keep an older version's path space. The
 // root alone needs none.
@@ -242,16 +225,16 @@ func breadcrumbs(dir string) []crumb {
 	if dir == "" {
 		return nil
 	}
-	names := strings.Split(strings.TrimSuffix(dir, "/"), "/")
-	crumbs := []crumb{{Name: "Files", Href: strings.Repeat("../", len(names))}}
-	for i, name := range names {
-		c := crumb{Name: name}
-		if up := len(names) - 1 - i; up > 0 {
-			c.Href = strings.Repeat("../", up)
-		}
-		crumbs = append(crumbs, c)
-	}
-	return crumbs
+	depth := strings.Count(dir, "/")
+	return crumbTrail("Files", dir, func(folder string) string {
+		return strings.Repeat("../", depth-strings.Count(folder, "/"))
+	})
+}
+
+// browseCrumbs are the code browser's: the root (the artifact's title) and
+// each folder down to p, linked to their views.
+func browseCrumbs(title, p string, q browseQuery) []crumb {
+	return crumbTrail(title, p, func(dir string) string { return browseHref(dir, q, nil) })
 }
 
 // listing renders a directory of an artifact on origin self; browse is its

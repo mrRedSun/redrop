@@ -412,7 +412,8 @@ type DirEntry struct {
 	Size  int64
 }
 
-// List returns the immediate children of dir in the current version.
+// ListDir returns the immediate children of dir in snap, for the artifact's
+// own directory listing; the code browser pages with ListDirPage instead.
 func (s *Service) ListDir(ctx context.Context, snap Snapshot, dir string) []DirEntry {
 	files, _ := s.db.DirFiles(ctx, snap.ArtifactID, snap.Version, dir)
 	seen := map[string]bool{}

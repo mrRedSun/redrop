@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mrRedSun/redrop/internal/sharing"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // TestSafeNext keeps the post-gate redirect on the artifact's own host and
@@ -52,7 +53,7 @@ func TestSelfRefSinks(t *testing.T) {
 	}
 	for _, p := range []string{"//evil.example/x", "/\\evil.example", "///evil.example", "/ok"} {
 		u := &url.URL{Path: p, RawQuery: "redrop-version=1&redrop-info=0&x=1"}
-		if got := withoutParams(u, paramVersion, paramInfo); !oneSlash(got) {
+		if got := withoutParams(u, webcontract.ParamVersion, webcontract.ParamInfo); !oneSlash(got) {
 			t.Errorf("withoutParams(%q) = %q", p, got)
 		}
 		info := sharing.ViewerInfo{Version: 2, CanOpen: true, Revisions: []sharing.Revision{{Number: 2, Current: true}, {Number: 1}}}

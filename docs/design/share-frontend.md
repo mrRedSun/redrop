@@ -1,170 +1,45 @@
 # Share frontend design
 
-Status: PRs 1 to 7 implemented on `feat/media-player`; PR 8 (e2e browsing) remains planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
+Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included. This page is the design record. [DESIGN.md](../DESIGN.md) ("Share build assets", "Code browser", "Viewer frame", "End-to-end encrypted links") describes what ships, and [ARCHITECTURE.md](../ARCHITECTURE.md) ("Development and checks") describes the build, the checks and the module map. Where this page and those differ, they win; the sections under "Original proposal" are kept as the reasoning, not as a description of the code.
 
-PR 1 uses `web/design/tokens.json`, the offline `gen-tokens.mjs` generator,
-shared `rd-*` CSS recipes and generated browser/email adapters. The existing
-Vite build minifies dashboard CSS. Existing Go embed paths consume committed,
-readable generated CSS and retain their current URLs and CSP policies. The
-phase's screenshot gate uses the repository's dependency-free Chromium/CDP
-approach against embedded dashboard assets and Go-rendered local fixtures.
-Mail snapshots and intake/helper style-hash tests accompany the token drift
-and alpha-composited contrast tests.
+## Status
 
-PR 2 adds the separate share build, the `internal/content/ui` package that
-validates and serves it, and the Playwright browser gates, which replace the
-CDP screenshot runner. Only the content apex loads the build, for an
-optional theme switch. Its `style-src` keeps `'unsafe-inline'` for the
-layout's inline stylesheet until PR 4 moves page CSS into the build.
+The programme ships as one branch, `feat/media-player` (draft PR #51), phase by phase. The media player of #51 was migrated into the new structure inside the programme rather than merged first.
 
-PR 3 moves the plaintext viewer and #51's player into typed modules under
-`web/share/` (`panel/`, `frame/`, `live/`, `feedback/`, `transport/`,
-`media/`, with `page-data.ts` and `lifecycle.ts`) and adds the `frame` and
-`file` entries; the media player is a lazy chunk of `file`. Plaintext viewer
-and file pages load their entry under a CSP derived from the manifest, as
-the apex does. The encrypted viewer keeps `e2e.js` and the legacy
-`viewer.js`, which now holds only what that page uses and returns at once on
-any other page. The legacy VM tests of frame following, feedback and live
-reload run against the typed modules; `viewer-e2e.test.ts` still runs the
-legacy script. A real-handler Chromium gate (`TestViewerBrowser`) covers the
-browser behaviour this PR's row lists. Two choices made here: the live row
-no longer carries the stream path, because the transport module owns the
-reserved endpoint; and the player's CSSOM writes for sizing and progress are
-unchanged, because a page's `style-src` does not govern CSSOM writes. PR 4
-still verifies them under the strict policy.
+| Phase | Subject | State | Last commit |
+| --- | --- | --- | --- |
+| 1 | Design tokens and shared CSS recipes | shipped | `3352924` |
+| 2 | Share build, `internal/content/ui`, Playwright gates | shipped | `f9eadfc` |
+| 3 | Typed panel, frame, live, feedback and media modules; `frame` and `file` entries | shipped | `756c2b5` |
+| 4 | Shared layouts, per-page stylesheets, strict page CSP, `gate` entry | shipped | `9d9617e` |
+| 5 | Plaintext code browser: browse and source routes, `browse` entry, highlight worker | shipped with 6 | `8c45295` |
+| 6 | Markdown and README preview, Markdown worker | shipped with 5 | `b959740` |
+| 7 | Typed `security-core`, `encrypted` entry, classic security scripts | shipped | `4136ac0` |
+| 8 | Encrypted code browsing | in progress, separate worktree | none yet |
 
-PR 4 moves page CSS into the share build: one stylesheet per page kind
-(`card`, `file`, `viewer`, built from `web/share/styles/pages/`), no
-`<style>` or `style` attribute in any template, and no `'unsafe-inline'`,
-hash or nonce in any policy. Templates share typed partials in
-`templates/layout.html`; the file page renders its panel after the card,
-and the panel gets a CSS-only `details` fallback. The profiles live in
-`internal/content/csp.go` and are listed in DESIGN.md, "Share build
-assets"; the code browser, encrypted frame and worker profiles arrive with
-PRs 5 and 7. The player's CSSOM writes needed no change: the browser gate
-checks progress and fitted height under the strict policy. Choices made
-here:
+Review follow-ups (code quality rounds on phases 1 to 7 and the code browser) land after these commits: they change no product contract.
 
-- The gate's fragment script is a fourth entry, `gate`, run as a classic
-  script right after the form. A module would run after parsing, and a
-  quick submit could beat it; the build check keeps the entry free of
-  module syntax.
-- Misses and messages on artifact hosts list the card stylesheet's exact
-  path on `<scheme>://*.<content domain>`, a host wildcard with an exact
-  path, because every miss must stay byte-identical on every host. Pages
-  that know their artifact list their own origin.
-- The app-origin intake page serves the card stylesheet's bytes at
-  `/e2e/intake.css`; assets are same-origin only. Until PR 7, the encrypted
-  viewer kept its legacy scripts and linked the frame entry's stylesheet.
-- No lazy chunk may carry CSS (Vite's preload helper would inject it with
-  any `csp-nonce` meta's nonce), and stylesheets are scanned for remote,
-  protocol-relative and imported references.
-- On the content apex, a `/__redrop/` path that no exact route answers is
-  the uniform miss, not the installers' redirect. The service-worker ban
-  compares header values case-insensitively. Base images are pinned by
-  tag and digest.
+## Decisions in force
 
-PR 7 moves the encrypted viewer to `web/share/security-core` (strict
-TypeScript, importing only its own modules) and retires
-`internal/content/static/e2e*.js` and `viewer.js`. The encrypted viewer page
-loads the manifest's `encrypted` entry; its first import installs the
-navigation guard at module evaluation, before the frame has a src. Shared
-chunks the entry imports (the panel's) evaluate first, but they are inert
-and no artifact code can run yet. The UI gets an `EncryptedSession` (title
-and a decrypting download), never the `CryptoKey`. The worker, the
-app-origin intake and its helper are built by `web/scripts/build-security.ts`
-as self-contained classic scripts in `dist/security/`, outside the manifest,
-and Go serves them at their unchanged URLs: a registered service worker
-updates only at its registration URL, and the intake pages pin one classic
-script by exact path. Their gates, caching and CSPs, including the worker
-response's, are unchanged. `scripts/e2e-upgrade.sh` checks upgrade and
-rollback against a worker registered by an earlier release, and
-`TestE2EBrowser` covers the no-JS, storage-failure and cross-engine guard
-cases.
+These hold today. Each came out of building a phase; the proposal below is silent or says otherwise only where noted.
 
-PR 7 landed on top of PR 4, so the encrypted viewer page uses PR 4's shared
-layout and strict profiles rather than a legacy stylesheet. The `encrypted`
-entry imports the viewer stylesheet after `boot.ts`; a CSS import emits no
-module code, so the guard still installs first. The page's encrypted frame
-profile (`encryptedPolicy` in `internal/content/csp.go`) is the plain frame
-profile with the encrypted entry's exact scripts and stylesheet, `connect-src`
-naming the version space (and feedback when enabled), and `worker-src`
-naming exactly the worker's registration URL; it has no `'unsafe-inline'`,
-hash or nonce. The intake and helper pages keep PR 4's external card
-stylesheet and policies and load PR 7's classic scripts. The intake hides its
-Open button through the wrapping `#rd-intake-actions` paragraph, which the
-intake script reveals with the button; the card stylesheet has no
-separate `[hidden]` override.
+1. **Rendering.** Go `html/template` renders every page, with typed view models and shared partials; small typed TypeScript enhancements are built in `web/`. No React, dashboard router, API client or Effect runtime on share pages. The artifact is exactly the uploaded bytes (see "Contracts that do not change").
+2. **Tokens and CSS.** `web/design/tokens.json` generates the browser CSS variables and the email tokens. Share CSS is built per page kind (`card`, `file`, `viewer`, `browse`) from `web/share/styles/`. No `<style>`, `style` attribute, `'unsafe-inline'`, hash or nonce on any page or policy. No lazy chunk carries CSS, and stylesheets are scanned for remote, protocol-relative and imported references.
+3. **Share build.** Manifest format version 2: six entries (`page`, `gate`, `frame`, `file`, `encrypted`, `browse`) and a `workers` map (`highlight`, `markdown`). Go validates it at startup and derives tags and CSP sources from it; files are served only by exact manifest lookup under `/__redrop/assets/`. A missing build fails startup. The three security scripts are classic scripts in `dist/security/`, outside the manifest, at stable URLs.
+4. **Gate.** The gate's fragment script is its own entry, run as a classic script right after the form: a module would run after parsing and a quick submit could beat it. The build check keeps it free of module syntax.
+5. **Misses.** A miss on an artifact host lists the card stylesheet's exact path on `<scheme>://*.<content domain>`, so every miss is byte-identical on every host. A `/__redrop/` path that no exact route answers is the uniform miss on the apex too. The service-worker ban compares header values case-insensitively.
+6. **Key intake.** The app origin serves the card stylesheet's bytes at `/e2e/intake.css`; assets are same-origin only. The intake hides its Open button through a wrapping paragraph that its script reveals.
+7. **Encrypted viewer.** The guard is built as its own chunk and is the `encrypted` entry's first import, so no shared chunk evaluates before it (`check-security.mjs` enforces the order). The page carries a "could not be opened" text that the entry removes when it runs. Its profile names the version space for `connect-src` and exactly the worker's registration URL for `worker-src`.
+8. **Code browser.** Routes `/__redrop/browse/` and `/__redrop/source/`; folder expansion is the browse route's JSON form (`?redrop-format=tree`), gated like the page and never counting. `worker-src` lists each worker and its static imports, because browsers fetch a module worker's static graph under the page's policy; the worker's own response policy lists every chunk it may import. `connect-src` names the two route prefixes (plus feedback when enabled). A worker is started per job and terminated when the job ends. READMEs: exactly `README.md`, else the bytewise-first case-insensitive `readme.md`, else `README.txt`. The panel, with feedback filed against the artifact path, appears on browse pages. A single text file's page also links "Browse files" when allowed; media, PDF and other binary pages do not.
+9. **Who may browse.** Names are browsable by default only where they are already listed: a single file, or a bundle whose `/` is a directory listing. A site (a bundle with an entry page) needs the owner's "Allow browsing files" (`browse_files`). See "Code browsing contract".
+10. **Markdown.** JS-enhanced rendering over escaped source; rendered HTML is bounded by the source's length (`markdownHtmlPerSource`, `markdownHtmlSlack`), in the worker and again in the page. The CLI renderer drops a rejected image with its alt text, where the preview keeps the alt text.
+11. **Cross-language single sources.** The share-preview limits (`web/design/preview-policy.json`), and the routes, query parameters, entry, worker and security-script names, feedback and quote limits, live reconnect delay and icon registry (`web/design/share-contract.json`, `web/design/icons.json`) are each written once and generated for Go and TypeScript. File types and their icons are one Go table (`internal/content/browse_view.go`), carried to the browser in the page's HTML and the tree JSON. `web/design/*.json` changes are made there, never in a generated file.
+12. **Where code lives.** `internal/content` owns routes and every URL it emits (view URLs are built there from `internal/sharing`'s path rules); `internal/sharing` supplies content facts and bounded reads and knows no route. Handlers build page data and `pages` render it.
+13. **Browser gates** run with `npm run test:browser` after `npm run build`; the Go tests that drive a browser run only with `REDROP_BROWSER_TESTS=1`, which that script sets. `scripts/e2e-upgrade.sh` checks upgrade and rollback against a worker registered by an earlier release.
 
-After PR 7's security-core review, the guard (`boot.ts` and `guard.ts`)
-is built as its own chunk and is the encrypted entry's first import, so no
-shared chunk (the panel's) evaluates before it; `check-security.mjs`
-enforces the order instead of relying on those chunks being inert. The
-encrypted viewer page also renders a "could not be opened" text that the
-entry removes when it runs: a failed entry or chunk no longer leaves a
-blank page. That path cannot strip a key-like fragment typed on the
-content origin, because no script runs there and the strict profile has
-no inline script.
+## Original proposal
 
-PRs 5 and 6 add the code browser described in DESIGN.md "Code browser":
-gated `/__redrop/browse/` and `/__redrop/source/` routes, the `browse`
-entry, and the `highlight` and `markdown` dedicated module workers, which
-the share manifest (now format version 2) names in a `workers` map. The
-preview limits moved to `web/design/preview-policy.json`, which generates
-both the Go policy and `PREVIEW_LIMITS`. Choices made while building it,
-each the safest reading of this document:
-
-- `worker-src` lists each worker and its static imports, not only the
-  worker URL: browsers fetch a module worker's static graph with the page's
-  policy as worker requests (verified in Chromium). The worker's own
-  response policy lists every chunk it may import, so its lazy grammar
-  chunks load under it. The code profile also allows the `markdown` worker.
-- `connect-src` names the two reserved preview prefixes
-  (`/__redrop/browse/`, `/__redrop/source/`) rather than one URL per file,
-  plus feedback when enabled. Both are typed same-origin endpoints.
-- Folder expansion uses the browse route's JSON form
-  (`?redrop-format=tree`) instead of a third route. It is gated like the
-  page and never counts.
-- A worker is started per job and terminated when the job ends, so no
-  worker outlives its deadline and no grammar cache is kept between jobs.
-- "A deterministic case-insensitive `.md` match" for READMEs means a name
-  equal to `readme.md` ignoring ASCII case, bytewise first.
-- The info panel (with feedback, filed against the artifact path the view
-  shows) appears on browse pages as it does on file pages.
-- The file page of a single text file also links "Browse files" (its
-  file's code view) when `BrowseOpen` allows, beside Open raw and Download.
-  Media, PDF and other binary file pages do not: the code view would only
-  say the file is not text.
-- The CLI renderer drops a rejected image with its alt text, where the
-  preview keeps the alt text; the Go corpus test checks every other shared
-  expectation and leaves the CLI output unchanged.
-- After the phase 5+6 security review, the owner decided that file names
-  are browsable by default only where they were listed already: a site
-  (a bundle with an entry page) needs "Allow browsing files" (`browse_files`).
-  See "Code browsing contract" below.
-- The same review bounded rendered Markdown HTML by the source's length
-  (`markdownHtmlPerSource` and `markdownHtmlSlack` in the preview policy),
-  in the worker and again in the page, instead of 32 times the source cap.
-
-The browser gate covers worker cancellation and timeouts through blocked
-worker and chunk requests; the deadline and termination themselves are
-unit-tested with a manual clock, since a real lexer cannot be made to
-overrun deterministically.
-
-PRs 5 and 6 landed after PR 4 and PR 7, so the code browser uses PR 4's
-shared layout and partials (`document-start`, `version-notice`,
-`breadcrumbs`, `brand-footer`) and a strict profile of its own
-(`browsePolicy` in `internal/content/csp.go`): the browse entry's exact
-scripts and one stylesheet (`web/share/styles/pages/browse.css`: card,
-panel and browser rules; breadcrumbs moved to the card rules, which
-listings share), `worker-src` naming exactly the two workers and their
-static imports, `connect-src` naming the browse and source prefixes plus
-feedback when enabled, and no `'unsafe-inline'`, hash or nonce. Neither
-the highlighter's token spans nor DOMPurify's output needs inline styles:
-the sanitizer forbids `style` attributes and the page builds spans with
-classes only. The manifest is format version 2 with all six entries and
-the `workers` map; the encrypted entry's guard-first chunk rule and
-`check-security.mjs` are unchanged.
+Everything below is the proposal this programme started from, with a few lines corrected where shipped behaviour contradicts it (marked "Shipped:"). It keeps the options considered and the reasoning. Phases 1 to 7 and the code browser exist as described in the status table; the phase 8 text is still a plan.
 
 ## Decision
 
@@ -174,7 +49,7 @@ Make code browsing a first-class, explicit view of uploaded files, not a rewrite
 
 ### Grounding
 
-Read against `origin/main` at `d266df2` and `feat/media-player` at `eb543c5`, the branch for draft PR #51.
+This table is the starting point, not today's code: every row's consequence was acted on in the phases above. Read against `origin/main` at `d266df2` and `feat/media-player` at `eb543c5`, the branch for draft PR #51.
 
 | Existing implementation | Consequence |
 | --- | --- |
@@ -197,6 +72,8 @@ The governing contract is [DESIGN.md](../DESIGN.md), especially Principles, View
 A smaller runtime is not a security boundary. The artifact frame can already read and change its same-origin parent. The panel remains a convenience, never an authenticity or security indicator.
 
 ## Contracts that do not change
+
+These are hard rules for every phase and still in force.
 
 1. An artifact is exactly the uploaded bytes. Do not inject scripts, patch its history, attach new artifact-DOM listeners, or rewrite links. Code and Markdown previews live only in redrop-owned documents. Raw files and downloads remain byte-for-byte identical.
 2. Retain per-artifact origins under `usercontent.example`, separate from the app at `redrop.example.com`. No new domain, cross-origin credential bridge, parent-domain cookie, or content-origin dashboard session. Keep host-only grants, HttpOnly access cookies, no CORS, and existing owner-preview cookie behaviour. Theme storage is origin-local, not cross-domain synchronization.
@@ -222,8 +99,7 @@ Generate browser CSS custom properties and a typed email token module. Express e
 
 Shared UI inputs live in `web/shared/ui/`: scoped CSS recipes, a small static icon-path registry, and plain data helpers. Start with buttons, fields, focus treatment, metadata rows, copy status, and file-type labels. React wrappers and Go partials implement their own semantic markup over those recipes. Email layout stays email-specific. Sharing an interactive Radix popover with a Go native popover would create more machinery than it removes.
 
-Share-page-only rules live in `web/share/styles/page.css` and
-`web/share/styles/viewer.css`; only cross-consumer recipes remain in
+Share-page-only rules live under `web/share/styles/` (shipped: `card.css`, `panel.css`, `frame.css`, `media.css` and `browse.css`, composed into one stylesheet per page kind by `styles/pages/`); only cross-consumer recipes remain in
 `web/shared/ui/recipes.css`. Token validation derives names from the data,
 checks theme role parity, and keeps contrast pairings as code policy. Usage
 tests reject undefined `var(--rd-*)` references across CSS, dashboard sources,
@@ -236,7 +112,7 @@ Readable source CSS replaces hand-minification. The build minifies output. Do no
 
 ### Typed modules
 
-Proposed source layout, with narrow imports enforced by oxlint and an import-graph check:
+Proposed source layout, with narrow imports enforced by oxlint and an import-graph check. Shipped: the `entries/` directory also holds `page.ts` and `gate.ts`, the preview modules and the code browser sit in `code/`, `browse/` and `markdown/`, and ARCHITECTURE.md holds the current module map.
 
 ```text
 web/share/
@@ -272,11 +148,11 @@ Add a separate Vite share build config under `web/`, using explicit entries and 
 
 The build emits a manifest containing entry dependencies, CSS, and dedicated worker filenames. Go validates it at initialization and derives page asset tags and CSP allowlists from the same manifest. Fingerprinted JS/CSS is served only by exact manifest lookup below `/__redrop/assets/`; no disk traversal, artifact lookup, fallback, or redirect. Missing production assets fail startup clearly. Generated dist is ignored except for an embed placeholder; distributable Go builds require `npm run build` first, as the dashboard already does. Unit fixtures must explicitly supply a valid test manifest.
 
-Keep legacy e2e filenames and responses during the plaintext migration. They are not aliases redirecting into new chunks. The e2e worker's stable registration URL, gate check, scope, and no-cache behaviour survive the eventual rebuild.
+Keep legacy e2e filenames and responses during the plaintext migration. They are not aliases redirecting into new chunks. The e2e worker's stable registration URL, gate check, scope, and no-cache behaviour survive the eventual rebuild. Shipped: phase 7 retired the legacy `e2e.js` and `viewer.js`; the worker, intake and helper are now built from `security-core` and served at their unchanged URLs.
 
 CSP profiles are explicit: neutral page, gate, file/media, code browser, plain frame, encrypted frame, intake/helper, and worker. Start at `default-src 'none'`; add only each profile's exact manifest script and stylesheet URLs and required endpoints. Enumerate lazy chunks too. Do not broaden to `script-src 'self'`, a prefix wildcard, `unsafe-inline`, `unsafe-eval`, `strict-dynamic`, CDN hosts, or `blob:` workers. Module script requests and worker imports must pass actual browser CSP tests, not just a string assertion.
 
-Externalize the gate's hash-pinned fragment script into a tiny exact-path asset only in the CSP phase, with form-fragment regression coverage. Move inline page CSS to generated external CSS and remove `style-src 'unsafe-inline'`. The #51 player currently writes numeric CSSOM properties for sizing/progress; test this under the tightened policy and move to native progress/SVG attributes if required. Do not weaken CSP to accommodate a styling helper.
+Externalize the gate's hash-pinned fragment script into a tiny exact-path asset only in the CSP phase, with form-fragment regression coverage (shipped in phase 4 as the `gate` entry). Move inline page CSS to generated external CSS and remove `style-src 'unsafe-inline'`. The #51 player currently writes numeric CSSOM properties for sizing/progress; test this under the tightened policy and move to native progress/SVG attributes if required. Do not weaken CSP to accommodate a styling helper.
 
 Retain profile-specific `frame-src`, `frame-ancestors`, `form-action`, `base-uri`, Permissions Policy, referrer, robots, cache, and MIME protections. Feedback and live endpoints enter `connect-src` only when enabled. The code profile alone permits its exact dedicated highlighter worker URL through `worker-src`; its worker response gets an explicit restrictive CSP and manifest-listed grammar script imports, with no arbitrary network connections. This worker is not the decrypting service worker.
 
@@ -363,7 +239,7 @@ CI uses `npm ci`, token generation/drift checks, typecheck, lint, unit/browser t
 
 ## Migration PRs
 
-Dependencies: 1 → 2 → 3 → 4 → 5. The later PRs follow below. Each PR updates relevant DESIGN/ARCHITECTURE sections when its behaviour actually ships; this proposal alone does not change the product contract. The maintainer of `internal/content` owns integration and rollback; security-core changes require a dedicated independent security reviewer before merge.
+Dependencies: 1 → 2 → 3 → 4 → 5. The later PRs follow below. Shipped: phases 5 and 6 landed after 4 and 7, merged onto 4's strict profiles, as one change. Each PR updates relevant DESIGN/ARCHITECTURE sections when its behaviour actually ships; this proposal alone does not change the product contract. The maintainer of `internal/content` owns integration and rollback; security-core changes require a dedicated independent security reviewer before merge.
 
 ### First delivery
 
@@ -389,7 +265,7 @@ Every rollback uses the previous tested image by immutable digest through the ex
 
 ### PR #51
 
-Recommend landing #51 first after its own required checks and browser verification, then extracting it in PR 3. It is a bounded single-file improvement with native controls, no new libraries, and regression tests. Rebuilding it in React would discard useful work without helping code sharing. Preserve its fit/actual/theater modes, image pan/zoom, keyboard exclusions, metadata, fullscreen/PiP, buffered ranges, and failure messages. Split shortcuts/state/DOM control creation under `media/`, use shared icon data/tokens, and remove native controls only after replacement controls mount successfully.
+Shipped: the owner chose to migrate #51's player into the new structure inside this programme, with no separate merge first. The original recommendation follows. Recommend landing #51 first after its own required checks and browser verification, then extracting it in PR 3. It is a bounded single-file improvement with native controls, no new libraries, and regression tests. Rebuilding it in React would discard useful work without helping code sharing. Preserve its fit/actual/theater modes, image pan/zoom, keyboard exclusions, metadata, fullscreen/PiP, buffered ranges, and failure messages. Split shortcuts/state/DOM control creation under `media/`, use shared icon data/tokens, and remove native controls only after replacement controls mount successfully.
 
 This is sequencing advice, not approval to merge the draft. If #51 is still unmerged when PR 3 starts, move the tested behaviour directly into the typed media module in that PR rather than requiring a temporary main-branch IIFE expansion. Keep approximate frame stepping and current e2e media/range limitations explicit. Encrypted player parity belongs after PR 7, not in its crypto migration.
 

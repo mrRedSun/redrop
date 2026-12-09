@@ -7,43 +7,31 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
 // profileFixture adds, beside reservedRouteFixture's framed page
 // ("active"), a gated link, a text file page with and without feedback, and
 // a bundle without an entry, which lists its folders, and an end-to-end
-// encrypted bundle.
-func profileFixture(t *testing.T) *Handler {
+// encrypted bundle. It returns the handler and each artifact's slug by name.
+func profileFixture(t *testing.T) (*Handler, map[string]string) {
 	t.Helper()
-	h, db, _ := reservedRouteFixture(t)
-	var blob string
-	var size int64
-	if err := db.DB.QueryRow(`SELECT blob, size FROM files WHERE artifact_id = 'active'`).Scan(&blob, &size); err != nil {
-		t.Fatal(err)
+	f := newFixture(t, uitest.Assets(t))
+	text := map[string]string{"notes.txt": "plain notes"}
+	slugs := map[string]string{}
+	for name, p := range map[string]publication{
+		"active": {Kind: "html", Entry: "index.html", Files: map[string]string{"index.html": routeTestContent}},
+		"gated":  {NewArtifact: store.NewArtifact{MaxViews: 5}, Kind: "html", Entry: "index.html", Files: map[string]string{"index.html": routeTestContent}},
+		"text":   {Kind: "file", Entry: "notes.txt", Files: text},
+		"talk":   {NewArtifact: store.NewArtifact{Feedback: true}, Kind: "file", Entry: "notes.txt", Files: text},
+		"tree":   {Files: map[string]string{"docs/guide/a.txt": "a"}},
+		"sealed": {NewArtifact: store.NewArtifact{E2E: true, E2EKeyCheck: "fixture-key-check"}, Entry: "index.html", Files: map[string]string{}},
+	} {
+		slugs[name] = f.publish(p).Slug
 	}
-	add := func(id, slug, kind, path, contentType, extra string) {
-		mustExec(t, db, `INSERT INTO artifacts (id, slug, user_id, current_version, created_at, updated_at, last_version) VALUES (?, ?, 'owner', 1, 1, 1, 1)`, id, slug)
-		mustExec(t, db, `INSERT INTO versions (artifact_id, number, kind, size, files, entry, created_at) VALUES (?, 1, ?, ?, 1, ?, 1)`, id, kind, size, map[bool]string{true: path, false: ""}[kind == "file"])
-		mustExec(t, db, `INSERT INTO files (artifact_id, version, path, blob, size, content_type) VALUES (?, 1, ?, ?, ?, ?)`, id, path, blob, size, contentType)
-		if extra != "" {
-			mustExec(t, db, `UPDATE artifacts SET `+extra+` WHERE id = ?`, id)
-		}
-	}
-	add("gated", strings.Repeat("g", 26), "html", "index.html", "text/html", "max_views = 5")
-	add("text", strings.Repeat("t", 26), "file", "notes.txt", "text/plain; charset=utf-8", "")
-	add("talk", strings.Repeat("k", 26), "file", "notes.txt", "text/plain; charset=utf-8", "feedback = 1")
-	add("tree", strings.Repeat("r", 26), "bundle", "docs/guide/a.txt", "text/plain; charset=utf-8", "")
-	add("sealed", strings.Repeat("e", 26), "bundle", "index.html", "application/octet-stream", "e2e = 1, e2e_key_check = 'fixture-key-check'")
-	mustExec(t, db, `UPDATE versions SET e2e = 1 WHERE artifact_id = 'sealed'`)
-	return h
-}
-
-func mustExec(t *testing.T, db *store.Store, query string, args ...any) {
-	t.Helper()
-	if _, err := db.DB.Exec(query, args...); err != nil {
-		t.Fatal(err)
-	}
+	return f.h, slugs
 }
 
 // page requests target on host as a browser would: a top-level navigation,
@@ -65,16 +53,17 @@ func page(h http.Handler, host, target string, document bool) *httptest.Response
 // fixture build (uitest). The browser gate checks the same profiles against
 // the real build.
 func TestPageProfiles(t *testing.T) {
-	h := profileFixture(t)
+	h, slugs := profileFixture(t)
 	const (
 		app   = "https://redrop.example.com"
 		apex  = "https://usercontent.example"
 		embed = "frame-ancestors 'self' " + app
 		tail  = "form-action 'none'; base-uri 'none'; "
 	)
-	origin := func(c byte) string { return "https://" + strings.Repeat(string(c), 26) + ".usercontent.example" }
+	host := func(name string) string { return slugs[name] + ".usercontent.example" }
+	origin := func(name string) string { return "https://" + host(name) }
 	asset := func(o, name string) string { return o + "/__redrop/assets/" + name }
-	a, g, x, k, r, e := origin('a'), origin('g'), origin('t'), origin('k'), origin('r'), origin('e')
+	a, g, x, k, r, e := origin("active"), origin("gated"), origin("text"), origin("talk"), origin("tree"), origin("sealed")
 	fileScripts := func(o string) string {
 		return asset(o, "file-12345678.js") + " " + asset(o, "media-12345678.js") + " " + asset(o, "panel-12345678.js")
 	}
@@ -99,23 +88,23 @@ func TestPageProfiles(t *testing.T) {
 			"default-src 'none'; style-src " + asset("https://*.usercontent.example", "card-12345678.css") + "; img-src 'self'; " + tail + embed},
 		{"miss on a malformed host", "a.not-a-slug.usercontent.example", "/", true, 404,
 			"default-src 'none'; style-src " + asset("https://*.usercontent.example", "card-12345678.css") + "; img-src 'self'; " + tail + embed},
-		{"gate", strings.Repeat("g", 26) + ".usercontent.example", "/", true, 200,
+		{"gate", host("gated"), "/", true, 200,
 			"default-src 'none'; script-src " + asset(g, "gate-12345678.js") + "; style-src " + asset(g, "card-12345678.css") + "; img-src 'self'; form-action 'self'; base-uri 'none'; " + embed},
-		{"file page", strings.Repeat("t", 26) + ".usercontent.example", "/", true, 200,
+		{"file page", host("text"), "/", true, 200,
 			"default-src 'none'; script-src " + fileScripts(x) + "; style-src " + asset(x, "file-12345678.css") + "; img-src 'self'; media-src 'self'; frame-src 'self'; " + tail + embed},
-		{"file page with feedback", strings.Repeat("k", 26) + ".usercontent.example", "/", true, 200,
+		{"file page with feedback", host("talk"), "/", true, 200,
 			"default-src 'none'; script-src " + fileScripts(k) + "; style-src " + asset(k, "file-12345678.css") + "; img-src 'self'; media-src 'self'; frame-src 'self'; connect-src " + k + "/__redrop/feedback; " + tail + embed},
-		{"plain frame", strings.Repeat("a", 26) + ".usercontent.example", "/", true, 200,
+		{"plain frame", host("active"), "/", true, 200,
 			"default-src 'none'; script-src " + asset(a, "frame-12345678.js") + " " + asset(a, "panel-12345678.js") + "; style-src " + asset(a, "frame-12345678.css") + "; img-src 'self'; frame-src 'self' https:; " + tail + "frame-ancestors 'none'"},
-		{"encrypted frame", strings.Repeat("e", 26) + ".usercontent.example", "/", true, 200,
-			"default-src 'none'; script-src " + asset(e, "encrypted-12345678.js") + " " + asset(e, "panel-12345678.js") + "; style-src " + asset(e, "frame-12345678.css") + "; img-src 'self'; frame-src 'self' https:; connect-src " + e + "/__redrop/v/; worker-src " + e + "/__redrop/e2e-sw.js; " + tail + "frame-ancestors 'none'"},
-		{"listing", strings.Repeat("r", 26) + ".usercontent.example", "/docs/", false, 200,
+		{"encrypted frame", host("sealed"), "/", true, 200,
+			"default-src 'none'; script-src " + asset(e, "encrypted-12345678.js") + " " + asset(e, "guard-12345678.js") + " " + asset(e, "panel-12345678.js") + "; style-src " + asset(e, "frame-12345678.css") + "; img-src 'self'; frame-src 'self' https:; connect-src " + e + "/__redrop/v/; worker-src " + e + "/__redrop/e2e-sw.js; " + tail + "frame-ancestors 'none'"},
+		{"listing", host("tree"), "/docs/", false, 200,
 			"default-src 'none'; style-src " + asset(r, "card-12345678.css") + "; img-src 'self'; " + tail + embed},
-		{"code browser folder", strings.Repeat("r", 26) + ".usercontent.example", "/__redrop/browse/docs/", true, 200,
+		{"code browser folder", host("tree"), "/__redrop/browse/docs/", true, 200,
 			"default-src 'none'; script-src " + browseScripts(r) + "; style-src " + asset(r, "browse-12345678.css") + "; img-src 'self'; worker-src " + browseWorkers(r) + "; connect-src " + r + "/__redrop/browse/ " + r + "/__redrop/source/; " + tail + embed},
-		{"code browser file", strings.Repeat("r", 26) + ".usercontent.example", "/__redrop/browse/docs/guide/a.txt", true, 200,
+		{"code browser file", host("tree"), "/__redrop/browse/docs/guide/a.txt", true, 200,
 			"default-src 'none'; script-src " + browseScripts(r) + "; style-src " + asset(r, "browse-12345678.css") + "; img-src 'self'; worker-src " + browseWorkers(r) + "; connect-src " + r + "/__redrop/browse/ " + r + "/__redrop/source/; " + tail + embed},
-		{"code browser with feedback", strings.Repeat("k", 26) + ".usercontent.example", "/__redrop/browse/notes.txt", true, 200,
+		{"code browser with feedback", host("talk"), "/__redrop/browse/notes.txt", true, 200,
 			"default-src 'none'; script-src " + browseScripts(k) + "; style-src " + asset(k, "browse-12345678.css") + "; img-src 'self'; worker-src " + browseWorkers(k) + "; connect-src " + k + "/__redrop/browse/ " + k + "/__redrop/source/ " + k + "/__redrop/feedback; " + tail + embed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,6 +117,35 @@ func TestPageProfiles(t *testing.T) {
 			}
 			assertPageMatchesPolicy(t, w.Body.String(), tc.want)
 		})
+	}
+}
+
+// The key intake page on the app origin, and its helper on an artifact's.
+func TestIntakePolicies(t *testing.T) {
+	cfg, assets := testConfig(t.TempDir()), uitest.Assets(t)
+	i, err := NewIntake(cfg, assets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const slug = "amber-unsafe-quilt-river"
+	self := "https://" + slug + ".usercontent.example"
+	card := assets.Entry(ui.PageEntry).CSS[0]
+	for name, want := range map[string]string{
+		"intake": "default-src 'none'; script-src https://redrop.example.com/e2e/intake.js; style-src https://redrop.example.com/e2e/intake.css; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+		"helper": "default-src 'none'; script-src " + self + "/__redrop/e2e-intake.js; style-src " + self + card + "; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "https://redrop.example.com/e/"+slug, nil)
+		r.SetPathValue("slug", slug)
+		if name == "helper" {
+			(&Handler{cfg: cfg, pages: i.pages}).e2eIntakeHelper(w, r, slug)
+		} else {
+			i.Page(w, r)
+		}
+		if got := w.Header().Get("Content-Security-Policy"); got != want {
+			t.Fatalf("%s policy\n got %s\nwant %s", name, got, want)
+		}
+		assertPageMatchesPolicy(t, w.Body.String(), want)
 	}
 }
 

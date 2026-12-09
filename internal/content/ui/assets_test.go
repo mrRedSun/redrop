@@ -3,14 +3,18 @@ package ui_test
 import (
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"net/http/httptest"
+	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 func fixture(t *testing.T) fstest.MapFS {
@@ -229,12 +233,12 @@ func TestSecurityScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{ui.WorkerScript, ui.IntakeScript, ui.HelperScript} {
+	for _, name := range []string{webcontract.SecurityWorkerScript, webcontract.SecurityIntakeScript, webcontract.SecurityHelperScript} {
 		s := a.Security(name)
 		if len(s.Body) == 0 || !strings.HasPrefix(s.ETag, `"`) {
 			t.Fatalf("%s: %+v", name, s)
 		}
-		for _, target := range []string{ui.Prefix + name, ui.Prefix + "../security/" + name, "/__redrop/security/" + name} {
+		for _, target := range []string{webcontract.AssetsPath + name, webcontract.AssetsPath + "../security/" + name, "/__redrop/security/" + name} {
 			if w := httptest.NewRecorder(); a.Serve(w, httptest.NewRequest("GET", target, nil), "") {
 				t.Fatalf("%s served as a share asset", target)
 			}
@@ -297,4 +301,46 @@ func TestWorkerPolicy(t *testing.T) {
 		}
 	}()
 	a.Worker("other")
+}
+
+// TestBuildNames: a build holds exactly the entries, workers and security
+// scripts that the contract names, which the web build and Go both read. It
+// runs on the fixture build, and on the real one when this checkout has built
+// it (npm run build in web/).
+func TestBuildNames(t *testing.T) {
+	check := func(t *testing.T, root fs.FS) {
+		raw, err := fs.ReadFile(root, "manifest.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m struct{ Entries, Workers map[string]string }
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Sorted(maps.Keys(m.Entries)); !slices.Equal(got, slices.Sorted(slices.Values(webcontract.Entries))) {
+			t.Errorf("entries %v, contract %v", got, webcontract.Entries)
+		}
+		if got := slices.Sorted(maps.Keys(m.Workers)); !slices.Equal(got, slices.Sorted(slices.Values(webcontract.Workers))) {
+			t.Errorf("workers %v, contract %v", got, webcontract.Workers)
+		}
+		scripts, err := fs.ReadDir(root, "security")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, s := range scripts {
+			got = append(got, s.Name())
+		}
+		if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(webcontract.SecurityScripts))) {
+			t.Errorf("security scripts %v, contract %v", got, webcontract.SecurityScripts)
+		}
+	}
+	t.Run("fixture", func(t *testing.T) { check(t, uitest.FS()) })
+	t.Run("embedded", func(t *testing.T) {
+		root := os.DirFS("dist") // what go:embed compiles in
+		if _, err := fs.Stat(root, "manifest.json"); err != nil {
+			t.Skip("no share build in this checkout: run npm run build in web/")
+		}
+		check(t, root)
+	})
 }

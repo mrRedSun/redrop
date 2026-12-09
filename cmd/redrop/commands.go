@@ -230,11 +230,7 @@ func printArtifact(a *api.Artifact, extra map[string]string) error {
 	}
 	fmt.Fprintf(w, "feedback:\t%s\n", fb)
 	if a.Kind != api.KindTunnel && !a.E2E {
-		browse := "off (only single files and folders without a start page)"
-		if a.BrowseFiles {
-			browse = "on (viewers can list every file, in every version)"
-		}
-		fmt.Fprintf(w, "browse files:\t%s\n", browse)
+		fmt.Fprintf(w, "browse files:\t%s\n", browseFilesStatus(a))
 	}
 	if a.E2E {
 		e2e := "end-to-end encrypted (the key is the link's #k= part; the server never had it)"
@@ -297,6 +293,18 @@ func (f *viewerFlags) register(cmd *cobra.Command) {
 	fl.BoolVar(&f.noFb, "no-feedback", false, "close comments (the default); existing comments are kept")
 	fl.BoolVar(&f.browse, "browse-files", false, browseFilesHelp)
 	fl.BoolVar(&f.noBrowse, "no-browse-files", false, "keep a site's files unlisted (the default): only paths its pages link to can be found")
+}
+
+// browseFilesStatus describes "Browse files" for a: a single file always has
+// it, so the setting changes nothing there.
+func browseFilesStatus(a *api.Artifact) string {
+	switch {
+	case a.Kind != api.KindBundle:
+		return "always on (a single file's name is not secret; the setting has no effect)"
+	case a.BrowseFiles:
+		return "on (viewers can list every file, in every version)"
+	}
+	return "off (only single files and folders without a start page)"
 }
 
 // browseFilesHelp explains what --browse-files opens, and what is open anyway.
