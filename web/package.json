@@ -15,7 +15,7 @@
     "check:policy": "node scripts/gen-preview-policy.mjs --check",
     "gen:contract": "node scripts/gen-contract.mjs",
     "check:contract-gen": "node scripts/gen-contract.mjs --check",
-    "test:browser": "cd .. && REDROP_THEME_BROWSER=1 REDROP_E2E_BROWSER=1 go test ./internal/content ./internal/app -run '^(TestThemeBrowser|TestViewerBrowser|TestPagesBrowser|TestE2EBrowser|TestBrowseBrowser)$' -count=1 -timeout=20m -v",
+    "test:browser": "cd .. && REDROP_BROWSER_TESTS=1 REDROP_E2E_BROWSER=1 go test ./internal/content ./internal/app -run '^(TestThemeBrowser|TestViewerBrowser|TestPagesBrowser|TestE2EBrowser|TestBrowseBrowser)$' -count=1 -timeout=20m -v",
     "test:browser:e2e": "cd .. && REDROP_E2E_BROWSER=1 go test ./internal/app -run '^TestE2EBrowser$' -count=1 -timeout=10m -v",
     "lint": "oxlint && node scripts/check-characters.mjs && npm run check:css",
     "check:css": "prettier --check \"share/styles/**/*.css\" \"shared/ui/*.css\"",
