@@ -3,8 +3,8 @@
 The media player runs only on redrop's own single-file page. Raw files,
 downloads, HTML artifacts and artifact frames keep their original bytes.
 The player is typed code under `web/share/media/` (pure state and
-shortcuts, control creation over the shared icon data in
-`web/shared/ui/icons.ts`, sizing, image pan/zoom and audio/video wiring).
+shortcuts, control creation over the shared icon registry
+generated from `web/design/icons.json` into `web/shared/ui/icons.gen.ts`, sizing, image pan/zoom and audio/video wiring).
 The file page's share build entry loads it as a lazy chunk only when the
 page has a media preview, under a CSP that lists exactly the entry's
 manifest files. Its styles (`web/share/styles/media.css`) are part of the

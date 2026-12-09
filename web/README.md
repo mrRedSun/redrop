@@ -25,7 +25,7 @@ npm run build
 npm run test:browser   # Playwright gates; see docs/ARCHITECTURE.md
 ```
 
-`npm test` runs deterministic Schema, API failure, form-mapping, redirect, redaction, and atom tests with Node's test runner. It does not require a running server.
+`npm test` runs the generator tests (design tokens, preview policy) and then `scripts/run.mjs test`: the dashboard's deterministic Schema, API failure, form-mapping, redirect, redaction and atom tests, and the share build's suites (the share modules, the viewer, `security-core` and the e2e report, the preview modules, and the code browser) with Node's test runner. It does not require a running server.
 
 For the live Schema contract check, use disposable development state initialized by `scripts/e2e.sh`:
 
