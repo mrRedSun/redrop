@@ -1,0 +1,9 @@
+{{/* The encrypted code browser (e2e_browse.go). The server knows no names:
+the page's script decrypts the version and builds the listing and file
+views inside main. Without it the page only explains. */}}
+{{- template "document-start" .}}{{with .Data}}{{template "version-notice" .Notice}}<main class="card wide rd-browse" id="rd-e2e-browse" data-browse data-page="/" data-e2e data-src="{{.VersionBase}}" data-artifact="{{.E2E.Artifact}}" data-version="{{.E2E.Version}}" data-current="{{.E2E.Current}}" data-key-check="{{.E2E.KeyCheck}}"{{if .E2E.BrowseFiles}} data-browse-files{{end}}{{if .Pin}} data-pin{{end}}{{with .Highlight}} data-highlight-worker="{{.}}"{{end}}{{with .Markdown}} data-markdown-worker="{{.}}"{{end}}>
+<p id="rd-e2e-msg" class="rd-e2e-note" role="alert" hidden></p>
+<p id="rd-e2e-boot" class="rd-e2e-note rd-e2e-boot" role="alert">These encrypted files could not be opened because part of the page did not load. Reload to try again.</p>
+<noscript><p class="rd-e2e-note" role="alert">These files are end-to-end encrypted. Listing and showing them needs JavaScript, which is off in this browser.</p></noscript>
+{{template "brand-footer"}}</main>
+{{end}}{{template "document-end"}}

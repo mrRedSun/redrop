@@ -201,7 +201,7 @@ export function installWorker(scope: WorkerScope): void {
     if (r.redirect) return Response.redirect(new URL(versionURL(n, encodePath(r.redirect)) + url.search, url).href, 301)
     if (!r.file) {
       throw new HttpProblem(404, r.listing
-        ? 'This folder has no start page. File listings are not available for end-to-end encrypted links.'
+        ? 'This folder has no start page. Use Browse files to list its files.'
         : 'Not found')
     }
     const f = r.file

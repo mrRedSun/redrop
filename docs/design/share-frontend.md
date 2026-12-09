@@ -15,7 +15,7 @@ The programme ships as one branch, `feat/media-player` (draft PR #51), phase by 
 | 5 | Plaintext code browser: browse and source routes, `browse` entry, highlight worker | shipped with 6 | `8c45295` |
 | 6 | Markdown and README preview, Markdown worker | shipped with 5 | `b959740` |
 | 7 | Typed `security-core`, `encrypted` entry, classic security scripts | shipped | `4136ac0` |
-| 8 | Encrypted code browsing | in progress, separate worktree | none yet |
+| 8 | Encrypted code browsing | done | `5a84898` |
 
 Review follow-ups (code quality rounds on phases 1 to 7 and the code browser) land after these commits: they change no product contract.
 
@@ -25,7 +25,7 @@ These hold today. Each came out of building a phase; the proposal below is silen
 
 1. **Rendering.** Go `html/template` renders every page, with typed view models and shared partials; small typed TypeScript enhancements are built in `web/`. No React, dashboard router, API client or Effect runtime on share pages. The artifact is exactly the uploaded bytes (see "Contracts that do not change").
 2. **Tokens and CSS.** `web/design/tokens.json` generates the browser CSS variables and the email tokens. Share CSS is built per page kind (`card`, `file`, `viewer`, `browse`) from `web/share/styles/`. No `<style>`, `style` attribute, `'unsafe-inline'`, hash or nonce on any page or policy. No lazy chunk carries CSS, and stylesheets are scanned for remote, protocol-relative and imported references.
-3. **Share build.** Manifest format version 2: six entries (`page`, `gate`, `frame`, `file`, `encrypted`, `browse`) and a `workers` map (`highlight`, `markdown`). Go validates it at startup and derives tags and CSP sources from it; files are served only by exact manifest lookup under `/__redrop/assets/`. A missing build fails startup. The three security scripts are classic scripts in `dist/security/`, outside the manifest, at stable URLs.
+3. **Share build.** Manifest format version 2: seven entries (`page`, `gate`, `frame`, `file`, `encrypted`, `browse`, `encrypted-browse`) and a `workers` map (`highlight`, `markdown`). Go validates it at startup and derives tags and CSP sources from it; files are served only by exact manifest lookup under `/__redrop/assets/`. A missing build fails startup. The three security scripts are classic scripts in `dist/security/`, outside the manifest, at stable URLs.
 4. **Gate.** The gate's fragment script is its own entry, run as a classic script right after the form: a module would run after parsing and a quick submit could beat it. The build check keeps it free of module syntax.
 5. **Misses.** A miss on an artifact host lists the card stylesheet's exact path on `<scheme>://*.<content domain>`, so every miss is byte-identical on every host. A `/__redrop/` path that no exact route answers is the uniform miss on the apex too. The service-worker ban compares header values case-insensitively.
 6. **Key intake.** The app origin serves the card stylesheet's bytes at `/e2e/intake.css`; assets are same-origin only. The intake hides its Open button through a wrapping paragraph that its script reveals.
@@ -37,9 +37,41 @@ These hold today. Each came out of building a phase; the proposal below is silen
 12. **Where code lives.** `internal/content` owns routes and every URL it emits (view URLs are built there from `internal/sharing`'s path rules); `internal/sharing` supplies content facts and bounded reads and knows no route. Handlers build page data and `pages` render it.
 13. **Browser gates** run with `npm run test:browser` after `npm run build`; the Go tests that drive a browser run only with `REDROP_BROWSER_TESTS=1`, which that script sets. `scripts/e2e-upgrade.sh` checks upgrade and rollback against a worker registered by an earlier release.
 
+## Encrypted code browsing
+
+Phase 8 adds the encrypted code browser described in DESIGN.md "Encrypted
+code browser": one page, `/__redrop/browse/?redrop-e2e=1`, with every path
+in the fragment, the `encrypted-browse` entry (guard chunk first), and two
+security-core modules: `snapshot.ts`, which holds the key and releases only
+authenticated bytes fetched by opaque object name, and `browser.ts`, the
+bootstrap. The viewer's address refusals moved to `admit.ts` so both pages
+refuse the same addresses. The UI side (`web/share/e2e-browse/`) builds
+browse.html's markup in the page and mounts the plaintext browse, code and
+Markdown modules over a local adapter that answers their typed endpoints
+from the snapshot. Choices made, each the safest reading of this document:
+
+- Gating: the owner's rule needs the manifest's start page, which only the
+  page can read, so the page applies it (`e2e-browse/rule.ts`), and
+  `browse_files` is now accepted for encrypted artifacts as a server-visible
+  flag. It reveals no name; the rule is presentation, not secrecy, since a
+  key holder can decrypt the manifest anyway.
+- The browse page takes only a key stored by an earlier visit of the full
+  link; the intake keeps opening the viewer. Its guard is armed before the
+  key is read.
+- Every view after the first re-authenticates the manifest through the
+  gates, so in-page navigation stops when access ends, like plaintext page
+  loads.
+- No info panel or feedback on the encrypted browser (feedback would carry
+  a plaintext path), and rendered Markdown shows no images (their requests
+  would carry paths); local Markdown links become fragment routes.
+- Address changes use the guard's `replace`, so in-page navigation adds no
+  history entries: Back leaves the page rather than walking its views.
+- Type labels show the content type the CLI recorded rather than repeating
+  Go's extension table in TypeScript, and sizes are exact byte counts.
+
 ## Original proposal
 
-Everything below is the proposal this programme started from, with a few lines corrected where shipped behaviour contradicts it (marked "Shipped:"). It keeps the options considered and the reasoning. Phases 1 to 7 and the code browser exist as described in the status table; the phase 8 text is still a plan.
+Everything below is the proposal this programme started from, with a few lines corrected where shipped behaviour contradicts it (marked "Shipped:"). All eight phases exist as described above; this proposal keeps the reasoning and original acceptance criteria.
 
 ## Decision
 
@@ -164,7 +196,7 @@ Keep the default file artifact page at `/`. Add an explicit `Browse files` link 
 
 Do not turn `/app.ts`, `/README.md`, or a bundle's `/` into a code page. Frames, subresources, raw API clients, HTML entry points, and CLI-generated Markdown continue to get the uploaded response. Directory listings without an entry may use the new shared listing layout, but their file links still identify raw versus browser destinations explicitly.
 
-File names in an artifact that already lists them are not secret; a site's unlinked files are. The code browser shows every stored name, so it is open by default only for a snapshot that is a single file (`html` or `file`) or a bundle whose `/` is already a directory listing (no entry, or an entry that is not stored), the exact rule `ResolvePath` uses for `/`. A bundle with an entry page stays closed, so its source maps, config backups and `.env` files remain undiscoverable, unless its owner turns on the per-artifact setting "Allow browsing files" (`browse_files` in the database and API, `--browse-files` on `redrop share`, `update` and `set`, a switch in the dashboard's artifact settings; off by default and for every existing artifact). The setting is read per request for the snapshot shown, so toggling it takes effect at once for every version. A closed snapshot answers browse pages, README previews, tree JSON and the source endpoint with the uniform miss, and no viewer panel or listing links "Browse files". End-to-end encrypted artifacts and tunnels refuse the setting.
+File names in an artifact that already lists them are not secret; a site's unlinked files are. The code browser shows every stored name, so it is open by default only for a snapshot that is a single file (`html` or `file`) or a bundle whose `/` is already a directory listing (no entry, or an entry that is not stored), the exact rule `ResolvePath` uses for `/`. A bundle with an entry page stays closed, so its source maps, config backups and `.env` files remain undiscoverable, unless its owner turns on the per-artifact setting "Allow browsing files" (`browse_files` in the database and API, `--browse-files` on `redrop share`, `update` and `set`, a switch in the dashboard's artifact settings; off by default and for every existing artifact). The setting is read per request for the snapshot shown, so toggling it takes effect at once for every version. A closed snapshot answers browse pages, README previews, tree JSON and the source endpoint with the uniform miss, and no viewer panel or listing links "Browse files". Encrypted artifacts use the same setting with a browser-only manifest rule (DESIGN.md "Encrypted code browser"); tunnels refuse it.
 
 The browser route is dispatched after the same artifact access decision as content. Add it deliberately to reserved routing, not the public asset path. Unknown, unavailable, unauthorized-version, and malformed routes retain uniform misses. A top-level browser visit uses the existing counting rule; tree/source fetches do not count or record gate impressions. Document gate redirects preserve the browser destination and line fragment.
 
@@ -259,7 +291,7 @@ Dependencies: 1 → 2 → 3 → 4 → 5. The later PRs follow below. Shipped: ph
 | 7. Isolated e2e TS migration | Move crypto, intake/helper, guard, worker and encrypted bootstrap in a behaviour-preserving PR. Preserve synchronous guard ordering, stable worker URL/scope, ciphertext gates and key-store format. Go vectors, fragment corpus, worker restart/tamper/large-media tests and the full hostile browser probe must pass against built assets. Add no-JS/fail-closed, storage failure and cross-engine guard tests. No code/Markdown feature lands here. | Highest risk: key exposure or persistent worker mismatch. Roll back a matching binary/assets; test existing registered workers against both versions before merge. Keep protocol/database/key-store compatible. **Dedicated security-core review required.** |
 | 8. Encrypted code browsing | After 7, reuse the code/Markdown UI through a local authenticated-manifest/content adapter. Tree, README, source rendering and paths stay in the browser; e2e navigation retains fragment-only paths and the guard. Test that network/logs contain no plaintext paths, filenames, key text or source; test revoked/disabled historical access and tampered objects. | Privacy regression or bypassing authenticated-release rules. Revert encrypted browser activation, retain the existing encrypted frame. **Dedicated security-core review: decrypt adapter, navigation, worker and CSP.** |
 
-For PR 8, copy-line links are navigation hints for recipients who already have the complete encrypted link or stored key, not self-contained decrypting links. Do not synthesize or expose key text on the content origin. Browser-only rendering must honor existing small-object authentication and large-object streaming semantics; no unauthenticated source enters a parser. Encrypted directory browsing is an explicit extension of DESIGN.md's current no-listing limitation, not a claim that it works today.
+For PR 8, copy-line links are navigation hints for recipients who already have the complete encrypted link or stored key, not self-contained decrypting links. Do not synthesize or expose key text on the content origin. Browser-only rendering must honor existing small-object authentication and large-object streaming semantics; no unauthenticated source enters a parser. Encrypted directory browsing is an explicit extension of DESIGN.md's current no-listing limitation, now shipped as phase 8.
 
 Every rollback uses the previous tested image by immutable digest through the existing Docker Compose upgrade/rollback workflow. No migration here needs a database change, blob rewrite, volume deletion, or artifact republishing. Previous code permalinks may stop rendering after rollback; raw downloads remain. Do not add an indefinite dual-frontend feature flag. Keep legacy encrypted assets only through PR 7 and remove them when its rollback/worker compatibility tests pass.
 

@@ -23,6 +23,8 @@ export interface MarkdownViewOptions {
   readonly timers: Timers
   readonly fetch: typeof fetch
   readonly say: (message: string) => void
+  /** Map local links before insertion, for the encrypted browser's fragment routes. */
+  readonly beforeShow?: (fragment: DocumentFragment) => void
 }
 
 export const MARKDOWN_MESSAGES = {
@@ -65,6 +67,7 @@ async function render(options: MarkdownViewOptions, signal: AbortSignal): Promis
       options.say(MARKDOWN_MESSAGES.unavailable)
       return
     }
+    options.beforeShow?.(outcome.fragment)
     showRendered(options.slot.slot, outcome.fragment)
     for (const element of options.replaces) element.hidden = true
   } catch {

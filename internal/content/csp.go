@@ -143,6 +143,23 @@ func browsePolicy(origin string, e ui.Entry, feedback bool, ancestors string) st
 		add("frame-ancestors", ancestors).String()
 }
 
+// encryptedBrowsePolicy is the encrypted code browser's: the encrypted
+// browse entry with its lazy sanitizer chunk, worker-src naming exactly the
+// preview workers and their static imports, and connect-src naming only the
+// version space, where the page fetches ciphertext objects by their opaque
+// names. It has no feedback endpoint (feedback would carry a plaintext
+// path), no frame and no service worker, and it is never framed, like the
+// encrypted viewer: its navigation guard keeps the page's own address.
+func encryptedBrowsePolicy(origin string, e ui.Entry) string {
+	return newCSP().entry(origin, e).
+		add("img-src", srcSelf).
+		add("worker-src", exact(origin, e.Workers)...).
+		add("connect-src", origin+webcontract.VersionsPath).
+		add("form-action", srcNone).
+		add("base-uri", srcNone).
+		add("frame-ancestors", srcNone).String()
+}
+
 // intakePolicy is the policy of the key intake page on the app origin and
 // of its helper on an artifact origin: one exact script and one exact
 // stylesheet, never framed.

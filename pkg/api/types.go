@@ -206,7 +206,7 @@ type CreateArtifactRequest struct {
 	InfoButton  *bool  `json:"info_button,omitempty" description:"Show the info button (and the viewer frame for HTML); omitted uses the server default"`
 	OldVersions bool   `json:"viewer_old_versions,omitempty" description:"Let viewers open older versions from the info panel (default false)"`
 	Feedback    bool   `json:"feedback,omitempty" description:"Let viewers leave comments from the info panel (default false; needs the info button)"`
-	BrowseFiles bool   `json:"browse_files,omitempty" description:"Let viewers browse every file of a bundle that has an entry page (default false). Single files and bundles without an entry page always list their files. Not for end-to-end encrypted artifacts"`
+	BrowseFiles bool   `json:"browse_files,omitempty" description:"Let viewers browse every file of a bundle that has an entry page (default false). Single files and bundles without an entry page always list their files. End-to-end encrypted artifacts apply it in the browser"`
 }
 
 type UpdateArtifactRequest struct {
@@ -220,7 +220,7 @@ type UpdateArtifactRequest struct {
 	InfoButton  *bool   `json:"info_button,omitempty" description:"Show the info button (and the viewer frame for HTML)"`
 	OldVersions *bool   `json:"viewer_old_versions,omitempty" description:"Let viewers open older versions from the info panel"`
 	Feedback    *bool   `json:"feedback,omitempty" description:"Let viewers leave comments from the info panel (needs the info button)"`
-	BrowseFiles *bool   `json:"browse_files,omitempty" description:"Let viewers browse every file of a bundle that has an entry page, in every version, from now on. Single files and bundles without an entry page always list their files. Not for end-to-end encrypted artifacts or tunnels"`
+	BrowseFiles *bool   `json:"browse_files,omitempty" description:"Let viewers browse every file of a bundle that has an entry page, in every version, from now on. Single files and bundles without an entry page always list their files. Not for tunnels; end-to-end encrypted artifacts apply it in the browser"`
 }
 
 type Version struct {

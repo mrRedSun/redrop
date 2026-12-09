@@ -272,9 +272,6 @@ func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settin
 	if err := validateMaxViews(set.MaxViews); err != nil {
 		return Artifact{}, nil, err
 	}
-	if set.BrowseFiles && c.E2E != nil {
-		return Artifact{}, nil, errE2EBrowse
-	}
 	pwHash, err := hashArtifactPassword(set.Password)
 	if err != nil {
 		return Artifact{}, nil, err
@@ -469,9 +466,6 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, p Patch) (
 	}
 	if p.SPA != nil && *p.SPA && a.E2E {
 		return Artifact{}, errE2ESPA
-	}
-	if p.BrowseFiles != nil && *p.BrowseFiles && a.E2E {
-		return Artifact{}, errE2EBrowse
 	}
 	if p.Revoked != nil && !*p.Revoked && a.AdminRevoked {
 		return Artifact{}, apperr.Forbidden("an administrator revoked this artifact; only an administrator can restore it")

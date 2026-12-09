@@ -43,19 +43,21 @@ const total = (files, type) => [...files].filter(f => manifest.assets[f].type ==
 const scripts = files => [...files].filter(f => manifest.assets[f].type !== 'style').reduce((sum, f) => sum + gzip[f], 0)
 const workerFiles = Object.values(manifest.workers)
 
+// The two code browsers, plaintext and encrypted, start the preview workers.
+const BROWSERS = new Set(['browse', 'encrypted-browse'])
 const report = []
 for (const [name, entry] of Object.entries(manifest.entries)) {
   const eager = closure(entry, false)
   const all = closure(entry, true)
   const sizes = { js: total(eager, 'script'), css: total(eager, 'style'), lazy: total(all, 'script') - total(eager, 'script') }
-  // The code browser's lazy chunk is its Markdown sanitizer, under the Markdown budget below.
-  const lazyBudget = name === 'browse' ? BUDGET.markdown : BUDGET.media
+  // A code browser's lazy chunk is its Markdown sanitizer, under the Markdown budget below.
+  const lazyBudget = BROWSERS.has(name) ? BUDGET.markdown : BUDGET.media
   assert.ok(sizes.js <= BUDGET.script, `${name} startup JS ${sizes.js} exceeds ${BUDGET.script} gzip bytes`)
   assert.ok(sizes.css <= BUDGET.style, `${name} CSS ${sizes.css} exceeds ${BUDGET.style} gzip bytes`)
   assert.ok(sizes.lazy <= lazyBudget, `${name} lazy JS ${sizes.lazy} exceeds ${lazyBudget} gzip bytes`)
   report.push(`${name}: JS ${sizes.js}, CSS ${sizes.css}, lazy ${sizes.lazy}`)
-  // Only the code browser starts workers; no page loads a worker as a script.
-  assert.deepEqual(manifest.assets[entry].workers, name === 'browse' ? [manifest.workers.highlight, manifest.workers.markdown] : [], `${name} workers`)
+  // Only the code browsers start workers; no page loads a worker as a script.
+  assert.deepEqual(manifest.assets[entry].workers, BROWSERS.has(name) ? [manifest.workers.highlight, manifest.workers.markdown] : [], `${name} workers`)
   for (const worker of workerFiles) assert.equal(all.has(worker), false, `${name} loads worker ${worker} as a script`)
 }
 const styles = files => stylesOf(manifest, files)
@@ -90,7 +92,7 @@ const markdownWorker = workerClosure(manifest.workers.markdown, true)
 const sanitizer = lazyFiles(manifest.entries.browse)
 const markdownTotal = scripts(markdownWorker) + scripts(sanitizer)
 assert.ok(markdownTotal <= BUDGET.markdown, `Markdown parser and sanitizer ${markdownTotal} exceed ${BUDGET.markdown} gzip bytes`)
-const pageOnly = new Set(ENTRIES.filter(name => name !== 'browse').flatMap(name => [...closure(manifest.entries[name], true)]))
+const pageOnly = new Set(ENTRIES.filter(name => !BROWSERS.has(name)).flatMap(name => [...closure(manifest.entries[name], true)]))
 for (const worker of workerFiles) {
   for (const file of workerClosure(worker, true)) {
     assert.equal(manifest.assets[file].css.length, 0, `${file} in a worker imports CSS`)

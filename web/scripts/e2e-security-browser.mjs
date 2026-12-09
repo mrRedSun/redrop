@@ -7,7 +7,8 @@
 // printed), the artifact's address and the app origin. Every engine checks
 // the no-JS pages, fail-closed behaviour and storage failure. An engine that
 // opens the page (secure context, service workers, Navigation API) also
-// checks the navigation guard; one that can't must say why and frame nothing.
+// checks the navigation guard and the encrypted code browser (browsing); one
+// that can't must say why and frame nothing.
 // REDROP_BROWSERS selects engines, e.g. "chromium".
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -208,6 +209,105 @@ async function guard(browser, engine) {
   return opened
 }
 
+// Names and text of the fixture's browsed files (internal/app
+// e2e_browser_test.go), which must never leave the browser.
+const PLAINTEXT = ['main.go', 'README', 'browse-src-4419', 'Readme heading 4419', 'two.html']
+const leaks = text => PLAINTEXT.filter(s => text.includes(s)).concat(text.includes(key) ? ['the key'] : [])
+
+// The encrypted code browser, in an engine that opened the page: the panel
+// links it, it lists, renders, opens and selects within the page, and no
+// request (path, query or body), console line or address holds a name, the
+// source or the key. A same-document change it didn't make is refused and
+// drops everything decrypted.
+async function browsing(browser, engine) {
+  const ctx = await context(browser)
+  try {
+    const page = await ctx.newPage()
+    const requests = []
+    const consoleLines = []
+    ctx.on('request', r => { if (requests.length < 500) requests.push(`${r.method()} ${r.url().split('#')[0]} ${r.postData() ?? ''}`) })
+    page.on('console', m => { if (consoleLines.length < 50) consoleLines.push(m.text()) })
+    await follow(page)
+    // The link sits in the closed info panel: shown means not hidden.
+    const offered = await page.locator('#rd-e2e-browse-files').evaluate(p => !p.hidden && p.querySelector('a').getAttribute('href'))
+    check(`[${engine}] browsing: the viewer panel offers Browse files`, offered === '/__redrop/browse/?redrop-e2e=1', String(offered))
+    await page.goto(new URL('/__redrop/browse/?redrop-e2e=1', content).href)
+    await page.locator('.rd-files').waitFor({ timeout: 15000 })
+    const names = await page.locator('.rd-files tbody a').allInnerTexts()
+    check(`[${engine}] browsing: the root lists the decrypted names`, names.join(' ') === 'docs/ src/ README.md index.html', names.join(' '))
+    const heading = page.locator('.rd-readme .rd-markdown h1')
+    await heading.waitFor({ timeout: 10000 }).catch(() => {})
+    check(`[${engine}]   the README renders in the Markdown worker`, (await heading.isVisible()) && /Readme heading 4419/.test(await heading.innerText()))
+    // A rendered local link is a route of this page.
+    const local = await page.locator('.rd-readme .rd-markdown a').first().getAttribute('href')
+    check(`[${engine}]   a rendered local link is a fragment route`, local === '/__redrop/browse/?redrop-e2e=1#/src/main.go', local)
+    await page.locator('.rd-readme .rd-markdown a').first().click()
+    await page.locator('.rd-line').first().waitFor({ timeout: 10000 }).catch(() => {})
+    check(`[${engine}]   following it opens the file in the page`, new URL(page.url()).hash === '#/src/main.go' && (await page.locator('#rd-code').innerText()).includes('browse-src-4419'), page.url())
+    await page.locator('.rd-crumbs a').first().click()
+    await page.locator('.rd-files').waitFor({ timeout: 10000 })
+
+    await page.locator('.rd-files a', { hasText: 'src/' }).click()
+    await page.locator('.rd-files a', { hasText: 'main.go' }).click()
+    await page.locator('.rd-line').first().waitFor({ timeout: 10000 })
+    const source = await page.locator('#rd-code').innerText()
+    check(`[${engine}] browsing: a file opens in the page, its path in the fragment`, source.includes('browse-src-4419') && new URL(page.url()).hash === '#/src/main.go' && new URL(page.url()).pathname === '/__redrop/browse/', page.url())
+    await page.waitForFunction(() => document.querySelector('#rd-code [class^="rd-tok-"]') !== null, null, { timeout: 10000 }).catch(() => {})
+    check(`[${engine}]   highlighting runs in its worker under the page's policy`, await page.locator('#rd-code [class^="rd-tok-"]').count() > 0)
+    await page.locator('a.rd-ln[data-n="3"]').click({ force: true })
+    check(`[${engine}]   a line number selects the line through the guard`, new URL(page.url()).hash === '#/src/main.go#L3' && (await note(page)) === '', page.url())
+    await page.reload()
+    await page.locator('.rd-line[data-selected]').first().waitFor({ timeout: 10000 }).catch(() => {})
+    check(`[${engine}]   a reload keeps the file and the selected line`, (await page.locator('#L3[data-selected]').count()) === 1, page.url())
+
+    // Nothing left the browser: every request names only the page, assets
+    // and opaque ciphertext objects.
+    const plainRequests = requests.filter(r => leaks(r).length > 0)
+    check(`[${engine}] browsing: no request holds a name, source text or the key`, plainRequests.length === 0, plainRequests.join(' | '))
+    const versionSpace = requests.filter(r => r.includes('/__redrop/v/') && !/\/__redrop\/v\/\d+\/(manifest|[a-z2-7]{26}|)(\?|\s|$)/.test(r.split(' ')[1]))
+    check(`[${engine}]   the version space is asked only for opaque objects`, versionSpace.length === 0, versionSpace.join(' | '))
+    const unexpected = requests.filter(r => /\/__redrop\/(browse\/[^?]|source\/|feedback)/.test(r))
+    check(`[${engine}]   and never for a browse path, source or feedback`, unexpected.length === 0, unexpected.join(' | '))
+    check(`[${engine}]   no console line holds one`, consoleLines.every(l => leaks(l).length === 0), consoleLines.filter(l => leaks(l).length).join(' | '))
+
+    // Guard: a same-document change the page didn't make, by another script
+    // or the visitor, is cancelled and drops everything decrypted.
+    const before = page.url()
+    await page.evaluate(() => { history.replaceState(null, '', '#/elsewhere') })
+    await page.waitForFunction(() => /new tab/.test(document.getElementById('rd-e2e-msg').textContent), null, { timeout: 5000 }).catch(() => {})
+    const after = await page.evaluate(() => ({ href: location.href, msg: document.getElementById('rd-e2e-msg').textContent, left: document.querySelectorAll('.rd-e2e-view, .rd-line').length }))
+    check(`[${engine}] browsing: the guard refuses an address it didn't write and asks for a new tab`, /new tab/.test(after.msg) && after.href === before, `${before} -> ${after.href}: ${after.msg}`)
+    check(`[${engine}]   and nothing decrypted stays on the page`, after.left === 0, String(after.left))
+
+    // A fresh load of the same address, then objects the page didn't get as
+    // stored. A changed ciphertext byte (an attacker with the server's
+    // storage) shows that file's integrity failure and nothing of it, while
+    // the authentic manifest still lists. The uniform miss the server gives
+    // once access ends (revoked, expired, older versions closed: see
+    // TestE2EBrowsePage) stops the next in-page step and drops every view.
+    await page.reload()
+    await page.locator('.rd-line').first().waitFor({ timeout: 10000 })
+    await page.route('**/__redrop/v/**', async route => {
+      const res = await route.fetch()
+      const body = await res.body()
+      if (!new URL(route.request().url()).pathname.endsWith('/manifest')) body[body.length - 1] ^= 1
+      await route.fulfill({ response: res, body })
+    })
+    await page.locator('.rd-crumbs a').first().click()
+    const readme = page.locator('.rd-readme')
+    await readme.getByText('failed its integrity check').waitFor({ timeout: 10000 }).catch(() => {})
+    const tampered = await readme.innerText().catch(() => '')
+    check(`[${engine}] browsing: a tampered object shows its integrity failure and nothing of it`, /failed its integrity check/.test(tampered) && !tampered.includes('Readme heading 4419') && (await page.locator('.rd-files').count()) === 1, tampered)
+    await page.unroute('**/__redrop/v/**')
+    await page.route('**/__redrop/v/**', route => route.fulfill({ status: 404, body: '' }))
+    await page.locator('.rd-files a', { hasText: 'src/' }).click()
+    await page.waitForFunction(() => !document.getElementById('rd-e2e-msg').hidden, null, { timeout: 10000 }).catch(() => {})
+    const ended = await page.evaluate(() => ({ msg: document.getElementById('rd-e2e-msg').textContent, left: document.querySelectorAll('.rd-e2e-view').length, text: document.body.innerText, title: document.title }))
+    check(`[${engine}] browsing: access that ended stops in-page navigation and drops every view`, /doesn't exist/.test(ended.msg) && ended.left === 0 && leaks(ended.text + ended.title).length === 0 && !/README\.md|src\//.test(ended.text), `${ended.msg} ${ended.left} ${ended.title}`)
+    await page.unroute('**/__redrop/v/**')
+  } finally { await ctx.close() }
+}
+
 const summary = []
 try {
   for (const engine of (process.env.REDROP_BROWSERS || 'chromium,firefox,webkit').split(',')) {
@@ -219,6 +319,7 @@ try {
       await damagedIntake(browser, engine)
       await storageFailure(browser, engine)
       const opened = await guard(browser, engine)
+      if (opened) await browsing(browser, engine)
       summary.push(`${engine}: ${opened ? 'opened, guard checked' : 'refused to open (fail closed)'}`)
     } finally { await browser.close() }
   }

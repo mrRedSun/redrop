@@ -51,6 +51,30 @@ await test('a complete source renders and replaces the source block', async () =
   } finally { t.page.restore() }
 })
 
+await test('encrypted local links are mapped before the rendering enters the document', async () => {
+  let mapped = false
+  const t = setup({
+    inline: () => '[source](src/main.go)',
+    beforeShow: fragment => {
+      assert.equal(t.slot.hidden, true)
+      assert.equal(t.slot.childNodes.length, 0)
+      assert.equal(t.pre.hidden, false)
+      const link = fragment.querySelector('a')!
+      assert.equal(link.getAttribute('href'), '/__redrop/browse/src/main.go?redrop-version=1')
+      link.setAttribute('href', '/__redrop/browse/?redrop-e2e=1#/src/main.go')
+      mapped = true
+    },
+  })
+  try {
+    mountMarkdownView(t.options)
+    await flush()
+    assert.equal(mapped, true)
+    assert.equal(t.slot.querySelector('a')?.getAttribute('href'), '/__redrop/browse/?redrop-e2e=1#/src/main.go')
+    assert.equal(t.slot.hidden, false)
+    assert.equal(t.pre.hidden, true)
+  } finally { t.page.restore() }
+})
+
 await test('each failure keeps the source with its own message', async () => {
   const tooLarge = setup({ complete: false, size: 512 * 1024 + 1 })
   const offline = setup({ complete: false })

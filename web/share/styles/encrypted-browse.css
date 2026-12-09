@@ -1,0 +1,15 @@
+/* The encrypted code browser's own notes (e2e-browse.html): why nothing is
+   shown, inside the card, where the plaintext browser has its views. */
+.rd-e2e-note {
+  margin: 0 0 var(--rd-space-3);
+  color: var(--rd-foreground);
+}
+.rd-e2e-note[hidden] {
+  display: none;
+}
+/* Without JavaScript the noscript note explains instead. */
+@media (scripting: none) {
+  .rd-e2e-boot {
+    display: none;
+  }
+}

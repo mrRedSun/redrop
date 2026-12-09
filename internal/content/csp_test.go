@@ -209,3 +209,20 @@ func TestPolicyBuilder(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// The encrypted code browser's policy: its entry's exact files, its workers,
+// the version space and nothing else; never framed.
+func TestEncryptedBrowsePolicy(t *testing.T) {
+	o := "https://" + strings.Repeat("e", 26) + ".usercontent.example"
+	e := ui.Entry{
+		Scripts: []string{"/__redrop/assets/encrypted-browse-12345678.js", "/__redrop/assets/guard-12345678.js"},
+		Styles:  []string{"/__redrop/assets/encrypted-browse-12345678.css"},
+		Workers: []string{"/__redrop/assets/highlight-worker-12345678.js"},
+	}
+	want := "default-src 'none'; script-src " + o + "/__redrop/assets/encrypted-browse-12345678.js " + o + "/__redrop/assets/guard-12345678.js; style-src " + o +
+		"/__redrop/assets/encrypted-browse-12345678.css; img-src 'self'; worker-src " + o + "/__redrop/assets/highlight-worker-12345678.js; connect-src " + o +
+		"/__redrop/v/; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+	if got := encryptedBrowsePolicy(o, e); got != want {
+		t.Fatalf("policy\n got %s\nwant %s", got, want)
+	}
+}

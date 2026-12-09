@@ -18,15 +18,32 @@ import type { CreateWorker } from '../preview/worker-job.ts'
 import { withVersion } from '../routes.ts'
 import type { BrowsePageData, FileData } from './page-data.ts'
 
+/** The window as the file view reads it: its address, and the line selection's. */
+export interface FileViewWindow {
+  readonly location: Pick<Location, 'hash' | 'origin' | 'pathname' | 'search'>
+  readonly history: Pick<History, 'replaceState'>
+  addEventListener: Window['addEventListener']
+  removeEventListener: Window['removeEventListener']
+}
+
+/**
+ * The absolute link "Copy link" copies for a line range (or the file when
+ * null), pinned to the page's version or not. The encrypted code browser
+ * keeps its path in the fragment, so it builds its own.
+ */
+export type LineLink = (range: LineRange | null, pinned: boolean) => string
+
 export interface FileViewOptions {
   readonly page: BrowsePageData
   readonly file: FileData
-  readonly win: Window & typeof globalThis
+  readonly win: FileViewWindow
   readonly timers: Timers
   readonly fetch: typeof fetch
   readonly clipboard: ClipboardLike | undefined
   readonly highlighter: CreateWorker | null
   readonly storage: () => Pick<Storage, 'getItem' | 'setItem'> | null
+  /** Defaults to this page's own URL with the line fragment. */
+  readonly link?: LineLink
 }
 
 /** Lines painted per task, so no enhancement task holds the main thread long. */
@@ -130,7 +147,10 @@ function mountToolbar(view: FileView, selection: LineSelection): { labelCopyFile
 
   const rangeLabel = (range: LineRange) => (range.start === range.end ? `line ${range.start}` : `lines ${range.start}–${range.end}`)
   const currentView = () => win.location.pathname + win.location.search
-  const linkTo = (target: string, range: LineRange | null) => win.location.origin + (range ? formatLinePermalink(target, range) : target)
+  const link: LineLink = options.link ?? ((range, pin) => {
+    const here = pin ? withVersion(currentView(), page.version) : currentView()
+    return win.location.origin + (range ? formatLinePermalink(here, range) : here)
+  })
 
   const copyLines = button(doc, 'Copy lines')
   scope.listen(copyLines, 'click', () => {
@@ -144,12 +164,12 @@ function mountToolbar(view: FileView, selection: LineSelection): { labelCopyFile
   const copyLink = button(doc, 'Copy link')
   scope.listen(copyLink, 'click', () => {
     const range = selection.current()
-    void copy(linkTo(currentView(), range), range ? `Copied a link to ${rangeLabel(range)}. It shows the current version of this file.` : 'Copied a link to this file.')
+    void copy(link(range, false), range ? `Copied a link to ${rangeLabel(range)}. It shows the current version of this file.` : 'Copied a link to this file.')
   })
   const pinned = page.pin ? button(doc, 'Copy link to this version') : null
   if (pinned) {
     scope.listen(pinned, 'click', () => {
-      void copy(linkTo(withVersion(currentView(), page.version), selection.current()), `Copied a link to version ${page.version}. It works only while the owner lets viewers open older versions.`)
+      void copy(link(selection.current(), true), `Copied a link to version ${page.version}. It works only while the owner lets viewers open older versions.`)
     })
   }
 

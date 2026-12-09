@@ -121,7 +121,7 @@ await test('folders redirect to their slash form; there are no listings', async 
   assert.equal(r.headers.get('location'), ORIGIN + '/__redrop/v/3/docs/?x=1')
   const listing = (await w.request('/__redrop/v/3/docs/'))!
   assert.equal(listing.status, 404)
-  assert.match(await text(listing), /File listings are not available/)
+  assert.match(await text(listing), /no start page. Use Browse files/)
   assert.equal((await w.request('/__redrop/v/3/missing.html'))!.status, 404)
 })
 

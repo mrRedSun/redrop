@@ -28,9 +28,13 @@ const (
 	FileEntry      = "file"      // the file page, with the lazily loaded media player
 	EncryptedEntry = "encrypted" // the end-to-end encrypted viewer page
 	BrowseEntry    = "browse"    // the code browser, which starts the preview workers
+	// EncryptedBrowseEntry is the end-to-end encrypted code browser: the
+	// browse modules over a snapshot decrypted in the page, behind the
+	// navigation guard. It starts the same preview workers.
+	EncryptedBrowseEntry = "encrypted-browse"
 )
 
-// Worker names (webcontract.Workers). The code browser entry starts both.
+// Worker names (webcontract.Workers). Both code browser entries start both.
 const (
 	HighlightWorker = "highlight" // syntax highlighting, with lazy grammar chunks
 	MarkdownWorker  = "markdown"  // Markdown parsing for the rendered preview

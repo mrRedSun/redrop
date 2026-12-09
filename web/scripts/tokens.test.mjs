@@ -231,6 +231,7 @@ test('each page stylesheet only imports, in order, tokens, recipes and its layou
   const pages = path.join(web, 'share/styles/pages')
   const expected = {
     'browse.css': ['card.css', 'panel.css', 'browse.css'],
+    'encrypted-browse.css': ['card.css', 'browse.css', 'encrypted-browse.css'],
     'card.css': ['card.css'],
     'file.css': ['card.css', 'panel.css', 'media.css'],
     'viewer.css': ['frame.css', 'panel.css'],

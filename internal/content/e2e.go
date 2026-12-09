@@ -95,6 +95,10 @@ type e2eViewerData struct {
 	Version  int // the version shown
 	Current  int
 	KeyCheck string
+	// BrowseFiles is the owner's "Allow browsing files". Only the page can
+	// tell whether a version has a start page, so the page applies the rule
+	// (web/share/e2e-browse/rule.ts) with it.
+	BrowseFiles bool
 }
 
 // e2eViewer renders the decrypting viewer page for snap. The frame starts
@@ -106,12 +110,13 @@ func (h *Handler) e2eViewer(w http.ResponseWriter, r *http.Request, a *store.Art
 	data := viewerData{
 		FrameSrc: selfRef(versionBase(snap.Version) + page),
 		Panel:    !direct && h.sharing.InfoShown(a),
-		E2E:      &e2eViewerData{Artifact: a.ID, Version: snap.Version, Current: a.CurrentVersion, KeyCheck: a.E2EKeyCheck},
+		E2E:      &e2eViewerData{Artifact: a.ID, Version: snap.Version, Current: a.CurrentVersion, KeyCheck: a.E2EKeyCheck, BrowseFiles: a.BrowseFiles},
 	}
 	info := h.sharing.ViewerInfo(r.Context(), a, snap)
 	data.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
 	data.Info = panelFor(info, r.URL)
 	data.Info.E2E, data.Info.Download = true, snap.Kind == api.KindFile
+	data.Info.Browse = e2eBrowseHref(a, snap.Version)
 	data.Info.Feedback = data.Panel && h.sharing.FeedbackOpen(a)
 	self := h.selfOrigin(a)
 	// The reporter shares the artifact's address, never its decryption key.

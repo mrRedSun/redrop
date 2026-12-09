@@ -83,9 +83,6 @@ func (c *Client) ReserveArtifact(ctx context.Context) (*api.ArtifactReservation,
 	return &out, c.do(ctx, http.MethodPost, "/api/v1/artifacts/reservations", nil, &out)
 }
 
-// errE2EBrowseFiles refuses browse_files before anything is uploaded.
-var errE2EBrowseFiles = usageErrorf("--browse-files is not available with --e2e: the server never sees the file names")
-
 // ShareE2E prepares src, encrypts it with a new key, uploads it, and
 // publishes it as a new end-to-end encrypted artifact. remember, if set, is
 // called with the reserved artifact ID and the key before anything is
@@ -96,9 +93,6 @@ func (c *Client) ShareE2E(ctx context.Context, src *Source, opts PublishOptions,
 	var key E2EKey
 	if src.SPA {
 		return nil, key, usageErrorf("--spa is not available with --e2e: the server can't read paths to fall back on")
-	}
-	if opts.BrowseFiles {
-		return nil, key, errE2EBrowseFiles
 	}
 	key, err := NewE2EKey()
 	if err != nil {
@@ -133,9 +127,6 @@ func (c *Client) ShareE2E(ctx context.Context, src *Source, opts PublishOptions,
 // of an end-to-end encrypted artifact, encrypted with key. The link stays the
 // same. A failure after opts were applied is an *ErrSettingsOnly.
 func (c *Client) UpdateE2E(ctx context.Context, artifactID string, key E2EKey, src *Source, opts VersionOptions, progress Progress) (*api.Artifact, error) {
-	if opts.BrowseFiles != nil && *opts.BrowseFiles {
-		return nil, errE2EBrowseFiles
-	}
 	apply, applied := c.applyOnce(ctx, artifactID, opts)
 	_, a, err := c.publishE2E(ctx, artifactID, key, src, progress, apply, true)
 	if err != nil && applied() {

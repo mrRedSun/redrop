@@ -39,9 +39,10 @@ const (
 	typedPolicy = "default-src 'none'; sandbox"
 )
 
-// browsable reports whether a's links can have code browser views: stored
-// plaintext files. Tunnels have no stored files, and an end-to-end encrypted
-// artifact's paths are unknown to the server.
+// browsable reports whether a's links can have server-rendered code browser
+// views: stored plaintext files. Tunnels have no stored files, and an
+// end-to-end encrypted artifact's paths are unknown to the server: its
+// links have the encrypted code browser instead (e2eBrowse).
 func browsable(a *store.Artifact) bool { return !a.E2E && !sharing.IsTunnel(a) }
 
 // browseLink is the "Browse files" destination for p of snap: the directory
@@ -59,21 +60,26 @@ func (h *Handler) browseLink(ctx context.Context, a *store.Artifact, snap sharin
 	return browseHref(p, q, nil)
 }
 
-// previewSnapshot selects the snapshot a browse or source request names:
-// the current one, or ?redrop-version=N under SelectVersion's rule, whose
-// files are open to browsing (sharing.BrowseOpen). required demands the
-// parameter. An answer of false has already sent the miss.
-func (h *Handler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *store.Artifact, required bool) (sharing.Snapshot, bool) {
-	snap := sharing.CurrentSnapshot(a)
+// requestedSnapshot selects the snapshot a browse or source request names:
+// the current one, or ?redrop-version=N under SelectVersion's rule. required
+// demands the parameter.
+func (h *Handler) requestedSnapshot(r *http.Request, a *store.Artifact, required bool) (sharing.Snapshot, error) {
 	v, given := r.URL.Query()[webcontract.ParamVersion]
-	var err error
 	switch {
 	case !given && !required:
+		return sharing.CurrentSnapshot(a), nil
 	case len(v) != 1:
-		err = sharing.ErrVersionUnavailable
+		return sharing.Snapshot{}, sharing.ErrVersionUnavailable
 	default:
-		snap, err = h.selectVersion(r.Context(), a, v[0])
+		return h.selectVersion(r.Context(), a, v[0])
 	}
+}
+
+// previewSnapshot is requestedSnapshot for a snapshot whose files are open
+// to browsing (sharing.BrowseOpen). An answer of false has already sent the
+// miss.
+func (h *Handler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *store.Artifact, required bool) (sharing.Snapshot, bool) {
+	snap, err := h.requestedSnapshot(r, a, required)
 	if err != nil || !h.sharing.BrowseOpen(r.Context(), a, snap) {
 		h.miss(w, r)
 		return sharing.Snapshot{}, false
@@ -84,6 +90,10 @@ func (h *Handler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *sto
 // browse answers the browse route: a directory listing or a file view, or
 // the folder column's JSON listing of a directory.
 func (h *Handler) browse(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+	if a.E2E && !sharing.IsTunnel(a) {
+		h.e2eBrowse(w, r, a)
+		return
+	}
 	route, p, err := parsePreviewPath(r.URL.EscapedPath())
 	if err != nil || route != browseRoute || !browsable(a) {
 		h.miss(w, r)
