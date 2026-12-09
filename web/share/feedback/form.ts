@@ -44,6 +44,23 @@ function feedbackMessage(result: FeedbackResult): string {
   }
 }
 
+// pageOnScreen is the page and version a comment is about: the frame's page
+// as the address bar shows it, else (no frame, or another origin) the
+// address bar and this page's version.
+function pageOnScreen(options: FeedbackOptions, versions: { version: number; current: number }): Pick<FeedbackPost, 'page' | 'version'> {
+  const { frame, location } = options
+  if (frame) {
+    try {
+      const loc = frame.contentWindow!.location
+      const page = addressFor(loc, location.origin)
+      if (page !== null) return { page, version: frameVersion(loc.pathname) ?? versions.current }
+    } catch {
+      // Another origin: fall back to the address bar.
+    }
+  }
+  return { page: options.page?.() ?? addressOf(location), version: versions.version }
+}
+
 export interface MountedFeedback {
   // setVersion files later comments against a version that became current
   // while the page was open (live reload).
@@ -52,7 +69,7 @@ export interface MountedFeedback {
 }
 
 export function mountFeedback(options: FeedbackOptions): MountedFeedback {
-  const { data, panel, panelElement, frame, win, location } = options
+  const { data, panel, panelElement, frame, win } = options
   const scope = new Scope()
   let version = data.version // the version on this page
   let current = data.current // the artifact's current version
@@ -77,21 +94,7 @@ export function mountFeedback(options: FeedbackOptions): MountedFeedback {
     setQuote(next)
   }
 
-  // where is the page and version on screen: the frame's page as the
-  // address bar shows it, else (no frame, or another origin) the address
-  // bar and this page's version.
-  const where = (): Pick<FeedbackPost, 'page' | 'version'> => {
-    if (frame) {
-      try {
-        const loc = frame.contentWindow!.location
-        const page = addressFor(loc, location.origin)
-        if (page !== null) return { page, version: frameVersion(loc.pathname) ?? current }
-      } catch {
-        // Another origin: fall back to the address bar.
-      }
-    }
-    return { page: options.page?.() ?? addressOf(location), version }
-  }
+  const where = () => pageOnScreen(options, { version, current })
 
   const submit = async () => {
     if (!data.body.value.trim()) {
