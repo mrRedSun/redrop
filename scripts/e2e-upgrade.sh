@@ -6,18 +6,22 @@
 # dir and the browser profile, removed on exit. The servers listen on
 # 127.0.0.1:PORT only.
 #
-#   scripts/e2e-upgrade.sh OLD_REF            (CHROMIUM selects a Chromium; PORT defaults to 18472)
+#   scripts/e2e-upgrade.sh OLD_REF            (CHROMIUM selects a Chromium; PORT defaults to 18472;
+#                                             TMPDIR on the working tree's file system saves a copy)
 #
 # The working tree's web/ must be built (npm run build) and have node_modules.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OLD_REF=${1:?usage: scripts/e2e-upgrade.sh OLD_REF}
 PORT=${PORT:-18472}
-WORK=$(mktemp -d /tmp/redrop-e2e-upgrade.XXXXXX)
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/redrop-e2e-upgrade.XXXXXX")
 trap 'rm -rf "${WORK:?}"' EXIT
 mkdir -p "$WORK/old" "$WORK/bin"
 git -C "$ROOT" archive "$OLD_REF" | tar -x -C "$WORK/old"
-ln -s "$ROOT/web/node_modules" "$WORK/old/web/node_modules"
+# A copy, not a symlink: the share build rejects any module it resolves
+# outside its own tree. Hard links make it cheap when TMPDIR is on the same
+# file system as the working tree.
+cp -al "$ROOT/web/node_modules" "$WORK/old/web/node_modules" 2>/dev/null || cp -a "$ROOT/web/node_modules" "$WORK/old/web/node_modules"
 (cd "$WORK/old/web" && npm run build >"$WORK/old-build.log" 2>&1) || { cat "$WORK/old-build.log"; exit 1; }
 for release in old new; do
   src=$ROOT; [ "$release" = old ] && src=$WORK/old
