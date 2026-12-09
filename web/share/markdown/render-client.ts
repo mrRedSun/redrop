@@ -3,10 +3,11 @@
 // boundary. On any failure the caller keeps the escaped source visible and
 // never falls back to unsanitized HTML.
 import type { WindowLike } from 'dompurify'
-import { PREVIEW_LIMITS, utf8Bytes } from '../code/policy.ts'
-import { runWorkerJob, type CreateWorker, type JobMessage } from '../code/worker-job.ts'
+import { fitsUtf8 } from '../codec.ts'
 import type { Timers } from '../lifecycle.ts'
-import { decodeMarkdownResponse, type MarkdownFailure, type MarkdownRequest } from './protocol.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
+import { nextJobId, runProtocolJob, type CreateWorker } from '../preview/worker-job.ts'
+import { decodeMarkdownResponse } from './protocol.ts'
 import { sanitizeMarkdown, type MarkdownSanitizeContext } from './sanitize.ts'
 
 export type RenderOutcome =
@@ -21,30 +22,17 @@ export interface RenderOptions {
   readonly signal?: AbortSignal
 }
 
-let nextJob = 1
-
 export async function renderMarkdown(source: string, options: RenderOptions): Promise<RenderOutcome> {
-  if (source.length > PREVIEW_LIMITS.markdownBytes || utf8Bytes(source) > PREVIEW_LIMITS.markdownBytes) {
-    return { ok: false, reason: 'source-too-large' }
-  }
-  const request: MarkdownRequest = { type: 'markdown', id: nextJob++, source }
-  type Parsed = { html: string } | { failure: MarkdownFailure }
-  const decode = (message: unknown): JobMessage<Parsed> => {
-    const reply = decodeMarkdownResponse(message, request)
-    if (!reply.ok) return { kind: 'invalid' }
-    switch (reply.value.type) {
-      case 'ready': return { kind: 'ready' }
-      case 'result': return { kind: 'done', value: { html: reply.value.html } }
-      case 'error': return { kind: 'done', value: { failure: reply.value.reason } }
-    }
-  }
-  const job = await runWorkerJob({
-    create: options.create, request, decode,
-    startMs: PREVIEW_LIMITS.workerStartMs, deadlineMs: PREVIEW_LIMITS.markdownDeadlineMs,
-    timers: options.timers, signal: options.signal,
+  if (!fitsUtf8(source, PREVIEW_LIMITS.markdownBytes)) return { ok: false, reason: 'source-too-large' }
+  const job = await runProtocolJob({
+    create: options.create,
+    request: { type: 'markdown', id: nextJobId(), source },
+    decode: decodeMarkdownResponse,
+    deadlineMs: PREVIEW_LIMITS.markdownDeadlineMs,
+    timers: options.timers,
+    signal: options.signal,
   })
-  if (!job.ok) return { ok: false, reason: job.reason }
-  if ('failure' in job.value) return { ok: false, reason: job.value.failure }
+  if (!job.ok) return job
   const sanitized = sanitizeMarkdown(job.value.html, options.window, options.context)
   return sanitized.ok ? { ok: true, fragment: sanitized.fragment } : { ok: false, reason: sanitized.reason }
 }

@@ -13,40 +13,23 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium, firefox, webkit } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
-import { localContext } from './browser-harness.mjs'
+import { deadline, keyHider, localContext, reporter, sameHosts } from './browser-harness.mjs'
 
 const { link, content, app } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const key = link.split('#k=')[1]
-const hide = s => String(s).replaceAll(key, '<KEY>').replaceAll(key.slice(0, 12), '<KEY>')
+const hide = keyHider(() => [key])
 const engines = { chromium, firefox, webkit }
 const RUN_MS = 6 * 60 * 1000
-const deadline = setTimeout(() => {
-  console.log('FAIL the browser run finishes in time')
-  process.exit(1)
-}, RUN_MS)
-
-let failed = 0
-function check(name, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ': ' + hide(detail).slice(0, 300) : ''}`)
-}
+const report = reporter(hide)
+const check = report.check
+const inTime = deadline(report, RUN_MS)
 
 // The fixed texts of the encrypted viewer (security-core/messages.ts).
 const UNOPENED = /needs JavaScript|secure \(HTTPS\)|Navigation API|service workers|keep the key|key is missing/
 
-// context opens a fresh, local-only browser context: its own storage, like a
-// new visitor. Requests to other hosts are refused by the harness.
-async function context(browser, options = {}) {
-  const ctx = await localContext(browser, new URL(app).origin, options)
-  // The artifact's host is another origin of the same server.
-  await ctx.unroute('**/*')
-  await ctx.route('**/*', route => {
-    const host = new URL(route.request().url()).host
-    const local = host === new URL(app).host || host === new URL(content).host
-    return local ? route.continue() : route.abort('blockedbyclient')
-  })
-  return ctx
-}
+// context opens a fresh browser context, like a new visitor, that reaches
+// only the app and the artifact's host (another origin of the same server).
+const context = (browser, options = {}) => localContext(browser, sameHosts(app, content), options)
 
 const frameText = page => page.evaluate(() => {
   try { return document.getElementById('rd-frame').contentDocument.body.innerText } catch { return '' }
@@ -246,7 +229,7 @@ try {
 } catch (e) {
   check('the browser run', false, e && e.stack ? e.stack : String(e))
 } finally {
-  clearTimeout(deadline)
+  inTime()
 }
 console.log(summary.join('\n'))
-process.exit(failed ? 1 : 0)
+report.finish()

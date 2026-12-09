@@ -4,12 +4,11 @@ import {
   decodeHighlightRequest,
   decodeHighlightResponse,
   encodeHighlightRequest,
-  encodeHighlightResponse,
   highlightInputFailure,
   verifyTokenSpans,
   type HighlightRequest,
 } from './highlight-protocol'
-import { utf8Bytes } from './policy'
+import { utf8Bytes } from '../codec.ts'
 
 const request: HighlightRequest = { type: 'highlight', id: 7, language: 'go', source: 'package main\n' }
 const wholeSource = [{ role: 'plain', text: request.source }] as const
@@ -82,7 +81,6 @@ await test('a source that already breaks a bound never verifies', () => {
 await test('responses must answer this request and carry valid spans or a known failure', () => {
   const result = { type: 'result', id: 7, spans: wholeSource } as const
   assert.deepEqual(decodeHighlightResponse(result, request), { ok: true, value: result })
-  assert.deepEqual(encodeHighlightResponse(result, request), result)
   const failure = { type: 'error', id: 7, reason: 'lexer-failed' } as const
   assert.deepEqual(decodeHighlightResponse(failure, request), { ok: true, value: failure })
   assert.equal(decodeHighlightResponse({ ...result, id: 8 }, request).ok, false)
@@ -90,5 +88,4 @@ await test('responses must answer this request and carry valid spans or a known 
   assert.equal(decodeHighlightResponse({ type: 'other', id: 7 }, request).ok, false)
   assert.equal(decodeHighlightResponse({ ...result, spans: [{ role: 'plain', text: 'other' }] }, request).ok, false)
   assert.equal(decodeHighlightResponse(null, request).ok, false)
-  assert.throws(() => encodeHighlightResponse({ ...result, id: 8 }, request), TypeError)
 })

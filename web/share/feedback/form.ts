@@ -2,16 +2,16 @@
 // redrop's panel, outside the artifact. The artifact is only read: its
 // selection (for a quote) when the panel opens, and its location (for the
 // page and version) when the form is sent.
-import { addressFor, currentAddress, frameVersion, type FrameLocation } from '../frame/address.ts'
+import { addressFor, addressOf, frameVersion, type PageLocation } from '../frame/address.ts'
 import { Scope, type Dispose, type Timers } from '../lifecycle.ts'
-import { decodeVersion, type FeedbackPageData } from '../page-data.ts'
+import type { FeedbackPageData } from '../page-data.ts'
 import type { PanelToggle } from '../panel/popover.ts'
 import { postFeedback, type FeedbackPost, type FeedbackResult, type TextQuote } from '../transport/feedback.ts'
 import { quoteOf, type Selectable, type Skippable } from './quote.ts'
 
 // The artifact frame, read-only. Reads throw for another origin.
 export interface QuotedFrame {
-  readonly contentWindow: (Selectable & { readonly location: FrameLocation }) | null
+  readonly contentWindow: (Selectable & { readonly location: PageLocation }) | null
 }
 
 export interface FeedbackOptions {
@@ -20,7 +20,7 @@ export interface FeedbackOptions {
   panelElement: Skippable | null // selections inside the panel are never quotes
   frame: QuotedFrame | null // the viewer's artifact frame; null on the file page
   win: Selectable // this page's window, quoted when there is no frame
-  location: FrameLocation // this page's address
+  location: PageLocation // this page's address
   // page maps a redrop-owned view (the code browser) back to the artifact
   // page it shows; without it the address bar is the page.
   page?: () => string
@@ -28,7 +28,7 @@ export interface FeedbackOptions {
   timers: Timers
 }
 
-export function feedbackMessage(result: FeedbackResult): string {
+function feedbackMessage(result: FeedbackResult): string {
   switch (result.kind) {
     case 'sent':
       return 'Thanks, your feedback was sent.'
@@ -44,9 +44,35 @@ export function feedbackMessage(result: FeedbackResult): string {
   }
 }
 
-export function mountFeedback(options: FeedbackOptions): Dispose {
-  const { data, panel, panelElement, frame, win, location } = options
+// pageOnScreen is the page and version a comment is about: the frame's page
+// as the address bar shows it, else (no frame, or another origin) the
+// address bar and this page's version.
+function pageOnScreen(options: FeedbackOptions, versions: { version: number; current: number }): Pick<FeedbackPost, 'page' | 'version'> {
+  const { frame, location } = options
+  if (frame) {
+    try {
+      const loc = frame.contentWindow!.location
+      const page = addressFor(loc, location.origin)
+      if (page !== null) return { page, version: frameVersion(loc.pathname) ?? versions.current }
+    } catch {
+      // Another origin: fall back to the address bar.
+    }
+  }
+  return { page: options.page?.() ?? addressOf(location), version: versions.version }
+}
+
+export interface MountedFeedback {
+  // setVersion files later comments against a version that became current
+  // while the page was open (live reload).
+  setVersion(version: number): void
+  dispose: Dispose
+}
+
+export function mountFeedback(options: FeedbackOptions): MountedFeedback {
+  const { data, panel, panelElement, frame, win } = options
   const scope = new Scope()
+  let version = data.version // the version on this page
+  let current = data.current // the artifact's current version
   const aborter = new AbortController()
   scope.add(() => aborter.abort())
   let quote: TextQuote | null = null
@@ -68,24 +94,7 @@ export function mountFeedback(options: FeedbackOptions): Dispose {
     setQuote(next)
   }
 
-  // where is the page and version on screen: the frame's page as the
-  // address bar shows it, else (no frame, or another origin) the address
-  // bar and this page's version. Live reload may have changed the form's
-  // versions since the page loaded, so they are read and decoded again.
-  const where = (): Pick<FeedbackPost, 'page' | 'version'> => {
-    const current = decodeVersion(data.form.getAttribute('data-current')) ?? data.current
-    if (frame) {
-      try {
-        const loc = frame.contentWindow!.location
-        const page = addressFor(loc, location.origin)
-        if (page !== null) return { page, version: frameVersion(loc.pathname) ?? current }
-      } catch {
-        // Another origin: fall back to the address bar.
-      }
-    }
-    const version = decodeVersion(data.form.getAttribute('data-version')) ?? data.version
-    return { page: options.page?.() ?? currentAddress(location), version }
-  }
+  const where = () => pageOnScreen(options, { version, current })
 
   const submit = async () => {
     if (!data.body.value.trim()) {
@@ -113,5 +122,11 @@ export function mountFeedback(options: FeedbackOptions): Dispose {
   })
   data.form.hidden = false
   scope.add(() => { data.form.hidden = true })
-  return scope.dispose
+  return {
+    setVersion: next => {
+      version = next
+      current = next
+    },
+    dispose: scope.dispose,
+  }
 }

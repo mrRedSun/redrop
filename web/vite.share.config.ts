@@ -2,7 +2,9 @@ import path from 'node:path'
 import { rmSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import type { Plugin, Rollup } from 'vite'
+import { ENTRIES, WORKERS } from './share/contract.gen.ts'
 import { assertShareModules } from './scripts/share-graph.ts'
+import type { AssetRecord, AssetType, Manifest } from './scripts/share-rules.ts'
 
 // The share build: a separate module graph and output from the dashboard,
 // with no dashboard plugins, aliases, public files or CSS reset. Go embeds
@@ -10,8 +12,9 @@ import { assertShareModules } from './scripts/share-graph.ts'
 const root = import.meta.dirname
 const outDir = path.resolve(root, '../internal/content/ui/dist')
 
-// Explicit entries. Go selects one by name for each page kind.
-const entries = {
+// Explicit entries, named as design/share-contract.json lists them. Go
+// selects one by name for each page kind.
+const entries: Record<(typeof ENTRIES)[number], string> = {
   page: path.resolve(root, 'share/entries/page.ts'), // the content apex; its stylesheet styles every card page
   gate: path.resolve(root, 'share/entries/gate.ts'), // the gate: fragment-preserving Open
   frame: path.resolve(root, 'share/entries/frame.ts'), // the plaintext viewer page
@@ -25,16 +28,13 @@ const entries = {
 // Dedicated module workers, built as separate inputs so their imports are
 // ordinary manifest chunks. Go names each in the page that starts it and
 // serves it with a policy listing exactly its own imports.
-const workers = {
+const workers: Record<(typeof WORKERS)[number], string> = {
   highlight: path.resolve(root, 'share/code/highlight-worker.ts'),
   markdown: path.resolve(root, 'share/markdown/markdown-worker.ts'),
 }
 // The entries whose pages may start each worker: their worker-src.
 const workerUsers: Record<string, (keyof typeof workers)[]> = { browse: ['highlight', 'markdown'] }
 const workerInput = (name: string) => `${name}-worker`
-
-type AssetType = 'script' | 'style' | 'worker'
-type AssetRecord = { type: AssetType; imports: string[]; dynamicImports: string[]; css: string[]; workers: string[] }
 
 function chunkRecord(chunk: Rollup.OutputChunk, type: AssetType): AssetRecord {
   return {
@@ -84,7 +84,8 @@ function shareManifest(): Plugin {
       for (const [entry, names] of Object.entries(workerUsers)) {
         assets[manifestEntries[entry]!]!.workers = names.map(name => manifestWorkers[name]!)
       }
-      const source = JSON.stringify({ version: 2, entries: manifestEntries, workers: manifestWorkers, assets }, null, 2) + '\n'
+      const manifest: Manifest = { version: 2, entries: manifestEntries, workers: manifestWorkers, assets }
+      const source = JSON.stringify(manifest, null, 2) + '\n'
       this.emitFile({ type: 'asset', fileName: 'manifest.json', source })
     } },
   }

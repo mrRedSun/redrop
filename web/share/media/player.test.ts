@@ -171,6 +171,23 @@ await test('media that failed before the player loaded shows the failure message
   } finally { page.restore() }
 })
 
+await test('a video already playing when the player loaded starts the hide timer and frame sampling', async () => {
+  const page = testPage(html('video', 'video'))
+  try {
+    const media = page.doc.querySelector('video')! as HTMLVideoElement & { requestVideoFrameCallback(fn: () => void): number }
+    playable(media)
+    void media.play()
+    let frameRequests = 0
+    Object.defineProperty(media, 'requestVideoFrameCallback', { value: () => ++frameRequests })
+    const timers = fakeTimers()
+    const dispose = mountMedia(decodeMedia(page.doc)!, { win: page.win, timers, panel: null })
+    assert.equal(timers.pending(), 1, 'the controls hide again while it plays')
+    assert.equal(frameRequests, 1, 'frame sampling started')
+    dispose()
+    assert.equal(timers.pending(), 0)
+  } finally { page.restore() }
+})
+
 await test('a failed mount leaves the native controls and no partial player', async () => {
   const page = testPage(html('video', 'video'))
   try {

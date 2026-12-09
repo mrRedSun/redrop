@@ -72,6 +72,7 @@ test('a lazy chunk carrying CSS is reported, eager CSS is not', () => {
   const record = (more: Partial<AssetRecord> = {}): AssetRecord => ({ type: 'script', imports: [], dynamicImports: [], css: [], workers: [], ...more })
   const style: AssetRecord = { type: 'style', imports: [], dynamicImports: [], css: [], workers: [] }
   const manifest: Manifest = {
+    version: 2, entries: {}, workers: {},
     assets: {
       'assets/entry.js': record({ css: ['assets/entry.css'], dynamicImports: ['assets/lazy.js'] }),
       'assets/lazy.js': record({ imports: ['assets/shared.js'] }),

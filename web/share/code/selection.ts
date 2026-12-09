@@ -2,8 +2,8 @@
 // Shift-click on line numbers, and a typed "lines" field as the keyboard
 // equivalent. The fragment stays the state, so selections survive reloads.
 import { Scope, type Dispose } from '../lifecycle.ts'
-import { formatLineAnchor, parseLineAnchor, type AnchorReason, type LineRange } from './anchors.ts'
-import { PREVIEW_LIMITS } from './policy.ts'
+import { formatLineAnchor, isLineFragment, parseLineAnchor, type AnchorReason, type LineRange } from './anchors.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 import { lineElements } from './source-view.ts'
 
 export interface SelectionOptions {
@@ -26,8 +26,6 @@ export interface LineSelection {
   refresh(): void
   dispose: Dispose
 }
-
-const LINE_FRAGMENT = /^#L\d/
 
 export function anchorMessage(reason: AnchorReason, lineCount: number, complete: boolean): string {
   switch (reason) {
@@ -73,7 +71,7 @@ export function mountLineSelection(options: SelectionOptions): LineSelection {
   // apply reads a fragment. Fragments that are not line links (a Markdown
   // heading, say) are left alone.
   const apply = (fragment: string, scroll: boolean): boolean => {
-    if (!LINE_FRAGMENT.test(fragment)) {
+    if (!isLineFragment(fragment)) {
       mark(null)
       return false
     }

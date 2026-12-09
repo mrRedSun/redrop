@@ -1,7 +1,7 @@
 // Player keyboard shortcuts as a pure mapping from a key event and context to
 // an action. The player applies the action; this module decides only what a
 // key means, and when a key must be left to the page.
-import { SEEK_LONG, SEEK_SHORT, VOLUME_STEP } from './state.ts'
+import { FALLBACK_FPS, SEEK_LONG, SEEK_SHORT, VOLUME_STEP } from './state.ts'
 
 export type ShortcutAction =
   | { type: 'play' }
@@ -94,16 +94,19 @@ function keyAction(key: string, video: boolean): ShortcutResult {
 export const TEXT_FIELD_SELECTOR = 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'
 export const ACTIVATABLE_SELECTOR = 'button,a'
 
+// The keys a control's label names, as the help lists them.
+export const SHORTCUT_KEYS = { play: 'Space / K', mute: 'M', fullscreen: 'F' } as const
+
 export const SHORTCUT_HELP = [
-  'Space / K: play or pause',
-  'J / L: back or forward 10 seconds',
-  '← / →: back or forward 5 seconds',
+  `${SHORTCUT_KEYS.play}: play or pause`,
+  `J / L: back or forward ${SEEK_LONG} seconds`,
+  `← / →: back or forward ${SEEK_SHORT} seconds`,
   '↑ / ↓: volume',
-  'M: mute',
+  `${SHORTCUT_KEYS.mute}: mute`,
   '0–9: seek to 0–90%',
   'T: theater',
   '?: shortcuts',
   'Esc: close',
 ]
 
-export const VIDEO_SHORTCUT_HELP = [', / .: previous or next frame (30 fps fallback)', 'F: fullscreen']
+export const VIDEO_SHORTCUT_HELP = [`, / .: previous or next frame (${FALLBACK_FPS} fps fallback)`, `${SHORTCUT_KEYS.fullscreen}: fullscreen`]

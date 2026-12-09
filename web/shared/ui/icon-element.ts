@@ -3,9 +3,16 @@ import { ICONS, ICON_ATTRIBUTES, type IconName } from './icons.ts'
 
 const SVG = 'http://www.w3.org/2000/svg'
 
-/** An aria-hidden icon; size overrides the registry's 20 px. */
-export function iconElement(doc: Document, name: IconName, size?: number): SVGSVGElement {
+export interface IconOptions {
+  /** Overrides the registry's 20 px. */
+  readonly size?: number
+  readonly className?: string
+}
+
+/** An aria-hidden icon. */
+export function iconElement(doc: Document, name: IconName, { size, className }: IconOptions = {}): SVGSVGElement {
   const svg = doc.createElementNS(SVG, 'svg')
+  if (className) svg.setAttribute('class', className)
   for (const [key, value] of Object.entries(ICON_ATTRIBUTES)) svg.setAttribute(key, value)
   if (size) {
     svg.setAttribute('width', String(size))

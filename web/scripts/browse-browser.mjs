@@ -7,8 +7,9 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
-import { recordViolationEvents, watchCSP } from './browser-harness.mjs'
-import { assetURL, closure, manifest, workerClosure } from './share-build.mjs'
+import { directive, fixtureHosts, localContext, noViolations, runGates, watchCSP } from './browser-harness.mjs'
+import { PATHS } from '../share/contract.gen.ts'
+import { assetURL, filesOf, manifest, workerClosure, workerSources } from './share-build.mjs'
 
 const [raw, output] = process.argv.slice(3)
 const fixture = JSON.parse(raw ?? '{}')
@@ -16,23 +17,11 @@ const { urls, mainGo } = fixture
 assert.match(urls?.control ?? '', /^http:\/\/127\.0\.0\.1:\d+$/, 'the control URL must be the local fixture server')
 assert.ok(output, 'OUTPUT directory is required')
 await mkdir(output, { recursive: true })
-const port = new URL(urls.control).port
 const origin = urls.code.replace(/\/$/, '')
 const gatedOrigin = urls.gated.replace(/\/$/, '')
 
-function local(url) {
-  const u = new URL(url)
-  return u.port === port && (u.hostname === '127.0.0.1' || u.hostname.endsWith('.localhost'))
-}
-
-async function context(browser, options = {}) {
-  const ctx = await browser.newContext({ reducedMotion: 'reduce', ...options })
-  await ctx.route('**/*', route => (local(route.request().url()) ? route.continue() : route.abort('blockedbyclient')))
-  await ctx.addInitScript(recordViolationEvents)
-  ctx.setDefaultTimeout(10000)
-  ctx.setDefaultNavigationTimeout(15000)
-  return ctx
-}
+const local = fixtureHosts(urls.control)
+const context = (browser, options = {}) => localContext(browser, local, { recordViolations: true, ...options })
 
 const control = async (action, method = 'POST') => {
   const response = await fetch(urls.control + '/control/' + action, { method })
@@ -41,21 +30,8 @@ const control = async (action, method = 'POST') => {
 }
 const views = async id => (await control('views?id=' + id, 'GET')).views
 
-function directive(csp, name) {
-  for (const part of csp.split(';')) {
-    const [directiveName, ...sources] = part.trim().split(/\s+/)
-    if (directiveName === name) return sources
-  }
-  return undefined
-}
-
-async function noViolations(page, violations, label) {
-  assert.deepEqual(await page.evaluate(() => window.cspViolations), [], `${label} violation events`)
-  assert.deepEqual(violations, [], `${label} console violations`)
-}
-
 const workerURL = name => assetURL(manifest.workers[name])
-const fileURL = (p, query = '') => `${origin}/__redrop/browse/${p}${query}`
+const fileURL = (p, query = '') => `${origin}${PATHS.browse}${p}${query}`
 
 // ---- the file view: CSP, workers, highlighting, selection, copy, more lines ----
 async function fileGate(browser) {
@@ -70,16 +46,15 @@ async function fileGate(browser) {
     const response = await page.goto(fileURL('src/main.go', '#L3-L5'))
     const csp = response.headers()['content-security-policy']
     // The code profile: the browse entry's exact closure, and exactly its two workers.
-    const scripts = [...closure(manifest.entries.browse, true)].filter(f => manifest.assets[f].type === 'script').map(f => origin + assetURL(f))
+    const scripts = filesOf(manifest.entries.browse, 'script', true).map(f => origin + assetURL(f))
     assert.deepEqual(directive(csp, 'script-src').sort(), scripts.sort(), 'script-src is the browse closure')
     // worker-src: exactly the two workers and their static imports, which a
     // browser fetches as worker requests under this page's policy.
-    const workerSources = [...new Set(Object.values(manifest.workers).flatMap(w => [...workerClosure(w, false)]))].map(f => origin + assetURL(f))
-    assert.deepEqual(directive(csp, 'worker-src').sort(), workerSources.sort(), 'worker-src is exactly the workers and their static imports')
+    assert.deepEqual(directive(csp, 'worker-src').sort(), workerSources().map(f => origin + assetURL(f)).sort(), 'worker-src is exactly the workers and their static imports')
     assert.doesNotMatch(csp, /unsafe-|strict-dynamic|blob:|\*|'sha|'nonce/)
     assert.ok(!directive(csp, 'script-src').some(s => s === "'self'"))
     // One build stylesheet, no inline style allowance (the strict profile).
-    const styles = [...closure(manifest.entries.browse, false)].filter(f => manifest.assets[f].type === 'style').map(f => origin + assetURL(f))
+    const styles = filesOf(manifest.entries.browse, 'style', false).map(f => origin + assetURL(f))
     assert.equal(styles.length, 1, 'the browse page has one stylesheet')
     assert.deepEqual(directive(csp, 'style-src'), styles, 'style-src is the browse stylesheet')
     // The worker runs under its own policy, which lists exactly its imports.
@@ -309,15 +284,7 @@ async function closedGate(browser) {
   } finally { await ctx.close() }
 }
 
-const browser = await chromium.launch(launchOptions('chromium'))
-try {
-  await fileGate(browser)
-  await markdownGate(browser)
-  await failureGate(browser)
-  await noScriptGate(browser)
-  await narrowGate(browser)
-  await gateGate(browser)
-  await closedGate(browser)
-  await streamingGate(browser) // last: it publishes version 2 and closes older versions
-  console.log('code browser browser gates passed')
-} finally { await browser.close() }
+await runGates(await chromium.launch(launchOptions('chromium')), [
+  fileGate, markdownGate, failureGate, noScriptGate, narrowGate, gateGate, closedGate,
+  streamingGate, // last: it publishes version 2 and closes older versions
+], 'code browser browser gates passed')

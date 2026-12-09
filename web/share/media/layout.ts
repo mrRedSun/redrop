@@ -14,7 +14,8 @@ export interface MediaLayout {
   zoom(): void // toggle between actual size and the last fitted mode
   fit(): void
   setStage(stage: HTMLElement): void // the element that scrolls in actual size
-  onMode(fn: (mode: MediaMode) => void): void
+  // onMode calls fn after every mode change until the returned Dispose runs.
+  onMode(fn: (mode: MediaMode) => void): Dispose
   dispose: Dispose
 }
 
@@ -38,37 +39,47 @@ function saveMode(win: BrowserWindow, mode: MediaMode): void {
 
 const px = (value: string) => parseFloat(value) || 0
 
+// sizeOptions is the Fit / Actual size / Theater group; choose sets a mode.
+function sizeOptions(doc: Document, scope: Scope, choose: (mode: MediaMode) => void): { group: HTMLDivElement; choices: Map<MediaMode, HTMLButtonElement> } {
+  const group = element(doc, 'div', 'rd-size-options')
+  group.setAttribute('role', 'group')
+  group.setAttribute('aria-label', 'Media size')
+  const choices = new Map<MediaMode, HTMLButtonElement>()
+  for (const { mode, label } of MODES) {
+    const b = textButton(doc, label, label)
+    scope.listen(b, 'click', () => choose(mode))
+    choices.set(mode, b)
+    group.appendChild(b)
+  }
+  choices.get('theater')!.title = 'Theater (T)'
+  return { group, choices }
+}
+
+// fitPreview sets the preview's height to what fits the viewport below it.
+function fitPreview(card: HTMLElement, preview: HTMLElement, win: BrowserWindow): void {
+  const doc = card.ownerDocument
+  const style = (e: Element) => win.getComputedStyle(e)
+  let below = px(style(doc.body).paddingBottom) + px(style(card).paddingBottom)
+  const foot = card.querySelector('.foot')
+  if (foot) below += foot.getBoundingClientRect().height + px(style(foot).marginTop)
+  const height = fitHeight(win.innerHeight, preview.getBoundingClientRect().top, win.scrollY, below)
+  preview.style.setProperty('--viewer-media-height', `${height}px`)
+}
+
 export function mountLayout(data: MediaPageData, win: BrowserWindow): MediaLayout {
   const { card, preview } = data
   const doc = card.ownerDocument
   const scope = new Scope()
-  const choices = new Map<MediaMode, HTMLButtonElement>()
-  const listeners: Array<(mode: MediaMode) => void> = []
+  const listeners = new Set<(mode: MediaMode) => void>()
+  scope.add(() => listeners.clear())
   let mode: MediaMode = savedMode(win) ?? 'fit'
   let previousFit: MediaMode = mode === 'actual' ? 'fit' : mode
   let stage: HTMLElement = preview
 
   const tools = element(doc, 'div', 'rd-media-tools')
-  const sizes = element(doc, 'div', 'rd-size-options')
-  sizes.setAttribute('role', 'group')
-  sizes.setAttribute('aria-label', 'Media size')
-  for (const { mode: choice, label } of MODES) {
-    const b = textButton(doc, label, label)
-    scope.listen(b, 'click', () => setMode(choice))
-    choices.set(choice, b)
-    sizes.appendChild(b)
-  }
-  choices.get('theater')!.title = 'Theater (T)'
-  tools.appendChild(sizes)
-
-  const fit = () => {
-    const style = (e: Element) => win.getComputedStyle(e)
-    let below = px(style(doc.body).paddingBottom) + px(style(card).paddingBottom)
-    const foot = card.querySelector('.foot')
-    if (foot) below += foot.getBoundingClientRect().height + px(style(foot).marginTop)
-    const height = fitHeight(win.innerHeight, preview.getBoundingClientRect().top, win.scrollY, below)
-    preview.style.setProperty('--viewer-media-height', `${height}px`)
-  }
+  const { group, choices } = sizeOptions(doc, scope, mode => setMode(mode))
+  tools.appendChild(group)
+  const fit = () => fitPreview(card, preview, win)
 
   const setMode = (next: MediaMode) => {
     mode = next
@@ -112,7 +123,10 @@ export function mountLayout(data: MediaPageData, win: BrowserWindow): MediaLayou
     zoom: () => setMode(mode === 'actual' ? previousFit : 'actual'),
     fit,
     setStage: next => { stage = next },
-    onMode: fn => { listeners.push(fn) },
+    onMode: fn => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
     dispose: scope.dispose,
   }
 }

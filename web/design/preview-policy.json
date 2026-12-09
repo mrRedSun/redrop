@@ -21,6 +21,7 @@
     "markdownDeadlineMs": { "value": 500, "unit": "ms", "go": "MarkdownDeadline", "doc": "Markdown worker job deadline, after the worker is ready." },
     "markdownImages": { "value": 1000, "unit": "count", "go": "MarkdownImages", "doc": "Most image files of a snapshot that rendered Markdown may show." },
     "workerStartMs": { "value": 5000, "unit": "ms", "go": "WorkerStart", "doc": "Time a preview worker may take to load its code and become ready." },
-    "sourceFetchMs": { "value": 30000, "unit": "ms", "go": "SourceFetch", "doc": "Time one source or tree request may take before it is cancelled." }
+    "sourceFetchMs": { "value": 30000, "unit": "ms", "go": "SourceFetch", "doc": "Time one source or tree request may take before it is cancelled." },
+    "pathBytes": { "value": 1024, "unit": "bytes", "go": "PathBytes", "doc": "Longest artifact path, in UTF-8 bytes, a preview page names or links." }
   }
 }

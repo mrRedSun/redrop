@@ -12,6 +12,7 @@ const tokens = JSON.parse(await readFile(path.join(web, 'design/tokens.json'), '
 const generatedFiles = [
   'shared/tokens.css',
   'shared/email-tokens.ts',
+  'share/security-core/page-tokens.gen.ts',
 ]
 
 const consumerDirectories = [
@@ -65,7 +66,7 @@ test('check mode detects drift in every output without overwriting it, and gener
     }
     const entry = path.join(root, 'web/scripts/gen-tokens.mjs')
     await mkdir(path.dirname(entry), { recursive: true })
-    await cp(path.join(web, 'scripts/gen-tokens.mjs'), entry)
+    for (const script of ['gen-tokens.mjs', 'generated-files.mjs']) await cp(path.join(web, 'scripts', script), path.join(root, 'web/scripts', script))
     const run = (...args) => spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8', cwd: tmpdir(), timeout: 10000 })
     assert.equal(run().status, 0)
     assert.equal(run('--check').status, 0)
@@ -74,7 +75,7 @@ test('check mode detects drift in every output without overwriting it, and gener
       await writeFile(generated, 'intentional drift')
       const failed = run('--check')
       assert.equal(failed.status, 1, name)
-      assert.ok(failed.stderr.includes(`Generated token drift: ${name}`), failed.stderr)
+      assert.ok(failed.stderr.includes(`Generated file drift: ${name}`), failed.stderr)
       assert.equal(await readFile(generated, 'utf8'), 'intentional drift')
       assert.equal(run().status, 0)
       assert.equal(run('--check').status, 0)
@@ -237,10 +238,10 @@ test('each page stylesheet only imports, in order, tokens, recipes and its layou
   assert.deepEqual((await readdir(pages)).sort(), Object.keys(expected).sort())
   for (const [name, parts] of Object.entries(expected)) {
     const source = await readFile(path.join(pages, name), 'utf8')
-    const imports = [...source.matchAll(/^@import '([^']+)';$/gm)].map(match => match[1])
+    const imports = [...source.matchAll(/^@import "([^"]+)";$/gm)].map(match => match[1])
     assert.deepEqual(imports, ['../../../shared/tokens.css', '../../../shared/ui/recipes.css', ...parts.map(part => '../' + part)], name)
     // Card and frame documents never share layout rules.
     assert.ok(!(parts.includes('card.css') && parts.includes('frame.css')), name)
-    assert.equal(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^@import '[^']+';$/gm, '').trim(), '', `${name} holds only imports`)
+    assert.equal(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^@import "[^"]+";$/gm, '').trim(), '', `${name} holds only imports`)
   }
 })

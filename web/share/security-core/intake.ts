@@ -16,15 +16,7 @@
 import { importKey } from './keys.ts'
 import { queryKeyAttempt, splitFragment } from './fragment.ts'
 
-export const HELPER_PATH = '__redrop/e2e-intake'
-const HANDOFF_MS = 30000
-
-// Messages between the intake page and its helper.
-export const READY = 'redrop-e2e-ready'
-export const KEY = 'redrop-e2e-key'
-export const STORED = 'redrop-e2e-stored'
-export const STORAGE = 'redrop-e2e-storage'
-export const REFUSED = 'redrop-e2e-refused'
+import { HANDOFF_MS, HELPER_PATH, INTAKE_MESSAGES } from './protocol.ts'
 
 export const INTAKE_TEXT = {
   query: 'This link\'s # was changed to ?, so the key in it was sent to this server as part of the address. Nothing was opened. Ask for the link again and open it exactly as you get it.',
@@ -122,15 +114,15 @@ export function startIntake(win: IntakeWindow, els: IntakeElements): void {
     // Only the helper this page opened, on the artifact's origin.
     if (!popup || e.source !== popup || e.origin !== contentOrigin || !e.data) return
     const type = (e.data as { type?: unknown }).type
-    if (type === READY) {
-      popup.postMessage({ type: KEY, key }, contentOrigin)
-    } else if (type === STORED) {
+    if (type === INTAKE_MESSAGES.ready) {
+      popup.postMessage({ type: INTAKE_MESSAGES.key, key }, contentOrigin)
+    } else if (type === INTAKE_MESSAGES.stored) {
       win.clearTimeout(timer)
       say(INTAKE_TEXT.opening)
       loc.replace(content + (rest ? '#' + rest : ''))
-    } else if (type === STORAGE) {
+    } else if (type === INTAKE_MESSAGES.storage) {
       retry(INTAKE_TEXT.storage)
-    } else if (type === REFUSED) {
+    } else if (type === INTAKE_MESSAGES.refused) {
       retry(INTAKE_TEXT.refused)
     }
   })

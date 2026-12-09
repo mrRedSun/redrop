@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { highlight } from './highlight-client'
-import { manualTimers, ScriptedWorker, answeringWorker } from './test-support'
-import { runWorkerJob, type JobMessage } from './worker-job'
+import { highlight } from '../code/highlight-client'
+import { manualTimers, ScriptedWorker, answeringWorker } from '../code/test-support'
+import { runWorkerJob, type JobMessage } from './worker-job.ts'
 
 const decode = (message: unknown): JobMessage<string> => {
   const m = message as { type?: string; value?: string }

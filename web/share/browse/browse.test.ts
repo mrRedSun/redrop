@@ -141,26 +141,28 @@ await test('a changed snapshot is reported, never appended', async () => {
 })
 
 await test('bidirectional controls are reported and marked, not removed', () => {
-  const page = filePage({ text: ['ok\n', 'if (a ‮) {\n'] })
+  const page = filePage({ text: ['ok\n', 'if (a \u202e) {\n'] })
   const view = mountFile(page, fetch)
   const warning = page.doc.querySelector('.rd-warning')!
   assert.equal((warning as HTMLElement).hidden, false)
   assert.match(warning.textContent!, /1 bidirectional control character/)
   assert.equal(page.doc.getElementById('L2')!.hasAttribute('data-bidi'), true)
   assert.equal(page.doc.getElementById('L1')!.hasAttribute('data-bidi'), false)
-  assert.ok(page.doc.getElementById('L2')!.textContent!.includes('‮'))
+  assert.ok(page.doc.getElementById('L2')!.textContent!.includes('\u202e'))
   view.dispose()
   page.restore()
 })
 
 await test('tree listings decode strictly', () => {
-  const entry = { name: 'a.go', dir: false, size: 3, browse: '/__redrop/browse/a.go', raw: '/a.go' }
+  const entry = { name: 'a.go', dir: false, size: 3, icon: 'code', browse: '/__redrop/browse/a.go', raw: '/a.go' }
   assert.deepEqual(decodeTreePage(JSON.stringify({ entries: [entry], next: '' }))!.entries[0], { ...entry, tree: '' })
   const invalid = [
     { entries: [{ ...entry, browse: 'javascript:alert(1)' }], next: '' },
     { entries: [{ ...entry, raw: '//evil.example/x' }], next: '' },
     { entries: [{ ...entry, name: 'a/b' }], next: '' },
     { entries: [{ ...entry, dir: true }], next: '' },
+    { entries: [{ ...entry, icon: 'play' }], next: '' },
+    { entries: [{ ...entry, icon: undefined }], next: '' },
     { entries: [{ ...entry, raw: '/a\\b' }], next: '' },
     { entries: [], next: 'https://evil.example/' },
     { entries: Array.from({ length: 201 }, () => entry), next: '' },
@@ -182,7 +184,7 @@ await test('expanding a folder fetches one listing and builds rows as text', asy
   const page = testPage(`<ul data-tree-root><li data-tree-dir data-tree-url="/__redrop/browse/src/?redrop-format=tree"><a href="/__redrop/browse/src/">src/</a></li></ul><p id="s"></p>`)
   const root = page.doc.querySelector<HTMLElement>('[data-tree-root]')!
   const urls: string[] = []
-  const listing = { entries: [{ name: '<img src=x onerror=alert(1)>.go', dir: false, size: 1, browse: '/__redrop/browse/src/x.go', raw: '/src/x.go' }, { name: 'lib', dir: true, size: 0, browse: '/__redrop/browse/src/lib/', tree: '/__redrop/browse/src/lib/?redrop-format=tree' }], next: '' }
+  const listing = { entries: [{ name: '<img src=x onerror=alert(1)>.go', dir: false, size: 1, icon: 'code', browse: '/__redrop/browse/src/x.go', raw: '/src/x.go' }, { name: 'lib', dir: true, size: 0, icon: 'folder', browse: '/__redrop/browse/src/lib/', tree: '/__redrop/browse/src/lib/?redrop-format=tree' }], next: '' }
   const fetcher = (async (url: string) => {
     urls.push(url)
     return new Response(JSON.stringify(listing), { headers: { 'Content-Type': 'application/json; charset=utf-8' } })

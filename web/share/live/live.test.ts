@@ -4,9 +4,11 @@
 // proxy that refuses writes, so the tests show that live reload only reads
 // it, reloads it and scrolls it.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { JSDOM } from 'jsdom'
-import { LIVE_PATH } from '../transport/live.ts'
+import { relativeFormat } from '../panel/times.ts'
+import { showVersion } from '../panel/version.ts'
+import { PATHS } from '../routes.ts'
 import { mountLive } from './index.ts'
 import { RECONNECT_MS, type LiveSourceFactory } from './stream.ts'
 import { RELOAD_TIMEOUT_MS, type ReloadedFrame } from './reload.ts'
@@ -42,11 +44,17 @@ ${feedback ? `<form id="rd-fb" data-version="${version}" data-current="${version
 
 const rendered = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim()
 
+// Every fixture's window is closed once the tests are done.
+const windows: Array<{ close(): void }> = []
+after(() => { for (const win of windows) win.close() })
+
 function page(opts: { live?: boolean; version?: number; frameAt?: string; feedback?: boolean } = {}) {
   const { live = true, version = 1, frameAt = '/docs/a.html?x=1#s', feedback = true } = opts
   const dom = new JSDOM(`<!doctype html><body>${panelHTML(live, version, feedback)}</body>`)
+  windows.push(dom.window)
   const doc = dom.window.document
   const row = doc.getElementById('rd-live')
+  const versions: number[] = []
 
   // The frame: its document's window. Reads are allowed; writes throw.
   const writes: string[] = []
@@ -102,7 +110,13 @@ function page(opts: { live?: boolean; version?: number; frameAt?: string; feedba
   }
   // The entry mounts live only with the row; so does this fixture.
   const dispose = row
-    ? mountLive(doc, frame as unknown as ReloadedFrame, { row, version }, { EventSource: EventSource as unknown as LiveSourceFactory, timers: clock, origin: ORIGIN, now: () => Date.parse('2026-01-02T03:04:06Z') })
+    ? mountLive(frame as unknown as ReloadedFrame, { row, version }, {
+      EventSource: EventSource as unknown as LiveSourceFactory, timers: clock, origin: ORIGIN,
+      onVersion: v => {
+        versions.push(v.version)
+        showVersion(doc, v, Date.parse('2026-01-02T03:04:06Z'), relativeFormat())
+      },
+    })
     : () => {}
   return {
     es: streams[0] ?? null,
@@ -111,7 +125,7 @@ function page(opts: { live?: boolean; version?: number; frameAt?: string; feedba
     shown: doc.getElementById('rd-shown')!,
     size: doc.getElementById('rd-size')!,
     revs: doc.querySelector('.rd-revs')!,
-    form: doc.getElementById('rd-fb'),
+    versions,
     calls, writes,
     frameListeners: () => Object.values(frameListeners).flat().length,
     // The frame finishes loading a document (a reload keeps the URL).
@@ -137,7 +151,7 @@ await test('without the live row, nothing connects', () => {
 await test('every error closes the stream, hides the row and never retries', () => {
   for (const state of [0, 1, 2]) {
     const p = page()
-    assert.equal(p.es!.url, LIVE_PATH)
+    assert.equal(p.es!.url, PATHS.live)
     assert.equal(p.es!.url, '/__redrop/live')
     assert.equal(p.row!.hidden, true)
     p.es!.emit('open')
@@ -385,7 +399,7 @@ await test('malformed events are ignored without poisoning the next valid versio
   ]
   for (const data of malformed) assert.doesNotThrow(() => p.es!.emit('version', data))
   assert.deepEqual(p.calls, [])
-  assert.equal(p.form!.getAttribute('data-version'), '1')
+  assert.deepEqual(p.versions, [])
   p.es!.emit('version', v(2))
   assert.deepEqual(p.calls, ['reload /docs/a.html?x=1#s'])
 })
@@ -396,8 +410,7 @@ await test('the panel follows: version line, size, feedback version, current mar
   assert.match(rendered(p.shown), /^Version 2, published/)
   assert.equal(p.shown.querySelector('[data-rel]')!.getAttribute('data-rel'), '2026-01-02T03:04:05Z')
   assert.equal(rendered(p.size), '3 KB in 1 file')
-  assert.equal(p.form!.getAttribute('data-version'), '2')
-  assert.equal(p.form!.getAttribute('data-current'), '2')
+  assert.deepEqual(p.versions, [2], 'the entry is told, and files feedback against it')
   const rows = p.revs.children
   assert.equal(rows.length, 2)
   assert.match(rendered(rows[0]!), /^Version 2 current ·/)

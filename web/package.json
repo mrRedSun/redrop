@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:tokens && npm run check:policy && tsc -b && npm run build:dashboard && npm run build:share && npm run check:share",
+    "build": "npm run check:tokens && npm run check:policy && npm run check:contract-gen && tsc -b && npm run build:dashboard && npm run build:share && npm run check:share",
     "build:dashboard": "vite build",
     "build:share": "vite build --config vite.share.config.ts && node scripts/build-security.ts",
     "check:share": "node scripts/check-share.mjs && node scripts/check-security.mjs",
@@ -13,15 +13,19 @@
     "check:tokens": "node scripts/gen-tokens.mjs --check",
     "gen:policy": "node scripts/gen-preview-policy.mjs",
     "check:policy": "node scripts/gen-preview-policy.mjs --check",
-    "test:browser": "cd .. && REDROP_THEME_BROWSER=1 REDROP_E2E_BROWSER=1 go test ./internal/content ./internal/content/ui ./internal/app -run '^(TestThemeBrowser|TestViewerBrowser|TestPagesBrowser|TestE2EBrowser|TestBrowseBrowser|TestShareAssetsStartup|TestManifestValidation)$' -count=1 -timeout=20m -v",
+    "gen:contract": "node scripts/gen-contract.mjs",
+    "check:contract-gen": "node scripts/gen-contract.mjs --check",
+    "test:browser": "cd .. && REDROP_BROWSER_TESTS=1 REDROP_E2E_BROWSER=1 go test ./internal/content ./internal/app -run '^(TestThemeBrowser|TestViewerBrowser|TestPagesBrowser|TestE2EBrowser|TestBrowseBrowser)$' -count=1 -timeout=20m -v",
     "test:browser:e2e": "cd .. && REDROP_E2E_BROWSER=1 go test ./internal/app -run '^TestE2EBrowser$' -count=1 -timeout=10m -v",
-    "lint": "oxlint",
+    "lint": "oxlint && node scripts/check-characters.mjs && npm run check:css",
+    "check:css": "prettier --check \"share/styles/**/*.css\" \"shared/ui/*.css\"",
+    "format:css": "prettier --write \"share/styles/**/*.css\" \"shared/ui/*.css\"",
     "preview": "vite preview",
     "gen:api": "cd .. && go run ./cmd/redrop-server openapi > web/openapi.json",
     "gen:emails": "node scripts/gen-emails.mjs",
     "typecheck": "tsc -b && tsc --noEmit -p tsconfig.scripts.json",
     "check:contract": "node scripts/run.mjs contract",
-    "test": "node --test scripts/tokens.test.mjs scripts/preview-policy.test.mjs && node scripts/run.mjs test"
+    "test": "node --test scripts/tokens.test.mjs scripts/preview-policy.test.mjs scripts/check-characters.test.mjs && node scripts/run.mjs test"
   },
   "dependencies": {
     "@effect/atom-react": "4.1.4",
@@ -59,6 +63,7 @@
     "jiti": "^2.7.0",
     "jsdom": "31.0.1",
     "oxlint": "^1.94.0",
+    "prettier": "3.10.1",
     "typescript": "~7.0.2",
     "vite": "^8.3.6"
   }

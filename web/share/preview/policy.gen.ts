@@ -42,4 +42,6 @@ export const PREVIEW_LIMITS = Object.freeze({
   workerStartMs: 5000,
   /** Time one source or tree request may take before it is cancelled. */
   sourceFetchMs: 30000,
+  /** Longest artifact path, in UTF-8 bytes, a preview page names or links. */
+  pathBytes: 1024,
 })

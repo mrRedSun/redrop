@@ -25,12 +25,14 @@
   color: var(--rd-foreground);
   font: inherit;
 }
-.rd-button:focus-visible, .rd-field:focus-visible, .rd-focus:focus-visible {
+.rd-button:focus-visible,
+.rd-field:focus-visible,
+.rd-focus:focus-visible {
   outline: var(--rd-focus-width) solid var(--rd-ring);
   outline-offset: var(--rd-focus-offset);
 }
 .rd-button:disabled {
-  opacity: .6;
+  opacity: 0.6;
   cursor: default;
 }
 .rd-metadata {
@@ -40,7 +42,8 @@
   color: var(--rd-muted-foreground);
   font-size: var(--rd-text-sm);
 }
-.rd-copy-status, .rd-file-label {
+.rd-copy-status,
+.rd-file-label {
   color: var(--rd-muted-foreground);
   font-size: var(--rd-text-xs);
 }
@@ -48,12 +51,14 @@
   display: none;
 }
 @media (pointer: coarse) {
-  .rd-button, .rd-field {
+  .rd-button,
+  .rd-field {
     min-height: var(--rd-control-touch);
   }
 }
 @media (forced-colors: active) {
-  .rd-button, .rd-field {
+  .rd-button,
+  .rd-field {
     border: 1px solid ButtonText;
   }
 }

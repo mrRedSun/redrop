@@ -3,7 +3,9 @@
 // finish within the job deadline. The worker is terminated when the job ends
 // for any reason, so a runaway lexer or parser never outlives its deadline.
 // A worker is started per job; nothing is kept between jobs.
+import type { Decoded } from '../codec.ts'
 import type { Timers } from '../lifecycle.ts'
+import { PREVIEW_LIMITS } from './policy.gen.ts'
 
 /** The part of a Worker a job uses, so tests can pass a fake. */
 export interface JobWorker {
@@ -92,4 +94,57 @@ export function runWorkerJob<T>(options: JobOptions<T>): Promise<JobResult<T>> {
 /** A module worker from a manifest URL. The page's worker-src names it exactly. */
 export function moduleWorker(url: string): CreateWorker {
   return () => new Worker(url, { type: 'module', name: 'redrop-preview' }) as unknown as JobWorker
+}
+
+/**
+ * A preview worker's reply to one request: `ready` once its code is loaded
+ * (the job deadline starts there), then the result or an error.
+ */
+export type JobReply<R, F> =
+  | { readonly type: 'ready'; readonly id: number }
+  | ResultReply<R>
+  | { readonly type: 'error'; readonly id: number; readonly reason: F }
+
+export type ResultReply<R> = { readonly type: 'result'; readonly id: number } & R
+
+export interface ProtocolJobOptions<Q, R, F> {
+  readonly create: CreateWorker
+  readonly request: Q
+  /** Validates an untrusted reply to request; anything else ends the job. */
+  readonly decode: (message: unknown, request: Q) => Decoded<JobReply<R, F>, unknown>
+  readonly deadlineMs: number
+  readonly timers: Timers
+  readonly signal?: AbortSignal
+}
+
+let nextJob = 1
+
+/** A new job id for this page. */
+export function nextJobId(): number {
+  return nextJob++
+}
+
+/**
+ * Run one request of a preview protocol in its worker, within the worker
+ * start budget and the job's deadline. Resolves to the worker's result, or
+ * to its error reason or the job's failure.
+ */
+export async function runProtocolJob<Q, R, F>(options: ProtocolJobOptions<Q, R, F>): Promise<Decoded<ResultReply<R>, F | JobFailure>> {
+  const result = await runWorkerJob<Decoded<ResultReply<R>, F>>({
+    create: options.create,
+    request: options.request,
+    decode: message => {
+      const reply = options.decode(message, options.request)
+      if (!reply.ok) return { kind: 'invalid' }
+      const value = reply.value
+      if (value.type === 'ready') return { kind: 'ready' }
+      if (value.type === 'error') return { kind: 'done', value: { ok: false, reason: value.reason } }
+      return { kind: 'done', value: { ok: true, value } }
+    },
+    startMs: PREVIEW_LIMITS.workerStartMs,
+    deadlineMs: options.deadlineMs,
+    timers: options.timers,
+    signal: options.signal,
+  })
+  return result.ok ? result.value : result
 }

@@ -1,7 +1,8 @@
 // The built share output, read by the build check and the browser gates.
 // Go validates the same manifest at startup; these scripts only measure it.
 import { readFile } from 'node:fs/promises'
-import { closure as rulesClosure, workerClosure as rulesWorkerClosure } from './share-rules.ts'
+import { PATHS } from '../share/contract.gen.ts'
+import { closure as rulesClosure, filesOf as rulesFilesOf, lazyFiles as rulesLazyFiles, workerClosure as rulesWorkerClosure } from './share-rules.ts'
 
 export const dist = new URL('../../internal/content/ui/dist/', import.meta.url)
 export const manifest = JSON.parse(await readFile(new URL('manifest.json', dist), 'utf8'))
@@ -16,11 +17,17 @@ export const BUDGET = {
   highlight: 100 * 1024, grammar: 30 * 1024, markdown: 120 * 1024,
 }
 
-export const ASSET_PREFIX = '/__redrop/assets/'
+export const ASSET_PREFIX = PATHS.assets
 export const assetURL = file => ASSET_PREFIX + file.slice('assets/'.length)
 
-// closure is the set of manifest files an entry chunk loads, and
-// workerClosure the set a dedicated worker loads (see share-rules.ts), on
-// this build.
+// The share-rules.ts walks on this build: closure is the set of manifest
+// files an entry chunk loads, workerClosure the set a dedicated worker
+// loads, lazyFiles what an entry loads only lazily, and filesOf the files of
+// one type in an entry's closure.
 export const closure = (entry, lazy) => rulesClosure(manifest, entry, lazy)
 export const workerClosure = (worker, lazy) => rulesWorkerClosure(manifest, worker, lazy)
+export const lazyFiles = entry => rulesLazyFiles(manifest, entry)
+export const filesOf = (entry, type, lazy) => rulesFilesOf(manifest, entry, type, lazy)
+// workerSources are every worker and its static imports: what a page's
+// worker-src lists.
+export const workerSources = () => [...new Set(Object.values(manifest.workers).flatMap(w => [...workerClosure(w, false)]))].sort()

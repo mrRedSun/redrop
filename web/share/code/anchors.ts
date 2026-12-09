@@ -1,5 +1,5 @@
 import { hasUnsafeUrlCharacter } from '../url-safety'
-import { PREVIEW_LIMITS } from './policy'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 
 export interface LineRange {
   readonly start: number
@@ -38,6 +38,11 @@ export function parseLineAnchor(fragment: string, lineCount: number): LineAnchor
   if (range.end > lineCount) return { ok: false, reason: 'out-of-bounds' }
   if (exceedsSelectionLimit(range)) return { ok: false, reason: 'range-too-large' }
   return { ok: true, range }
+}
+
+/** Whether a fragment names lines (#L10, #L10-L20), valid or not. */
+export function isLineFragment(hash: string): boolean {
+  return /^#L\d/.test(hash)
 }
 
 /** Throws RangeError for a selection the UI should never produce. Reversed ranges are normalized. */

@@ -6,9 +6,7 @@
 // passes the artifact's key check), answers, and closes. It never sees the
 // key's text.
 import { INTAKE_KEY, type KeyStore } from './key-store.ts'
-import { KEY, READY, REFUSED, STORAGE, STORED } from './intake.ts'
-
-const HANDOFF_MS = 30000
+import { HANDOFF_MS, INTAKE_MESSAGES } from './protocol.ts'
 
 export const HELPER_TEXT = {
   alone: 'This window works only when an encrypted link opens it. Open the complete link you were given.',
@@ -66,20 +64,20 @@ export function startHelper(win: HelperWindow, els: HelperElements, keys: KeySto
     // Only the opener, on the app origin; one key at most.
     if (done || e.source !== opener || e.origin !== app || !e.data) return
     const data = e.data as { type?: unknown; key?: unknown }
-    if (data.type !== KEY) return
+    if (data.type !== INTAKE_MESSAGES.key) return
     if (!acceptable(data.key)) {
-      reply(REFUSED)
+      reply(INTAKE_MESSAGES.refused)
       return
     }
     done = true
     win.clearTimeout(timer)
     keys.put(INTAKE_KEY, data.key, now()).then(() => {
-      reply(STORED)
+      reply(INTAKE_MESSAGES.stored)
       win.close()
     }, () => {
       say(HELPER_TEXT.storage)
-      reply(STORAGE)
+      reply(INTAKE_MESSAGES.storage)
     })
   })
-  reply(READY)
+  reply(INTAKE_MESSAGES.ready)
 }

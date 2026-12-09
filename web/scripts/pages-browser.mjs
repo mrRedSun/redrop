@@ -9,8 +9,8 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
-import { fixtureContext, watchCSP } from './browser-harness.mjs'
-import { assetURL, closure, manifest, workerClosure } from './share-build.mjs'
+import { fixtureHosts, localContext, noViolations, runGates, watchCSP } from './browser-harness.mjs'
+import { assetURL, filesOf, manifest, workerSources } from './share-build.mjs'
 
 const [raw, output] = process.argv.slice(3)
 const fixture = JSON.parse(raw ?? '{}')
@@ -19,7 +19,7 @@ assert.match(urls?.control ?? '', /^http:\/\/127\.0\.0\.1:\d+$/, 'the control UR
 assert.ok(output, 'OUTPUT directory is required')
 await mkdir(output, { recursive: true })
 
-const context = (browser, options) => fixtureContext(browser, urls.control, options)
+const context = (browser, options = {}) => localContext(browser, fixtureHosts(urls.control), { recordViolations: true, ...options })
 const control = async (action, method = 'POST') => {
   const response = await fetch(urls.control + '/control/' + action, { method })
   assert.ok(response.ok, `control ${action}: ${response.status}`)
@@ -31,7 +31,7 @@ const views = async id => (await control('views?id=' + id, 'GET')).views
 const origin = url => url.replace(/\/$/, '')
 const app = urls.control
 const port = new URL(app).port
-const files = (entry, type) => [...closure(manifest.entries[entry], true)].filter(f => manifest.assets[f].type === type).map(assetURL).sort()
+const files = (entry, type) => filesOf(manifest.entries[entry], type, true).map(assetURL).sort()
 const on = (host, paths) => paths.map(p => host + p).join(' ')
 const policy = (...parts) => ["default-src 'none'", ...parts].join('; ')
 const entry = (host, name) => [`script-src ${on(host, files(name, 'script'))}`, `style-src ${on(host, files(name, 'style'))}`]
@@ -43,8 +43,7 @@ const noForms = ["form-action 'none'", "base-uri 'none'"]
 // their static imports, and connections to the two preview prefixes and,
 // with feedback on, the feedback endpoint. Never 'unsafe-inline'.
 const code = origin(urls.code)
-const workerSources = [...new Set(Object.values(manifest.workers).flatMap(w => [...workerClosure(w, false)]))].map(assetURL).sort()
-const browseCSP = policy(...entry(code, 'browse'), "img-src 'self'", `worker-src ${on(code, workerSources)}`,
+const browseCSP = policy(...entry(code, 'browse'), "img-src 'self'", `worker-src ${on(code, workerSources().map(assetURL))}`,
   `connect-src ${code}/__redrop/browse/ ${code}/__redrop/source/ ${code}/__redrop/feedback`, ...noForms, embedded)
 assert.equal(files('browse', 'style').length, 1, 'one browse stylesheet')
 
@@ -81,11 +80,6 @@ const PAGES = {
     csp: policy(`script-src ${app}/e2e/intake.js`, `style-src ${app}/e2e/intake.css`, ...noForms, "frame-ancestors 'none'") },
   helper: { url: urls.sealed + '__redrop/e2e-intake', status: 200, css: card, js: true,
     csp: policy(`script-src ${origin(urls.sealed)}/__redrop/e2e-intake.js`, `style-src ${on(origin(urls.sealed), card)}`, ...noForms, "frame-ancestors 'none'") },
-}
-
-async function noViolations(page, violations, label) {
-  assert.deepEqual(await page.evaluate(() => window.cspViolations ?? []), [], `${label} violation events`)
-  assert.deepEqual(violations, [], `${label} console violations`)
 }
 
 // The page linked exactly its expected stylesheet, the stylesheet applied
@@ -355,17 +349,6 @@ async function listing(browser) {
   } finally { await ctx.close() }
 }
 
-// Failures are reported, not thrown: see viewer-browser.mjs.
-const browser = await chromium.launch(launchOptions('chromium'))
-try {
-  await everyPageKind(browser)
-  await gateKeepsFragment(browser)
-  await oneTimeVisit(browser)
-  await panelFallbacks(browser)
-  await mediaUnderStrictPolicy(browser)
-  await listing(browser)
-  console.log(`chromium: exact CSP for ${Object.keys(PAGES).length} page kinds with and without JS, gate privacy, POST and fragment, one-time visits, panel popover and details fallback, player progress and height under the strict policy, the code browser's rendering without inline styles, and listings with their Browse files links passed`)
-} catch (error) {
-  console.error(error)
-  process.exitCode = 1
-} finally { await browser.close() }
+await runGates(await chromium.launch(launchOptions('chromium')), [
+  everyPageKind, gateKeepsFragment, oneTimeVisit, panelFallbacks, mediaUnderStrictPolicy, listing,
+], `chromium: exact CSP for ${Object.keys(PAGES).length} page kinds with and without JS, gate privacy, POST and fragment, one-time visits, panel popover and details fallback, player progress and height under the strict policy, the code browser's rendering without inline styles, and listings with their Browse files links passed`)

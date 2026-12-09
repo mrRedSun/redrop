@@ -3,9 +3,11 @@
 // of another version are never appended. The body is decoded as a stream
 // with a fatal UTF-8 decoder (multibyte sequences may split across chunks),
 // and reading stops at the preview cap, on cancellation or on timeout.
+import { isETag } from '../codec.ts'
 import type { Timers } from '../lifecycle.ts'
+import { isSourceURL } from '../routes.ts'
 import { LINE_BREAK } from './lines.ts'
-import { PREVIEW_LIMITS } from './policy.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 
 export type SourceResult =
   /** The whole file: its bytes equal the stored size. */
@@ -30,11 +32,20 @@ export interface SourceOptions {
   readonly signal?: AbortSignal
 }
 
-const SOURCE_PATH = /^\/__redrop\/source\/[^?#\\\s]+\?redrop-version=[1-9][0-9]{0,15}$/
-const ETAG = /^"[0-9a-f]{64}"$/
+/** What the page says when loading a file's source stopped short. */
+export function sourceMessage(result: SourceResult): string {
+  switch (result.kind) {
+    case 'changed': return 'This file changed after the page loaded. Reload the page to see the current version.'
+    case 'binary': return 'The rest of this file is not text: it is binary or not valid UTF-8. Download it instead.'
+    case 'timeout': return 'Loading took too long and was stopped. Try again, or download the file.'
+    case 'offline': return 'The file could not be loaded. Check your connection and try again.'
+    case 'unavailable': return 'This file is no longer available here. Reload the page.'
+    default: return ''
+  }
+}
 
 export function isSourceRequest(request: SourceRequest): boolean {
-  return SOURCE_PATH.test(request.url) && ETAG.test(request.etag) && Number.isSafeInteger(request.size) && request.size >= 0
+  return isSourceURL(request.url) && isETag(request.etag) && Number.isSafeInteger(request.size) && request.size >= 0
 }
 
 /**

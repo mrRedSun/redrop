@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { FeedbackPageData } from '../page-data.ts'
 import type { PanelToggle } from '../panel/popover.ts'
-import { FEEDBACK_PATH } from '../transport/feedback.ts'
+import { PATHS } from '../routes.ts'
 import { mountFeedback, type QuotedFrame } from './form.ts'
 import { CONTEXT, MAX_EXACT } from './quote.ts'
 
@@ -128,7 +128,7 @@ function page(opts: { text?: string; frameAt?: string | null; crossOrigin?: bool
     form: els['rd-fb'], body: els['rd-fb-body'], name: els['rd-fb-name'], send: els['rd-fb-send'], status: els['rd-fb-status'],
     quoteBox: els['rd-fb-quote'], quoteText: els['rd-fb-quote-text'], unquote: els['rd-fb-unquote'], version, current,
   } as unknown as FeedbackPageData
-  const dispose = mountFeedback({
+  const { dispose, setVersion } = mountFeedback({
     data,
     panel: toggle,
     panelElement: panel as unknown as Node,
@@ -145,7 +145,7 @@ function page(opts: { text?: string; frameAt?: string | null; crossOrigin?: bool
   })
   const flush = () => new Promise((r) => setImmediate(r))
   return {
-    els, sent, reads, writes, td, panel, dispose, toggles, timeouts,
+    els, sent, reads, writes, td, panel, dispose, setVersion, toggles, timeouts,
     select(from: number, to: number) { selection = td.select(from, to) },
     selectOwn(sel: unknown) { ownSelection = sel },
     reply(r: Reply) { reply = r },
@@ -158,7 +158,9 @@ function page(opts: { text?: string; frameAt?: string | null; crossOrigin?: bool
       assert(prevented, 'the form must never submit natively')
       await this.settle()
     },
-    async settle() { for (let i = 0; i < 8; i++) await flush() },
+    // settle runs the submission until it finishes (Send is enabled again),
+    // or for a request that never ends, as far as it gets in a bounded wait.
+    async settle() { for (let turn = 0; turn < 50 && els['rd-fb-send']!.disabled; turn++) await flush() },
     payload(i = 0) { return JSON.parse(sent[i]!.init.body) },
   }
 }
@@ -180,7 +182,7 @@ await test('the form shows once the script runs, and the selection in the frame 
   await p.submit('Fix this', 'Sam')
   assert.equal(p.sent.length, 1)
   const { url, init } = p.sent[0]!
-  assert.equal(url, FEEDBACK_PATH)
+  assert.equal(url, PATHS.feedback)
   assert.equal(url, '/__redrop/feedback')
   assert.equal(init.method, 'POST')
   assert.equal(init.credentials, 'same-origin')
@@ -269,6 +271,13 @@ await test('a frame on another origin: no quote, and the address bar and page ve
   assert.equal(p.els['rd-fb-quote']!.hidden, true)
   await p.submit()
   assert.deepEqual(p.payload(), { body: 'Section 3 is wrong', name: '', version: 4, page: '/last.html?q=1' })
+})
+
+await test('a version that became current while the page was open is the one comments are filed against', async () => {
+  const p = page({ crossOrigin: true, version: 4, current: 4, start: '/last.html?q=1' })
+  p.setVersion(5)
+  await p.submit()
+  assert.equal(p.payload().version, 5)
 })
 
 await test('the file page quotes its own selection, but not text selected in the panel', async () => {

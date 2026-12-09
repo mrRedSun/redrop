@@ -1,7 +1,8 @@
 import MarkdownIt, { type Token } from 'markdown-it'
 import { languageForFence } from '../code/languages'
-import { PREVIEW_LIMITS, utf8Bytes } from '../code/policy'
-import { codeLanguageClass } from './policy'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
+import { fitsUtf8 } from '../codec.ts'
+import { codeLanguageClass } from './policy.ts'
 import { markdownHtmlBudget } from './protocol'
 
 export type MarkdownParseResult =
@@ -39,7 +40,7 @@ function countTokens(tokens: readonly Token[]): number {
  * since a token count says nothing about how long its attributes are.
  */
 export function parseMarkdown(source: string): MarkdownParseResult {
-  if (source.length > PREVIEW_LIMITS.markdownBytes || utf8Bytes(source) > PREVIEW_LIMITS.markdownBytes) {
+  if (!fitsUtf8(source, PREVIEW_LIMITS.markdownBytes)) {
     return { ok: false, reason: 'source-too-large' }
   }
   try {

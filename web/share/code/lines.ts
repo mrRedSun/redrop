@@ -46,12 +46,3 @@ export function copyLineRange(document: SourceLines, first: number, last = first
   }
   return document.source.slice(document.lines[first - 1]!.start, document.lines[last - 1]!.end)
 }
-
-export function copyLine(document: SourceLines, line: number): string {
-  return copyLineRange(document, line)
-}
-
-/** Callers label this "Copy file" only for a fully loaded file, otherwise "Copy loaded text". */
-export function copyLoadedText(document: SourceLines): string {
-  return document.source
-}

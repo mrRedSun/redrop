@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
-import { BUDGET, closure, dist, manifest, workerClosure } from './share-build.mjs'
+import { ENTRIES, WORKERS } from '../share/contract.gen.ts'
+import { BUDGET, closure, dist, lazyFiles, manifest, workerClosure } from './share-build.mjs'
 import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, lazyStyles, stylesOf } from './share-rules.ts'
 
 // Text no share script may contain: remote code, the dashboard API, bundled
@@ -22,8 +23,8 @@ const INERT_URLS = new RegExp([
 ].join('|'), 'g')
 
 assert.equal(manifest.version, 2)
-assert.deepEqual(Object.keys(manifest.entries).sort(), ['browse', 'encrypted', 'file', 'frame', 'gate', 'page'], 'the entries Go selects by page kind')
-assert.deepEqual(Object.keys(manifest.workers).sort(), ['highlight', 'markdown'], 'the code browser workers')
+assert.deepEqual(Object.keys(manifest.entries).sort(), [...ENTRIES].sort(), 'the entries Go selects by page kind')
+assert.deepEqual(Object.keys(manifest.workers).sort(), [...WORKERS].sort(), 'the code browser workers')
 
 const built = (await readdir(new URL('assets/', dist))).map(name => 'assets/' + name).sort()
 assert.deepEqual(built, Object.keys(manifest.assets).sort(), 'unlisted or stale build files')
@@ -86,10 +87,10 @@ for (const grammar of grammars) {
 const highlightCore = scripts(highlightEager)
 assert.ok(highlightCore <= BUDGET.highlight, `highlight worker ${highlightCore} exceeds ${BUDGET.highlight} gzip bytes`)
 const markdownWorker = workerClosure(manifest.workers.markdown, true)
-const sanitizer = [...closure(manifest.entries.browse, true)].filter(f => !closure(manifest.entries.browse, false).has(f))
+const sanitizer = lazyFiles(manifest.entries.browse)
 const markdownTotal = scripts(markdownWorker) + scripts(sanitizer)
 assert.ok(markdownTotal <= BUDGET.markdown, `Markdown parser and sanitizer ${markdownTotal} exceed ${BUDGET.markdown} gzip bytes`)
-const pageOnly = new Set(['file', 'frame', 'page', 'gate', 'encrypted'].flatMap(name => [...closure(manifest.entries[name], true)]))
+const pageOnly = new Set(ENTRIES.filter(name => name !== 'browse').flatMap(name => [...closure(manifest.entries[name], true)]))
 for (const worker of workerFiles) {
   for (const file of workerClosure(worker, true)) {
     assert.equal(manifest.assets[file].css.length, 0, `${file} in a worker imports CSS`)
@@ -106,6 +107,6 @@ report.push(`highlight worker ${highlightCore} (grammars ${Math.min(...grammars.
 // The media player is file-page only: no other entry can load it.
 const media = Object.keys(manifest.assets).filter(file => /^assets\/media-/.test(file))
 assert.equal(media.length, 1, 'one lazy media chunk')
-for (const name of ['page', 'gate', 'frame', 'encrypted', 'browse']) assert.equal(closure(manifest.entries[name], true).has(media[0]), false, `${name} loads the media player`)
+for (const name of ENTRIES.filter(name => name !== 'file')) assert.equal(closure(manifest.entries[name], true).has(media[0]), false, `${name} loads the media player`)
 assert.equal(closure(manifest.entries.file, false).has(media[0]), false, 'the media player is lazy')
 console.log(`Share gzip bytes per entry (budget JS ${BUDGET.script}, CSS ${BUDGET.style}, media ${BUDGET.media}): ${report.join('; ')}.`)

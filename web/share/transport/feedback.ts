@@ -2,9 +2,9 @@
 // reserved same-origin endpoint only, with a timeout, and decodes the small
 // response with a size bound. It never reads or writes the artifact.
 import type { Timers } from '../lifecycle.ts'
+import { PATHS } from '../routes.ts'
 
-export const FEEDBACK_PATH = '/__redrop/feedback'
-export const FEEDBACK_TIMEOUT_MS = 15_000
+const FEEDBACK_TIMEOUT_MS = 15_000
 
 // The server's answers are short JSON objects; a larger body is not one.
 const MAX_RESPONSE_CHARS = 4096
@@ -62,16 +62,16 @@ export interface FeedbackTransport {
   fetch: typeof fetch
   timers: Timers
   signal: AbortSignal // aborted when the form is disposed
-  timeoutMs?: number
 }
 
 export async function postFeedback(post: FeedbackPost, transport: FeedbackTransport): Promise<FeedbackResult> {
+  if (transport.signal.aborted) return { kind: 'cancelled' }
   const controller = new AbortController()
   let timedOut = false
   const timer = transport.timers.setTimeout(() => {
     timedOut = true
     controller.abort()
-  }, transport.timeoutMs ?? FEEDBACK_TIMEOUT_MS)
+  }, FEEDBACK_TIMEOUT_MS)
   const cancel = () => controller.abort()
   transport.signal.addEventListener('abort', cancel)
   const failure = (): FeedbackResult => {
@@ -81,7 +81,7 @@ export async function postFeedback(post: FeedbackPost, transport: FeedbackTransp
   try {
     let response: Response
     try {
-      response = await transport.fetch(FEEDBACK_PATH, {
+      response = await transport.fetch(PATHS.feedback, {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',

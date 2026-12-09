@@ -4,7 +4,7 @@
 // is read before the reload and, if the browser left the page at the top,
 // restored after it. Versions that arrive during a reload coalesce into one
 // trailing reload.
-import { RESERVED_PREFIX } from '../frame/address.ts'
+import { RESERVED_PREFIX } from '../routes.ts'
 import { Scope, Timeout, type Dispose, type Listenable, type Timers } from '../lifecycle.ts'
 
 // A cancelled beforeunload prompt produces no load event. The attempt is

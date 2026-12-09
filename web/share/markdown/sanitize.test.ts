@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MARKDOWN_SANITIZER_POLICY, markdownSanitizerConfig } from './policy'
+import { MARKDOWN_SANITIZER_POLICY, markdownSanitizerConfig } from './policy.ts'
 import { sanitizeMarkdown } from './sanitize'
 import { assertPolicy, context, sanitizeHtml, testWindow } from './test-support'
 

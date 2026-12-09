@@ -2,15 +2,16 @@
 // one redrop-owned DOM subtree and returns a Dispose that undoes everything it
 // started: listeners, timers, observers and in-flight requests.
 
+import type { IntervalTimers } from './security-core/follow.ts'
+
 export type Dispose = () => void
 
 // Timers is the clock a module schedules with. Entries pass browserTimers;
-// tests pass a fake that advances only when told to.
-export interface Timers {
+// tests pass a fake that advances only when told to. Its interval half is
+// the one security-core's frame following runs on.
+export interface Timers extends IntervalTimers {
   setTimeout(fn: () => void, ms: number): number
   clearTimeout(id: number): void
-  setInterval(fn: () => void, ms: number): number
-  clearInterval(id: number): void
 }
 
 export const browserTimers: Timers = {

@@ -6,9 +6,10 @@
 // that is not exactly a link's own form is damaged: no part of it may reach
 // the frame, the key store, or a request.
 
+import { E2E_PARAM, INFO_PARAM, KEY_CHARS, VERSION_PARAM } from './protocol.ts'
+
 // The key's text in a link: 43 unpadded base64url characters.
 export const KEY_TEXT_LENGTH = 43
-const KEY_CHARS = /^[A-Za-z0-9_-]+$/
 
 export interface Fragment {
   key: string | null // the key's text, when the fragment is a link's own form
@@ -97,7 +98,7 @@ function holdsKeyText(s: string, key: string): boolean {
 // queryKeyAttempt reports whether a raw query (without "?") could hold a
 // key, once redrop's own parameters are taken out: a link whose "#" became
 // "?" (review 33 re-check B-2b″).
-const OWN_PARAMS = new Set(['redrop-e2e', 'redrop-version', 'redrop-info'])
+const OWN_PARAMS = new Set([E2E_PARAM, VERSION_PARAM, INFO_PARAM])
 
 export function queryKeyAttempt(raw: string): boolean {
   const others = raw.split('&').filter(part => !OWN_PARAMS.has(part.split('=')[0]!))

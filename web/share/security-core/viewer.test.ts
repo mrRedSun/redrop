@@ -223,8 +223,7 @@ function page(browser: Browser, opts: PageOptions) {
     guard,
     keys,
     now: Date.now,
-    setInterval: () => 0,
-    clearInterval() {},
+    timers: { setInterval: () => 0, clearInterval() {} },
     onSession: (s) => sessions.push(s),
   })
   return {

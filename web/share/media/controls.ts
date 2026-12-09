@@ -3,8 +3,8 @@
 // from the shared icon data. Nothing here listens or reads media state.
 import { iconElement } from '../../shared/ui/icon-element.ts'
 import type { IconName } from '../../shared/ui/icons.ts'
-import { SHORTCUT_HELP, VIDEO_SHORTCUT_HELP } from './shortcuts.ts'
-import { SPEEDS } from './state.ts'
+import { SHORTCUT_HELP, SHORTCUT_KEYS, VIDEO_SHORTCUT_HELP } from './shortcuts.ts'
+import { SPEEDS, VOLUME_STEP } from './state.ts'
 
 export function element<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const e = doc.createElement(tag)
@@ -37,7 +37,7 @@ export function labelIconButton(b: HTMLButtonElement, name: string, iconName: Ic
   b.setAttribute('data-icon', iconName)
 }
 
-export function iconButton(doc: Document, name: string, iconName: IconName, shortcut = ''): HTMLButtonElement {
+function iconButton(doc: Document, name: string, iconName: IconName, shortcut = ''): HTMLButtonElement {
   const b = textButton(doc, name, '')
   b.className = 'rd-icon-button'
   labelIconButton(b, name, iconName, shortcut)
@@ -95,10 +95,10 @@ export function buildControls(doc: Document, options: ControlOptions): PlayerCon
   timeline.append(buffered, seek, tooltip)
 
   const transport = element(doc, 'div', 'rd-transport')
-  const play = iconButton(doc, 'Play', 'play', 'Space / K')
+  const play = iconButton(doc, 'Play', 'play', SHORTCUT_KEYS.play)
   const clock = element(doc, 'span', 'rd-clock', '0:00 / 0:00')
-  const mute = iconButton(doc, 'Mute', 'sound', 'M')
-  const volume = range(doc, 'rd-volume', 'Volume', '0', '1', '0.05', String(options.volume))
+  const mute = iconButton(doc, 'Mute', 'sound', SHORTCUT_KEYS.mute)
+  const volume = range(doc, 'rd-volume', 'Volume', '0', '1', String(VOLUME_STEP), String(options.volume))
   transport.append(play, clock, mute, volume)
 
   const extra = element(doc, 'div', 'rd-extra')
@@ -124,7 +124,7 @@ export function buildControls(doc: Document, options: ControlOptions): PlayerCon
       extra.append(pip)
     }
     if (options.fullscreen) {
-      fullscreen = iconButton(doc, 'Enter fullscreen', 'fullscreen', 'F')
+      fullscreen = iconButton(doc, 'Enter fullscreen', 'fullscreen', SHORTCUT_KEYS.fullscreen)
       extra.append(fullscreen)
     }
   }
@@ -134,7 +134,13 @@ export function buildControls(doc: Document, options: ControlOptions): PlayerCon
 
 // buildHelp is the keyboard shortcut dialog and the toolbar button that
 // opens it.
-export function buildHelp(doc: Document, video: boolean): { dialog: HTMLDialogElement; close: HTMLButtonElement; open: HTMLButtonElement } {
+export interface PlayerHelp {
+  dialog: HTMLDialogElement
+  close: HTMLButtonElement
+  open: HTMLButtonElement
+}
+
+export function buildHelp(doc: Document, video: boolean): PlayerHelp {
   const dialog = element(doc, 'dialog', 'rd-shortcuts')
   dialog.setAttribute('aria-labelledby', 'rd-shortcuts-title')
   const title = element(doc, 'h2', '', 'Keyboard shortcuts')

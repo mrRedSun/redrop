@@ -4,18 +4,13 @@
 // they need here, and a feature whose data does not decode is not mounted, so
 // the server-rendered page stays as it is.
 
-// A version number as Go renders it: a positive decimal integer, no sign,
-// exponent or leading zero, within the safe integer range.
-const POSITIVE_INTEGER = /^[1-9][0-9]{0,15}$/
-
 // An RFC 3339 UTC time as Go's iso helper renders it.
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/
 
-export function decodeVersion(raw: string | null): number | null {
-  if (raw === null || !POSITIVE_INTEGER.test(raw)) return null
-  const value = Number(raw)
-  return Number.isSafeInteger(value) ? value : null
-}
+// A version number as Go renders it; security-core decodes the same form.
+import { decodeVersion } from './security-core/protocol.ts'
+
+export { decodeVersion }
 
 export function decodeTime(raw: string | null): Date | null {
   if (raw === null || !ISO_UTC.test(raw)) return null
@@ -72,7 +67,6 @@ export function decodeLive(doc: Pick<Document, 'getElementById'>): LivePageData 
   return row && version !== null ? { row, version } : null
 }
 
-// The info button and its panel.
 // The info panel: its popover button, and the details toggle that stands in
 // for the button without the Popover API (templates/panel.html).
 export interface PanelPageData {
@@ -89,15 +83,16 @@ export function decodePanel(doc: Pick<Document, 'getElementById' | 'querySelecto
   return { button, toggle, panel }
 }
 
-// The plaintext viewer's artifact frame. Encrypted pages carry data-e2e and
-// belong to the legacy viewer script; this entry never touches them.
+// The plaintext viewer's artifact frame. Encrypted viewer pages carry
+// data-e2e and load the encrypted entry (security-core) instead; the
+// plaintext entry never touches them.
 export function decodePlainFrame(doc: Pick<Document, 'getElementById'>): HTMLIFrameElement | null {
   const frame = byId(doc, 'rd-frame', HTMLIFrameElement)
   if (!frame || frame.hasAttribute('data-e2e') || frame.getAttribute('src') === null) return null
   return frame
 }
 
-export type MediaKind = 'image' | 'video' | 'audio'
+type MediaKind = 'image' | 'video' | 'audio'
 
 // The file page's single media preview.
 export interface MediaPageData {

@@ -25,13 +25,14 @@ import { spawn, execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { deadline, keyHider, reporter } from '../web/scripts/browser-harness.mjs'
 
 const links = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const keyOf = (l) => l.split('#k=')[1]
 const secrets = Object.values(links).map((l) => keyOf(l.url)).filter(Boolean)
 // hide masks keys in the output, and damaged ones (any run of key
 // characters that starts like a key).
-const hide = (s) => secrets.reduce((t, k) => t.replaceAll(k, '<KEY>').replace(new RegExp(k.slice(0, 12) + '[A-Za-z0-9_-]*', 'g'), '<KEY>'), String(s))
+const hide = keyHider(() => secrets)
 // Each link's intake page names the artifact's own address.
 const content = {}
 for (const [name, l] of Object.entries(links)) {
@@ -47,11 +48,8 @@ const chrome = spawn(process.env.CHROMIUM || 'chromium', [...args, 'about:blank'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const CALL_MS = 20000
 const RUN_MS = 15 * 60 * 1000
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ': ' + hide(detail).slice(0, 200) : ''}`)
-}
+const report = reporter(hide)
+const check = report.check
 
 function connect(url) {
   const ws = new WebSocket(url)
@@ -147,12 +145,10 @@ const reset = `(() => { for (const k of ['rd-probe-stolen', 'rd-probe-live-href'
 const guardShown = `(() => { const m = document.getElementById('rd-e2e-msg'); return !!m && !m.hidden && /new tab/.test(m.textContent) })()`
 
 // The whole run is bounded too: past RUN_MS it fails and stops the browser.
-const deadline = setTimeout(() => {
-  check('the browser run finishes in time', false, `over ${RUN_MS / 60000} minutes`)
+const inTime = deadline(report, RUN_MS, () => {
   chrome.kill('SIGKILL')
   rmSync(profile, { recursive: true, force: true })
-  process.exit(1)
-}, RUN_MS)
+})
 try {
   browserWS = await new Promise((resolve, reject) => {
     let buf = ''
@@ -434,9 +430,9 @@ try {
 } catch (e) {
   check('the browser run', false, e && e.stack ? e.stack : String(e))
 } finally {
-  clearTimeout(deadline)
+  inTime()
   chrome.kill('SIGKILL')
   await sleep(300)
   rmSync(profile, { recursive: true, force: true })
 }
-process.exit(failed ? 1 : 0)
+report.finish()

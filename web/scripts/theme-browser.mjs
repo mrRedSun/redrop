@@ -4,14 +4,13 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { expect } from '@playwright/test'
-import { localContext, watchCSP } from './browser-harness.mjs'
+import { localContext, sameOrigin, watchCSP } from './browser-harness.mjs'
+import { cssColor } from './gen-tokens.mjs'
 
 const tokens = JSON.parse(await readFile(new URL('../design/tokens.json', import.meta.url), 'utf8'))
 const FIXTURES = ['login', 'gate', 'text', 'image', 'audio', 'frame']
 const WIDTHS = [1280, 320]
 const NARROW_SKIPPED = ['login', 'frame']
-
-const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('')
 
 // The surface whose background shows the card or panel token.
 function surfaceOf(name, js) {
@@ -51,7 +50,7 @@ async function exercise(page, name, js, width) {
 async function assertTheme(page, name, theme, js, width) {
   const evaluate = expression => page.evaluate(expression)
   const foreground = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--rd-foreground').trim()`)
-  assert.equal(foreground, hex(tokens.colors[tokens.themes[theme].foreground]), `${name} ${theme} foreground`)
+  assert.equal(foreground, cssColor(tokens.colors[tokens.themes[theme].foreground]), `${name} ${theme} foreground`)
   const { selector, role } = surfaceOf(name, js)
   const rgb = tokens.colors[tokens.themes[theme][role]]
   assert.equal(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundColor`), `rgb(${rgb.join(', ')})`, `${name} ${theme} ${role}`)
@@ -71,7 +70,7 @@ export async function screenshots(browser, base, output) {
   const summary = []
   for (const theme of ['light', 'dark']) {
     for (const js of [true, false]) {
-      const context = await localContext(browser, base, { colorScheme: theme, javaScriptEnabled: js })
+      const context = await localContext(browser, sameOrigin(base), { colorScheme: theme, javaScriptEnabled: js })
       try {
         const page = await context.newPage()
         const violations = watchCSP(page)

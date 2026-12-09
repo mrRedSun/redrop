@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 import { gzipSync } from 'node:zlib'
+import { SECURITY_SCRIPTS } from '../share/contract.gen.ts'
 import { BUDGET, closure, dist, manifest } from './share-build.mjs'
 
 // The guard must never sit behind a lazy import.
@@ -31,7 +32,7 @@ assert.doesNotMatch(guardSource, /\bimport\b/, 'the guard chunk loads no other m
 // dashboard API, source maps or eval-dependent code.
 const FORBIDDEN = /sourceMappingURL|https?:\/\/|\/api\/v1|node_modules|\beval\(|new Function\(|importScripts\(/
 const sizes = []
-for (const name of ['e2e-sw.js', 'e2e-intake.js', 'e2e-helper.js']) {
+for (const name of Object.values(SECURITY_SCRIPTS)) {
   const body = await readFile(new URL('security/' + name, dist), 'utf8')
   assert.doesNotMatch(body, FORBIDDEN, name)
   // vm.Script parses a classic script: an import or export statement fails.

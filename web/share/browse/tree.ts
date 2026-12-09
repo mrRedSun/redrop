@@ -3,15 +3,18 @@
 // directory's page of children from the browse endpoint's JSON form. No
 // tree is downloaded up front, and at most two requests are open per tab.
 import { iconElement } from '../../shared/ui/icon-element.ts'
-import type { IconName } from '../../shared/ui/icons.ts'
-import { PREVIEW_LIMITS } from '../code/policy.ts'
+import { FILE_TYPE_ICONS, type FileTypeIcon } from '../../shared/ui/icons.ts'
+import { fitsUtf8, isLocalURL, isRecord } from '../codec.ts'
 import { Scope, type Dispose, type Timers } from '../lifecycle.ts'
-import { hasUnsafeUrlCharacter } from '../url-safety.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
+import { isBrowseURL, isTreeURL } from '../routes.ts'
 
 export interface TreeEntry {
   readonly name: string
   readonly dir: boolean
   readonly size: number
+  /** The file type's icon, as the server chose it for the server-rendered row. */
+  readonly icon: FileTypeIcon
   /** The code browser view; "" when the name cannot be browsed. */
   readonly browse: string
   readonly raw: string
@@ -23,34 +26,21 @@ export interface TreePage {
   readonly next: string
 }
 
-const BROWSE_PREFIX = '/__redrop/browse/'
-const MAX_NAME = 1024
-const MAX_URL = 8192
 const MAX_RESPONSE_CHARS = 4 << 20
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** An origin-relative URL with one leading slash and nothing a browser would reinterpret. */
-function isLocalURL(value: unknown, prefix = '/'): value is string {
-  return typeof value === 'string' && value.length <= MAX_URL && value.startsWith(prefix) &&
-    !value.startsWith('//') && !/\s/.test(value) && !hasUnsafeUrlCharacter(value)
-}
-
-const isTreeURL = (value: unknown): value is string =>
-  value === '' || (isLocalURL(value, BROWSE_PREFIX) && value.includes('redrop-format=tree'))
+const isFileTypeIcon = (value: unknown): value is FileTypeIcon => FILE_TYPE_ICONS.some(icon => icon === value)
 
 function decodeEntry(value: unknown): TreeEntry | null {
   if (!isRecord(value)) return null
-  const { name, dir, size, browse } = value
+  const { name, dir, size, icon, browse } = value
   const raw = value.raw ?? ''
   const tree = value.tree ?? ''
-  if (typeof name !== 'string' || name === '' || name.length > MAX_NAME || name.includes('/')) return null
+  if (typeof name !== 'string' || name === '' || !fitsUtf8(name, PREVIEW_LIMITS.pathBytes) || name.includes('/')) return null
   if (typeof dir !== 'boolean' || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) return null
-  if (!(browse === '' || isLocalURL(browse, BROWSE_PREFIX)) || !(raw === '' || isLocalURL(raw)) || !isTreeURL(tree)) return null
+  if (!isFileTypeIcon(icon) || (dir && icon !== 'folder')) return null
+  if (!(browse === '' || isBrowseURL(browse)) || !(raw === '' || isLocalURL(raw)) || !isTreeURL(tree)) return null
   if (dir ? raw !== '' : tree !== '') return null
-  return { name, dir, size, browse: browse as string, raw: raw as string, tree: tree as string }
+  return { name, dir, size, icon, browse: browse as string, raw: raw as string, tree: tree as string }
 }
 
 /** Decode the server's JSON listing, or null for anything else. */
@@ -123,17 +113,10 @@ async function fetchTreePage(url: string, options: TreeOptions, signal: AbortSig
   }
 }
 
-function iconFor(entry: TreeEntry): IconName {
-  if (entry.dir) return 'folder'
-  if (/\.(md|markdown|txt|log)$/i.test(entry.name)) return 'document'
-  if (/\.(png|jpe?g|gif|webp|avif|svg|ico)$/i.test(entry.name)) return 'image'
-  return 'file'
-}
-
-/** One row as Go renders it: icon, then a browse link, else a raw link. */
+/** One row as Go renders it (browse.html "tree-row"): icon, then a browse link, else a raw link. */
 export function treeRow(doc: Document, entry: TreeEntry): HTMLLIElement {
   const item = doc.createElement('li')
-  item.append(iconElement(doc, iconFor(entry), 16))
+  item.append(iconElement(doc, entry.icon, { size: 16, className: 'rd-icon' }))
   const link = doc.createElement('a')
   link.textContent = entry.name + (entry.dir ? '/' : '')
   if (entry.browse) {

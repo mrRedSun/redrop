@@ -71,6 +71,8 @@ type SharePreviewPolicy struct {
 	WorkerStart time.Duration
 	// SourceFetch bounds one source or tree request in the browser.
 	SourceFetch time.Duration
+	// PathBytes bounds an artifact path a preview page names or links, in UTF-8 bytes.
+	PathBytes int
 }
 
 // Validate rejects any policy that is not the documented one, including the
