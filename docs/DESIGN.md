@@ -606,13 +606,17 @@ index page or SPA fallback.
   to every version, and an older listing version stays browsable while a
   newer site version is closed. A closed snapshot answers browse pages,
   README previews, `?redrop-format=tree` and the source stream with the
-  uniform miss, and no page links "Browse files". End-to-end encrypted
-  artifacts and tunnels refuse the setting.
+  uniform miss, and no page links "Browse files". Tunnels refuse the
+  setting. An end-to-end encrypted artifact stores it, and its encrypted
+  code browser applies the same rule in the page (see "Encrypted code
+  browser").
 * **Access.** Both routes run after the same artifact decision as content:
-  end-to-end encrypted artifacts, tunnels, unknown or unavailable links,
+  tunnels, unknown or unavailable links,
   snapshots closed to browsing, malformed paths, missing files and
   directories, bad cursors and closed or malformed versions all get the
-  uniform miss. A gated link shows its gate before any of these, so a closed
+  uniform miss. An end-to-end encrypted artifact answers only the
+  encrypted code browser page there; every path below the browse route,
+  the folder JSON and the source stream are its uniform miss. A gated link shows its gate before any of these, so a closed
   code browser looks the same as an open one until the link is unlocked. `redrop-version=N` follows
   `?redrop-version` on artifact pages: the current version, or an older one
   while viewers may open older versions. A gated link shows its gate to a
@@ -1510,6 +1514,96 @@ counting. It differs from the plain viewer:
   `application/octet-stream` attachments. A script with the key can
   decrypt them; `scripts/e2e-decrypt.mjs` does, with Node's WebCrypto.
 
+### Encrypted code browser
+
+The code browser for an end-to-end encrypted link (share-frontend.md, PR 8)
+runs entirely in the browser. It extends "What stops working" above for
+directory listings: the server still lists nothing, but the page does.
+
+* **One page, paths in the fragment.** The only URL is
+  `/__redrop/browse/?redrop-e2e=1` (plus `&redrop-version=N` for an older
+  version that viewers may open). What it shows is the fragment, as the
+  viewer keeps its page: `#/docs/`, `#/docs/?redrop-cursor=200`,
+  `#/docs/a.md?redrop-view=source#L10-L20`, one percent-encoded segment per
+  name. A reload sends the server the marker and the version only. The
+  server answers that page after the usual gates, damaged-link check and
+  view counting, for a top-level page load only; every path below the
+  route, `?redrop-format=tree`, `?redrop-cursor` and `/__redrop/source/` is
+  the uniform miss. The page holds the viewer's data attributes (artifact
+  ID, versions, key check) and the owner's browse setting, and names no
+  file.
+* **Who may browse.** The plaintext rule, decided in the page because only
+  the decrypted manifest says whether a version has a start page: a single
+  file or a bundle without a start page is browsable; a site needs "Allow
+  browsing files", which an encrypted artifact now stores like any other.
+  The flag is server-visible but reveals no name, and the rule is a
+  presentation rule, not a secrecy boundary: whoever holds the key can
+  decrypt the manifest, which names every file. A closed site shows that
+  browsing is off and reads no file. The viewer's info panel renders its
+  "Browse files" link hidden; the viewer's script shows it when the rule
+  allows.
+* **Decryption.** `web/share/security-core/browser.ts` is the bootstrap: the
+  viewer's own address checks (`admit.ts`: key attempts in the fragment,
+  query or path, no Navigation API) before anything else, then the guard is
+  armed, then a key stored by an earlier visit of the full link is read
+  (the intake always opens the viewer, so the browser takes no intake key
+  and never reads one from its address) and must pass the key check. It
+  hands the UI an `EncryptedSnapshot` (`snapshot.ts`), never the key: a
+  listing that fetches and authenticates the version's manifest, and reads
+  that fetch `/__redrop/v/<N>/<object>` by opaque name. Objects up to 64 MiB
+  are decrypted whole before any byte is released; larger ones stream one
+  authenticated segment at a time, as the worker does, and the page never
+  reads past the 8 MiB preview cap. A tampered, truncated or swapped object
+  shows the integrity message for that file and nothing of it.
+* **Access that ends.** Nothing is cached: every view after the first
+  authenticates the manifest again through the gates, and every file view,
+  "Show more lines", folder expansion and download fetches its object
+  again. Revocation, expiry, a used-up visit, or older versions being
+  closed stops the next step, and the page drops everything it decrypted
+  and says why. An open page keeps what it already shows until then, like
+  a plaintext page.
+* **The browse modules, unchanged.** The page builds browse.html's markup
+  from decrypted names and mounts the plaintext browser's modules (folder
+  expansion, the file view's tools, highlighting, rendered Markdown) over a
+  local adapter (`web/share/e2e-browse/local-fetch.ts`) that answers the
+  folder JSON and source contracts from the snapshot. That fetch never
+  reaches the network; source URLs carry an opaque handle, folder URLs keep
+  their path in the fragment. The preview limits and workers are the
+  plaintext browser's. Rendered Markdown shows no image (an `<img>` request
+  would carry its path) and its local links become fragment routes.
+* **The guard.** The page installs the navigation guard first, as the viewer
+  does. Every address change it makes, line selections included, is the
+  guard's `replace` (so it adds no history entry, and Back leaves the
+  page); every same-document link it draws is routed by its own click
+  handler. Any other same-document navigation, by a script holding the
+  window or a fragment the visitor types, is cancelled and closes the page:
+  everything decrypted is removed and the page asks for a new tab.
+* **Links.** "Copy link" copies `https://<slug>…/__redrop/browse/?redrop-e2e=1#/a.ts#L10`
+  (with `&redrop-version=N` for the pinned link, offered only while older
+  versions are viewable). It is a navigation hint for someone who already
+  holds the full link or a stored key, never a decrypting link: no key
+  text exists on the content origin to copy. "Open raw" opens the file in
+  the viewer (`/?redrop-e2e=1#/a.ts`); Download decrypts in the page.
+* **Policy.** `encryptedBrowsePolicy`: the `encrypted-browse` entry's exact
+  scripts (the shared guard chunk first, checked by `check-security.mjs`)
+  and stylesheet, `worker-src` naming exactly the preview workers and their
+  static imports, `connect-src` naming only the version space, `img-src
+  'self'`, and `frame-ancestors 'none'`. It has no service worker, frame or
+  feedback endpoint: feedback would carry a plaintext path, so the page has
+  no info panel.
+* **Without JavaScript** the page says that browsing encrypted files needs
+  it; a failed entry or chunk leaves the page's own "could not be opened"
+  text, as on the viewer.
+
+Tests: `security-core/browser.test.ts` (opaque requests, refusals before any
+key read, tampered and swapped objects, revoked and closed access),
+`e2e-browse/e2e-browse.test.ts` (routes, folders, the adapter, the
+controller with a page whose `fetch` fails the test), `TestE2EBrowsePage`
+and `TestE2EBrowseGate` (routes, misses, policy, gates, versions), and
+`TestE2EBrowser`, which browses in every engine that opens the page and
+checks that no browser request or console line, and no request or log line
+the server receives, holds a browsed name, source text or the key.
+
 ### What still works
 
 * **Gates and lifecycle:** passwords, expiry, view limits and `--once`,
@@ -1535,8 +1629,10 @@ counting. It differs from the plain viewer:
   reload flow.
 * **SPA fallback** (refused) and path-based routing in general: inside the
   frame, `location.pathname` is `/__redrop/v/<N>/…`. Hash routers work.
-* **Directory listings:** a bundle without a start page answers `404` at
-  its root. Name the start page with `--entry` or add an `index.html`.
+* **Directory listings in the frame:** a bundle without a start page
+  answers `404` at its root inside the viewer, whose page says to use
+  Browse files: the encrypted code browser lists its files in the browser
+  (see "Encrypted code browser"). The server still lists nothing.
 * **Server-side content handling:** `<title>` extraction (the dashboard
   shows the ID unless `--title` is given; viewers see the decrypted
   title), content-type sniffing on the server (the CLI does it before

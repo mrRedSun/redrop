@@ -1,6 +1,6 @@
 # Share frontend design
 
-Status: PRs 1 to 7 implemented on `feat/media-player`; PR 8 (e2e browsing) remains planned. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
+Status: PRs 1 to 8 implemented on `feat/media-player`. Scope: redrop-owned pages on the content origin, their assets, and their CSP builders. No deployment is included.
 
 PR 1 uses `web/design/tokens.json`, the offline `gen-tokens.mjs` generator,
 shared `rd-*` CSS recipes and generated browser/email adapters. The existing
@@ -165,6 +165,36 @@ the sanitizer forbids `style` attributes and the page builds spans with
 classes only. The manifest is format version 2 with all six entries and
 the `workers` map; the encrypted entry's guard-first chunk rule and
 `check-security.mjs` are unchanged.
+
+PR 8 adds the encrypted code browser described in DESIGN.md "Encrypted
+code browser": one page, `/__redrop/browse/?redrop-e2e=1`, with every path
+in the fragment, the `encrypted-browse` entry (guard chunk first), and two
+security-core modules: `snapshot.ts`, which holds the key and releases only
+authenticated bytes fetched by opaque object name, and `browser.ts`, the
+bootstrap. The viewer's address refusals moved to `admit.ts` so both pages
+refuse the same addresses. The UI side (`web/share/e2e-browse/`) builds
+browse.html's markup in the page and mounts the plaintext browse, code and
+Markdown modules over a local adapter that answers their typed endpoints
+from the snapshot. Choices made, each the safest reading of this document:
+
+- Gating: the owner's rule needs the manifest's start page, which only the
+  page can read, so the page applies it (`e2e-browse/rule.ts`), and
+  `browse_files` is now accepted for encrypted artifacts as a server-visible
+  flag. It reveals no name; the rule is presentation, not secrecy, since a
+  key holder can decrypt the manifest anyway.
+- The browse page takes only a key stored by an earlier visit of the full
+  link; the intake keeps opening the viewer. Its guard is armed before the
+  key is read.
+- Every view after the first re-authenticates the manifest through the
+  gates, so in-page navigation stops when access ends, like plaintext page
+  loads.
+- No info panel or feedback on the encrypted browser (feedback would carry
+  a plaintext path), and rendered Markdown shows no images (their requests
+  would carry paths); local Markdown links become fragment routes.
+- Address changes use the guard's `replace`, so in-page navigation adds no
+  history entries: Back leaves the page rather than walking its views.
+- Type labels show the content type the CLI recorded rather than repeating
+  Go's extension table in TypeScript, and sizes are exact byte counts.
 
 ## Decision
 

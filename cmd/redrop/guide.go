@@ -268,8 +268,11 @@ keep the link working; a lost link and key mean lost content.
   rollback, --old-versions, the info button, and --feedback. Feedback
   comments are NOT encrypted: their text, page path and quoted text reach
   the server in plaintext.
-- Stops working: --spa and --browse-files (refused), live reload, file listings for folders without an
-  index.html (use --entry), the dashboard preview and file names, the
+- Browse files works in the browser: the page decrypts the file list and
+  sources itself, and paths stay in the address's # part, so the server
+  sees no name. Folders without an index.html are listed there, and
+  --browse-files opens a site's files as for plain links.
+- Stops working: --spa (refused), live reload, the dashboard preview and file names, the
   server's <title> detection (the dashboard shows the ID unless you pass
   --title; --title and --note are stored in plaintext), and seeking in
   videos over 64 MiB.
