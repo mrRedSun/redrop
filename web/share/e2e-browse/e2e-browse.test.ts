@@ -48,7 +48,7 @@ function fakeSnapshot(files = FILES, listing: Partial<SnapshotListing> = {}) {
       if (s.refuse) throw fail(s.refuse)
       return { kind: 'bundle', title: 'Site', entry: '', files: files.map(({ path, type, size }) => ({ path, type, size })), ...listing }
     },
-    async read(path: string): Promise<ReadableStream<Uint8Array>> {
+    async read(path: string, _signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
       s.reads.push(path)
       if (s.refuse) throw fail(s.refuse)
       const found = files.find(f => f.path === path)
@@ -134,7 +134,8 @@ await test('shared Go/TS listing, README and paging vectors', () => {
 
 await test('the local adapter answers the browse contracts from the snapshot, and nothing else', async () => {
   const snapshot = fakeSnapshot()
-  const local = localContent({ snapshot, files: FILES, href })
+  const ended: FailureCode[] = []
+  const local = localContent({ snapshot, files: FILES, href, onEnded: code => ended.push(code) })
   // The folder JSON decodes with the plaintext browser's own decoder.
   const tree = local.treePage(FILES, 'src/', 0)!
   assert.ok(tree.entries.every(e => e.browse.startsWith(BASE + '#/') && e.raw === ''))
@@ -156,8 +157,18 @@ await test('the local adapter answers the browse contracts from the snapshot, an
   snapshot.refuse = 'ended'
   assert.equal((await local.fetch(source.url)).status, 403)
   assert.equal((await local.fetch(tree.entries[0]!.tree)).status, 403)
+  snapshot.refuse = 'gone'
+  assert.equal((await local.fetch(source.url)).status, 404)
+  assert.equal((await local.fetch(tree.entries[0]!.tree)).status, 404)
+  assert.deepEqual(ended, ['ended', 'ended', 'gone', 'gone'])
   snapshot.refuse = 'integrity'
   assert.equal((await local.fetch(source.url)).status, 502)
+  assert.deepEqual(ended, ['ended', 'ended', 'gone', 'gone'], 'an integrity failure is file-local')
+  snapshot.refuse = 'ended'
+  const cancelled = AbortSignal.abort()
+  assert.equal((await local.fetch(source.url, { signal: cancelled })).status, 403)
+  assert.equal((await local.fetch(tree.entries[0]!.tree, { signal: cancelled })).status, 403)
+  assert.equal(ended.length, 4, 'an abandoned view does not close its replacement')
   for (const url of ['/index.html', '/__redrop/v/3/manifest', 'https://example.com/__redrop/source/1', '/__redrop/browse/src/?redrop-format=tree']) {
     await assert.rejects(local.fetch(url), TypeError, url)
   }
@@ -180,7 +191,7 @@ await test('rendered Markdown\'s local links become fragment routes or lose thei
 
 // The controller on a page like e2e-browse.html.
 function browserPage(opts: { rest?: string; listing?: Partial<SnapshotListing>; browseFiles?: boolean; refuse?: FailureCode; files?: typeof FILES; stacked?: boolean } = {}) {
-  const page = testPage(`<main id="rd-e2e-browse"><footer class="foot">Shared with redrop</footer></main>`, 'https://abc.usercontent.example' + BASE)
+  const page = testPage(`<main id="rd-e2e-browse"><footer class="foot">Shared with redrop</footer></main>`, 'https://abc.usercontent.example' + BASE + (opts.rest ? '#' + opts.rest : ''))
   page.win.HTMLElement.prototype.scrollIntoView = () => {}
   const networked: string[] = []
   page.win.fetch = (async (url: string) => { networked.push(String(url)); throw new Error('network') }) as typeof fetch
@@ -368,6 +379,80 @@ await test('file and README first views share empty, binary, failed and ended st
           assert.deepEqual(p.failures, [])
         }
       } finally { p.browser.close(); p.page.restore() }
+    }
+  }
+})
+
+await test('ended tree expansion and downloads close the page and clear its title and route', async () => {
+  for (const step of ['tree', 'download'] as const) {
+    for (const code of ['ended', 'gone'] as const) {
+      const p = browserPage({ rest: '/src/main.go' })
+      try {
+        await p.settle()
+        p.snapshot.refuse = code
+        const action = step === 'tree' ? p.main.querySelector('.rd-tree-toggle')! : [...p.main.querySelectorAll('button')].find(b => b.textContent === 'Download')!
+        p.click(action)
+        await p.settle()
+        assert.deepEqual(p.failures, [code], step)
+        assert.equal(p.main.querySelector('.rd-e2e-view'), null, step)
+        assert.equal(p.page.doc.title, 'Site', step)
+        assert.equal(p.page.win.location.pathname + p.page.win.location.search + p.page.win.location.hash, BASE, step)
+        assert.equal(p.replaced.at(-1), BASE, 'the guard writer clears the route')
+      } finally { p.browser.close(); p.page.restore() }
+    }
+  }
+})
+
+await test('ended Show more lines closes the page and clears its route', async () => {
+  const p = browserPage({ rest: '/big.txt', files: [file('big.txt', 'line\n'.repeat(PREVIEW_LIMITS.ssrLines + 1))] })
+  try {
+    await p.settle()
+    p.snapshot.refuse = 'ended'
+    p.click([...p.main.querySelectorAll('button')].find(b => b.textContent === 'Show more lines')!)
+    await p.settle()
+    assert.deepEqual(p.failures, ['ended'])
+    assert.equal(p.main.querySelector('.rd-e2e-view'), null)
+    assert.equal(p.page.doc.title, 'Site')
+    assert.equal(p.page.win.location.hash, '')
+    assert.equal(p.replaced.at(-1), BASE)
+  } finally { p.browser.close(); p.page.restore() }
+})
+
+await test('downloads abort with their view and never save after closing or navigating', async () => {
+  for (const leave of ['close', 'navigate'] as const) {
+    const p = browserPage({ rest: '/src/main.go', files: FILES.filter(f => f.path !== 'README.md') })
+    const originalURL = URL.createObjectURL
+    let saved = 0
+    URL.createObjectURL = () => { saved++; return 'blob:https://abc.usercontent.example/test' }
+    p.page.win.HTMLAnchorElement.prototype.click = () => {}
+    let release: (body: ReadableStream<Uint8Array>) => void = () => {}
+    let signal: AbortSignal | undefined
+    try {
+      await p.settle()
+      p.snapshot.read = async (_path, incoming) => {
+        signal = incoming
+        return new Promise(resolve => { release = resolve })
+      }
+      p.click([...p.main.querySelectorAll('button')].find(b => b.textContent === 'Download')!)
+      assert.ok(signal, 'the download passes its scope signal')
+      assert.equal(signal.aborted, false)
+      if (leave === 'close') p.browser.close()
+      else { p.click(p.link('Site')); await p.settle() }
+      assert.equal(signal.aborted, true, 'leaving the view aborts the download')
+      // A snapshot ignoring cancellation must still not save a late result.
+      release(new ReadableStream({ start(c) { c.enqueue(new Uint8Array([1])); c.close() } }))
+      await p.settle()
+      assert.equal(saved, 0)
+      assert.deepEqual(p.failures, [])
+      if (leave === 'close') {
+        assert.equal(p.page.win.location.hash, '')
+        assert.equal(p.replaced.at(-1), BASE)
+      }
+    } finally {
+      release(new ReadableStream({ start(c) { c.close() } }))
+      URL.createObjectURL = originalURL
+      p.browser.close()
+      p.page.restore()
     }
   }
 })

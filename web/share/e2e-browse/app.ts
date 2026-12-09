@@ -90,7 +90,7 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
   const base = win.location.pathname + win.location.search
   const pinnedBase = withVersion(base, snapshot.version)
   const href = (route: BrowseRoute) => base + formatRoute(route)
-  const local: LocalContent = localContent({ snapshot, files: start.listing.files, href })
+  const local: LocalContent = localContent({ snapshot, files: start.listing.files, href, onEnded: code => close(code) })
   const budget = new RequestBudget()
   let scope = new Scope()
   let root: HTMLElement | null = null
@@ -106,6 +106,8 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
     root = null
     // The tab's title names the view's file or folder: drop it too.
     doc.title = page.title
+    // No decrypted path stays in the address or its current history entry.
+    o.replace(base)
     if (code) o.onFailure(code)
   }
 
@@ -210,10 +212,18 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
     container.append(parts.section)
     scope.listen(parts.download, 'click', () => {
       parts.download.disabled = true
-      snapshot.read(file.path)
+      snapshot.read(file.path, signal)
         .then(body => new Response(body).arrayBuffer())
-        .then(bytes => saveFile(doc, new Blob([bytes], { type: file.type }), file.path.slice(file.path.lastIndexOf('/') + 1), o.timers.setTimeout))
-        .catch(() => { parts.status.textContent = 'The download failed. Reload and try again.' })
+        .then(bytes => {
+          if (closed || signal.aborted) return
+          saveFile(doc, new Blob([bytes], { type: file.type }), file.path.slice(file.path.lastIndexOf('/') + 1), o.timers.setTimeout)
+        })
+        .catch(error => {
+          if (closed || signal.aborted) return
+          const { code } = failureOf(error)
+          if (ENDS_PAGE.has(code)) close(code)
+          else parts.status.textContent = 'The download failed. Reload and try again.'
+        })
         .finally(() => { parts.download.disabled = false })
     })
     const loaded = await loadFirstText(parts.body, file, signal)

@@ -1567,8 +1567,11 @@ directory listings: the server still lists nothing, but the page does.
   "Show more lines", folder expansion and download fetches its object
   again. Revocation, expiry, a used-up visit, or older versions being
   closed stops the next step, and the page drops everything it decrypted
-  and says why. An open page keeps what it already shows until then, like
-  a plaintext page.
+  and says why. Closing also resets the tab title and removes the fragment
+  route through the guard's address writer, so no decrypted path stays in
+  the current history entry. Downloads are cancelled when their view ends
+  and cannot save a result after closing or navigating. An open page keeps
+  what it already shows until the next step, like a plaintext page.
 * **The browse modules, unchanged.** The page builds browse.html's markup
   from decrypted names and mounts the plaintext browser's modules (folder
   expansion, the file view's tools, highlighting, rendered Markdown) over a

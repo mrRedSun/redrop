@@ -48,6 +48,8 @@ export interface LocalContentOptions {
   readonly files: readonly SnapshotFile[]
   /** The page's link to a route. */
   readonly href: (route: BrowseRoute) => string
+  /** An authenticated step lost access: drop the page's decrypted views. */
+  readonly onEnded: (code: 'ended' | 'gone') => void
 }
 
 const json = (status: number, body: unknown) =>
@@ -80,6 +82,12 @@ export function localContent(o: LocalContentOptions): LocalContent {
     return { entries: rows, next: page.next === null ? '' : tree(dir, page.next) }
   }
 
+  const failedStatus = (error: unknown, signal: AbortSignal | null | undefined): number => {
+    const status = statusOf(error)
+    if (!signal?.aborted && (status === 403 || status === 404)) o.onEnded(status === 403 ? 'ended' : 'gone')
+    return status
+  }
+
   const answerTree = async (url: URL, signal: AbortSignal | undefined): Promise<Response> => {
     const route = parseRoute(url.hash.slice(1))
     if (!route || !isDirectory(route.path)) return json(404, {})
@@ -88,7 +96,7 @@ export function localContent(o: LocalContentOptions): LocalContent {
       const page = treePage(listing.files, route.path, route.cursor)
       return page ? json(200, page) : json(404, {})
     } catch (error) {
-      return json(statusOf(error), {})
+      return json(failedStatus(error, signal), {})
     }
   }
 
@@ -102,7 +110,7 @@ export function localContent(o: LocalContentOptions): LocalContent {
       const body = await o.snapshot.read(file.path, init?.signal ?? undefined)
       return new Response(body, { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
     } catch (error) {
-      return new Response('', { status: statusOf(error) })
+      return new Response('', { status: failedStatus(error, init?.signal) })
     }
   }
 

@@ -54,7 +54,7 @@ await test('encrypted layout, folder, README and file structures match Go golden
     for (const [golden, path] of [['dir', ''], ['file', 'big.txt'], ['markdown', 'README.md']] as const) {
       const holder = doc.createElement('div')
       holder.innerHTML = readFileSync(new URL(`../browse/testdata/${golden}.golden.html`, import.meta.url), 'utf8')
-      const local = localContent({ snapshot: { version: 1 } as EncryptedSnapshot, files, href })
+      const local = localContent({ snapshot: { version: 1 } as EncryptedSnapshot, files, href, onEnded: () => assert.fail('no fetch during DOM rendering') })
       const route = { ...ROOT, path }
       const layout = view.layout(doc, 'Files', route, '', local.treePage(files, '', 0)!, null, href)
       same(layout.root.querySelector('.rd-crumbs')!, holder.querySelector('.rd-crumbs')!, `${golden} crumbs`)
