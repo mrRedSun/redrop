@@ -25,7 +25,17 @@ npm run build
 npm run test:browser   # Playwright gates; see docs/ARCHITECTURE.md
 ```
 
-`npm test` runs deterministic Schema, API failure, form-mapping, redirect, redaction, and atom tests with Node's test runner. It does not require a running server.
+`npm test` runs Node's test runner over the dashboard (Schema, API failure, form-mapping, redirect, redaction and atom tests), the share frontend (page decoders, viewer, panel, feedback, live reload, media player, code browser, Markdown and highlighting) and security-core (crypto, keys, fragments, intake, viewer and worker), plus the generators' own tests. It does not require a running server.
+
+`npm run lint` runs Oxlint, rejects invisible format characters (Unicode Cf, Zl, Zp) in `share/`, `shared/`, `scripts/` and `design/` (write them as `\u` escapes), and checks the share stylesheets' Prettier formatting (`npm run format:css` fixes it). `npm run build` also checks that the generated files match their sources:
+
+| Source | Generator | Outputs |
+| --- | --- | --- |
+| `design/tokens.json` | `npm run gen:tokens` | `shared/tokens.css`, `shared/email-tokens.ts`, `share/security-core/page-tokens.gen.ts` |
+| `design/preview-policy.json` | `npm run gen:policy` | `share/preview/policy.gen.ts`, `../internal/sharing/preview_policy_gen.go` |
+| `design/share-contract.json`, `design/icons.json` | `npm run gen:contract` | `share/contract.gen.ts`, `shared/ui/icons.gen.ts`, `../internal/webcontract/*_gen.go` |
+
+`npm run test:browser` and the end-to-end scripts (`../scripts/e2e.sh`, `../scripts/e2e-upgrade.sh`) drive Playwright or Chromium through `scripts/browser-harness.mjs`. Set `CHROMIUM` to a Chromium executable (it runs with its sandbox on) to use it instead of Playwright's pinned build.
 
 For the live Schema contract check, use disposable development state initialized by `scripts/e2e.sh`:
 
