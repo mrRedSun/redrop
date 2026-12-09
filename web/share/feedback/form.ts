@@ -4,7 +4,7 @@
 // page and version) when the form is sent.
 import { addressFor, addressOf, frameVersion, type PageLocation } from '../frame/address.ts'
 import { Scope, type Dispose, type Timers } from '../lifecycle.ts'
-import { decodeVersion, type FeedbackPageData } from '../page-data.ts'
+import type { FeedbackPageData } from '../page-data.ts'
 import type { PanelToggle } from '../panel/popover.ts'
 import { postFeedback, type FeedbackPost, type FeedbackResult, type TextQuote } from '../transport/feedback.ts'
 import { quoteOf, type Selectable, type Skippable } from './quote.ts'
@@ -44,9 +44,18 @@ export function feedbackMessage(result: FeedbackResult): string {
   }
 }
 
-export function mountFeedback(options: FeedbackOptions): Dispose {
+export interface MountedFeedback {
+  // setVersion files later comments against a version that became current
+  // while the page was open (live reload).
+  setVersion(version: number): void
+  dispose: Dispose
+}
+
+export function mountFeedback(options: FeedbackOptions): MountedFeedback {
   const { data, panel, panelElement, frame, win, location } = options
   const scope = new Scope()
+  let version = data.version // the version on this page
+  let current = data.current // the artifact's current version
   const aborter = new AbortController()
   scope.add(() => aborter.abort())
   let quote: TextQuote | null = null
@@ -70,10 +79,8 @@ export function mountFeedback(options: FeedbackOptions): Dispose {
 
   // where is the page and version on screen: the frame's page as the
   // address bar shows it, else (no frame, or another origin) the address
-  // bar and this page's version. Live reload may have changed the form's
-  // versions since the page loaded, so they are read and decoded again.
+  // bar and this page's version.
   const where = (): Pick<FeedbackPost, 'page' | 'version'> => {
-    const current = decodeVersion(data.form.getAttribute('data-current')) ?? data.current
     if (frame) {
       try {
         const loc = frame.contentWindow!.location
@@ -83,7 +90,6 @@ export function mountFeedback(options: FeedbackOptions): Dispose {
         // Another origin: fall back to the address bar.
       }
     }
-    const version = decodeVersion(data.form.getAttribute('data-version')) ?? data.version
     return { page: options.page?.() ?? addressOf(location), version }
   }
 
@@ -113,5 +119,11 @@ export function mountFeedback(options: FeedbackOptions): Dispose {
   })
   data.form.hidden = false
   scope.add(() => { data.form.hidden = true })
-  return scope.dispose
+  return {
+    setVersion: next => {
+      version = next
+      current = next
+    },
+    dispose: scope.dispose,
+  }
 }

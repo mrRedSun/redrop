@@ -12,7 +12,7 @@ import type { EncryptedSession } from '../security-core/viewer.ts'
 import type { QuotedFrame } from '../feedback/form.ts'
 import { browserTimers } from '../lifecycle.ts'
 import { byId, decodeVersion } from '../page-data.ts'
-import { mountPanelFeatures } from '../panel/index.ts'
+import { browserPanelEnv, mountPanelFeatures } from '../panel/index.ts'
 
 const DOWNLOAD_URL_MS = 60000
 
@@ -68,7 +68,7 @@ if (frame && note) {
       }
     },
   }
-  mountPanelFeatures(document, quoted)
+  mountPanelFeatures(document, quoted, browserPanelEnv())
   void startEncryptedViewer({
     win: window as unknown as EncryptedViewerOptions['win'],
     doc: document,

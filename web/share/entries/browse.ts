@@ -10,7 +10,7 @@ import { mountTree, RequestBudget } from '../browse/tree.ts'
 import { isLineFragment } from '../code/anchors.ts'
 import { readRenderedSource } from '../code/source-view.ts'
 import { browserTimers, Scope } from '../lifecycle.ts'
-import { mountPanelFeatures } from '../panel/index.ts'
+import { browserPanelEnv, mountPanelFeatures } from '../panel/index.ts'
 import { moduleWorker } from '../preview/worker-job.ts'
 
 const fetcher = window.fetch.bind(window)
@@ -91,7 +91,7 @@ function mountMarkdown(page: BrowsePageData, file: FileData | null, scope: Scope
 const page = decodeBrowsePage(document)
 if (page) {
   // Feedback is about the artifact page this view shows, not this URL.
-  mountPanelFeatures(document, null, () => page.page)
+  mountPanelFeatures(document, null, browserPanelEnv(() => page.page))
   collapseStackedTree()
   const file = decodeFile(page.main)
   const features = new Scope()

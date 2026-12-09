@@ -128,7 +128,7 @@ function page(opts: { text?: string; frameAt?: string | null; crossOrigin?: bool
     form: els['rd-fb'], body: els['rd-fb-body'], name: els['rd-fb-name'], send: els['rd-fb-send'], status: els['rd-fb-status'],
     quoteBox: els['rd-fb-quote'], quoteText: els['rd-fb-quote-text'], unquote: els['rd-fb-unquote'], version, current,
   } as unknown as FeedbackPageData
-  const dispose = mountFeedback({
+  const { dispose, setVersion } = mountFeedback({
     data,
     panel: toggle,
     panelElement: panel as unknown as Node,
@@ -145,7 +145,7 @@ function page(opts: { text?: string; frameAt?: string | null; crossOrigin?: bool
   })
   const flush = () => new Promise((r) => setImmediate(r))
   return {
-    els, sent, reads, writes, td, panel, dispose, toggles, timeouts,
+    els, sent, reads, writes, td, panel, dispose, setVersion, toggles, timeouts,
     select(from: number, to: number) { selection = td.select(from, to) },
     selectOwn(sel: unknown) { ownSelection = sel },
     reply(r: Reply) { reply = r },
@@ -269,6 +269,13 @@ await test('a frame on another origin: no quote, and the address bar and page ve
   assert.equal(p.els['rd-fb-quote']!.hidden, true)
   await p.submit()
   assert.deepEqual(p.payload(), { body: 'Section 3 is wrong', name: '', version: 4, page: '/last.html?q=1' })
+})
+
+await test('a version that became current while the page was open is the one comments are filed against', async () => {
+  const p = page({ crossOrigin: true, version: 4, current: 4, start: '/last.html?q=1' })
+  p.setVersion(5)
+  await p.submit()
+  assert.equal(p.payload().version, 5)
 })
 
 await test('the file page quotes its own selection, but not text selected in the panel', async () => {

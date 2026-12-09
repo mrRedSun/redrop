@@ -1,19 +1,14 @@
 // showVersion makes the panel describe a version that became current while
 // the page was open (live reload). It writes only redrop's panel, as text.
 import type { LiveVersion } from '../transport/live.ts'
-import { absoluteTime } from './times.ts'
+import { absoluteTime, renderRelativeTimes } from './times.ts'
 
-export function showVersion(doc: Document, v: LiveVersion): void {
+export function showVersion(doc: Document, v: LiveVersion, now: number, format: Intl.RelativeTimeFormat | null): void {
   showVersionLine(doc, v)
   const size = doc.getElementById('rd-size')
   if (size) size.textContent = `${v.size} in ${v.files} file${v.files === 1 ? '' : 's'}`
-  // Comments are filed against the version on screen.
-  const form = doc.getElementById('rd-fb')
-  if (form) {
-    form.setAttribute('data-version', String(v.version))
-    form.setAttribute('data-current', String(v.version))
-  }
   markCurrentRevision(doc, v)
+  renderRelativeTimes(doc, now, format)
 }
 
 function showVersionLine(doc: Document, v: LiveVersion): void {

@@ -8,10 +8,10 @@ import { browserTimers } from '../lifecycle.ts'
 import { mountLive } from '../live/index.ts'
 import type { ReloadedFrame } from '../live/reload.ts'
 import { decodeLive, decodePlainFrame } from '../page-data.ts'
-import { mountPanelFeatures } from '../panel/index.ts'
+import { browserPanelEnv, mountPanelFeatures } from '../panel/index.ts'
 
 const frame = decodePlainFrame(document)
-mountPanelFeatures(document, frame)
+const panel = mountPanelFeatures(document, frame, browserPanelEnv())
 if (frame) {
   // Each module types the frame's window by what it may read; all of them
   // only read the same-origin artifact window (and reload it, for live).
@@ -19,11 +19,11 @@ if (frame) {
   followFrame(artifactFrame, { doc: document, location: window.location, history: window.history, timers: browserTimers })
   const live = decodeLive(document)
   if (live && typeof window.EventSource === 'function') {
-    mountLive(document, artifactFrame, live, {
+    mountLive(artifactFrame, live, {
       EventSource: window.EventSource,
       timers: browserTimers,
       origin: window.location.origin,
-      now: Date.now,
+      onVersion: panel.showVersion,
     })
   }
 }

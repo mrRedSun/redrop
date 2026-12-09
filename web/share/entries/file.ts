@@ -4,9 +4,9 @@
 import '../styles/pages/file.css'
 import { browserTimers } from '../lifecycle.ts'
 import { decodeMedia } from '../page-data.ts'
-import { mountPanelFeatures } from '../panel/index.ts'
+import { browserPanelEnv, mountPanelFeatures } from '../panel/index.ts'
 
-const panel = mountPanelFeatures(document, null)
+const panel = mountPanelFeatures(document, null, browserPanelEnv())
 const media = decodeMedia(document)
 if (media) {
   import('../media/index.ts')
