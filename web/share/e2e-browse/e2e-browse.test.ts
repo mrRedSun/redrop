@@ -94,7 +94,7 @@ await test('folders: immediate children, folders first, bytewise names, pages an
   assert.deepEqual(folderEntries(FILES, 'src/')!.map(e => e.path), ['src/lib/', 'src/main.go', 'src/z.go'])
   assert.equal(folderEntries(FILES, 'nope/'), null)
   // Bytewise UTF-8 order, not UTF-16: U+FF5E sorts before U+1F600 in UTF-8.
-  assert.deepEqual(folderEntries([file('\u{1F600}'), file('～')], '')!.map(e => e.name), ['～', '\u{1F600}'])
+  assert.deepEqual(folderEntries([file('\u{1F600}'), file('\uFF5E')], '')!.map(e => e.name), ['\uFF5E', '\u{1F600}'])
   const many = Array.from({ length: PREVIEW_LIMITS.directoryEntries + 5 }, (_, i) => file(`f${String(i).padStart(3, '0')}`))
   const entries = folderEntries(many, '')!
   assert.equal(folderPage(entries, 0)!.next, PREVIEW_LIMITS.directoryEntries)
