@@ -40,6 +40,11 @@ export function parseLineAnchor(fragment: string, lineCount: number): LineAnchor
   return { ok: true, range }
 }
 
+/** Whether a fragment names lines (#L10, #L10-L20), valid or not. */
+export function isLineFragment(hash: string): boolean {
+  return /^#L\d/.test(hash)
+}
+
 /** Throws RangeError for a selection the UI should never produce. Reversed ranges are normalized. */
 export function formatLineAnchor(range: LineRange): string {
   const ordered = orderedRange(range.start, range.end)

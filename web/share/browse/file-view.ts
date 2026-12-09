@@ -11,7 +11,7 @@ import { copyLineRange, splitSourceLines, type SourceLines } from '../code/lines
 import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 import { mountLineSelection } from '../code/selection.ts'
 import { displayLineCount, lineElements, paintLines, readRenderedSource, showLines, spansByLine } from '../code/source-view.ts'
-import { loadSource, type SourceResult } from '../code/source-stream.ts'
+import { loadSource, sourceMessage } from '../code/source-stream.ts'
 import type { CreateWorker } from '../preview/worker-job.ts'
 import { mountWrap } from '../code/wrap.ts'
 import { Scope, type Dispose, type Timers } from '../lifecycle.ts'
@@ -38,17 +38,6 @@ function button(doc: Document, label: string): HTMLButtonElement {
   element.className = 'btn secondary'
   element.textContent = label
   return element
-}
-
-export function sourceMessage(result: SourceResult): string {
-  switch (result.kind) {
-    case 'changed': return 'This file changed after the page loaded. Reload the page to see the current version.'
-    case 'binary': return 'The rest of this file is not text: it is binary or not valid UTF-8. Download it instead.'
-    case 'timeout': return 'Loading took too long and was stopped. Try again, or download the file.'
-    case 'offline': return 'The file could not be loaded. Check your connection and try again.'
-    case 'unavailable': return 'This file is no longer available here. Reload the page.'
-    default: return ''
-  }
 }
 
 export function mountFileView(options: FileViewOptions): Dispose {

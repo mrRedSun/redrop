@@ -38,12 +38,16 @@ body:has(> .rd-browse) {
 
 /* Layout: a folder column beside the document, above it on narrow screens. */
 .rd-browse-layout {
+  /* The folder column stacks above the document (1) or sits beside it (0);
+     entries/browse.ts reads this to start a stacked column closed. */
+  --browse-stacked: 1;
   display: grid;
   gap: var(--rd-space-4);
   grid-template-columns: minmax(0, 1fr);
 }
 @media (min-width: 761px) {
   .rd-browse-layout {
+    --browse-stacked: 0;
     grid-template-columns: minmax(11rem, 16rem) minmax(0, 1fr);
     align-items: start;
   }

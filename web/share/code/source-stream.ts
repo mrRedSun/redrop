@@ -32,6 +32,18 @@ export interface SourceOptions {
   readonly signal?: AbortSignal
 }
 
+/** What the page says when loading a file's source stopped short. */
+export function sourceMessage(result: SourceResult): string {
+  switch (result.kind) {
+    case 'changed': return 'This file changed after the page loaded. Reload the page to see the current version.'
+    case 'binary': return 'The rest of this file is not text: it is binary or not valid UTF-8. Download it instead.'
+    case 'timeout': return 'Loading took too long and was stopped. Try again, or download the file.'
+    case 'offline': return 'The file could not be loaded. Check your connection and try again.'
+    case 'unavailable': return 'This file is no longer available here. Reload the page.'
+    default: return ''
+  }
+}
+
 export function isSourceRequest(request: SourceRequest): boolean {
   return isSourceURL(request.url) && isETag(request.etag) && Number.isSafeInteger(request.size) && request.size >= 0
 }
