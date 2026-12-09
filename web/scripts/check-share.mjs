@@ -22,7 +22,7 @@ const INERT_URLS = new RegExp([
 ].join('|'), 'g')
 
 assert.equal(manifest.version, 2)
-assert.deepEqual(Object.keys(manifest.entries).sort(), ['browse', 'encrypted', 'file', 'frame', 'gate', 'page'], 'the entries Go selects by page kind')
+assert.deepEqual(Object.keys(manifest.entries).sort(), ['browse', 'encrypted', 'encrypted-browse', 'file', 'frame', 'gate', 'page'], 'the entries Go selects by page kind')
 assert.deepEqual(Object.keys(manifest.workers).sort(), ['highlight', 'markdown'], 'the code browser workers')
 
 const built = (await readdir(new URL('assets/', dist))).map(name => 'assets/' + name).sort()
@@ -42,19 +42,21 @@ const total = (files, type) => [...files].filter(f => manifest.assets[f].type ==
 const scripts = files => [...files].filter(f => manifest.assets[f].type !== 'style').reduce((sum, f) => sum + gzip[f], 0)
 const workerFiles = Object.values(manifest.workers)
 
+// The two code browsers, plaintext and encrypted, start the preview workers.
+const BROWSERS = new Set(['browse', 'encrypted-browse'])
 const report = []
 for (const [name, entry] of Object.entries(manifest.entries)) {
   const eager = closure(entry, false)
   const all = closure(entry, true)
   const sizes = { js: total(eager, 'script'), css: total(eager, 'style'), lazy: total(all, 'script') - total(eager, 'script') }
-  // The code browser's lazy chunk is its Markdown sanitizer, under the Markdown budget below.
-  const lazyBudget = name === 'browse' ? BUDGET.markdown : BUDGET.media
+  // A code browser's lazy chunk is its Markdown sanitizer, under the Markdown budget below.
+  const lazyBudget = BROWSERS.has(name) ? BUDGET.markdown : BUDGET.media
   assert.ok(sizes.js <= BUDGET.script, `${name} startup JS ${sizes.js} exceeds ${BUDGET.script} gzip bytes`)
   assert.ok(sizes.css <= BUDGET.style, `${name} CSS ${sizes.css} exceeds ${BUDGET.style} gzip bytes`)
   assert.ok(sizes.lazy <= lazyBudget, `${name} lazy JS ${sizes.lazy} exceeds ${lazyBudget} gzip bytes`)
   report.push(`${name}: JS ${sizes.js}, CSS ${sizes.css}, lazy ${sizes.lazy}`)
-  // Only the code browser starts workers; no page loads a worker as a script.
-  assert.deepEqual(manifest.assets[entry].workers, name === 'browse' ? [manifest.workers.highlight, manifest.workers.markdown] : [], `${name} workers`)
+  // Only the code browsers start workers; no page loads a worker as a script.
+  assert.deepEqual(manifest.assets[entry].workers, BROWSERS.has(name) ? [manifest.workers.highlight, manifest.workers.markdown] : [], `${name} workers`)
   for (const worker of workerFiles) assert.equal(all.has(worker), false, `${name} loads worker ${worker} as a script`)
 }
 const styles = files => stylesOf(manifest, files)
@@ -106,6 +108,6 @@ report.push(`highlight worker ${highlightCore} (grammars ${Math.min(...grammars.
 // The media player is file-page only: no other entry can load it.
 const media = Object.keys(manifest.assets).filter(file => /^assets\/media-/.test(file))
 assert.equal(media.length, 1, 'one lazy media chunk')
-for (const name of ['page', 'gate', 'frame', 'encrypted', 'browse']) assert.equal(closure(manifest.entries[name], true).has(media[0]), false, `${name} loads the media player`)
+for (const name of ['page', 'gate', 'frame', 'encrypted', 'browse', 'encrypted-browse']) assert.equal(closure(manifest.entries[name], true).has(media[0]), false, `${name} loads the media player`)
 assert.equal(closure(manifest.entries.file, false).has(media[0]), false, 'the media player is lazy')
 console.log(`Share gzip bytes per entry (budget JS ${BUDGET.script}, CSS ${BUDGET.style}, media ${BUDGET.media}): ${report.join('; ')}.`)

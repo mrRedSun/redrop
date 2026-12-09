@@ -20,6 +20,9 @@ const entries = {
   // classic scripts at stable URLs, built by scripts/build-security.ts.
   encrypted: path.resolve(root, 'share/entries/encrypted.ts'),
   browse: path.resolve(root, 'share/entries/browse.ts'), // the code browser
+  // The end-to-end encrypted code browser: the browse modules over a version
+  // decrypted in the page, behind the same guard chunk as the viewer.
+  'encrypted-browse': path.resolve(root, 'share/entries/encrypted-browse.ts'),
 }
 
 // Dedicated module workers, built as separate inputs so their imports are
@@ -30,7 +33,7 @@ const workers = {
   markdown: path.resolve(root, 'share/markdown/markdown-worker.ts'),
 }
 // The entries whose pages may start each worker: their worker-src.
-const workerUsers: Record<string, (keyof typeof workers)[]> = { browse: ['highlight', 'markdown'] }
+const workerUsers: Record<string, (keyof typeof workers)[]> = { browse: ['highlight', 'markdown'], 'encrypted-browse': ['highlight', 'markdown'] }
 const workerInput = (name: string) => `${name}-worker`
 
 type AssetType = 'script' | 'style' | 'worker'
@@ -107,7 +110,7 @@ export default defineConfig({
         entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
-        // The encrypted viewer's guard is a chunk of its own, the entry's
+        // The encrypted pages' guard is a chunk of its own, each entry's
         // first import, so it evaluates before any other chunk, the panel's
         // included (check-security.mjs).
         manualChunks: id => (/[\\/]share[\\/]security-core[\\/](boot|guard)\.ts$/.test(id) ? 'guard' : undefined),

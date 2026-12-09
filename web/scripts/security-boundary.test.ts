@@ -27,10 +27,12 @@ await test('security-core modules import only each other, statically', () => {
   }
 })
 
-await test('the encrypted entry imports the guard first; boot installs it synchronously', () => {
+await test('the encrypted entries import the guard first; boot installs it synchronously', () => {
   const entry = readFileSync(path.join(web, 'share/entries/encrypted.ts'), 'utf8')
   assert.equal(specifiers(entry)[0], '../security-core/boot.ts', 'boot.ts must be the first import')
   assert.doesNotMatch(entry, /\bimport\s*\(/, 'the encrypted entry loads nothing lazily')
+  const browse = readFileSync(path.join(web, 'share/entries/encrypted-browse.ts'), 'utf8')
+  assert.equal(specifiers(browse)[0], '../security-core/boot.ts', 'boot.ts must be the encrypted code browser\'s first import')
   const boot = readFileSync(path.join(dir, 'boot.ts'), 'utf8')
   assert.match(boot, /^export const guard: Guard \| null = installGuard\(window as unknown as GuardWindow\)$/m)
   assert.doesNotMatch(boot, /\bawait\b|\.then\(|setTimeout|queueMicrotask/, 'nothing asynchronous before the guard')

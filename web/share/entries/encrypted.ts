@@ -10,14 +10,19 @@ import { createKeyStore } from '../security-core/key-store.ts'
 import { startEncryptedViewer, type EncryptedViewerOptions } from '../security-core/start.ts'
 import type { EncryptedSession } from '../security-core/viewer.ts'
 import type { QuotedFrame } from '../feedback/form.ts'
+import { encryptedBrowseOpen } from '../e2e-browse/rule.ts'
 import { byId, decodeVersion } from '../page-data.ts'
 import { mountPanelFeatures } from '../panel/index.ts'
+import { saveFile } from '../save-file.ts'
 
-const DOWNLOAD_URL_MS = 60000
-
-// showSession is the UI's part: the decrypted title, and the panel's Download
+// showSession is the UI's part: the decrypted title, the panel's "Browse
+// files" link when the version's files may be browsed, and its Download
 // button for a file artifact. It gets the session, never the key.
 function showSession(frame: HTMLIFrameElement, session: EncryptedSession): void {
+  const browse = byId(document, 'rd-e2e-browse-files', HTMLElement)
+  if (browse) {
+    browse.hidden = !encryptedBrowseOpen({ kind: session.kind, hasEntry: session.hasEntry, browseFiles: frame.hasAttribute('data-browse-files') })
+  }
   if (session.title) {
     if (!document.title) document.title = session.title
     if (!frame.title) frame.title = session.title
@@ -30,14 +35,7 @@ function showSession(frame: HTMLIFrameElement, session: EncryptedSession): void 
   button.addEventListener('click', () => {
     button.disabled = true
     file.download().then(blob => {
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = file.name
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_MS)
+      saveFile(document, blob, file.name, (fn, ms) => window.setTimeout(fn, ms))
     }).catch(() => {
       button.textContent = 'Download failed. Reload and try again.'
     }).finally(() => {

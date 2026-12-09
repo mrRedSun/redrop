@@ -23,6 +23,14 @@ assert.equal(manifest.assets[encrypted].imports[0], guardChunks[0], 'the guard c
 const entrySource = await readFile(new URL(encrypted, dist), 'utf8')
 const firstImport = /^\s*import\s*(?:[^'"]*?from\s*)?["']\.\/([^"']+)["']/.exec(entrySource)
 assert.equal(firstImport && 'assets/' + firstImport[1], guardChunks[0], 'the encrypted entry\'s first statement imports the guard chunk')
+// The encrypted code browser installs the same guard chunk first. Its one
+// lazy chunk, the Markdown sanitizer, loads after the guard is armed.
+const encryptedBrowse = manifest.entries['encrypted-browse']
+assert.ok(encryptedBrowse, 'the encrypted code browser entry is built')
+assert.equal(manifest.assets[encryptedBrowse].imports[0], guardChunks[0], 'the guard chunk is the encrypted code browser\'s first import')
+const browseSource = await readFile(new URL(encryptedBrowse, dist), 'utf8')
+const browseFirst = /^\s*import\s*(?:[^'"]*?from\s*)?["']\.\/([^"']+)["']/.exec(browseSource)
+assert.equal(browseFirst && 'assets/' + browseFirst[1], guardChunks[0], 'the encrypted code browser\'s first statement imports the guard chunk')
 const guardSource = await readFile(new URL(guardChunks[0], dist), 'utf8')
 assert.match(guardSource, /navigate/, 'the guard chunk installs the navigate listener')
 assert.doesNotMatch(guardSource, /\bimport\b/, 'the guard chunk loads no other module')

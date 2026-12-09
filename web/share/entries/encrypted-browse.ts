@@ -1,0 +1,68 @@
+// Entry for the encrypted code browser (e2e-browse.html; DESIGN.md
+// "Encrypted code browser"). As on the encrypted viewer, the first import
+// installs the navigation guard synchronously at evaluation (see
+// security-core/boot.ts); keep it first, and never load any part of the
+// bootstrap lazily. Only the rendered-Markdown chunk is lazy, and it loads
+// after the guard is armed. The stylesheet's import emits no module code.
+import { guard } from '../security-core/boot.ts'
+import '../styles/pages/encrypted-browse.css'
+import { decodeBrowsePage } from '../browse/page-data.ts'
+import { moduleWorker } from '../code/worker-job.ts'
+import { mountEncryptedBrowser, type EncryptedBrowser } from '../e2e-browse/app.ts'
+import { browserTimers } from '../lifecycle.ts'
+import { byId } from '../page-data.ts'
+import { bootEncryptedBrowser, type BrowserWindow } from '../security-core/browser.ts'
+import { createKeyStore } from '../security-core/key-store.ts'
+import { failureMessage, type FailureCode } from '../security-core/messages.ts'
+import { decodeEncryptedPage } from '../security-core/page.ts'
+import { addressWriter } from '../security-core/viewer.ts'
+
+// The page's own failure text, shown until this entry runs.
+byId(document, 'rd-e2e-boot', HTMLElement)?.remove()
+const data = decodeBrowsePage(document)
+const main = byId(document, 'rd-e2e-browse', HTMLElement)
+// Both decoders must accept the same element: the encrypted data, and the
+// browse data (workers and flags).
+const encrypted = main && data && data.main === main ? decodeEncryptedPage(main) : null
+const note = byId(document, 'rd-e2e-msg', HTMLElement)
+if (main && note) {
+  const replace = addressWriter(window, guard)
+  let browser: EncryptedBrowser | null = null
+  // Any failure, the guard's included, drops everything decrypted first.
+  const fail = (code: FailureCode) => {
+    browser?.close()
+    browser = null
+    note.textContent = failureMessage(code)
+    note.hidden = false
+  }
+  const storage = () => {
+    try {
+      return window.localStorage
+    } catch {
+      return null
+    }
+  }
+  void bootEncryptedBrowser({
+    win: window as unknown as BrowserWindow,
+    page: encrypted,
+    guard,
+    replace,
+    keys: createKeyStore(() => window.indexedDB),
+    now: Date.now,
+    onFailure: failure => fail(failure.code),
+  }).then(start => {
+    if (!start || !data || !encrypted || !note.hidden) return
+    browser = mountEncryptedBrowser({
+      page: {
+        main,
+        title: document.title || 'Files',
+        browseFiles: main.hasAttribute('data-browse-files'),
+        pin: data.pin,
+        viewer: '/?redrop-e2e=1' + (encrypted.version !== encrypted.current ? `&redrop-version=${encrypted.version}` : ''),
+        highlighter: data.highlightWorker ? moduleWorker(data.highlightWorker) : null,
+        markdown: data.markdownWorker ? moduleWorker(data.markdownWorker) : null,
+      },
+      start, win: window, replace, timers: browserTimers, clipboard: navigator.clipboard, storage, onFailure: fail,
+    })
+  })
+}

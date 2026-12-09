@@ -123,7 +123,7 @@ async function fetchTreePage(url: string, options: TreeOptions, signal: AbortSig
   }
 }
 
-function iconFor(entry: TreeEntry): IconName {
+export function iconFor(entry: Pick<TreeEntry, 'name' | 'dir'>): IconName {
   if (entry.dir) return 'folder'
   if (/\.(md|markdown|txt|log)$/i.test(entry.name)) return 'document'
   if (/\.(png|jpe?g|gif|webp|avif|svg|ico)$/i.test(entry.name)) return 'image'

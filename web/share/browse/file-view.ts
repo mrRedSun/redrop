@@ -17,15 +17,32 @@ import { mountWrap } from '../code/wrap.ts'
 import { Scope, type Dispose, type Timers } from '../lifecycle.ts'
 import type { BrowsePageData, FileData } from './page-data.ts'
 
+/** The window as the file view reads it: its address, and the line selection's. */
+export interface FileViewWindow {
+  readonly location: Pick<Location, 'hash' | 'origin' | 'pathname' | 'search'>
+  readonly history: Pick<History, 'replaceState'>
+  addEventListener: Window['addEventListener']
+  removeEventListener: Window['removeEventListener']
+}
+
+/**
+ * The absolute link "Copy link" copies for a line range (or the file when
+ * null), pinned to the page's version or not. The encrypted code browser
+ * keeps its path in the fragment, so it builds its own.
+ */
+export type LineLink = (range: LineRange | null, pinned: boolean) => string
+
 export interface FileViewOptions {
   readonly page: BrowsePageData
   readonly file: FileData
-  readonly win: Window & typeof globalThis
+  readonly win: FileViewWindow
   readonly timers: Timers
   readonly fetch: typeof fetch
   readonly clipboard: ClipboardLike | undefined
   readonly highlighter: CreateWorker | null
   readonly storage: () => Pick<Storage, 'getItem' | 'setItem'> | null
+  /** Defaults to this page's own URL with the line fragment. */
+  readonly link?: LineLink
 }
 
 /** Lines painted per task, so no enhancement task holds the main thread long. */
@@ -130,6 +147,12 @@ export function mountFileView(options: FileViewOptions): Dispose {
 
   const rangeLabel = (range: LineRange) => (range.start === range.end ? `line ${range.start}` : `lines ${range.start}–${range.end}`)
   const view = () => win.location.pathname + win.location.search
+  const link: LineLink = options.link ?? ((range, pin) => {
+    const url = new URL(view(), win.location.origin)
+    if (pin) url.searchParams.set('redrop-version', String(page.version))
+    const here = url.pathname + url.search
+    return win.location.origin + (range ? formatLinePermalink(here, range) : here)
+  })
   scope.listen(copyLines, 'click', () => {
     const range = selection.current()
     if (!range) {
@@ -140,16 +163,11 @@ export function mountFileView(options: FileViewOptions): Dispose {
   })
   scope.listen(copyLink, 'click', () => {
     const range = selection.current()
-    const link = win.location.origin + (range ? formatLinePermalink(view(), range) : view())
-    void copy(link, range ? `Copied a link to ${rangeLabel(range)}. It shows the current version of this file.` : 'Copied a link to this file.')
+    void copy(link(range, false), range ? `Copied a link to ${rangeLabel(range)}. It shows the current version of this file.` : 'Copied a link to this file.')
   })
   if (pinned) {
     scope.listen(pinned, 'click', () => {
-      const url = new URL(view(), win.location.origin)
-      url.searchParams.set('redrop-version', String(page.version))
-      const range = selection.current()
-      const link = win.location.origin + (range ? formatLinePermalink(url.pathname + url.search, range) : url.pathname + url.search)
-      void copy(link, `Copied a link to version ${page.version}. It works only while the owner lets viewers open older versions.`)
+      void copy(link(selection.current(), true), `Copied a link to version ${page.version}. It works only while the owner lets viewers open older versions.`)
     })
   }
   scope.listen<SubmitEvent>(goto, 'submit', event => {
