@@ -179,12 +179,20 @@ await test('rendered Markdown\'s local links become fragment routes or lose thei
 })
 
 // The controller on a page like e2e-browse.html.
-function browserPage(opts: { rest?: string; listing?: Partial<SnapshotListing>; browseFiles?: boolean; refuse?: FailureCode } = {}) {
+function browserPage(opts: { rest?: string; listing?: Partial<SnapshotListing>; browseFiles?: boolean; refuse?: FailureCode; files?: typeof FILES; stacked?: boolean } = {}) {
   const page = testPage(`<main id="rd-e2e-browse"><footer class="foot">Shared with redrop</footer></main>`, 'https://abc.usercontent.example' + BASE)
   page.win.HTMLElement.prototype.scrollIntoView = () => {}
   const networked: string[] = []
   page.win.fetch = (async (url: string) => { networked.push(String(url)); throw new Error('network') }) as typeof fetch
-  const snapshot = fakeSnapshot(FILES, opts.listing)
+  const files = opts.files ?? FILES
+  if (opts.stacked !== undefined) {
+    page.win.getComputedStyle = () => {
+      const style = page.doc.createElement('div').style
+      style.setProperty('--browse-stacked', opts.stacked ? '1' : '0')
+      return style
+    }
+  }
+  const snapshot = fakeSnapshot(files, opts.listing)
   snapshot.refuse = opts.refuse ?? null
   const replaced: string[] = []
   const failures: FailureCode[] = []
@@ -193,7 +201,7 @@ function browserPage(opts: { rest?: string; listing?: Partial<SnapshotListing>; 
   const main = page.doc.querySelector('main')!
   const browser = mountEncryptedBrowser({
     page: { main, title: 'Site', browseFiles: opts.browseFiles ?? false, pin: true, viewer: '/?redrop-e2e=1', highlighter: null, markdown: null },
-    start: { snapshot, listing: { kind: 'bundle', title: 'Site', entry: '', files: FILES, ...opts.listing }, rest: opts.rest ?? '' },
+    start: { snapshot, listing: { kind: 'bundle', title: 'Site', entry: '', files, ...opts.listing }, rest: opts.rest ?? '' },
     win: page.win, timers, storage: () => null,
     clipboard: { writeText: async text => { copied.push(text) } },
     replace: url => {
@@ -322,6 +330,45 @@ await test('revoked access and closing drop every view', async () => {
     assert.deepEqual(tampered.failures, [])
   } finally {
     tampered.page.restore()
+  }
+})
+
+await test('both browsers read the stylesheet stacking flag, including after navigation', async () => {
+  for (const stacked of [true, false]) {
+    const p = browserPage({ stacked })
+    try {
+      await p.settle()
+      assert.equal(p.main.querySelector('details')!.open, !stacked)
+      p.click(p.link('src/'))
+      await p.settle()
+      assert.equal(p.main.querySelector('details')!.open, !stacked)
+    } finally { p.browser.close(); p.page.restore() }
+  }
+})
+
+await test('file and README first views share empty, binary, failed and ended states', async () => {
+  for (const inline of [false, true]) {
+    for (const scenario of [
+      { text: '', message: /This file is empty/ },
+      { text: '\0x', message: /binary or not valid UTF-8/ },
+      { text: 'x', refuse: 'integrity' as const, message: /failed its integrity check/ },
+      { text: 'x', refuse: 'ended' as const, closes: true },
+      { text: 'x', refuse: 'gone' as const, closes: true },
+    ]) {
+      const p = browserPage({ files: [file('README.md', scenario.text)], rest: inline ? '' : '/README.md', refuse: scenario.refuse })
+      try {
+        await p.settle()
+        if (scenario.closes) {
+          assert.deepEqual(p.failures, [scenario.refuse])
+          assert.equal(p.main.querySelector('.rd-e2e-view'), null)
+        } else {
+          const section = p.main.querySelector(inline ? '.rd-readme' : '.rd-doc')!
+          assert.match(section.textContent!, scenario.message!)
+          assert.equal(section.querySelector('pre'), null)
+          assert.deepEqual(p.failures, [])
+        }
+      } finally { p.browser.close(); p.page.restore() }
+    }
   }
 })
 

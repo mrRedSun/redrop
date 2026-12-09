@@ -6,6 +6,7 @@ import '../styles/pages/browse.css'
 import { decodeBrowsePage, decodeFile, decodeMarkdownSlot, decodeReadme, type BrowsePageData, type FileData } from '../browse/page-data.ts'
 import { mountFileView } from '../browse/file-view.ts'
 import { mountMarkdownView, type MarkdownViewOptions } from '../browse/markdown-view.ts'
+import { collapseStackedTree } from '../browse/layout.ts'
 import { mountTree, RequestBudget } from '../browse/tree.ts'
 import { isLineFragment } from '../code/anchors.ts'
 import { readRenderedSource } from '../code/source-view.ts'
@@ -40,14 +41,6 @@ function readmeStatus(scope: Scope, section: HTMLElement): (message: string) => 
     status.textContent = message
     status.hidden = !message
   }
-}
-
-// The folder column starts closed where it stacks above the document; the
-// stylesheet says where that is (--browse-stacked), so the breakpoint has
-// one source.
-function collapseStackedTree(): void {
-  const tree = document.getElementById('rd-tree')
-  if (tree instanceof HTMLDetailsElement && getComputedStyle(tree).getPropertyValue('--browse-stacked').trim() === '1') tree.open = false
 }
 
 // mountFeatures mounts the folder column and the file view for the page's
@@ -92,7 +85,8 @@ const page = decodeBrowsePage(document)
 if (page) {
   // Feedback is about the artifact page this view shows, not this URL.
   mountPanelFeatures(document, null, browserPanelEnv(() => page.page))
-  collapseStackedTree()
+  const tree = document.getElementById('rd-tree')
+  if (tree instanceof HTMLDetailsElement) collapseStackedTree(tree, window)
   const file = decodeFile(page.main)
   const features = new Scope()
   mountFeatures(page, file, features)

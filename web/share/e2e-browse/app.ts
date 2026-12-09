@@ -18,6 +18,7 @@ import { fileTypeForPath } from '../../shared/file-types.ts'
 import { mountFileView } from '../browse/file-view.ts'
 import { mountMarkdownView } from '../browse/markdown-view.ts'
 import type { BrowsePageData, FileData, TextData } from '../browse/page-data.ts'
+import { collapseStackedTree } from '../browse/layout.ts'
 import { mountTree, RequestBudget } from '../browse/tree.ts'
 import { formatLineAnchor } from '../code/anchors.ts'
 import type { ClipboardLike } from '../code/clipboard.ts'
@@ -138,6 +139,23 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
     }
   }
 
+  // File views and inline READMEs have the same initial states and access
+  // failures. Only authenticated text is returned to their distinct renderers.
+  const loadFirstText = async (body: HTMLElement, file: SnapshotFile, signal: AbortSignal): Promise<FirstView & { kind: 'text' } | null> => {
+    const loaded = await firstView(file, signal)
+    if (signal.aborted) return null
+    switch (loaded.kind) {
+      case 'text': return loaded
+      case 'empty': body.append(view.emptyNote(doc)); break
+      case 'binary': body.append(view.binaryNote(doc)); break
+      case 'failed':
+        if (ENDS_PAGE.has(loaded.code)) close(loaded.code)
+        else body.append(view.noteElement(doc, failureMessage(loaded.code)))
+        break
+    }
+    return null
+  }
+
   const renderMarkdown = (text: TextData, slot: HTMLElement, inline: string | null, replaces: HTMLElement[], namespace: string, say: (m: string) => void) => {
     if (!page.markdown) return
     scope.add(mountMarkdownView({
@@ -198,32 +216,15 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
         .catch(() => { parts.status.textContent = 'The download failed. Reload and try again.' })
         .finally(() => { parts.download.disabled = false })
     })
-    const loaded = await firstView(file, signal)
-    if (signal.aborted) return
-    switch (loaded.kind) {
-      case 'empty': parts.body.append(view.emptyNote(doc)); return
-      case 'binary': parts.body.append(view.binaryNote(doc)); return
-      case 'failed':
-        if (ENDS_PAGE.has(loaded.code)) return close(loaded.code)
-        parts.body.append(view.noteElement(doc, failureMessage(loaded.code)))
-        return
-      case 'text': showText(parts, file, route, loaded)
-    }
+    const loaded = await loadFirstText(parts.body, file, signal)
+    if (loaded) showText(parts, file, route, loaded)
   }
 
   const showReadme = async (container: HTMLElement, file: SnapshotFile, signal: AbortSignal) => {
     const readme = view.readmeSection(doc, file.path, href)
     container.append(readme.section)
-    const loaded = await firstView(file, signal)
-    if (signal.aborted) return
-    switch (loaded.kind) {
-      case 'empty': readme.body.append(view.emptyNote(doc)); return
-      case 'binary': readme.body.append(view.binaryNote(doc)); return
-      case 'failed':
-        if (ENDS_PAGE.has(loaded.code)) return close(loaded.code)
-        readme.body.append(view.noteElement(doc, failureMessage(loaded.code)))
-        return
-    }
+    const loaded = await loadFirstText(readme.body, file, signal)
+    if (!loaded) return
     const pre = doc.createElement('pre')
     pre.className = 'rd-readme-source'
     pre.textContent = loaded.text
@@ -286,7 +287,7 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
     root = parts.root
     page.main.insertBefore(root, footer)
     doc.title = file ? baseName(file.path) : `/${route.path}`
-    if (typeof win.matchMedia === 'function' && win.matchMedia('(max-width: 760px)').matches) parts.tree.open = false
+    collapseStackedTree(parts.tree, win)
     scope.add(mountTree({ root: parts.treeList, fetch: local.fetch, timers: o.timers, budget, say: m => { status.textContent = m } }))
     if (file) {
       await showFile(parts.document, file, route, signal)
