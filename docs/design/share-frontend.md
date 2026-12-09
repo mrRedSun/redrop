@@ -33,7 +33,7 @@ These hold today. Each came out of building a phase; the proposal below is silen
 8. **Code browser.** Routes `/__redrop/browse/` and `/__redrop/source/`; folder expansion is the browse route's JSON form (`?redrop-format=tree`), gated like the page and never counting. `worker-src` lists each worker and its static imports, because browsers fetch a module worker's static graph under the page's policy; the worker's own response policy lists every chunk it may import. `connect-src` names the two route prefixes (plus feedback when enabled). A worker is started per job and terminated when the job ends. READMEs: exactly `README.md`, else the bytewise-first case-insensitive `readme.md`, else `README.txt`. The panel, with feedback filed against the artifact path, appears on browse pages. A single text file's page also links "Browse files" when allowed; media, PDF and other binary pages do not.
 9. **Who may browse.** Names are browsable by default only where they are already listed: a single file, or a bundle whose `/` is a directory listing. A site (a bundle with an entry page) needs the owner's "Allow browsing files" (`browse_files`). See "Code browsing contract".
 10. **Markdown.** JS-enhanced rendering over escaped source; rendered HTML is bounded by the source's length (`markdownHtmlPerSource`, `markdownHtmlSlack`), in the worker and again in the page. The CLI renderer drops a rejected image with its alt text, where the preview keeps the alt text.
-11. **Cross-language single sources.** The share-preview limits (`web/design/preview-policy.json`), and the routes, query parameters, entry, worker and security-script names, feedback and quote limits, live reconnect delay and icon registry (`web/design/share-contract.json`, `web/design/icons.json`) are each written once and generated for Go and TypeScript. File types and their icons are one Go table (`internal/content/browse_view.go`), carried to the browser in the page's HTML and the tree JSON. `web/design/*.json` changes are made there, never in a generated file.
+11. **Cross-language single sources.** The share-preview limits (`web/design/preview-policy.json`), and the routes, query parameters, entry, worker and security-script names, feedback and quote limits, live reconnect delay and icon registry (`web/design/share-contract.json`, `web/design/icons.json`) are each written once and generated for Go and TypeScript. File labels, icons, Markdown eligibility and default prose wrapping come from `web/design/file-types.json`, generated for Go and TypeScript; both plaintext and encrypted browsers use them. `web/design/*.json` changes are made there, never in a generated file.
 12. **Where code lives.** `internal/content` owns routes and every URL it emits (view URLs are built there from `internal/sharing`'s path rules); `internal/sharing` supplies content facts and bounded reads and knows no route. Handlers build page data and `pages` render it.
 13. **Browser gates** run with `npm run test:browser` after `npm run build`; the Go tests that drive a browser run only with `REDROP_BROWSER_TESTS=1`, which that script sets. `scripts/e2e-upgrade.sh` checks upgrade and rollback against a worker registered by an earlier release.
 
@@ -66,8 +66,8 @@ from the snapshot. Choices made, each the safest reading of this document:
   would carry paths); local Markdown links become fragment routes.
 - Address changes use the guard's `replace`, so in-page navigation adds no
   history entries: Back leaves the page rather than walking its views.
-- Type labels show the content type the CLI recorded rather than repeating
-  Go's extension table in TypeScript, and sizes are exact byte counts.
+- Type labels and icons match plaintext listings through the generated
+  `file-types.json` contract; sizes remain exact byte counts.
 
 ## Original proposal
 

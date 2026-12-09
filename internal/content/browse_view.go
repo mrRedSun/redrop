@@ -89,42 +89,15 @@ func baseName(p string) string {
 	return path.Base("/" + strings.TrimSuffix(p, "/"))
 }
 
-// fileType is a file's text label and decorative icon. The label is what
-// tells the type; the icon only repeats it. The table below is the only one:
-// server-rendered rows, the file head and the folder column's JSON all take
-// it from here, and the browser takes it from them.
-type fileType struct {
-	Label string
-	Icon  string // one of webcontract.FileTypeIcons
-}
-
-// Prose reports a type whose lines wrap by default: documents and plain text.
-func (t fileType) Prose() bool { return t.Icon == "document" }
-
-var typesByExtension = map[string]fileType{
-	".go": {"Go", "code"}, ".js": {"JavaScript", "code"}, ".mjs": {"JavaScript", "code"}, ".cjs": {"JavaScript", "code"},
-	".jsx": {"JavaScript", "code"}, ".ts": {"TypeScript", "code"}, ".mts": {"TypeScript", "code"}, ".cts": {"TypeScript", "code"},
-	".tsx": {"TypeScript", "code"}, ".html": {"HTML", "code"}, ".htm": {"HTML", "code"}, ".xml": {"XML", "code"},
-	".css": {"CSS", "code"}, ".json": {"JSON", "code"}, ".sh": {"Shell script", "code"}, ".bash": {"Shell script", "code"},
-	".zsh": {"Shell script", "code"}, ".py": {"Python", "code"}, ".yml": {"YAML", "code"}, ".yaml": {"YAML", "code"},
-	".md": {"Markdown", "document"}, ".markdown": {"Markdown", "document"}, ".diff": {"Diff", "code"}, ".patch": {"Diff", "code"},
-	".txt": {"Text", "document"}, ".text": {"Text", "document"}, ".log": {"Text", "document"}, ".svg": {"SVG image", "image"},
-	".png": {"Image", "image"}, ".jpg": {"Image", "image"}, ".jpeg": {"Image", "image"}, ".gif": {"Image", "image"},
-	".webp": {"Image", "image"}, ".avif": {"Image", "image"}, ".ico": {"Image", "image"},
-}
+// fileType comes from the same design source as the encrypted browser's types.
+type fileType = webcontract.FileType
 
 var (
-	folderType = fileType{"Folder", "folder"}
-	otherType  = fileType{"File", "file"}
+	folderType = webcontract.FolderType
+	otherType  = webcontract.FallbackType
 )
 
-// typeOf is the type of the file called name, by its extension.
-func typeOf(name string) fileType {
-	if t, ok := typesByExtension[strings.ToLower(path.Ext(name))]; ok {
-		return t
-	}
-	return otherType
-}
+func typeOf(name string) fileType { return webcontract.FileTypeForPath(name) }
 
 // browseRow is one directory entry in the listing or the folder column.
 type browseRow struct {

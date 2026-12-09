@@ -6,14 +6,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // browseFixture is the shared fixture with bundles that have an entry page
@@ -474,19 +472,7 @@ func TestSourceLines(t *testing.T) {
 // TestFileTypes: every type draws an icon the contract lists, with a label the
 // folder column's JSON can carry.
 func TestFileTypes(t *testing.T) {
-	types := []fileType{folderType, otherType}
-	for _, typ := range typesByExtension {
-		types = append(types, typ)
-	}
-	for _, typ := range types {
-		if !slices.Contains(webcontract.FileTypeIcons, typ.Icon) || len(webcontract.Icons[typ.Icon]) == 0 {
-			t.Errorf("type %s has icon %q, which the contract does not draw", typ.Label, typ.Icon)
-		}
-		if typ.Label == "" || len(typ.Label) > 64 {
-			t.Errorf("label %q", typ.Label)
-		}
-	}
-	for name, want := range map[string]fileType{"a.PNG": {"Image", "image"}, "notes.text": {"Text", "document"}, "Makefile": otherType} {
+	for name, want := range map[string]fileType{"a.PNG": {Label: "Image", Icon: "image"}, "notes.text": {Label: "Text", Icon: "document", Prose: true}, "Makefile": otherType} {
 		if got := typeOf(name); got != want {
 			t.Errorf("typeOf(%q) = %v, want %v", name, got, want)
 		}

@@ -690,7 +690,10 @@ index page or SPA fallback.
 
 Every limit above comes from `web/design/preview-policy.json`, which
 generates both `sharing.DefaultSharePreviewPolicy` and the frontend's
-`PREVIEW_LIMITS`; the build fails on drift.
+`PREVIEW_LIMITS`; the build fails on drift. File labels, icons, Markdown
+eligibility and prose wrapping come from `web/design/file-types.json`,
+generated into Go's `internal/webcontract` and TypeScript. The encrypted
+browser uses the same labels and icons as plaintext listings.
 
 ## Viewer feedback
 

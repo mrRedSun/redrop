@@ -3,11 +3,11 @@ package sharing
 import (
 	"context"
 	"errors"
-	"path"
 	"strings"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
 // PreviewFile returns the stored file at a decoded artifact-relative path of a
@@ -71,11 +71,7 @@ func (s *Service) MarkdownImages(ctx context.Context, snap Snapshot) ([]string, 
 
 // IsMarkdownPath reports a file the code browser can render as Markdown.
 func IsMarkdownPath(p string) bool {
-	switch strings.ToLower(path.Ext(p)) {
-	case ".md", ".markdown":
-		return true
-	}
-	return false
+	return webcontract.FileTypeForPath(p).Markdown
 }
 
 // OldVersionsOpen reports whether viewers may open a's older versions, so a

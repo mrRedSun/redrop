@@ -7,13 +7,10 @@
 import type { FileTypeIcon } from '../../shared/ui/icons.ts'
 import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 
-// Encrypted names never reach Go's file-type table. Keep the encrypted
-// browser's decorative classification local, using the generated icon names.
+import { fileTypeForPath, FOLDER_TYPE } from '../../shared/file-types.ts'
+
 export function iconFor(entry: { readonly name: string; readonly dir: boolean }): FileTypeIcon {
-  if (entry.dir) return 'folder'
-  if (/\.(md|markdown|txt|log)$/i.test(entry.name)) return 'document'
-  if (/\.(png|jpe?g|gif|webp|avif|svg|ico)$/i.test(entry.name)) return 'image'
-  return 'file'
+  return (entry.dir ? FOLDER_TYPE : fileTypeForPath(entry.name)).icon
 }
 import type { SnapshotFile } from '../security-core/snapshot.ts'
 

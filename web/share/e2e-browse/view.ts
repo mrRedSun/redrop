@@ -3,6 +3,7 @@
 // decrypted names, so the browse stylesheet and modules apply unchanged.
 // Every name and line becomes a text node; no string is ever parsed as
 // markup, and every link is a fragment route of this page (see route.ts).
+import { fileTypeForPath, FOLDER_TYPE } from '../../shared/file-types.ts'
 import { iconElement } from '../../shared/ui/icon-element.ts'
 import { treeRow, type TreePage } from '../browse/tree.ts'
 import { iconFor, type FolderEntry } from './listing.ts'
@@ -31,8 +32,8 @@ function state(doc: Document, text: string): HTMLParagraphElement {
 
 const sizeText = (bytes: number) => `${bytes.toLocaleString('en')} byte${bytes === 1 ? '' : 's'}`
 
-/** The type a listing shows: the content type the CLI recorded, without parameters. */
-const typeText = (entry: { dir: boolean; type: string }) => (entry.dir ? 'Folder' : entry.type.split(';')[0]!.trim() || 'File')
+/** Encrypted and plaintext listings use the same generated presentation labels. */
+const typeText = (entry: { dir: boolean; name: string }) => (entry.dir ? FOLDER_TYPE : fileTypeForPath(entry.name)).label
 
 /** Breadcrumbs from the root (named title) to path; the last one is the current page. */
 export function crumbs(doc: Document, title: string, path: string, href: RouteHref): HTMLElement {
@@ -185,7 +186,7 @@ export function fileSection(doc: Document, file: FileFacts): FileParts {
   const download = element(doc, 'button', 'btn rd-button', 'Download')
   download.type = 'button'
   actions.append(link(doc, file.raw, 'Open raw', 'btn secondary'), download)
-  head.append(heading, element(doc, 'p', 'meta', `${typeText({ dir: false, type: file.type })} · ${sizeText(file.size)}`), actions)
+  head.append(heading, element(doc, 'p', 'meta', `${typeText({ dir: false, name: file.path })} · ${sizeText(file.size)}`), actions)
   const status = element(doc, 'p', 'rd-status')
   status.id = 'rd-status'
   status.setAttribute('role', 'status')

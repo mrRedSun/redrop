@@ -14,6 +14,7 @@
 // * Every view re-authenticates the manifest through the server's gates
 //   first, so revoked, expired or closed access stops in-page navigation too,
 //   and close() drops everything decrypted from the page.
+import { fileTypeForPath } from '../../shared/file-types.ts'
 import { mountFileView } from '../browse/file-view.ts'
 import { mountMarkdownView } from '../browse/markdown-view.ts'
 import type { BrowsePageData, FileData, TextData } from '../browse/page-data.ts'
@@ -75,7 +76,6 @@ type FirstView =
   | { readonly kind: 'empty' | 'binary' }
   | { readonly kind: 'failed'; readonly code: FailureCode }
 
-const MARKDOWN = /\.(md|markdown)$/i
 const LINE_ANCHOR = /^#L\d/
 // Failures that end access for the whole page, not just one file.
 const ENDS_PAGE: ReadonlySet<FailureCode> = new Set(['ended', 'gone'])
@@ -155,12 +155,12 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
     const lines = splitSourceLines(loaded.text)
     showLines(block.code, lines, displayLineCount(lines))
     const truncated = loaded.complete ? null : view.truncatedNote(doc, displayLineCount(lines))
-    const slot = MARKDOWN.test(file.path) ? view.markdownSlot(doc) : null
+    const slot = fileTypeForPath(file.path).markdown ? view.markdownSlot(doc) : null
     parts.body.append(...(slot ? [slot] : []), block.region, ...(truncated ? [truncated] : []))
     const data: FileData = {
       section: parts.section, name: file.path, source: ref.url, etag: ref.etag, size: ref.size, complete: loaded.complete,
       code: block.code, region: block.region, actions: parts.actions, status: parts.status, truncated,
-      prose: /\.(md|markdown|txt|log)$/i.test(file.path),
+      prose: fileTypeForPath(file.path).prose,
     }
     const browsePage: BrowsePageData = {
       main: page.main, version: snapshot.version, page: '', pin: page.pin,
@@ -184,7 +184,7 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
   }
 
   const showFile = async (container: HTMLElement, file: SnapshotFile, route: BrowseRoute, signal: AbortSignal) => {
-    const markdown = MARKDOWN.test(file.path)
+    const markdown = fileTypeForPath(file.path).markdown
       ? { chosen: route.view ?? 'rendered', rendered: href({ ...route, view: 'rendered', anchor: '' }), source: href({ ...route, view: 'source', anchor: '' }) }
       : null
     const raw = page.viewer + '#/' + file.path.split('/').map(encodeURIComponent).join('/')
@@ -228,7 +228,7 @@ export function mountEncryptedBrowser(o: EncryptedBrowserOptions): EncryptedBrow
     pre.className = 'rd-readme-source'
     pre.textContent = loaded.text
     const notes = loaded.complete ? [] : [view.noteElement(doc, 'Showing the beginning of this file.')]
-    const slot = MARKDOWN.test(file.path) ? view.markdownSlot(doc) : null
+    const slot = fileTypeForPath(file.path).markdown ? view.markdownSlot(doc) : null
     readme.body.append(...(slot ? [slot] : []), pre, ...notes)
     const ref = local.source(file.path)!
     const text: TextData = { section: readme.section, name: file.path, source: ref.url, etag: ref.etag, size: ref.size, complete: loaded.complete }
