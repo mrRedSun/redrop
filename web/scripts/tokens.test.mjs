@@ -238,10 +238,10 @@ test('each page stylesheet only imports, in order, tokens, recipes and its layou
   assert.deepEqual((await readdir(pages)).sort(), Object.keys(expected).sort())
   for (const [name, parts] of Object.entries(expected)) {
     const source = await readFile(path.join(pages, name), 'utf8')
-    const imports = [...source.matchAll(/^@import '([^']+)';$/gm)].map(match => match[1])
+    const imports = [...source.matchAll(/^@import "([^"]+)";$/gm)].map(match => match[1])
     assert.deepEqual(imports, ['../../../shared/tokens.css', '../../../shared/ui/recipes.css', ...parts.map(part => '../' + part)], name)
     // Card and frame documents never share layout rules.
     assert.ok(!(parts.includes('card.css') && parts.includes('frame.css')), name)
-    assert.equal(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^@import '[^']+';$/gm, '').trim(), '', `${name} holds only imports`)
+    assert.equal(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^@import "[^"]+";$/gm, '').trim(), '', `${name} holds only imports`)
   }
 })
