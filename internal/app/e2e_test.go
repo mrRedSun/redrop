@@ -810,8 +810,8 @@ func TestE2EFragmentsAreNeverLogged(t *testing.T) {
 }
 
 // M1 of review 33: the gate keeps the link's fragment through Open. Its one
-// script is the gate entry, a module listed by its exact URL; the gate runs
-// no inline code. The browser gate covers the fragment itself.
+// script is the gate entry, a classic script (not a module, which could run
+// after a quick submit) listed by its exact URL; the gate runs no inline code. The browser gate covers the fragment itself.
 func TestGateScriptIsExact(t *testing.T) {
 	h := newHarness(t)
 	c := client.New(h.srv.URL, h.setupAdmin())
