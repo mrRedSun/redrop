@@ -158,7 +158,9 @@ function page(opts: { text?: string; frameAt?: string | null; crossOrigin?: bool
       assert(prevented, 'the form must never submit natively')
       await this.settle()
     },
-    async settle() { for (let i = 0; i < 8; i++) await flush() },
+    // settle runs the submission until it finishes (Send is enabled again),
+    // or for a request that never ends, as far as it gets in a bounded wait.
+    async settle() { for (let turn = 0; turn < 50 && els['rd-fb-send']!.disabled; turn++) await flush() },
     payload(i = 0) { return JSON.parse(sent[i]!.init.body) },
   }
 }

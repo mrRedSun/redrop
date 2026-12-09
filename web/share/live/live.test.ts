@@ -4,7 +4,7 @@
 // proxy that refuses writes, so the tests show that live reload only reads
 // it, reloads it and scrolls it.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { JSDOM } from 'jsdom'
 import { relativeFormat } from '../panel/times.ts'
 import { showVersion } from '../panel/version.ts'
@@ -44,9 +44,14 @@ ${feedback ? `<form id="rd-fb" data-version="${version}" data-current="${version
 
 const rendered = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim()
 
+// Every fixture's window is closed once the tests are done.
+const windows: Array<{ close(): void }> = []
+after(() => { for (const win of windows) win.close() })
+
 function page(opts: { live?: boolean; version?: number; frameAt?: string; feedback?: boolean } = {}) {
   const { live = true, version = 1, frameAt = '/docs/a.html?x=1#s', feedback = true } = opts
   const dom = new JSDOM(`<!doctype html><body>${panelHTML(live, version, feedback)}</body>`)
+  windows.push(dom.window)
   const doc = dom.window.document
   const row = doc.getElementById('rd-live')
   const versions: number[] = []

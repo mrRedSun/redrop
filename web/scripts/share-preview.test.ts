@@ -1,6 +1,7 @@
 // Entry for the existing unit runner (scripts/run.mjs): one import per share-preview test file.
 // Importing here also puts every pure share module under the scripts typecheck.
 import '../share/url-safety.test'
+import '../share/lifecycle.test'
 import '../share/codec.test'
 import '../share/routes.test'
 import '../share/preview/policy.test'
