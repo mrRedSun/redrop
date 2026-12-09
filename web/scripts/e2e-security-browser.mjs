@@ -258,6 +258,11 @@ async function browsing(browser, engine) {
     // A rendered local link is a route of this page.
     const local = await page.locator('.rd-readme .rd-markdown a').first().getAttribute('href')
     check(`[${engine}]   a rendered local link is a fragment route`, local === '/__redrop/browse/?redrop-e2e=1#/src/main.go', local)
+    await page.locator('.rd-readme .rd-markdown a').first().click()
+    await page.locator('.rd-line').first().waitFor({ timeout: 10000 }).catch(() => {})
+    check(`[${engine}]   following it opens the file in the page`, new URL(page.url()).hash === '#/src/main.go' && (await page.locator('#rd-code').innerText()).includes('browse-src-4419'), page.url())
+    await page.locator('.rd-crumbs a').first().click()
+    await page.locator('.rd-files').waitFor({ timeout: 10000 })
 
     await page.locator('.rd-files a', { hasText: 'src/' }).click()
     await page.locator('.rd-files a', { hasText: 'main.go' }).click()
@@ -290,6 +295,33 @@ async function browsing(browser, engine) {
     const after = await page.evaluate(() => ({ href: location.href, msg: document.getElementById('rd-e2e-msg').textContent, left: document.querySelectorAll('.rd-e2e-view, .rd-line').length }))
     check(`[${engine}] browsing: the guard refuses an address it didn't write and asks for a new tab`, /new tab/.test(after.msg) && after.href === before, `${before} -> ${after.href}: ${after.msg}`)
     check(`[${engine}]   and nothing decrypted stays on the page`, after.left === 0, String(after.left))
+
+    // A fresh load of the same address, then objects the page didn't get as
+    // stored. A changed ciphertext byte (an attacker with the server's
+    // storage) shows that file's integrity failure and nothing of it, while
+    // the authentic manifest still lists. The uniform miss the server gives
+    // once access ends (revoked, expired, older versions closed: see
+    // TestE2EBrowsePage) stops the next in-page step and drops every view.
+    await page.reload()
+    await page.locator('.rd-line').first().waitFor({ timeout: 10000 })
+    await page.route('**/__redrop/v/**', async route => {
+      const res = await route.fetch()
+      const body = await res.body()
+      if (!new URL(route.request().url()).pathname.endsWith('/manifest')) body[body.length - 1] ^= 1
+      await route.fulfill({ response: res, body })
+    })
+    await page.locator('.rd-crumbs a').first().click()
+    const readme = page.locator('.rd-readme')
+    await readme.getByText('failed its integrity check').waitFor({ timeout: 10000 }).catch(() => {})
+    const tampered = await readme.innerText().catch(() => '')
+    check(`[${engine}] browsing: a tampered object shows its integrity failure and nothing of it`, /failed its integrity check/.test(tampered) && !tampered.includes('Readme heading 4419') && (await page.locator('.rd-files').count()) === 1, tampered)
+    await page.unroute('**/__redrop/v/**')
+    await page.route('**/__redrop/v/**', route => route.fulfill({ status: 404, body: '' }))
+    await page.locator('.rd-files a', { hasText: 'src/' }).click()
+    await page.waitForFunction(() => !document.getElementById('rd-e2e-msg').hidden, null, { timeout: 10000 }).catch(() => {})
+    const ended = await page.evaluate(() => ({ msg: document.getElementById('rd-e2e-msg').textContent, left: document.querySelectorAll('.rd-e2e-view').length, text: document.body.innerText, title: document.title }))
+    check(`[${engine}] browsing: access that ended stops in-page navigation and drops every view`, /doesn't exist/.test(ended.msg) && ended.left === 0 && leaks(ended.text + ended.title).length === 0 && !/README\.md|src\//.test(ended.text), `${ended.msg} ${ended.left} ${ended.title}`)
+    await page.unroute('**/__redrop/v/**')
   } finally { await ctx.close() }
 }
 
