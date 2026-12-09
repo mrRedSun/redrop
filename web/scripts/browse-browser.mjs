@@ -7,7 +7,7 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
-import { recordViolationEvents, watchCSP } from './browser-harness.mjs'
+import { directive, fixtureHosts, localContext, noViolations, runGates, watchCSP } from './browser-harness.mjs'
 import { PATHS } from '../share/contract.gen.ts'
 import { assetURL, filesOf, manifest, workerClosure, workerSources } from './share-build.mjs'
 
@@ -17,23 +17,11 @@ const { urls, mainGo } = fixture
 assert.match(urls?.control ?? '', /^http:\/\/127\.0\.0\.1:\d+$/, 'the control URL must be the local fixture server')
 assert.ok(output, 'OUTPUT directory is required')
 await mkdir(output, { recursive: true })
-const port = new URL(urls.control).port
 const origin = urls.code.replace(/\/$/, '')
 const gatedOrigin = urls.gated.replace(/\/$/, '')
 
-function local(url) {
-  const u = new URL(url)
-  return u.port === port && (u.hostname === '127.0.0.1' || u.hostname.endsWith('.localhost'))
-}
-
-async function context(browser, options = {}) {
-  const ctx = await browser.newContext({ reducedMotion: 'reduce', ...options })
-  await ctx.route('**/*', route => (local(route.request().url()) ? route.continue() : route.abort('blockedbyclient')))
-  await ctx.addInitScript(recordViolationEvents)
-  ctx.setDefaultTimeout(10000)
-  ctx.setDefaultNavigationTimeout(15000)
-  return ctx
-}
+const local = fixtureHosts(urls.control)
+const context = (browser, options = {}) => localContext(browser, local, { recordViolations: true, ...options })
 
 const control = async (action, method = 'POST') => {
   const response = await fetch(urls.control + '/control/' + action, { method })
@@ -41,19 +29,6 @@ const control = async (action, method = 'POST') => {
   return response.status === 204 ? null : response.json()
 }
 const views = async id => (await control('views?id=' + id, 'GET')).views
-
-function directive(csp, name) {
-  for (const part of csp.split(';')) {
-    const [directiveName, ...sources] = part.trim().split(/\s+/)
-    if (directiveName === name) return sources
-  }
-  return undefined
-}
-
-async function noViolations(page, violations, label) {
-  assert.deepEqual(await page.evaluate(() => window.cspViolations), [], `${label} violation events`)
-  assert.deepEqual(violations, [], `${label} console violations`)
-}
 
 const workerURL = name => assetURL(manifest.workers[name])
 const fileURL = (p, query = '') => `${origin}${PATHS.browse}${p}${query}`
@@ -309,15 +284,7 @@ async function closedGate(browser) {
   } finally { await ctx.close() }
 }
 
-const browser = await chromium.launch(launchOptions('chromium'))
-try {
-  await fileGate(browser)
-  await markdownGate(browser)
-  await failureGate(browser)
-  await noScriptGate(browser)
-  await narrowGate(browser)
-  await gateGate(browser)
-  await closedGate(browser)
-  await streamingGate(browser) // last: it publishes version 2 and closes older versions
-  console.log('code browser browser gates passed')
-} finally { await browser.close() }
+await runGates(await chromium.launch(launchOptions('chromium')), [
+  fileGate, markdownGate, failureGate, noScriptGate, narrowGate, gateGate, closedGate,
+  streamingGate, // last: it publishes version 2 and closes older versions
+], 'code browser browser gates passed')

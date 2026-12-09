@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { gzipSync } from 'node:zlib'
 import { expect } from '@playwright/test'
-import { directive, localContext, recordViolationEvents, watchCSP } from './browser-harness.mjs'
+import { directive, localContext, recordViolationEvents, sameOrigin, watchCSP } from './browser-harness.mjs'
 import { ASSET_PREFIX as PREFIX, BUDGET, assetURL, closure, filesOf, manifest } from './share-build.mjs'
 
 // The apex loads the page entry: its closure, lazy chunks included, is the
@@ -31,7 +31,7 @@ function blockStorage() {
 // The entry, its stylesheet and its lazy chunk all load under the policy,
 // through keyboard and touch, with no violation and no horizontal overflow.
 async function enhancementUnderCSP(browser, base, engine) {
-  const context = await localContext(browser, base, { colorScheme: 'light', viewport: { width: 320, height: 800 }, hasTouch: true })
+  const context = await localContext(browser, sameOrigin(base), { colorScheme: 'light', viewport: { width: 320, height: 800 }, hasTouch: true })
   try {
     await context.addInitScript(blockStorage)
     await context.addInitScript(recordViolationEvents)
@@ -80,7 +80,7 @@ async function coldLoadSizes(responses) {
 // Only exact manifest paths answer. Everything else is the uniform 404:
 // no redirect, directory listing, decoded alias or fallback file.
 async function exactLookup(browser, base) {
-  const context = await localContext(browser, base)
+  const context = await localContext(browser, sameOrigin(base))
   try {
     const entry = manifest.entries.page.slice('assets/'.length)
     const exact = await context.request.get(base + PREFIX + entry)
@@ -96,7 +96,7 @@ async function exactLookup(browser, base) {
 
 // Without JavaScript the server page is complete and the control stays hidden.
 async function withoutJS(browser, base) {
-  const context = await localContext(browser, base, { javaScriptEnabled: false })
+  const context = await localContext(browser, sameOrigin(base), { javaScriptEnabled: false })
   try {
     const page = await context.newPage()
     await page.goto(base + '/fixtures/apex')
@@ -109,7 +109,7 @@ async function withoutJS(browser, base) {
 async function failedChunk(browser, base) {
   const lazy = manifest.assets[manifest.entries.page].dynamicImports[0]
   assert.ok(lazy, 'the build has a lazy chunk to fail')
-  const context = await localContext(browser, base)
+  const context = await localContext(browser, sameOrigin(base))
   try {
     await context.route('**' + assetURL(lazy), route => route.abort())
     const page = await context.newPage()

@@ -20,6 +20,7 @@ import { spawn, execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
+import { deadline, keyHider, reporter } from './browser-harness.mjs'
 import { launchOptions } from './browser-launch.ts'
 
 const config = JSON.parse(readFileSync(process.argv[2], 'utf8'))
@@ -27,14 +28,10 @@ const { work, port } = config
 const app = `http://127.0.0.1:${port}`
 const contentBase = `http://localhost:${port}`
 const RUN_MS = 6 * 60 * 1000
-let failed = 0
 let link = ''
 let content = '' // the artifact's address, http://<slug>.localhost:<port>/
-const hide = s => (link ? String(s).replaceAll(link.split('#k=')[1], '<KEY>') : String(s))
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ': ' + hide(detail).slice(0, 300) : ''}`)
-}
+const report = reporter(keyHider(() => [link.split('#k=')[1]]))
+const check = report.check
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 // ---- servers ----
@@ -126,7 +123,7 @@ async function workerRelease(ctx, want) {
   return seen
 }
 
-const deadline = setTimeout(() => { console.log('FAIL the upgrade run finishes in time'); process.exit(1) }, RUN_MS)
+const inTime = deadline(report, RUN_MS, () => server?.kill('SIGKILL'))
 let ctx = null
 try {
   rmSync(work, { recursive: true, force: true })
@@ -166,9 +163,9 @@ try {
 } catch (e) {
   check('the upgrade run', false, e && e.stack ? e.stack : String(e))
 } finally {
-  clearTimeout(deadline)
+  inTime()
   if (ctx) await ctx.close().catch(() => {})
   await stop()
   rmSync(work, { recursive: true, force: true })
 }
-process.exit(failed ? 1 : 0)
+report.finish()

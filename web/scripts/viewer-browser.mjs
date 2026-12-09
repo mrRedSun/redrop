@@ -9,7 +9,7 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
-import { directive, fixtureContext, watchCSP } from './browser-harness.mjs'
+import { directive, fixtureHosts, localContext, noViolations, runGates, watchCSP } from './browser-harness.mjs'
 import { assetURL, filesOf, lazyFiles, manifest } from './share-build.mjs'
 
 const [raw, output] = process.argv.slice(3)
@@ -20,7 +20,7 @@ assert.ok(output, 'OUTPUT directory is required')
 await mkdir(output, { recursive: true })
 
 // Only the fixture server is reachable.
-const context = (browser, options) => fixtureContext(browser, urls.control, options)
+const context = (browser, options = {}) => localContext(browser, fixtureHosts(urls.control), { recordViolations: true, ...options })
 
 const control = async (action, method = 'POST') => {
   const response = await fetch(urls.control + '/control/' + action, { method })
@@ -36,11 +36,6 @@ function assertEntryPolicy(csp, entry, origin) {
   assert.deepEqual(directive(csp, 'script-src').sort(), scripts.sort(), `${entry} script-src is its exact closure`)
   assert.doesNotMatch(csp, /viewer\.js|unsafe-eval|strict-dynamic|blob:|\*/)
   assert.doesNotMatch(directive(csp, 'script-src').join(' '), /unsafe-inline|'self'/)
-}
-
-async function noViolations(page, violations, label) {
-  assert.deepEqual(await page.evaluate(() => window.cspViolations), [], `${label} violation events`)
-  assert.deepEqual(violations, [], `${label} console violations`)
 }
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -245,21 +240,9 @@ async function rawBytes(browser) {
   } finally { await ctx.close() }
 }
 
-// Failures are reported, not thrown: the runner (jiti) evaluates a module
-// again after a top-level throw, which would rerun these stateful gates
-// against a server they already changed and hide the first error.
-const browser = await chromium.launch(launchOptions('chromium'))
-try {
-  await viewerGate(browser)
-  for (const layout of LAYOUTS) {
-    for (const scheme of ['light', 'dark']) await playerGate(browser, layout, scheme)
-  }
-  await nativeFallback(browser)
-  await mediaFailure(browser)
-  await imageZoom(browser)
-  await rawBytes(browser)
-  console.log('chromium: viewer CSP, frame following, feedback quote/version, live reload and reconnect, view counting, player desktop/phone light/dark keyboard, native fallback, media failure, image zoom and raw bytes passed')
-} catch (error) {
-  console.error(error)
-  process.exitCode = 1
-} finally { await browser.close() }
+// The player gate runs once per layout and colour scheme.
+const playerGates = LAYOUTS.flatMap(layout => ['light', 'dark'].map(scheme => browser => playerGate(browser, layout, scheme)))
+
+await runGates(await chromium.launch(launchOptions('chromium')), [
+  viewerGate, ...playerGates, nativeFallback, mediaFailure, imageZoom, rawBytes,
+], 'chromium: viewer CSP, frame following, feedback quote/version, live reload and reconnect, view counting, player desktop/phone light/dark keyboard, native fallback, media failure, image zoom and raw bytes passed')
