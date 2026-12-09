@@ -48,5 +48,7 @@ func DefaultSharePreviewPolicy() SharePreviewPolicy {
 	p.WorkerStart = 5000 * time.Millisecond
 	// sourceFetchMs: Time one source or tree request may take before it is cancelled.
 	p.SourceFetch = 30000 * time.Millisecond
+	// pathBytes: Longest artifact path, in UTF-8 bytes, a preview page names or links.
+	p.PathBytes = 1024
 	return p
 }
