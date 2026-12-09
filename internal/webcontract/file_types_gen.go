@@ -11,7 +11,7 @@ type FileType struct {
 }
 
 var (
-	FolderType = FileType{Label: "Folder", Icon: "folder", Markdown: false, Prose: false}
+	FolderType   = FileType{Label: "Folder", Icon: "folder", Markdown: false, Prose: false}
 	FallbackType = FileType{Label: "File", Icon: "file", Markdown: false, Prose: false}
 )
 

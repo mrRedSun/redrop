@@ -65,7 +65,7 @@ type FileType struct {
 }
 
 var (
-\tFolderType = FileType${goType(source.folder)}
+\tFolderType   = FileType${goType(source.folder)}
 \tFallbackType = FileType${goType(source.fallback)}
 )
 
