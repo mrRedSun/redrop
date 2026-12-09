@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,8 +22,10 @@ import (
 // TestE2EBrowser runs web/scripts/e2e-security-browser.mjs in Chromium,
 // Firefox and WebKit against the real app with the embedded share build, on
 // disposable state: the encrypted viewer's no-JS page, fail-closed and
-// storage-failure behaviour, and the navigation guard where an engine opens
-// the page. Run it with npm run test:browser:e2e in web/ after npm run build.
+// storage-failure behaviour, and the navigation guard and the encrypted code
+// browser where an engine opens the page. Every request URI the server sees
+// and every log line it writes are kept, and must hold no browsed name,
+// source text or key. Run it with npm run test:browser:e2e in web/ after npm run build.
 // The content origin is http://localhost:<port>, so artifact hosts are
 // <slug>.localhost, which browsers resolve to loopback and treat as secure.
 func TestE2EBrowser(t *testing.T) {
@@ -44,12 +48,18 @@ func TestE2EBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := New(cfg, slog.New(slog.DiscardHandler), Options{}) // the embedded build
+	var logs syncBuffer
+	a, err := New(cfg, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Options{}) // the embedded build
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { a.Close() })
-	srv := httptest.NewUnstartedServer(a.Handler())
+	var seen syncBuffer
+	handler := a.Handler()
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen.Write([]byte(r.Method + " " + r.Host + r.RequestURI + " " + r.Header.Get("Referer") + "\n"))
+		handler.ServeHTTP(w, r)
+	}))
 	srv.Listener.Close()
 	srv.Listener = ln
 	srv.Start()
@@ -59,7 +69,10 @@ func TestE2EBrowser(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "site/index.html", `<!doctype html><title>Guarded</title><p id="text">e2e-browser-7731</p><a id="rel" href="docs/two.html">two</a>`)
 	writeFile(t, dir, "site/docs/two.html", `<!doctype html><title>Two</title><p id="text">two-7732</p>`)
-	art, key, err := c.ShareE2E(context.Background(), &client.Source{Path: filepath.Join(dir, "site")}, client.PublishOptions{}, func(string, client.E2EKey) error { return nil }, nil)
+	// Browsed files: their names and text must stay in the browser.
+	writeFile(t, dir, "site/README.md", "# Readme heading 4419\n\nSee [the code](src/main.go).\n")
+	writeFile(t, dir, "site/src/main.go", "package main\n\n// browse-src-4419\nfunc main() {}\n")
+	art, key, err := c.ShareE2E(context.Background(), &client.Source{Path: filepath.Join(dir, "site")}, client.PublishOptions{BrowseFiles: true}, func(string, client.E2EKey) error { return nil }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,5 +92,16 @@ func TestE2EBrowser(t *testing.T) {
 	t.Log(string(out))
 	if err != nil {
 		t.Fatalf("browser checks: %v", err)
+	}
+	for _, secret := range []string{"main.go", "README", "browse-src-4419", "Readme heading 4419", "two.html", key.String()} {
+		if strings.Contains(seen.String(), secret) {
+			t.Errorf("a request the server received holds %q", secret)
+		}
+		if strings.Contains(logs.String(), secret) {
+			t.Errorf("the server's log holds %q", secret)
+		}
+	}
+	if !strings.Contains(seen.String(), "/__redrop/browse/?redrop-e2e=1") {
+		t.Error("the browser never opened the encrypted code browser")
 	}
 }
