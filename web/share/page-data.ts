@@ -67,7 +67,6 @@ export function decodeLive(doc: Pick<Document, 'getElementById'>): LivePageData 
   return row && version !== null ? { row, version } : null
 }
 
-// The info button and its panel.
 // The info panel: its popover button, and the details toggle that stands in
 // for the button without the Popover API (templates/panel.html).
 export interface PanelPageData {
@@ -84,8 +83,9 @@ export function decodePanel(doc: Pick<Document, 'getElementById' | 'querySelecto
   return { button, toggle, panel }
 }
 
-// The plaintext viewer's artifact frame. Encrypted pages carry data-e2e and
-// belong to the legacy viewer script; this entry never touches them.
+// The plaintext viewer's artifact frame. Encrypted viewer pages carry
+// data-e2e and load the encrypted entry (security-core) instead; the
+// plaintext entry never touches them.
 export function decodePlainFrame(doc: Pick<Document, 'getElementById'>): HTMLIFrameElement | null {
   const frame = byId(doc, 'rd-frame', HTMLIFrameElement)
   if (!frame || frame.hasAttribute('data-e2e') || frame.getAttribute('src') === null) return null

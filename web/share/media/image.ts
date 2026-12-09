@@ -33,10 +33,10 @@ function buildImage(scope: Scope, data: MediaPageData, image: HTMLImageElement, 
     image.removeAttribute('draggable')
     data.info.textContent = ''
   })
-  layout.onMode(mode => {
+  scope.add(layout.onMode(mode => {
     image.setAttribute('aria-label', mode === 'actual' ? 'Zoom out' : 'Zoom to actual size')
     setPressed(image, mode === 'actual')
-  })
+  }))
 
   scope.listen(image, 'click', () => { if (!moved) layout.zoom() })
   scope.listen(image, 'keydown', (event: KeyboardEvent) => {

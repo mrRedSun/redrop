@@ -14,7 +14,8 @@ export interface MediaLayout {
   zoom(): void // toggle between actual size and the last fitted mode
   fit(): void
   setStage(stage: HTMLElement): void // the element that scrolls in actual size
-  onMode(fn: (mode: MediaMode) => void): void
+  // onMode calls fn after every mode change until the returned Dispose runs.
+  onMode(fn: (mode: MediaMode) => void): Dispose
   dispose: Dispose
 }
 
@@ -43,7 +44,8 @@ export function mountLayout(data: MediaPageData, win: BrowserWindow): MediaLayou
   const doc = card.ownerDocument
   const scope = new Scope()
   const choices = new Map<MediaMode, HTMLButtonElement>()
-  const listeners: Array<(mode: MediaMode) => void> = []
+  const listeners = new Set<(mode: MediaMode) => void>()
+  scope.add(() => listeners.clear())
   let mode: MediaMode = savedMode(win) ?? 'fit'
   let previousFit: MediaMode = mode === 'actual' ? 'fit' : mode
   let stage: HTMLElement = preview
@@ -112,7 +114,10 @@ export function mountLayout(data: MediaPageData, win: BrowserWindow): MediaLayou
     zoom: () => setMode(mode === 'actual' ? previousFit : 'actual'),
     fit,
     setStage: next => { stage = next },
-    onMode: fn => { listeners.push(fn) },
+    onMode: fn => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
     dispose: scope.dispose,
   }
 }
