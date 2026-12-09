@@ -22,6 +22,14 @@ const INVISIBLE_CONTROLS: readonly CodePointRange[] = [
   [0xe0000, 0xe007f], // tag characters
 ]
 
+/** Whether text holds a bidirectional formatting character. */
+export function hasBidiControl(text: string): boolean {
+  for (const character of text) {
+    if (inRanges(character.codePointAt(0)!, BIDI_CONTROLS)) return true
+  }
+  return false
+}
+
 export interface SourceWarnings {
   /** Code points, not offsets, so the result stays small for any input. */
   readonly bidiCount: number

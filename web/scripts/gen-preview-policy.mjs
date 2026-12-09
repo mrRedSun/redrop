@@ -1,15 +1,12 @@
 // Offline, dependency-free generation of the share-preview policy for Go and
 // the share frontend from web/design/preview-policy.json. --check fails on
 // drift instead of writing. Run from any directory.
-import { readFile, writeFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
-import path from 'node:path'
+import { emit, isMain, readSource } from './generated-files.mjs'
 
-const web = fileURLToPath(new URL('../', import.meta.url))
 const source = 'design/preview-policy.json'
 const outputs = {
   go: '../internal/sharing/preview_policy_gen.go',
-  ts: 'share/code/preview-policy.gen.ts',
+  ts: 'share/preview/policy.gen.ts',
 }
 const UNITS = new Set(['bytes', 'count', 'ms'])
 const KEY = /^[a-z][A-Za-z]*$/
@@ -90,19 +87,8 @@ ${lines.join('\n')}
 }
 
 export async function generate(check = false) {
-  const limits = validate(JSON.parse(await readFile(path.join(web, source), 'utf8')))
-  const files = { [outputs.go]: goModule(limits), [outputs.ts]: tsModule(limits) }
-  for (const [name, content] of Object.entries(files)) {
-    const file = path.resolve(web, name)
-    if (check) {
-      const current = await readFile(file, 'utf8').catch(() => '')
-      if (current !== content) throw new Error(`Generated preview policy drift: ${name}. Run npm run gen:policy`)
-    } else {
-      await writeFile(file, content)
-    }
-  }
+  const limits = validate(await readSource(source))
+  await emit({ [outputs.go]: goModule(limits), [outputs.ts]: tsModule(limits) }, check, 'npm run gen:policy')
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await generate(process.argv.includes('--check'))
-}
+if (isMain(import.meta.url)) await generate(process.argv.includes('--check'))

@@ -4,9 +4,13 @@
 // on its own and spends the network's miss budget. Only an explicit end
 // with reconnect (server shutdown) permits one delayed reconnect.
 import { Scope, Timeout, type Dispose, type Timers } from '../lifecycle.ts'
-import { decodeEndEvent, decodeVersionEvent, LIVE_PATH, type LiveVersion } from '../transport/live.ts'
+import { LIMITS } from '../contract.gen.ts'
+import { PATHS } from '../routes.ts'
+import { decodeEndEvent, decodeVersionEvent, type LiveVersion } from '../transport/live.ts'
 
-export const RECONNECT_MS = 25_000
+// The delay before one reconnect after the server ends the stream: the same
+// delay it announces as the stream's retry.
+export const RECONNECT_MS = LIMITS.liveRetryMs
 
 // The EventSource surface this module uses, so tests can pass a fake.
 export interface LiveSource {
@@ -40,7 +44,7 @@ export function connectLive({ row, version, EventSource, timers, onVersion }: Li
   }
 
   const connect = () => {
-    const stream = new EventSource(LIVE_PATH)
+    const stream = new EventSource(PATHS.live)
     current = stream
     stream.addEventListener('open', () => {
       if (current === stream) row.hidden = false

@@ -1,7 +1,7 @@
 // Test support for the code browser modules: a manual clock and a scripted
 // worker. Only tests import this file; no entry reaches it.
 import type { Timers } from '../lifecycle.ts'
-import type { JobWorker } from './worker-job.ts'
+import type { JobWorker } from '../preview/worker-job.ts'
 
 export interface ManualTimers extends Timers {
   /** Run timers due within `ms`, in order. */

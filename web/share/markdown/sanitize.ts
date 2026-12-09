@@ -1,7 +1,8 @@
 import createDOMPurify, { type WindowLike } from 'dompurify'
-import { PREVIEW_LIMITS, utf8Bytes } from '../code/policy'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
+import { fitsUtf8 } from '../codec.ts'
 import { createHeadingIds, isHeadingNamespace, type HeadingIds } from './headings'
-import { codeLanguageFromClass, markdownSanitizerConfig } from './policy'
+import { codeLanguageFromClass, markdownSanitizerConfig } from './policy.ts'
 import { MAX_MARKDOWN_HTML } from './protocol'
 import { isValidLocation, resolveMarkdownUrl, type MarkdownLocation } from './urls'
 
@@ -91,7 +92,7 @@ function confineImages(fragment: DocumentFragment, context: MarkdownSanitizeCont
  */
 export function sanitizeMarkdown(html: string, window: WindowLike, context: MarkdownSanitizeContext): MarkdownSanitizeResult {
   // Worker output is bounded before any DOM parsing, by the budget of the largest source.
-  if (html.length > MAX_MARKDOWN_HTML || utf8Bytes(html) > MAX_MARKDOWN_HTML) return { ok: false, reason: 'output-too-large' }
+  if (!fitsUtf8(html, MAX_MARKDOWN_HTML)) return { ok: false, reason: 'output-too-large' }
   if (!isValidLocation(context) || !isHeadingNamespace(context.namespace)) return { ok: false, reason: 'invalid-context' }
   try {
     const purifier = createDOMPurify(window)

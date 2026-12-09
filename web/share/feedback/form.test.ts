@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { FeedbackPageData } from '../page-data.ts'
 import type { PanelToggle } from '../panel/popover.ts'
-import { FEEDBACK_PATH } from '../transport/feedback.ts'
+import { PATHS } from '../routes.ts'
 import { mountFeedback, type QuotedFrame } from './form.ts'
 import { CONTEXT, MAX_EXACT } from './quote.ts'
 
@@ -180,7 +180,7 @@ await test('the form shows once the script runs, and the selection in the frame 
   await p.submit('Fix this', 'Sam')
   assert.equal(p.sent.length, 1)
   const { url, init } = p.sent[0]!
-  assert.equal(url, FEEDBACK_PATH)
+  assert.equal(url, PATHS.feedback)
   assert.equal(url, '/__redrop/feedback')
   assert.equal(init.method, 'POST')
   assert.equal(init.credentials, 'same-origin')

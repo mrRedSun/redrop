@@ -3,18 +3,19 @@
 // warnings and lazy highlighting. Go rendered a usable page; everything
 // here is an addition that is undone by the returned disposer.
 import { formatLinePermalink, type LineRange } from '../code/anchors.ts'
-import { detectSourceWarnings } from '../code/bidi.ts'
+import { detectSourceWarnings, hasBidiControl } from '../code/bidi.ts'
 import { copyText, type ClipboardLike } from '../code/clipboard.ts'
 import { highlight } from '../code/highlight-client.ts'
 import { languageForFilename } from '../code/languages.ts'
 import { copyLineRange, splitSourceLines, type SourceLines } from '../code/lines.ts'
-import { PREVIEW_LIMITS } from '../code/policy.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 import { mountLineSelection } from '../code/selection.ts'
 import { displayLineCount, lineElements, paintLines, readRenderedSource, showLines, spansByLine } from '../code/source-view.ts'
 import { loadSource, type SourceResult } from '../code/source-stream.ts'
-import type { CreateWorker } from '../code/worker-job.ts'
+import type { CreateWorker } from '../preview/worker-job.ts'
 import { mountWrap } from '../code/wrap.ts'
 import { Scope, type Dispose, type Timers } from '../lifecycle.ts'
+import { withVersion } from '../routes.ts'
 import type { BrowsePageData, FileData } from './page-data.ts'
 
 export interface FileViewOptions {
@@ -30,8 +31,6 @@ export interface FileViewOptions {
 
 /** Lines painted per task, so no enhancement task holds the main thread long. */
 const PAINT_BATCH = 250
-
-const BIDI_CHARACTER = /[؜‎‏‪-‮⁦-⁩]/
 
 function button(doc: Document, label: string): HTMLButtonElement {
   const element = doc.createElement('button')
@@ -60,7 +59,6 @@ export function mountFileView(options: FileViewOptions): Dispose {
   // Empty and binary files have nothing to copy, select, wrap or highlight.
   if (!code) return scope.dispose
   const say = (message: string) => { file.status.textContent = message }
-  const prose = /\.(md|markdown|txt|text|log)$/i.test(file.name)
 
   // What the block shows: display lines 1..shown of source.
   let source: SourceLines = readRenderedSource(code)
@@ -145,10 +143,9 @@ export function mountFileView(options: FileViewOptions): Dispose {
   })
   if (pinned) {
     scope.listen(pinned, 'click', () => {
-      const url = new URL(view(), win.location.origin)
-      url.searchParams.set('redrop-version', String(page.version))
+      const pinnedView = withVersion(view(), page.version)
       const range = selection.current()
-      const link = win.location.origin + (range ? formatLinePermalink(url.pathname + url.search, range) : url.pathname + url.search)
+      const link = win.location.origin + (range ? formatLinePermalink(pinnedView, range) : pinnedView)
       void copy(link, `Copied a link to version ${page.version}. It works only while the owner lets viewers open older versions.`)
     })
   }
@@ -156,7 +153,7 @@ export function mountFileView(options: FileViewOptions): Dispose {
     event.preventDefault()
     if (selection.select(gotoInput.value)) say('')
   })
-  scope.add(mountWrap({ button: wrap, target: file.region ?? code, prose, storage: options.storage }))
+  scope.add(mountWrap({ button: wrap, target: file.region ?? code, prose: file.prose, storage: options.storage }))
 
   // Bidi and invisible control characters: a warning, and a marker on each
   // line with a reordering control. The text itself is never changed.
@@ -175,7 +172,7 @@ export function mountFileView(options: FileViewOptions): Dispose {
     warning.textContent = parts.length ? `This file contains ${parts.join(' and ')}. Marked lines contain bidirectional controls; copying keeps the text unchanged.` : ''
     if (!found.bidiCount) return
     lineElements(code).forEach((line, index) => {
-      if (index < shown) line.toggleAttribute('data-bidi', BIDI_CHARACTER.test(line.textContent ?? ''))
+      if (index < shown) line.toggleAttribute('data-bidi', hasBidiControl(line.textContent ?? ''))
     })
   }
 

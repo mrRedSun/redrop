@@ -3,7 +3,7 @@
 // equivalent. The fragment stays the state, so selections survive reloads.
 import { Scope, type Dispose } from '../lifecycle.ts'
 import { formatLineAnchor, parseLineAnchor, type AnchorReason, type LineRange } from './anchors.ts'
-import { PREVIEW_LIMITS } from './policy.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 import { lineElements } from './source-view.ts'
 
 export interface SelectionOptions {

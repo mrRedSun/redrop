@@ -1,9 +1,8 @@
 // Live reload stream contract (DESIGN.md "Live reload"): the reserved
 // endpoint and runtime codecs for its two event types. Event data is decoded
 // with a size bound before parsing; anything malformed is ignored.
+import { isRecord } from '../codec.ts'
 import { decodeTime } from '../page-data.ts'
-
-export const LIVE_PATH = '/__redrop/live'
 
 // A version event is a few short fields; anything larger is not one.
 const MAX_EVENT_DATA = 1024
@@ -25,10 +24,6 @@ function parse(data: unknown): unknown {
   } catch {
     return undefined
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function decodeVersionEvent(data: unknown): LiveVersion | null {

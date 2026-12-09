@@ -1,3 +1,4 @@
+import { PARAMS, PATHS, RESERVED_SEGMENT } from '../routes.ts'
 import { hasUnsafeUrlCharacter } from '../url-safety'
 import type { HeadingIds } from './headings'
 
@@ -31,10 +32,6 @@ export type MarkdownUrlResult =
 
 export type MarkdownUrlKind = 'link' | 'image'
 
-/** The path prefix of redrop's own endpoints. An authored URL can never name one. */
-const RESERVED_SEGMENT = '__redrop'
-const VERSION_PARAMETER = 'redrop-version'
-const BROWSE_PREFIX = '/__redrop/browse/'
 const EXTERNAL_SCHEMES = /^(?:https?|mailto)$/i
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i
 
@@ -51,6 +48,7 @@ function decode(value: string): string | null {
 }
 
 function isReserved(segments: readonly string[]): boolean {
+  // redrop's own endpoints, in any case: an authored URL can never name one.
   return segments[0]?.toLowerCase() === RESERVED_SEGMENT
 }
 
@@ -153,7 +151,7 @@ function resolveImage(path: string, directory: boolean, segments: readonly strin
   if (path === '' || directory || !location.files.has(path)) return reject('missing-image')
   // A plain versioned file URL: it works for the current version too, even when older versions
   // are disabled, and it never points at a redrop endpoint.
-  return { ok: true, kind: 'local', path, url: `/${encodePath(segments)}?${VERSION_PARAMETER}=${location.version}` }
+  return { ok: true, kind: 'local', path, url: `/${encodePath(segments)}?${PARAMS.version}=${location.version}` }
 }
 
 function resolveLink(
@@ -173,9 +171,9 @@ function resolveLink(
     if (!reference.query) return { ok: true, kind: 'fragment', url: fragment, path: joined }
   }
   const parameters = new URLSearchParams(reference.query)
-  parameters.set(VERSION_PARAMETER, String(location.version))
+  parameters.set(PARAMS.version, String(location.version))
   const directorySlash = path.directory && joined !== '' ? '/' : ''
-  const url = `${BROWSE_PREFIX}${encodePath(path.segments)}${directorySlash}?${parameters}${fragment}`
+  const url = `${PATHS.browse}${encodePath(path.segments)}${directorySlash}?${parameters}${fragment}`
   return { ok: true, kind: 'local', path: joined, url }
 }
 

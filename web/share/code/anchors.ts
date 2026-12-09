@@ -1,5 +1,5 @@
 import { hasUnsafeUrlCharacter } from '../url-safety'
-import { PREVIEW_LIMITS } from './policy'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 
 export interface LineRange {
   readonly start: number

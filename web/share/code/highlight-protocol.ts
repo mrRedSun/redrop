@@ -1,6 +1,8 @@
-import { LINE_BREAK } from './lines'
-import { isLanguageId, type LanguageId } from './languages'
-import { PREVIEW_LIMITS, utf8Bytes } from './policy'
+import { fitsUtf8, isJobId, isRecord, utf8Bytes, type Decoded } from '../codec.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
+import type { JobReply } from '../preview/worker-job.ts'
+import { LINE_BREAK } from './lines.ts'
+import { isLanguageId, type LanguageId } from './languages.ts'
 
 /** Roles map to the `syntax-*` design tokens. The worker never chooses classes or styles. */
 export const SYNTAX_ROLES = ['plain', 'keyword', 'string', 'number', 'comment', 'addition', 'deletion'] as const
@@ -34,22 +36,9 @@ export type HighlightFailure = typeof HIGHLIGHT_FAILURES[number]
  * The worker answers a request with `ready` once its grammar is loaded, then with the result.
  * The caller's execution deadline starts at `ready`, so loading never counts against it.
  */
-export type HighlightResponse =
-  | { readonly type: 'ready'; readonly id: number }
-  | { readonly type: 'result'; readonly id: number; readonly spans: readonly TokenSpan[] }
-  | { readonly type: 'error'; readonly id: number; readonly reason: HighlightFailure }
+export type HighlightResponse = JobReply<{ readonly spans: readonly TokenSpan[] }, HighlightFailure>
 
-export type CodecResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly reason: HighlightFailure }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isJobId(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
+export type CodecResult<T> = Decoded<T, HighlightFailure>
 
 function isSyntaxRole(value: unknown): value is SyntaxRole {
   return SYNTAX_ROLES.some(role => role === value)
@@ -61,10 +50,7 @@ function isHighlightFailure(value: unknown): value is HighlightFailure {
 
 /** The size reason a source must not be highlighted, or null when every bound holds. */
 export function highlightInputFailure(source: string): HighlightFailure | null {
-  // A UTF-16 length never exceeds the UTF-8 length, so this skips encoding huge inputs.
-  if (source.length > PREVIEW_LIMITS.highlightBytes || utf8Bytes(source) > PREVIEW_LIMITS.highlightBytes) {
-    return 'file-too-large'
-  }
+  if (!fitsUtf8(source, PREVIEW_LIMITS.highlightBytes)) return 'file-too-large'
   for (const line of source.split(LINE_BREAK)) {
     if (utf8Bytes(line) > PREVIEW_LIMITS.highlightLineBytes) return 'line-too-large'
   }
@@ -113,15 +99,9 @@ export function decodeHighlightResponse(value: unknown, request: HighlightReques
   return spans.ok ? { ok: true, value: { type: 'result', id: request.id, spans: spans.value } } : spans
 }
 
-/** Encoders emit only the known structured-clone fields and throw on a programming error. */
+/** The encoder emits only the known structured-clone fields and throws on a programming error. */
 export function encodeHighlightRequest(request: HighlightRequest): HighlightRequest {
   const checked = decodeHighlightRequest(request)
   if (!checked.ok) throw new TypeError(`Invalid highlight request: ${checked.reason}`)
-  return checked.value
-}
-
-export function encodeHighlightResponse(response: HighlightResponse, request: HighlightRequest): HighlightResponse {
-  const checked = decodeHighlightResponse(response, request)
-  if (!checked.ok) throw new TypeError(`Invalid highlight response: ${checked.reason}`)
   return checked.value
 }

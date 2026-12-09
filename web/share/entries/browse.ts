@@ -8,7 +8,7 @@ import { mountFileView } from '../browse/file-view.ts'
 import { mountMarkdownView } from '../browse/markdown-view.ts'
 import { mountTree, RequestBudget } from '../browse/tree.ts'
 import { readRenderedSource } from '../code/source-view.ts'
-import { moduleWorker } from '../code/worker-job.ts'
+import { moduleWorker } from '../preview/worker-job.ts'
 import { browserTimers } from '../lifecycle.ts'
 import { mountPanelFeatures } from '../panel/index.ts'
 

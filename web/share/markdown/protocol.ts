@@ -1,6 +1,8 @@
 // Messages between the page and the Markdown worker. Both directions are
 // untrusted: decoders copy only known fields and reject anything else.
-import { PREVIEW_LIMITS, utf8Bytes } from '../code/policy.ts'
+import { fitsUtf8, isJobId, isRecord, type Decoded } from '../codec.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
+import type { JobReply } from '../preview/worker-job.ts'
 
 export const MARKDOWN_FAILURES = ['invalid-request', 'source-too-large', 'too-many-nodes', 'output-too-large', 'parse-failed'] as const
 export type MarkdownFailure = typeof MARKDOWN_FAILURES[number]
@@ -12,12 +14,9 @@ export interface MarkdownRequest {
 }
 
 /** `ready` precedes the result; the page's job deadline starts there. */
-export type MarkdownResponse =
-  | { readonly type: 'ready'; readonly id: number }
-  | { readonly type: 'result'; readonly id: number; readonly html: string }
-  | { readonly type: 'error'; readonly id: number; readonly reason: MarkdownFailure }
+export type MarkdownResponse = JobReply<{ readonly html: string }, MarkdownFailure>
 
-export type MarkdownCodecResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: MarkdownFailure }
+export type MarkdownCodecResult<T> = Decoded<T, MarkdownFailure>
 
 /**
  * The most HTML, in UTF-16 code units, a source of `sourceLength` code units may render to. One
@@ -31,21 +30,11 @@ export function markdownHtmlBudget(sourceLength: number): number {
 /** The budget of the largest source that is rendered: an absolute bound on any worker output. */
 export const MAX_MARKDOWN_HTML = markdownHtmlBudget(PREVIEW_LIMITS.markdownBytes)
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isJobId(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
 export function decodeMarkdownRequest(value: unknown): MarkdownCodecResult<MarkdownRequest> {
   if (!isRecord(value) || value.type !== 'markdown' || !isJobId(value.id) || typeof value.source !== 'string') {
     return { ok: false, reason: 'invalid-request' }
   }
-  if (value.source.length > PREVIEW_LIMITS.markdownBytes || utf8Bytes(value.source) > PREVIEW_LIMITS.markdownBytes) {
-    return { ok: false, reason: 'source-too-large' }
-  }
+  if (!fitsUtf8(value.source, PREVIEW_LIMITS.markdownBytes)) return { ok: false, reason: 'source-too-large' }
   return { ok: true, value: { type: 'markdown', id: value.id, source: value.source } }
 }
 

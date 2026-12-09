@@ -3,9 +3,11 @@
 // of another version are never appended. The body is decoded as a stream
 // with a fatal UTF-8 decoder (multibyte sequences may split across chunks),
 // and reading stops at the preview cap, on cancellation or on timeout.
+import { isETag } from '../codec.ts'
 import type { Timers } from '../lifecycle.ts'
+import { isSourceURL } from '../routes.ts'
 import { LINE_BREAK } from './lines.ts'
-import { PREVIEW_LIMITS } from './policy.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 
 export type SourceResult =
   /** The whole file: its bytes equal the stored size. */
@@ -30,11 +32,8 @@ export interface SourceOptions {
   readonly signal?: AbortSignal
 }
 
-const SOURCE_PATH = /^\/__redrop\/source\/[^?#\\\s]+\?redrop-version=[1-9][0-9]{0,15}$/
-const ETAG = /^"[0-9a-f]{64}"$/
-
 export function isSourceRequest(request: SourceRequest): boolean {
-  return SOURCE_PATH.test(request.url) && ETAG.test(request.etag) && Number.isSafeInteger(request.size) && request.size >= 0
+  return isSourceURL(request.url) && isETag(request.etag) && Number.isSafeInteger(request.size) && request.size >= 0
 }
 
 /**

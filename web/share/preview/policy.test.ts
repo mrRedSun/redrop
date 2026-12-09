@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PREVIEW_LIMITS, utf8Bytes } from './policy'
+import { PREVIEW_LIMITS } from './policy.gen.ts'
 
 await test('preview thresholds are pinned and independent of upload limits', () => {
   assert.deepEqual(PREVIEW_LIMITS, {
@@ -24,11 +24,7 @@ await test('preview thresholds are pinned and independent of upload limits', () 
     sourceFetchMs: 30_000,
     directoryEntries: 200,
     directoryRequests: 2,
+    pathBytes: 1024,
   })
   assert(Object.isFrozen(PREVIEW_LIMITS))
-})
-
-await test('utf8Bytes counts encoded bytes, not UTF-16 units', () => {
-  assert.equal(utf8Bytes(''), 0)
-  assert.equal(utf8Bytes('aé😀'), 7)
 })

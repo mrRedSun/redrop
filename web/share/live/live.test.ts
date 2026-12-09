@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { JSDOM } from 'jsdom'
-import { LIVE_PATH } from '../transport/live.ts'
+import { PATHS } from '../routes.ts'
 import { mountLive } from './index.ts'
 import { RECONNECT_MS, type LiveSourceFactory } from './stream.ts'
 import { RELOAD_TIMEOUT_MS, type ReloadedFrame } from './reload.ts'
@@ -137,7 +137,7 @@ await test('without the live row, nothing connects', () => {
 await test('every error closes the stream, hides the row and never retries', () => {
   for (const state of [0, 1, 2]) {
     const p = page()
-    assert.equal(p.es!.url, LIVE_PATH)
+    assert.equal(p.es!.url, PATHS.live)
     assert.equal(p.es!.url, '/__redrop/live')
     assert.equal(p.row!.hidden, true)
     p.es!.emit('open')

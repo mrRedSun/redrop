@@ -2,11 +2,12 @@
 // the viewer page that window is the artifact frame's, and it is only read:
 // getSelection, the range's text and positions, and the document's body.
 // Nothing is written to it and no listener is added to it.
+import { LIMITS } from '../contract.gen.ts'
 import type { TextQuote } from '../transport/feedback.ts'
 
 // The server's limits, in code points.
-export const MAX_EXACT = 500
-export const CONTEXT = 64
+export const MAX_EXACT = LIMITS.quoteExactChars
+export const CONTEXT = LIMITS.quoteContextChars
 
 export interface Selectable {
   getSelection(): Selection | null

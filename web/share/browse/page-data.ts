@@ -1,14 +1,16 @@
 // Decoders for the code browser page (browse.html). Go escapes every value,
 // but scripts still treat them as untrusted: each URL must be the exact kind
 // of redrop path it claims to be, or the feature using it is not mounted.
+import { decodeCount, fitsUtf8, isETag, isLocalURL } from '../codec.ts'
 import { decodeVersion } from '../page-data.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
+import { isAssetScriptURL, isSourceURL } from '../routes.ts'
 import { hasUnsafeUrlCharacter } from '../url-safety.ts'
 
-const WORKER_URL = /^\/__redrop\/assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,64}\.js$/
-const SOURCE_URL = /^\/__redrop\/source\/[^?#\s]+\?redrop-version=[1-9][0-9]{0,15}$/
-const ETAG = /^"[0-9a-f]{64}"$/
-const MAX_IMAGES = 1000
-const MAX_PATH = 1024
+// An artifact path the page names: within the preview path bound and free
+// of anything a browser would reinterpret in a URL.
+const isPagePath = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '' && fitsUtf8(value, PREVIEW_LIMITS.pathBytes) && !hasUnsafeUrlCharacter(value)
 
 export interface BrowsePageData {
   readonly main: HTMLElement
@@ -32,6 +34,8 @@ export interface TextData {
 }
 
 export interface FileData extends TextData {
+  /** Prose (Markdown, plain text, logs): its lines wrap by default. */
+  readonly prose: boolean
   /** The <code> element holding the numbered lines; null for empty and binary files. */
   readonly code: HTMLElement | null
   readonly region: HTMLElement | null
@@ -46,24 +50,15 @@ export interface MarkdownSlot {
   readonly images: ReadonlySet<string>
 }
 
-const local = (value: string | null): value is string =>
-  value !== null && value.startsWith('/') && !value.startsWith('//') && !/\s/.test(value) && !hasUnsafeUrlCharacter(value)
-
-function size(raw: string | null): number | null {
-  if (raw === null || !/^(0|[1-9][0-9]{0,15})$/.test(raw)) return null
-  const value = Number(raw)
-  return Number.isSafeInteger(value) ? value : null
-}
-
 export function decodeBrowsePage(doc: Pick<Document, 'querySelector'>): BrowsePageData | null {
   const main = doc.querySelector('main[data-browse]')
   if (!(main instanceof HTMLElement)) return null
   const version = decodeVersion(main.getAttribute('data-version'))
   const page = main.getAttribute('data-page')
-  if (version === null || !local(page)) return null
+  if (version === null || !isLocalURL(page)) return null
   const worker = (name: string) => {
     const url = main.getAttribute(name)
-    return url !== null && WORKER_URL.test(url) ? url : null
+    return isAssetScriptURL(url) ? url : null
   }
   return {
     main, version, page, pin: main.hasAttribute('data-pin'),
@@ -75,9 +70,8 @@ function decodeText(section: HTMLElement): TextData | null {
   const name = section.getAttribute('data-name')
   const source = section.getAttribute('data-source')
   const etag = section.getAttribute('data-etag')
-  const bytes = size(section.getAttribute('data-size'))
-  if (!name || name.length > MAX_PATH || hasUnsafeUrlCharacter(name) || source === null || !SOURCE_URL.test(source) ||
-    etag === null || !ETAG.test(etag) || bytes === null) return null
+  const bytes = decodeCount(section.getAttribute('data-size'))
+  if (!isPagePath(name) || !isSourceURL(source) || !isETag(etag) || bytes === null) return null
   return { section, name, source, etag, size: bytes, complete: section.hasAttribute('data-complete') }
 }
 
@@ -92,7 +86,7 @@ export function decodeFile(root: ParentNode): FileData | null {
   const region = section.querySelector('#rd-code')
   const truncated = section.querySelector('#rd-truncated')
   return {
-    ...text, actions, status,
+    ...text, actions, status, prose: section.hasAttribute('data-prose'),
     code: code instanceof HTMLElement ? code : null,
     region: region instanceof HTMLElement ? region : null,
     truncated: truncated instanceof HTMLElement ? truncated : null,
@@ -117,7 +111,7 @@ export function decodeMarkdownSlot(section: ParentNode): MarkdownSlot | null {
   } catch {
     return null
   }
-  if (!Array.isArray(images) || images.length > MAX_IMAGES) return null
-  const paths = images.filter((path): path is string => typeof path === 'string' && path.length <= MAX_PATH && !hasUnsafeUrlCharacter(path))
+  if (!Array.isArray(images) || images.length > PREVIEW_LIMITS.markdownImages) return null
+  const paths = images.filter(isPagePath)
   return paths.length === images.length ? { slot, images: new Set(paths) } : null
 }

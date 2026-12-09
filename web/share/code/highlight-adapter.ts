@@ -10,7 +10,7 @@ import {
   type SyntaxRole,
   type TokenSpan,
 } from './highlight-protocol'
-import { PREVIEW_LIMITS } from './policy'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 
 type GrammarLanguage = Exclude<LanguageId, 'plaintext'>
 
@@ -119,8 +119,8 @@ export function spansFromHighlightHtml(html: string, source: string): CodecResul
 }
 
 /**
- * Load a language's grammar. The caller starts the 200 ms execution deadline only after this
- * resolves, and terminates the worker on timeout.
+ * Load a language's grammar. The caller starts the execution deadline (PREVIEW_LIMITS
+ * .highlightDeadlineMs) only after this resolves, and terminates the worker on timeout.
  */
 export async function prepareHighlightLanguage(language: LanguageId): Promise<void> {
   if (language !== 'plaintext') await loadGrammar(language)

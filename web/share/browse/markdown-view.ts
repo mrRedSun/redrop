@@ -2,9 +2,9 @@
 // Go rendered stays until a sanitized rendering is ready, and stays for
 // good if the source is too large, the worker fails or times out, or the
 // lazy chunk does not load. Without JS the source is all there is.
-import { PREVIEW_LIMITS } from '../code/policy.ts'
+import { PREVIEW_LIMITS } from '../preview/policy.gen.ts'
 import { loadSource } from '../code/source-stream.ts'
-import type { CreateWorker } from '../code/worker-job.ts'
+import type { CreateWorker } from '../preview/worker-job.ts'
 import type { Timers } from '../lifecycle.ts'
 import type { MarkdownSlot, TextData } from './page-data.ts'
 
