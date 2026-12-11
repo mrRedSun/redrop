@@ -1,7 +1,7 @@
 import { useForm, useWatch } from 'react-hook-form'
 import { FormRootError } from '@/components/form-root-error'
 import { Button } from '@/components/ui/button'
-import { FieldGroup, FieldLegend, FieldSeparator, FieldSet } from '@/components/ui/field'
+import { FieldGroup, FieldSet } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import { formatDate } from '@/lib/format'
 import { schemaResolver, useFormSubmit } from '@/lib/forms'
@@ -29,8 +29,7 @@ export function SettingsForm({ artifact, spa }: { artifact: Artifact; spa: boole
   return (
     <Form {...form}>
       <form onSubmit={onSubmit} className="flex max-w-2xl flex-col gap-6">
-        <FieldSet>
-          <FieldLegend>Link</FieldLegend>
+        <FieldSet aria-label="Artifact settings">
           <FieldGroup>
             <TitleField control={form.control} name="title" />
             <ChoiceField
@@ -56,12 +55,6 @@ export function SettingsForm({ artifact, spa }: { artifact: Artifact; spa: boole
             {!tunnel && (
               <SwitchField control={form.control} name="resetViews" label="Reset view count" description="Start counting from zero again (revives a used-up link)." />
             )}
-          </FieldGroup>
-        </FieldSet>
-        <FieldSeparator />
-        <FieldSet>
-          <FieldLegend>Viewing</FieldLegend>
-          <FieldGroup>
             {artifact.kind === 'bundle' && !artifact.e2e && (
               <SwitchField control={form.control} name="spa" label="Single-page app" description="Serve the entry page for unknown paths without a file extension." />
             )}

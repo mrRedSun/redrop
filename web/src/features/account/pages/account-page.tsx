@@ -21,7 +21,7 @@ export function Component() {
 
   return (
     <>
-      <PageHeader title="Account" description="Your profile, password, two-step verification and single sign-on." />
+      <PageHeader title="Account" />
       {linked && <Alert><AlertDescription>Identity linked. Your current session is unchanged; sign in with single sign-on to use it.</AlertDescription></Alert>}
       {error && (
         <Alert variant="destructive">

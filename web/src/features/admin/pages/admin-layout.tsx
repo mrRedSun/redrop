@@ -17,7 +17,7 @@ const tabs = [
 export function Component() {
   return (
     <>
-      <PageHeader title="Administration" description="Users, invites, server usage and abuse reports. Artifact metadata only: no links or content." />
+      <PageHeader title="Administration" />
       {/* The nav overlaps the wrapper's border, so the active underline covers it and the strip can scroll on phones. */}
       <div className="border-b">
         <nav aria-label="Administration" className="-mb-px flex gap-1 overflow-x-auto">
