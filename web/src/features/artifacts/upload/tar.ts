@@ -22,9 +22,11 @@ export interface TarEntry {
 /** A file whose bytes did not match its listed size while it was read: it changed, or can no longer be read. */
 export class SourceChangedError extends Error {
   readonly path: string
+  readonly detail: string
   constructor(path: string, detail: string) {
     super(`${path} ${detail}. Pick it again and retry.`)
     this.path = path
+    this.detail = detail
   }
 }
 
