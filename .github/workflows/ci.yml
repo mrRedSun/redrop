@@ -48,6 +48,9 @@ jobs:
       - name: Dashboard screenshots and share browser gates
         working-directory: web
         run: npm run test:browser
+      - name: Demo UI assertions (no screenshot writes)
+        timeout-minutes: 5
+        run: ./scripts/demo.sh check
       - name: Validate embedded share manifest
         run: go run ./cmd/redrop-server check-assets
       - name: Email templates are up to date
