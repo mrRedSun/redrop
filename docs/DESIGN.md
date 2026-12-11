@@ -1184,10 +1184,9 @@ any URL the visitor opened; the viewer can't remove that.
     moved can hold the key only if the visitor typed it there. A
     cross-engine browser test (`TestE2EBrowser`) checks address rewrites,
     fragment changes and Navigation API navigations by the artifact in
-    Chromium and WebKit: each is cancelled, unseen by a later capturing
-    listener, and ends the artifact. The pinned Playwright Firefox lacks
-    the Navigation API, so there the viewer opens nothing (below); Safari
-    itself was not tested.
+    Chromium, Firefox and WebKit: each is cancelled, unseen by a later
+    capturing listener, and ends the artifact. A browser without the
+    Navigation API opens nothing (below); Safari itself was not tested.
   * The viewer's own address updates go through the guard, which knows
     each by the exact URL it goes to, not by a flag, and hides it from
     later listeners too. So a write the artifact makes while one is

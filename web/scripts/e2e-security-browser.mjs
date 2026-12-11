@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium, firefox, webkit } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
-import { deadline, keyHider, localContext, reporter, sameHosts } from './browser-harness.mjs'
+import { deadline, keyHider, localContext, reporter, sameHosts, watchCSP } from './browser-harness.mjs'
 
 const { link, content, app } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const key = link.split('#k=')[1]
@@ -68,10 +68,14 @@ async function noScript(browser, engine) {
     check(`[${engine}] no-JS viewer explains that JavaScript is required`, /end-to-end encrypted\. Opening it needs JavaScript/.test(text), text)
     check(`[${engine}]   and frames nothing`, (await page.locator('#rd-frame').getAttribute('src')) === null && versionRequests.length === 0, versionRequests.join(' '))
     check(`[${engine}]   and hides the load-failure text`, !(await page.locator('#rd-e2e-boot').isVisible()))
-    await page.goto(link)
-    const intake = await page.locator('body').innerText()
+    // A tab of its own: Playwright's WebKit (build 2388) fails a cross-site
+    // navigation into a page with Cross-Origin-Opener-Policy, such as the
+    // intake page (microsoft/playwright#44254).
+    const intakePage = await ctx.newPage()
+    await intakePage.goto(link)
+    const intake = await intakePage.locator('body').innerText()
     check(`[${engine}] no-JS intake page explains that JavaScript is required`, /needs JavaScript/.test(intake), intake)
-    check(`[${engine}]   and offers no Open button`, !(await page.locator('#rd-intake-open').isVisible()))
+    check(`[${engine}]   and offers no Open button`, !(await intakePage.locator('#rd-intake-open').isVisible()))
   } finally { await ctx.close() }
 }
 
@@ -159,8 +163,7 @@ async function guard(browser, engine) {
     const ctx = await context(browser)
     try {
       const page = await ctx.newPage()
-      const violations = []
-      page.on('console', m => { if (/content.security.policy/i.test(m.text()) && violations.length < 5) violations.push(m.text()) })
+      const violations = watchCSP(page, 5)
       await follow(page)
       const text = await frameText(page)
       if (!text.includes('e2e-browser-7731')) {
