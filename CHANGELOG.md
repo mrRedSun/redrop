@@ -84,6 +84,10 @@ release notes, generated from pull-request titles, are the uncurated list.
   the first change. `install.sh` downloads to a staging file and moves the
   binary into place only after the checksum passes, and refuses an HTTPS to
   HTTP redirect. (#23)
+- Tunnels: a request with a body could get a truncated answer when the app
+  answered quickly, and a request whose app answers before reading the whole
+  body could stall. The server now keeps the visitor's body readable after
+  the answer starts. (#64)
 
 ### Security
 
