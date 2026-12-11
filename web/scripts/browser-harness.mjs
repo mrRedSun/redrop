@@ -46,11 +46,15 @@ export async function localContext(browser, allow, { recordViolations = false, .
 
 // watchCSP collects CSP violations a page reports to its console, including
 // on pages without JavaScript. Capped: a failing page must fail small.
-export function watchCSP(page) {
+// Reports from the browser's own code are not the page's: Firefox fetches
+// /favicon.ico for a page that links no icon, and logs the block from its
+// FaviconLoader module (resource:) when the page's policy forbids images.
+export function watchCSP(page, limit = 20) {
   const violations = []
   page.on('console', message => {
     const text = message.text()
-    if (violations.length < 20 && /content.security.policy/i.test(text)) violations.push(text)
+    if (/^(resource|chrome):/.test(message.location().url)) return
+    if (violations.length < limit && /content.security.policy/i.test(text)) violations.push(text)
   })
   return violations
 }

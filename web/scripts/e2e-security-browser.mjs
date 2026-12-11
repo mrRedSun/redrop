@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium, firefox, webkit } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
-import { deadline, keyHider, localContext, reporter, sameHosts } from './browser-harness.mjs'
+import { deadline, keyHider, localContext, reporter, sameHosts, watchCSP } from './browser-harness.mjs'
 
 const { link, content, app } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const key = link.split('#k=')[1]
@@ -159,8 +159,7 @@ async function guard(browser, engine) {
     const ctx = await context(browser)
     try {
       const page = await ctx.newPage()
-      const violations = []
-      page.on('console', m => { if (/content.security.policy/i.test(m.text()) && violations.length < 5) violations.push(m.text()) })
+      const violations = watchCSP(page, 5)
       await follow(page)
       const text = await frameText(page)
       if (!text.includes('e2e-browser-7731')) {

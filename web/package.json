@@ -29,7 +29,7 @@
     "gen:emails": "node scripts/gen-emails.mjs",
     "typecheck": "tsc -b && tsc --noEmit -p tsconfig.scripts.json",
     "check:contract": "node scripts/run.mjs contract",
-    "test": "node --test scripts/tokens.test.mjs scripts/preview-policy.test.mjs scripts/file-types.test.mjs scripts/check-characters.test.mjs && node scripts/run.mjs test"
+    "test": "node --test scripts/tokens.test.mjs scripts/preview-policy.test.mjs scripts/file-types.test.mjs scripts/check-characters.test.mjs scripts/browser-harness.test.mjs && node scripts/run.mjs test"
   },
   "dependencies": {
     "@effect/atom-react": "4.2.1",
