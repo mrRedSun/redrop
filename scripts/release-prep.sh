@@ -45,7 +45,7 @@ if git remote get-url origin >/dev/null 2>&1; then
   esac
 fi
 
-unreleased_re='^## \[?[Uu]nreleased\]?[[:space:]]*$'
+unreleased_re='^## [[]?[Uu]nreleased[]]?[[:space:]]*$'
 count=$(grep -cE "$unreleased_re" "$changelog" || true)
 [ "$count" = 1 ] || die "$changelog needs exactly one '## Unreleased' heading, found $count"
 if grep -qE "^## \[$version\]" "$changelog"; then
