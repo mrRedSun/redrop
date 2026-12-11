@@ -1,6 +1,6 @@
 module github.com/mrRedSun/redrop
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/alecthomas/chroma/v2 v2.27.0
@@ -13,8 +13,8 @@ require (
 	github.com/pquerna/otp v1.5.0
 	github.com/spf13/cobra v1.10.2
 	github.com/yuin/goldmark v1.8.7
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.63.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0

@@ -314,7 +314,7 @@ The server keeps connected tunnels in memory: run one redrop process. See
 
 ## Develop
 
-Requires Go 1.26 and Node 24.
+Requires Go 1.26.12 and Node 24.
 
 ```sh
 cd web && npm ci && npm run build && cd ..   # dashboard and share build into the embed dirs
