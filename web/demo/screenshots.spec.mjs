@@ -319,9 +319,9 @@ test('admin overview', async ({ page, context }) => {
   await page.goto(demo.app + '/admin')
   await expect(page.getByText('Users', { exact: true }).last()).toBeVisible()
   await expect(page.getByText('Blob storage', { exact: true })).toBeVisible()
-  await shot(page, 'admin', {
-    bottom: page.locator('[data-slot="card"]').last(),
-  })
+  // The whole 420px viewport: cropping below the cards would cut through the
+  // sidebar's account footer.
+  await shot(page, 'admin')
 })
 
 test('admin abuse reports queue', async ({ page, context }) => {
