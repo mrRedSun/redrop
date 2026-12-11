@@ -13,10 +13,11 @@ mkdir -p "$DATA" "$CLI" /root/redrop-dev/bin
 # Build before embedding, retaining dist/.gitkeep (Vite empties only its assets).
 (cd web && npm run build)
 
-# CI stamps tags as vX.Y.Z and main builds as 0.0.0-main+<short sha>;
-# local dev builds say the same so `redrop version` output is parseable.
-SHA=$(git rev-parse --short HEAD 2>/dev/null || echo local)
-VERSION="0.0.0-main+$SHA"
+# Stamp the same main-build version CI does (0.0.0-main+<sha> before the
+# first tag, X.Y.Z-main.N+<sha> after one; see docs/RELEASING.md), so the
+# served CLIs are recognised as main builds that track this server.
+VERSION=$(scripts/release/version.sh)
+SHA=$(git rev-parse HEAD | cut -c1-12)
 DATE=$(git log -1 --format=%cI 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS="-s -w -X github.com/mrRedSun/redrop/internal/httpapi.Version=$VERSION -X github.com/mrRedSun/redrop/internal/httpapi.Commit=$SHA -X github.com/mrRedSun/redrop/internal/httpapi.Date=$DATE"
 go build -trimpath -ldflags "$LDFLAGS" -o /root/redrop-dev/bin/redrop-server ./cmd/redrop-server

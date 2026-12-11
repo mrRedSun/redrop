@@ -3482,7 +3482,8 @@ stream.
 ## Releases and versions
 
 Versions are stamped at build time with `-ldflags` into both binaries: the
-version (`vX.Y.Z` for a tag, `0.0.0-main+<sha>` for a `main` build, `dev`
+version (`vX.Y.Z` for a tag; `0.0.0-main+<sha>` for a `main` build before
+the first tag and `X.Y.(Z+1)-main.<N>+<sha>` once `vX.Y.Z` exists; `dev`
 for a local `go build`), the abbreviated commit, and the commit time. The
 server reports them at `GET /api/v1/version`, which is public like
 `/api/v1/auth/config` and also carries `min_cli_version`, the oldest release

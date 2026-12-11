@@ -48,6 +48,11 @@ jobs:
       - name: Dashboard screenshots and share browser gates
         working-directory: web
         run: npm run test:browser
+      - name: Release tooling (version stamps, PR checks, release prep)
+        timeout-minutes: 5
+        run: |
+          shellcheck scripts/release-prep.sh scripts/release/*.sh
+          node --test scripts/release/*.test.mjs
       - name: Demo helpers and process lifecycle
         timeout-minutes: 5
         run: node --test --test-concurrency=1 scripts/demo/*.test.mjs
@@ -88,25 +93,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The main-build version counts commits since the last vX.Y.Z tag,
+          # so it needs the history and the tags.
+          fetch-depth: 0
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
+          # {{raw}} keeps the tag as pushed (vX.Y.Z). No "latest": deployments
+          # pin a version or commit tag plus a digest.
+          flavor: |
+            latest=false
           tags: |
             type=sha,format=long,prefix=sha-
             type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
-            type=semver,pattern={{version}}
-      # Tag builds report the tag; main builds 0.0.0-main+<short sha>, never
-      # a bare "main" (see docs/RELEASING.md).
+            type=semver,pattern={{raw}}
+      # Tag builds report the tag. Other builds report 0.0.0-main+<sha> before
+      # the first release tag and X.Y.(Z+1)-main.<N>+<sha> once vX.Y.Z
+      # exists, never a bare "main" (see docs/RELEASING.md).
       - name: Derive version stamps
         id: ver
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "version=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           else
-            echo "version=0.0.0-main+${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+            # A plain assignment, so a failure stops the step.
+            version=$(scripts/release/version.sh)
+            echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
           echo "commit=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
           # The commit time in UTC, as the release job stamps it, so an image
@@ -186,7 +201,7 @@ jobs:
       - name: Build CLI binaries
         env:
           # The tag itself is the version; main builds stamp
-          # 0.0.0-main+<sha> instead (see docs/RELEASING.md).
+          # X.Y.Z-main.N+<sha> instead (see docs/RELEASING.md).
           VERSION: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
         run: |

@@ -22,7 +22,8 @@ func TestParseAndCompareSemver(t *testing.T) {
 		{"1.2.3", [3]int{1, 2, 3}, true},
 		{"v0.0.0", [3]int{0, 0, 0}, true},
 		{"0.0.0-main+abc1234", [3]int{}, false}, // main builds are not comparable
-		{"v1.2.0-rc1", [3]int{}, false},         // nor are prereleases
+		{"0.1.1-main.4+abc123456789", [3]int{}, false},
+		{"v1.2.0-rc1", [3]int{}, false}, // nor are prereleases
 		{"v1.2.3+build", [3]int{}, false},
 		{"v1.2.3x", [3]int{}, false},
 		{"v10.20.30", [3]int{10, 20, 30}, true},
@@ -48,6 +49,37 @@ func TestParseAndCompareSemver(t *testing.T) {
 	}
 }
 
+// Both main-build forms are recognised; releases, prereleases and other
+// stamps are not.
+func TestIsMainBuild(t *testing.T) {
+	for _, c := range []struct {
+		v    string
+		want bool
+	}{
+		{"0.0.0-main+abc123456789", true}, // no release tag yet
+		{"0.0.0-main+abc1234", true},      // older dev-server stamp
+		{"0.0.0-main+local", true},
+		{"0.1.1-main.0+abc123456789", true}, // on the tagged commit
+		{"0.1.1-main.42+abc123456789", true},
+		{"10.20.31-main.7+0123456789ab", true},
+		{"v0.1.0", false},
+		{"0.1.0", false},
+		{"v1.2.0-rc1", false},
+		{"0.1.1-main.4", false},          // no build metadata
+		{"0.1.1-maintenance+abc", false}, // not "-main"
+		{"v0.1.1-main.4+abc", false},     // main builds carry no v
+		{"0.1.1-main.x+abc", false},      // the count is numeric
+		{"main", false},
+		{"dev", false},
+		{"preview-abc1234", false},
+		{"", false},
+	} {
+		if got := isMainBuild(c.v); got != c.want {
+			t.Errorf("isMainBuild(%q) = %v, want %v", c.v, got, c.want)
+		}
+	}
+}
+
 func TestVersionOutdated(t *testing.T) {
 	cases := []struct {
 		cli, min string
@@ -63,6 +95,10 @@ func TestVersionOutdated(t *testing.T) {
 		// server's own commit, must not warn when the minimum is raised.
 		{"0.0.0-main+abc123456789", "v0.2.0", false},
 		{"0.0.0-main+abc123456789", "0.2.0", false},
+		// After the first tag a main build sorts below the next release; it
+		// still never warns, even against a higher minimum.
+		{"0.1.1-main.4+abc123456789", "v0.2.0", false},
+		{"0.1.1-main.4+abc123456789", "v0.1.0", false},
 		{"v1.2.0-rc1", "v1.2.0", false}, // prereleases are not comparable
 		{"v1.1.9", "v1.2.0-rc1", false}, // nor is a prerelease minimum
 	}
@@ -109,7 +145,8 @@ func TestVersionCommandWarnsOnOldCLI(t *testing.T) {
 		{"older than minimum", "v0.9.0", `{"version":"v1.1.0","commit":"abc1234defg","date":"2026-11-18T00:00:00Z","min_cli_version":"v1.0.0"}`, true},
 		{"equal is fine", "v1.0.0", `{"version":"v1.1.0","commit":"abc1234defg","date":"2026-11-18T00:00:00Z","min_cli_version":"v1.0.0"}`, false},
 		{"newer is fine", "v1.2.0", `{"version":"v1.1.0","commit":"abc1234defg","date":"2026-11-18T00:00:00Z","min_cli_version":"v1.0.0"}`, false},
-		{"main build never warns", "0.0.0-main+abc123456789", `{"version":"v1.1.0","commit":"abc1234defg","date":"2026-11-18T00:00:00Z","min_cli_version":"v1.0.0"}`, false},
+		{"pre-release main build never warns", "0.0.0-main+abc123456789", `{"version":"v1.1.0","commit":"abc1234defg","date":"2026-11-18T00:00:00Z","min_cli_version":"v1.0.0"}`, false},
+		{"main build never warns", "0.1.1-main.4+abc123456789", `{"version":"v1.1.0","commit":"abc1234defg","date":"2026-11-18T00:00:00Z","min_cli_version":"v1.0.0"}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			version = tc.cli
