@@ -9,8 +9,9 @@ someone else should take one command, not a deployment project. redrop gives it
 a link, keeps revisions on that link, and lets the recipient send feedback.
 
 Run one Go server with its dashboard embedded. Publish with the CLI from Linux,
-macOS, or Windows, or drop a file or folder on the dashboard. Recipients need a browser, not an account. Publishing is
-invite-only, with built-in accounts, optional TOTP, and OIDC single sign-on.
+macOS, or Windows, or drop a file or folder on the dashboard. Recipients need a
+browser, not an account. Publishing is invite-only, with built-in accounts,
+optional TOTP, and OIDC single sign-on.
 
 **Status:** pre-release. No version tag has been cut yet. CI publishes builds
 from `main`; pin an immutable image tag rather than following `main` unattended.
@@ -40,6 +41,34 @@ open old versions with `--old-versions`. Use `redrop watch` while iterating to
 publish changes and reload open viewer frames automatically.
 
 ![The artifact's three versions, public change notes and rollback controls](docs/images/versions.png)
+
+### Publish from the browser
+
+Drop files or a folder anywhere on the Artifacts page, or use **Choose files**
+and **Choose folder**. A short form takes the title, expiry, password, view
+limit and change note, then **Publish**. On an artifact's page, the **New
+version** box does the same and keeps the link.
+
+![The publish form after picking a three-file folder, with title, expiry, view limit, password and note](docs/images/upload-form.png)
+
+What a pick becomes follows the CLI:
+
+- One `.html` file becomes a page. Any other single file becomes a file with a
+  preview and a download button. A `.md` file is published as is: only
+  `redrop share` renders Markdown.
+- A folder, or several files at once, becomes a site. With an `index.html` at
+  the top it starts there. Without one, the form asks which HTML page to start
+  from, or shows a file listing.
+- Editor, VCS and OS files and dependency folders such as `node_modules` are
+  skipped. Secret files such as `.env` and private keys are skipped with a
+  warning that names them. Picking a secret folder such as `.ssh` is refused.
+  The browser has no `--include-secrets`.
+
+Uploads are sent in chunks and resume after a network error or a server
+failure, with a progress bar and **Cancel**. Leaving the page mid-upload asks
+first. Encrypted artifacts are not published from the browser: their New
+version box points to `redrop update`, which encrypts on your computer.
+[How web uploads work](docs/DESIGN.md#web-uploads)
 
 ### Source files and media
 
