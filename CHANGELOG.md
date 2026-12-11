@@ -89,6 +89,10 @@ pull requests.
 - Security review B: upload budgets and atomic disk reservations, archive
   framing checks, secret-path exclusions in folder uploads, atomic CLI
   config writes. (#27)
+- Tunnels: a request with a body could get a truncated answer when the app
+  answered quickly, and a request whose app answers before reading the whole
+  body could stall. The server now keeps the visitor's body readable after
+  the answer starts.
 
 ### Changed
 

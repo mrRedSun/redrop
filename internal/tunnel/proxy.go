@@ -76,6 +76,13 @@ func (r *Registry) Serve(w http.ResponseWriter, req *http.Request, v Visit) bool
 	vw := newVisitorWriter(w, r.lim.IdleTimeout)
 	p.own = vw.own
 	defer vw.clearDeadline()
+	// The transport may still read the visitor's body once the app's answer
+	// has started: the app can answer before reading it all, and after the
+	// last byte the transport reads once more to see the end. An HTTP/1
+	// server closes the body when the response starts unless the handler is
+	// full duplex, and the failed read would end the stream with the answer
+	// half sent. HTTP/2 is full duplex already (ErrNotSupported).
+	vw.rc.EnableFullDuplex()
 	rp := &httputil.ReverseProxy{
 		Rewrite:        p.rewrite,
 		Transport:      l.transport,

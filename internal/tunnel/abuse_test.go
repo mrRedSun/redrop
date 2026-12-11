@@ -149,13 +149,57 @@ func TestInformationalResponsesKeepTheHeaders(t *testing.T) {
 	}
 	io.WriteString(c, "hello")
 	more, resp := readResponses(t, br)
-	b, _ = io.ReadAll(resp.Body)
-	if resp.StatusCode != 200 || string(b) != "got hello" || len(more) != 0 {
-		t.Fatalf("Expect: status %d body %q, %v more 1xx after the server's 100 (want none)", resp.StatusCode, b, more)
+	b, err = io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || string(b) != "got hello" || err != nil || len(more) != 0 {
+		t.Fatalf("Expect: status %d body %q (%v), %v more 1xx after the server's 100 (want none)", resp.StatusCode, b, err, more)
 	}
 	wantContentHeaders(t, "after 100 Continue", resp.Header)
 	if got := within(t, "the app's request", sawExpect); got != "" {
 		t.Fatalf("the app got Expect: %q", got)
+	}
+}
+
+// TestRequestBodyAfterTheAnswerStarts: the visitor's body stays readable
+// once the app's answer has started. An HTTP/1 server closes it when the
+// response starts unless the handler is full duplex; the proxy's transport
+// may still read it then, and a failed read ends the stream with the answer
+// half sent. Here the visitor sends the rest of the body only after it has
+// the start of the answer.
+func TestRequestBodyAfterTheAnswerStarts(t *testing.T) {
+	f := newFixture(t, testLimits(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rc := http.NewResponseController(w)
+		rc.EnableFullDuplex()
+		first := make([]byte, 3)
+		if _, err := io.ReadFull(r.Body, first); err != nil {
+			return
+		}
+		io.WriteString(w, "got "+string(first)+"\n")
+		rc.Flush()
+		rest, err := io.ReadAll(r.Body)
+		fmt.Fprintf(w, "then %q %v", rest, err)
+	}))
+	f.connect(owner("t1", "u1"))
+
+	c, err := net.Dial("tcp", f.front.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second)) // a closed body deadlocks
+	io.WriteString(c, "POST /duplex HTTP/1.1\r\nHost: x\r\nX-Test-Tunnel: t1\r\nContent-Length: 5\r\n\r\nhel")
+	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatalf("the start of the answer: %v", err)
+	}
+	body := bufio.NewReader(resp.Body)
+	line, err := body.ReadString('\n')
+	if line != "got hel\n" || err != nil {
+		t.Fatalf("the start of the answer: %q %v", line, err)
+	}
+	io.WriteString(c, "lo")
+	rest, err := io.ReadAll(body)
+	if string(rest) != `then "lo" <nil>` || err != nil {
+		t.Fatalf("the rest of the answer: %q %v", rest, err)
 	}
 }
 
