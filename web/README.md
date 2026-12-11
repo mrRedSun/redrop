@@ -25,7 +25,7 @@ npm run build
 npm run test:browser   # Playwright gates; see docs/ARCHITECTURE.md
 ```
 
-`npm test` runs the generators' tests (design tokens, preview policy, invisible characters) and then `scripts/run.mjs test`, Node's test runner over the dashboard (Schema, API failure, form-mapping, redirect, redaction and atom tests), the share frontend (page decoders, viewer, panel, feedback, live reload, media player, code browser, Markdown and highlighting) and security-core (crypto, keys, fragments, intake, viewer and worker). It does not require a running server.
+`npm test` runs the generators' tests (design tokens, preview policy, invisible characters) and then `scripts/run.mjs test`, Node's test runner over the dashboard (Schema, API failure, form-mapping, redirect, redaction and atom tests), the share frontend (page decoders, viewer, panel, feedback, live reload, media player, code browser, Markdown and highlighting) security-core (crypto, keys, fragments, intake, viewer and worker), and the web upload (tar writer against `internal/sharing/testdata/web-bundle.tar.gz`, skip and entry rules, folder listing, and the engine's chunking, resume, retry and cancel against a fake server; `UPDATE_WEB_BUNDLE_FIXTURE=1 npm test` rewrites the fixture after a deliberate layout change). It does not require a running server.
 
 `npm run lint` runs Oxlint, rejects invisible format characters (Unicode Cf, Zl, Zp) in `share/`, `shared/`, `scripts/` and `design/` (write them as `\u` escapes), and checks the share stylesheets' Prettier formatting (`npm run format:css` fixes it). `npm run check:generated` checks that the generated files match their sources (CI runs it; `npm run build` does not, because the image's web stage has only `web/`):
 

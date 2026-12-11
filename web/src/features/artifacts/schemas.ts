@@ -1,5 +1,6 @@
 import { Option, Schema } from 'effect'
 import { ListOf, Timestamp } from '@/api/codecs'
+import { formatBytes } from '@/lib/format'
 
 // ---- wire ----
 
@@ -168,13 +169,23 @@ export const filterFromSearch = (params: URLSearchParams): ArtifactFilter => ({
 export const TtlChoice = Schema.Literals(['keep', '1h', '1d', '7d', '30d', '1y', 'never'])
 export const PasswordAction = Schema.Literals(['keep', 'set', 'remove'])
 
+const lifetimes = { '1h': '1 hour', '1d': '1 day', '7d': '7 days', '30d': '30 days', '1y': '1 year' } as const
+/** Labels of TtlChoice: keep, or a lifetime counted from the submission. */
+export const settingsTtlLabels: Record<typeof TtlChoice.Type, string> = {
+  keep: 'Keep current expiry',
+  ...(Object.fromEntries(Object.entries(lifetimes).map(([k, v]) => [k, `${v} from now`])) as Record<keyof typeof lifetimes, string>),
+  never: 'Never expire',
+}
+
 const ViewLimit = Schema.NumberFromString.check(
   Schema.isInt({ message: 'Whole number' }),
   Schema.isBetween({ minimum: 0, maximum: 1_000_000 }, { message: '0 to 1,000,000 (0 = unlimited)' }),
 )
 
+const Title = Schema.Trim.check(Schema.isMaxLength(200, { message: 'At most 200 characters' }))
+
 export const ArtifactSettingsForm = Schema.Struct({
-  title: Schema.Trim.check(Schema.isMaxLength(200, { message: 'At most 200 characters' })),
+  title: Title,
   ttl: TtlChoice,
   passwordAction: PasswordAction,
   password: Schema.String,
@@ -231,3 +242,106 @@ export const toUpdateRequest = (v: ArtifactSettings, kind: Artifact['kind']): Up
   feedback: v.feedback,
   ...(kind !== 'tunnel' && { browse_files: v.browseFiles }),
 })
+
+// ---- publishing (DESIGN.md "Uploads": chunked, resumable, then finalized) ----
+
+export const ContentKind = Schema.Literals(['html', 'file', 'bundle'])
+export type ContentKind = typeof ContentKind.Type
+
+/** POST /uploads. `artifact_id` declares a new version, so the server refuses plaintext for an encrypted artifact up front. */
+export const CreateUploadRequest = Schema.Struct({ size: Schema.Number, artifact_id: Schema.optionalKey(Schema.String) })
+export type CreateUploadRequest = typeof CreateUploadRequest.Type
+
+export const Upload = Schema.Struct({
+  id: Schema.String,
+  size: Schema.Number,
+  received: Schema.Number,
+  chunk_size: Schema.Number,
+  expires_at: Timestamp,
+})
+export type Upload = typeof Upload.Type
+
+/** POST /artifacts/{id}/versions, and the content half of a new artifact. Absent key = server default. */
+export const PublishRequest = Schema.Struct({
+  upload_id: Schema.String,
+  sha256: Schema.String,
+  kind: ContentKind,
+  filename: Schema.optionalKey(Schema.String),
+  entry: Schema.optionalKey(Schema.String),
+  note: Schema.optionalKey(Schema.String),
+})
+export type PublishRequest = typeof PublishRequest.Type
+
+/** POST /artifacts. */
+export const CreateArtifactRequest = Schema.Struct({
+  ...PublishRequest.fields,
+  title: Schema.optionalKey(Schema.String),
+  ttl: Schema.optionalKey(Schema.String),
+  password: Schema.optionalKey(Schema.String),
+  max_views: Schema.optionalKey(Schema.Number),
+})
+export type CreateArtifactRequest = typeof CreateArtifactRequest.Type
+
+/** Content ready to publish: what was uploaded and how the server should read it. */
+export interface PublishedContent {
+  readonly uploadId: string
+  readonly sha256: string
+  readonly kind: ContentKind
+  readonly filename: string
+  /** Bundle start page; empty lets the server pick index.html, or list the files. */
+  readonly entry: string
+}
+
+const Note = Schema.Trim.check(Schema.isMaxLength(500, { message: 'At most 500 characters' }))
+
+/** Expiry of a new artifact: the server default, or a lifetime from now. */
+export const NewTtlChoice = Schema.Literals(['default', '1h', '1d', '7d', '30d', '1y', 'never'])
+export const newTtlLabels: Record<typeof NewTtlChoice.Type, string> = { default: 'Server default', ...lifetimes, never: 'Never expire' }
+
+export const PublishForm = Schema.Struct({
+  title: Title,
+  ttl: NewTtlChoice,
+  /** Empty: anyone with the link can open it. */
+  password: Schema.String,
+  maxViews: ViewLimit,
+  note: Note,
+  /** Bundle start page; empty = the CLI default (index.html when present, else a file listing). */
+  entry: Schema.String,
+})
+export type PublishValues = typeof PublishForm.Type
+export const publishDefaults: typeof PublishForm.Encoded = { title: '', ttl: 'default', password: '', maxViews: '0', note: '', entry: '' }
+
+export const VersionForm = Schema.Struct({ note: Note, entry: Schema.String })
+export type VersionValues = typeof VersionForm.Type
+export const versionDefaults: typeof VersionForm.Encoded = { note: '', entry: '' }
+
+const content = (c: PublishedContent, note: string): PublishRequest => ({
+  upload_id: c.uploadId,
+  sha256: c.sha256,
+  kind: c.kind,
+  ...(c.filename && { filename: c.filename }),
+  ...(c.entry && { entry: c.entry }),
+  ...(note && { note }),
+})
+
+/** Form + upload -> POST /artifacts body, with the same fields `redrop share` sends. Pure. */
+export const toCreateArtifactRequest = (c: PublishedContent, v: PublishValues): CreateArtifactRequest => ({
+  ...content(c, v.note),
+  ...(v.title && { title: v.title }),
+  ...(v.ttl !== 'default' && { ttl: v.ttl }),
+  ...(v.password && { password: v.password }),
+  ...(v.maxViews > 0 && { max_views: v.maxViews }),
+})
+
+/** Upload -> POST /artifacts/{id}/versions body, as `redrop update` sends it. Pure. */
+export const toPublishRequest = (c: PublishedContent, v: VersionValues): PublishRequest => content(c, v.note)
+
+/**
+ * Why `bytes` more can't be stored, or undefined when it fits or there is no
+ * quota. Checked before anything is read or sent; the server stays authoritative.
+ */
+export const quotaProblem = (bytes: number, user: { readonly quota_bytes: number; readonly used_bytes: number }): string | undefined => {
+  if (user.quota_bytes <= 0) return undefined
+  const left = Math.max(0, user.quota_bytes - user.used_bytes)
+  return bytes > left ? `This needs ${formatBytes(bytes)}, but only ${formatBytes(left)} of your ${formatBytes(user.quota_bytes)} quota is left.` : undefined
+}

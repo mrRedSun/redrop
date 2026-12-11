@@ -16,6 +16,7 @@ import * as artifacts from '../atoms'
 import { E2EBadge } from '../components/e2e'
 import { LinkActions } from '../components/link-actions'
 import { StatusBadge } from '../components/status-badge'
+import { NewArtifactUpload } from '../components/upload/upload-panels'
 import { defaultFilter, filterFromSearch, tunnelState, type Artifact } from '../schemas'
 
 const statusTabs = ['all', 'active', 'expired', 'exhausted', 'revoked'] as const
@@ -51,7 +52,8 @@ export function Component() {
 
   return (
     <>
-      <PageHeader title="Artifacts" description="Pages, files and sites you shared. Publish new ones with the redrop CLI." />
+      <PageHeader title="Artifacts" description="Pages, files and sites you shared. Drop files here to publish, or use the redrop CLI." />
+      <NewArtifactUpload />
       <div className="flex flex-wrap items-center gap-3 pb-4">
         <Tabs value={filter.status} onValueChange={setStatus}>
           <TabsList>
@@ -79,7 +81,7 @@ function ArtifactTable({ rows, stale, filtered }: { rows: Artifact[] | undefined
       empty={
         filtered
           ? <EmptyState icon={Search} title="Nothing matches" hint="Try another status or search term." />
-          : <EmptyState icon={FileStack} title="No artifacts yet" hint={<>Create an API token, then run <code>redrop share ./report.html</code>.</>} />
+          : <EmptyState icon={FileStack} title="No artifacts yet" hint={<>Drop a file or folder above, or create an API token and run <code>redrop share ./report.html</code>.</>} />
       }
       columns={[
         {
