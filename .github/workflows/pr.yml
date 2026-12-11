@@ -1,0 +1,82 @@
+name: Pull request checks
+
+# Title, changelog and release-notes label checks. Separate from ci.yml so
+# editing a title or a label re-runs only these, not the whole test suite.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# PR titles, labels and authors reach scripts only through env, never through
+# ${{ }} inside run:, where they would be shell syntax.
+jobs:
+  title:
+    name: Conventional PR title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      label: ${{ steps.check.outputs.label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/release
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Check the title
+        id: check
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/release/pr-checks.mjs title
+
+  # Applies the release-notes category label (.github/release.yml) the title
+  # implies. The only job with a write token: it checks out nothing and runs
+  # no repository code. Fork and Dependabot pull requests get a read-only
+  # token, so they are skipped (Dependabot labels its own "dependencies").
+  label:
+    name: Release-notes label
+    needs: title
+    if: >-
+      contains(fromJSON('["enhancement","bug","documentation","dependencies"]'), needs.title.outputs.label) &&
+      !contains(github.event.pull_request.labels.*.name, needs.title.outputs.label) &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # add a label to this pull request
+    steps:
+      - name: Add the label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          LABEL: ${{ needs.title.outputs.label }}
+        run: gh api --method POST "repos/$REPO/issues/$PR_NUMBER/labels" -f "labels[]=$LABEL" --silent
+
+  changelog:
+    name: Changelog entry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # The merge commit and its parents: HEAD^1 is the base branch, so
+      # HEAD^1..HEAD is exactly what this pull request changes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Check CHANGELOG.md
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: node scripts/release/pr-checks.mjs changelog

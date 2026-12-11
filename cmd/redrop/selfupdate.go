@@ -152,8 +152,9 @@ type selfUpdateResult struct {
 	// UpdateAvailable is true when self-update would install the fetched
 	// release. With --check it is the answer to "should I update?".
 	UpdateAvailable bool `json:"update_available"`
-	// MainBuild marks a 0.0.0-main+sha CLI, which tracks its server rather
-	// than the releases; switching needs an explicit --version.
+	// MainBuild marks a main-build CLI (0.0.0-main+sha, or
+	// X.Y.Z-main.N+sha after a release), which tracks its server rather than
+	// the releases; switching needs an explicit --version.
 	MainBuild   bool   `json:"main_build,omitempty"`
 	Updated     bool   `json:"updated"`
 	Downgraded  bool   `json:"downgraded,omitempty" description:"The installed release is older than the running version (--version only)"`
@@ -429,10 +430,10 @@ func selfUpdate(ctx context.Context, o selfUpdateOptions) (selfUpdateResult, err
 	}
 	res := selfUpdateResult{Current: strings.TrimPrefix(o.current, "v"), Latest: strings.TrimPrefix(rel.TagName, "v"), URL: url, CheckOnly: o.checkOnly}
 
-	// A main build (0.0.0-main+sha) tracks the server it was installed from,
-	// not the GitHub releases, and cannot be ordered against them. "latest"
-	// could be older, so switching needs an explicit --version; --check only
-	// reports.
+	// A main build (0.0.0-main+sha or X.Y.Z-main.N+sha) tracks the server it
+	// was installed from, not the GitHub releases, and is not ordered against
+	// them. "latest" could be older, so switching needs an explicit
+	// --version; --check only reports.
 	if o.tag == "" && isMainBuild(o.current) {
 		res.MainBuild = true
 		if o.checkOnly {
@@ -500,7 +501,9 @@ one (an older one too, with a warning: that is the rollback path). --check
 only reports the latest version and whether an update is available.
 
 A CLI installed from a server's /install.sh is usually a main build
-(0.0.0-main+<commit>) matching that server. It is not compared with the
+matching that server: 0.0.0-main+<commit> before the first release, then
+a pre-release of the next patch version such as 0.1.1-main.4+<commit>
+(four commits after v0.1.0). It is not compared with the
 releases: self-update without --version refuses, and --check only reports.
 
 The update is refused when the binary lives in a system or package-manager
