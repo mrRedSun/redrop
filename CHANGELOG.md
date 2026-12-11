@@ -92,7 +92,7 @@ pull requests.
 - Tunnels: a request with a body could get a truncated answer when the app
   answered quickly, and a request whose app answers before reading the whole
   body could stall. The server now keeps the visitor's body readable after
-  the answer starts.
+  the answer starts. (#64)
 
 ### Changed
 
