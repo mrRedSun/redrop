@@ -4,11 +4,15 @@ import { filterFromSearch } from '@/features/artifacts/schemas'
 import * as auth from '@/features/auth/atoms'
 import { prefetch } from '@/runtime/runtime'
 import { PageSpinner } from '@/components/spinner'
+import { ArtifactCrumb } from '@/features/artifacts/components/artifact-crumb'
 import { requireAdmin, requireGuest, requireSession } from './guards'
 import { AppLayout } from './layouts/app-layout'
+import type { CrumbHandle } from './layouts/breadcrumbs'
 import { PublicLayout } from './layouts/public-layout'
 import { paths } from './paths'
 import { NotFoundPage, RouteError } from './route-error'
+
+const crumbs = (...list: CrumbHandle['crumbs']): CrumbHandle => ({ crumbs: list })
 
 /**
  * Every page is a lazy route module exporting `Component`. Loaders only guard
@@ -38,6 +42,7 @@ export const router = createBrowserRouter([
           { index: true, loader: () => redirect(paths.artifacts) },
           {
             path: paths.artifacts,
+            handle: crumbs({ label: 'Artifacts' }),
             loader: async (args) => {
               await requireSession(args)
               prefetch(artifacts.list(filterFromSearch(new URL(args.request.url).searchParams)))
@@ -47,6 +52,7 @@ export const router = createBrowserRouter([
           },
           {
             path: '/artifacts/:id',
+            handle: crumbs({ label: 'Artifacts', to: paths.artifacts }, { label: <ArtifactCrumb /> }),
             loader: async (args) => {
               await requireSession(args)
               prefetch(artifacts.detail(args.params.id ?? ''))
@@ -54,21 +60,22 @@ export const router = createBrowserRouter([
             },
             lazy: () => import('@/features/artifacts/pages/artifact-page'),
           },
-          { path: paths.tokens, lazy: () => import('@/features/tokens/pages/tokens-page') },
-          { path: paths.account, lazy: () => import('@/features/account/pages/account-page') },
+          { path: paths.tokens, handle: crumbs({ label: 'API tokens' }), lazy: () => import('@/features/tokens/pages/tokens-page') },
+          { path: paths.account, handle: crumbs({ label: 'Account' }), lazy: () => import('@/features/account/pages/account-page') },
           {
             path: paths.admin,
+            handle: crumbs({ label: 'Admin', to: paths.admin }),
             loader: requireAdmin,
             lazy: () => import('@/features/admin/pages/admin-layout'),
             children: [
-              { index: true, lazy: () => import('@/features/admin/pages/overview-page') },
-              { path: paths.adminUsers, lazy: () => import('@/features/admin/pages/users-page') },
-              { path: paths.adminInvites, lazy: () => import('@/features/admin/pages/invites-page') },
-              { path: paths.adminArtifacts, lazy: () => import('@/features/admin/pages/artifacts-page') },
-              { path: paths.adminReports, lazy: () => import('@/features/admin/pages/reports-page') },
+              { index: true, handle: crumbs({ label: 'Overview' }), lazy: () => import('@/features/admin/pages/overview-page') },
+              { path: paths.adminUsers, handle: crumbs({ label: 'Users' }), lazy: () => import('@/features/admin/pages/users-page') },
+              { path: paths.adminInvites, handle: crumbs({ label: 'Invites' }), lazy: () => import('@/features/admin/pages/invites-page') },
+              { path: paths.adminArtifacts, handle: crumbs({ label: 'Artifacts' }), lazy: () => import('@/features/admin/pages/artifacts-page') },
+              { path: paths.adminReports, handle: crumbs({ label: 'Reports' }), lazy: () => import('@/features/admin/pages/reports-page') },
             ],
           },
-          { path: '*', Component: NotFoundPage },
+          { path: '*', handle: crumbs({ label: 'Not found' }), Component: NotFoundPage },
         ],
       },
     ],

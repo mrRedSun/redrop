@@ -136,6 +136,16 @@
       "rules": {
         "react/only-export-components": "off"
       }
+    },
+    {
+      "files": [
+        "src/components/ui/sidebar.tsx",
+        "src/hooks/use-mobile.ts"
+      ],
+      "rules": {
+        "react/purity": "off",
+        "react/set-state-in-effect": "off"
+      }
     }
   ]
 }
