@@ -68,6 +68,13 @@ pull requests.
   only a non-extractable key; redrop's viewer decrypts in the browser, and
   the key's text never reaches the page's own scripts. (#33)
 - `docs`: artifacts never contain anything redrop-specific. (#19)
+- Web uploads: drop files or a folder on the dashboard's artifacts list to
+  publish a new artifact, or on an artifact's page to publish a new version,
+  with title, expiry, password, view limit and note. Same resumable chunked
+  protocol, folder skip rules and archive layout as the CLI; folders are
+  packed in the browser without being held in memory. The dashboard's CSP
+  now allows WebAssembly compilation (`'wasm-unsafe-eval'`) for its SHA-256.
+  End-to-end encrypted artifacts still take new versions from the CLI only.
 
 ### Fixed
 

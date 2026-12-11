@@ -12,6 +12,9 @@ cross-platform CLI that agents drive.
 - Optional password and view limit. One-time links show an "Open" page first, so
   chat link previews don't use them up. Same-link versions with rollback.
 - Multi-user and invite-only; built-in login with TOTP, plus OIDC single sign-on.
+- Publish from the dashboard too: drop a file or folder on the artifacts list
+  (or an artifact's page, for a new version). It uploads with the CLI's
+  resumable protocol and folder rules (see [Web uploads](docs/DESIGN.md#web-uploads)).
 - Shared pages get a small info button showing viewers the version history,
   expiry countdown, and remaining views, never who shared them. HTML opens in
   redrop's viewer, with the artifact untouched in a frame on the same origin,

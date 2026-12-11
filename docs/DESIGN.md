@@ -1796,6 +1796,92 @@ deleted like any other quota rejection. Stop the old process before upgrading. D
 processes against the same data directory. Restore a whole-data-directory backup
 for rollback; older binaries do not enforce pending-byte reservations.
 
+### Web uploads
+
+A signed-in owner can publish from the dashboard without the CLI: a new
+artifact from the artifacts list, or a new version (same link) from an
+artifact's page. Files can be dropped anywhere on either page (an overlay
+says so while files are dragged over it) or chosen with "Choose files" and
+"Choose folder" buttons, for keyboard, touch and screen-reader users. The
+dashboard speaks the same protocol and sends the same request fields as
+`redrop share` and `redrop update`; no endpoint is specific to it.
+
+What a pick becomes follows the CLI's reading of the same path:
+
+- One file is `html` for `.html`/`.htm` and `file` otherwise. A `.md` file is
+  published as a raw `file` (like `--render none`): the Markdown renderer
+  lives in the CLI, not the dashboard.
+- A folder is a bundle relative to that folder, with the folder's name as
+  the filename (the title when there is no page title). Several files, or
+  several folders dropped together, are packed side by side under their own
+  names, with the filename `files`.
+- Folders pass the CLI's skip rule (`skipEntry`, ported to
+  `web/src/features/artifacts/upload/skip-rules.ts`; the two must change
+  together): editor, VCS and OS entries are dropped and counted, secret
+  files and folders are dropped with a warning naming their path. Picking a
+  secret folder itself is refused. There is no `--include-secrets` on the
+  web. A dropped folder's skipped directories (`node_modules`, `.git`) are
+  never listed.
+- Entry: a bundle with a root `index.html` sends no `entry`, as the CLI does,
+  and the server picks `index.html`. Without one, if the bundle has HTML
+  files, the form asks for the start page, defaulting to none (a file
+  listing, the CLI's default); a bundle without HTML gets a listing.
+
+Before publishing, a short form takes the title, expiry (server default or a
+lifetime), password, view limit and change note for a new artifact, or the
+note for a new version, plus the start page when it has to be chosen. Other
+settings stay in the artifact's Settings tab.
+
+Bundles are tar.gz built in the browser by a small writer
+(`upload/tar.ts`) and `CompressionStream('gzip')`. Its layout is the CLI
+packer's (`addBundleFile`): one regular-file entry per file, mode 0644,
+uid/gid 0, mtime 0, no directory or link entries. A path that fits ustar
+(ASCII, split at a slash into a prefix of at most 155 bytes and a name of
+at most 100) gets a plain ustar header; any other path gets a PAX `path`
+record, named as archive/tar names it. `internal/sharing/testdata/web-bundle.tar.gz`
+is that writer's output for a fixed set of files (the web unit tests fail if
+it drifts; `UPDATE_WEB_BUNDLE_FIXTURE=1 npm test` rewrites it): the sharing
+tests publish it through the extractor and validator, and the client tests
+check that the CLI packer produces the same tar bytes.
+
+Nothing is read into memory whole. A single file is hashed as a stream and
+sent as slices of the File. A bundle is built twice: once to learn its size
+and SHA-256, then again while it is sent, a chunk at a time; the second
+build is hashed too and must match before publishing (a file edited in
+between fails the upload, and the server checks the hash regardless).
+Resuming below what was sent rebuilds the archive and skips ahead. SHA-256
+uses `hash-wasm` (WebAssembly), so the dashboard's CSP allows
+`script-src 'self' 'wasm-unsafe-eval'`: WebAssembly compilation only, not
+`eval` or inline scripts.
+
+The upload engine (`upload/engine.ts`) declares the size, and for a version
+the artifact ID, then sends chunks sequentially at the server's
+`chunk_size`. After a network error, a 409 or a 5xx it waits 1, 4, 9, 16, 25
+s, asks `GET /uploads/{id}` how much the server holds and resumes there;
+five failures in a row, or any other 4xx, end it. Each chunk request has a
+10-minute bound instead of the API's 30 s. Finalizing retries
+`publication_in_progress` for up to five minutes, like the CLI. Progress
+(bytes, percent, average speed per stage) is reported while reading, per
+chunk while sending (fetch reports no progress within a request), and as a
+"publishing" step while the server unpacks. Cancelling interrupts the
+upload and aborts the request in flight; it is not offered once publishing
+has started. A cancelled or failed upload's session stays on the server
+until its idle hour expires, counting against the account's open uploads
+and reservation, as an abandoned CLI upload does.
+
+Before reading anything, the dashboard compares the picked bytes with the
+account's quota left (`/me`). The per-version and file-count limits are not
+exposed to accounts, so the server's refusal (413 or 400) is shown through
+the usual error toast.
+
+End-to-end encrypted artifacts cannot take a plaintext version: their
+version drop zone is disabled and points to `redrop update ID PATH`, and
+the server refuses a plaintext upload declared for one before any byte
+arrives. Web uploads of new encrypted artifacts are out of scope.
+
+Rollback: web uploads are dashboard code plus the CSP directive. An older
+build simply has no drop zone; nothing is stored differently.
+
 ## Markdown documents
 
 Markdown is rendered **in the CLI's publishing client, before upload**, not by
