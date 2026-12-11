@@ -2876,7 +2876,7 @@ using `net/smtp`; `Discard` does nothing. SMTP supports mandatory STARTTLS,
 implicit TLS, optional AUTH, and a private CA file extending system trust.
 Certificate and hostname checks never turn off. Plain SMTP requires the explicit
 `REDROP_SMTP_INSECURE_ALLOW_PLAIN=true` test setting. Credentials come from a
-password file. The [README](../README.md#email) lists all settings and the
+password file. The [operations reference](OPERATIONS.md#email) lists all settings and the
 Docker Compose mounts and test command.
 
 Messages have plain-text and escaped HTML alternatives, base64 transfer

@@ -1,0 +1,19 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="1200"
+  height="760"
+  viewBox="0 0 1200 760"
+>
+  <rect width="1200" height="760" fill="#e8eddf" />
+  <circle cx="970" cy="190" r="115" fill="#d3ddaa" />
+  <path d="M0 650Q300 300 600 570T1200 470V760H0Z" fill="#a2b790" />
+  <path d="M0 710Q440 440 700 670T1200 590V760H0Z" fill="#657e58" />
+  <g fill="#273a28" font-family="sans-serif">
+    <text x="70" y="90" font-size="20" letter-spacing="5">FIELDNOTES</text>
+    <text x="70" y="245" font-size="78">Room to grow.</text>
+    <text x="75" y="308" font-size="26">The open garden, every Saturday.</text>
+    <text x="75" y="355" font-size="18">
+      Fictional community garden · Demo illustration
+    </text>
+  </g>
+</svg>
