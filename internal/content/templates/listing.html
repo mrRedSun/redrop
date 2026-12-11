@@ -1,6 +1,6 @@
 {{template "document-start" .}}{{with .Data}}<main class="card wide">
 {{if .Crumbs}}{{template "breadcrumbs" .Crumbs}}{{end}}<h1>/{{.Dir}}</h1>
-<p class="meta">{{len .Items}} items{{with .Browse}} · <a href="{{.}}">Browse files</a>{{end}}</p>
+<p class="meta">{{if .More}}Showing the first {{len .Items}} items{{else}}{{len .Items}} items{{end}}{{with .Browse}} · <a href="{{.}}">Browse files</a>{{end}}</p>
 <ul class="files">
 {{if .Dir}}<li><a href="../">../</a></li>
 {{end}}{{range .Items}}{{template "dir-row" .}}{{end}}</ul>

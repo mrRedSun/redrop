@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"strings"
 	"time"
 
@@ -81,23 +82,31 @@ func (s *Service) checkTOTP(ctx context.Context, u *store.User, code string) (to
 	return res, err
 }
 
-// UpdateDisplayName changes the caller's display name.
+// UpdateDisplayName changes the caller's display name. It writes that one
+// field: the account row the caller authenticated with may be older than a
+// suspension or a role change made since, and must never be written back.
 func (s *Service) UpdateDisplayName(ctx context.Context, p *Principal, name string) (Me, error) {
 	name = strings.TrimSpace(name)
 	if len([]rune(name)) > 64 {
 		return Me{}, apperr.Invalid("display name is too long")
 	}
-	p.user.DisplayName = name
-	if err := s.db.UpdateUser(ctx, p.user); err != nil {
+	if err := s.db.SetDisplayName(ctx, p.user.ID, name); err != nil {
 		return Me{}, mapStore(err)
 	}
+	p.user.DisplayName = name
 	return s.Me(ctx, p)
 }
 
-// ChangePassword verifies the current password (when one is set) and signs
-// out every other session.
+// ChangePassword verifies the current password (when one is set) against
+// the account as stored now, then replaces it only if it has not changed
+// since and the caller's session still exists. Every other session ends
+// and every API token is revoked.
 func (s *Service) ChangePassword(ctx context.Context, p *Principal, current, next string) error {
-	if p.user.PasswordHash != "" && !security.CheckPassword(p.user.PasswordHash, current) {
+	u, err := s.activeUser(ctx, p.user.ID)
+	if err != nil {
+		return err
+	}
+	if u.PasswordHash != "" && !security.CheckPassword(u.PasswordHash, current) {
 		return apperr.Unauthorized("current password is wrong")
 	}
 	if err := validatePassword(next); err != nil {
@@ -107,10 +116,17 @@ func (s *Service) ChangePassword(ctx context.Context, p *Principal, current, nex
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if err := s.db.SetPassword(ctx, p.user.ID, hash); err != nil {
+	tokens, err := s.db.ChangePassword(ctx, u.ID, u.PasswordHash, hash, p.sessionHash)
+	if errors.Is(err, store.ErrStale) {
+		return apperr.Unauthorized("your password or session changed while this request was open; sign in again")
+	}
+	if err != nil {
 		return apperr.Internal(err)
 	}
-	return mapStore(s.db.DeleteUserSessions(ctx, p.user.ID, p.sessionHash))
+	for _, id := range tokens {
+		s.tokenDeleted(id)
+	}
+	return nil
 }
 
 // TOTPEnrollment is shown once while enabling two-factor authentication.

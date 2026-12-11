@@ -94,6 +94,7 @@ type Service struct {
 
 	loginLimiter   *security.Limiter // per client network + username
 	loginIPLimiter *security.Limiter // per client network
+	ssoLimiter     *security.Limiter // per client network, single sign-on starts
 	linkLimiter    *security.Limiter // per client network, unauthenticated link lookups
 	accountBackoff *security.Backoff // per username, from any network
 	totpLimiter    *security.Limiter // wrong authenticator codes per user
@@ -144,6 +145,7 @@ func newService(db *store.Store, cfg *config.Config, secret []byte, log *slog.Lo
 	}
 	s.loginLimiter = security.NewLimiter(5, 5*time.Minute, maxLimiterKeys, security.EvictOldest, now)
 	s.loginIPLimiter = security.NewLimiter(30, 15*time.Minute, maxLimiterKeys, security.EvictOldest, now)
+	s.ssoLimiter = security.NewLimiter(30, 15*time.Minute, maxLimiterKeys, security.EvictOldest, now)
 	s.linkLimiter = security.NewLimiter(60, 10*time.Minute, maxLimiterKeys, security.EvictOldest, now)
 	s.accountBackoff = security.NewBackoff(accountSlots, accountFreeAttempts, accountBaseDelay, accountMaxDelay, accountForget, now)
 	s.totpLimiter = security.NewLimiter(totpFailuresPerHour, time.Hour, maxLimiterKeys, security.RefuseNew, now)
@@ -159,6 +161,7 @@ func (s *Service) SetMailer(q *mail.Queue) { s.mail = q }
 func (s *Service) Close() {
 	s.loginLimiter.Close()
 	s.loginIPLimiter.Close()
+	s.ssoLimiter.Close()
 	s.linkLimiter.Close()
 	s.totpLimiter.Close()
 }
@@ -199,6 +202,27 @@ func (s *Service) AuthenticateSession(ctx context.Context, secret string) (*Prin
 	}
 	s.db.TouchSession(ctx, hash)
 	return &Principal{user: u, method: se.Method, sessionHash: hash}, nil
+}
+
+// Recheck confirms that p's session or API token still exists and that its
+// account is still active, and reloads the account, so the role and quota
+// read afterwards are current. A request body can arrive long after the
+// request was authenticated; call it once the body is read, before acting
+// on it.
+func (s *Service) Recheck(ctx context.Context, p *Principal) error {
+	if p.token != nil {
+		if _, err := s.db.TokenByID(ctx, p.token.ID); err != nil {
+			return apperr.Unauthorized("invalid or expired API token")
+		}
+	} else if _, err := s.db.SessionByHash(ctx, p.sessionHash); err != nil {
+		return apperr.Unauthorized("session expired")
+	}
+	u, err := s.activeUser(ctx, p.user.ID)
+	if err != nil {
+		return err
+	}
+	p.user = u
+	return nil
 }
 
 func (s *Service) activeUser(ctx context.Context, id string) (*store.User, error) {

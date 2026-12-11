@@ -517,23 +517,13 @@ func (s *Store) FileAt(ctx context.Context, artifactID string, version int, path
 	return &f, nil
 }
 
-// HasPrefix reports whether any file lives under dir/ (for directory listing).
-func (s *Store) DirFiles(ctx context.Context, artifactID string, version int, dir string) ([]File, error) {
-	like := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(dir) + "%"
-	rows, err := s.DB.QueryContext(ctx, `SELECT path, blob, size, content_type FROM files WHERE artifact_id = ? AND version = ? AND path LIKE ? ESCAPE '\' ORDER BY path LIMIT 5000`, artifactID, version, like)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []File
-	for rows.Next() {
-		var f File
-		if err := rows.Scan(&f.Path, &f.Blob, &f.Size, &f.ContentType); err != nil {
-			return nil, err
-		}
-		out = append(out, f)
-	}
-	return out, rows.Err()
+// HasDir reports whether any file of the version lives under dir, which
+// ends in "/". The match is exact and case-sensitive, like the paths.
+func (s *Store) HasDir(ctx context.Context, artifactID string, version int, dir string) (bool, error) {
+	var ok bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM files WHERE artifact_id = ? AND version = ? AND path >= ? AND path < ?)`,
+		artifactID, version, dir, directoryUpperBound(dir)).Scan(&ok)
+	return ok, err
 }
 
 // --- views ---

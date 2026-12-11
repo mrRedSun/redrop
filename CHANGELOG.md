@@ -9,6 +9,35 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ## [Unreleased]
 
+### Security
+
+- A slow profile or account request can no longer undo a suspension or
+  demotion made while it was open: account writes change only their own
+  fields, authenticated JSON requests check the session, token and account
+  again once the body arrives, and a JSON body must arrive within 30
+  seconds. (#PR)
+- A password change sent before a password reset can no longer set the
+  password afterwards: it applies only if the password and the session are
+  unchanged. (#PR)
+- Password resets and password changes revoke all of the account's API
+  tokens and end the tunnels connected with them. The dashboard says so.
+  (#PR)
+- Other websites can no longer lock a network out of password sign-in:
+  single sign-on starts have their own limit, charged only for a working
+  provider, and sign-on starts and invite or reset link lookups refuse
+  cross-site requests that are not navigations. (#PR)
+- A site with file browsing off no longer lists its subdirectories, which
+  showed the names of files no page links to. Directory matching is
+  case-sensitive and a long listing says it is partial. (#PR)
+- `redrop update` and `redrop watch` refuse, with nothing sent, when the
+  server says an artifact is not end-to-end encrypted but this machine has
+  its key, instead of uploading plaintext. (#PR)
+- Behind a trusted proxy, every `X-Forwarded-For` header line counts, so a
+  client cannot pick the address its rate limits use when the proxy adds a
+  separate line. (#PR)
+- The server refuses to start when the dashboard and content URLs share a
+  registrable domain. (#PR)
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

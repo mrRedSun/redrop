@@ -147,9 +147,12 @@ func (s *Store) RedeemAccountLink(ctx context.Context, o *OneTime, hash, usernam
 }
 
 // RedeemReset consumes a reset link and sets the new password. hash is the
-// link's hash that was looked up; consume matches it.
-func (s *Store) RedeemReset(ctx context.Context, o *OneTime, hash, passwordHash string) error {
-	return s.Tx(ctx, func(tx *sql.Tx) error {
+// link's hash that was looked up; consume matches it. Every session of the
+// user ends and every API token is deleted; the deleted tokens' IDs are
+// returned so their long-lived connections can be ended.
+func (s *Store) RedeemReset(ctx context.Context, o *OneTime, hash, passwordHash string) ([]string, error) {
+	var tokens []string
+	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		if err := consume(ctx, tx, o.ID, hash, o.UserID); err != nil {
 			return err
 		}
@@ -161,9 +164,14 @@ func (s *Store) RedeemReset(ctx context.Context, o *OneTime, hash, passwordHash 
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, o.UserID)
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, o.UserID); err != nil {
+			return err
+		}
+		var err error
+		tokens, err = deleteUserTokens(ctx, tx, o.UserID)
 		return err
 	})
+	return tokens, err
 }
 
 // HasOpenSetup reports whether an unused setup link exists.

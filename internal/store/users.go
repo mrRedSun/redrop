@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -73,9 +74,58 @@ func (s *Store) UsernameTaken(ctx context.Context, username string) (bool, error
 	return n > 0, err
 }
 
-func (s *Store) SetPassword(ctx context.Context, userID, hash string) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, userID)
-	return err
+// ErrStale reports that a conditional write found the row changed since the
+// caller read it.
+var ErrStale = errors.New("changed concurrently")
+
+// ChangePassword replaces a user's password hash with next, but only while
+// it is still old and the caller's session keepSession still exists: a
+// request that read the account before a reset or another change cannot
+// undo it (ErrStale). In the same transaction every other session of the
+// user ends and every API token is deleted; the deleted tokens' IDs are
+// returned so their long-lived connections can be ended.
+func (s *Store) ChangePassword(ctx context.Context, userID, old, next, keepSession string) ([]string, error) {
+	var tokens []string
+	err := s.Tx(ctx, func(tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sessions WHERE hash = ? AND user_id = ? AND expires_at > ?`, keepSession, userID, now()).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrStale
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?`, next, userID, old)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrStale
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND hash != ?`, userID, keepSession); err != nil {
+			return err
+		}
+		tokens, err = deleteUserTokens(ctx, tx, userID)
+		return err
+	})
+	return tokens, err
+}
+
+// deleteUserTokens deletes every API token of a user and returns their IDs.
+func deleteUserTokens(ctx context.Context, tx *sql.Tx, userID string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `DELETE FROM tokens WHERE user_id = ? RETURNING id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // SetTOTP stores an authenticator secret. Changing the secret forgets the
@@ -98,10 +148,34 @@ func (s *Store) UseTOTPStep(ctx context.Context, userID string, step int64) (boo
 	return n == 1, err
 }
 
-func (s *Store) UpdateUser(ctx context.Context, u *User) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE users SET display_name = ?, role = ?, quota_bytes = ?, disabled = ? WHERE id = ?`,
-		u.DisplayName, u.Role, u.QuotaBytes, u.Disabled, u.ID)
-	return err
+// SetDisplayName changes a user's display name and nothing else.
+func (s *Store) SetDisplayName(ctx context.Context, userID, name string) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE users SET display_name = ? WHERE id = ?`, name, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UserChange is an administrator's change to a user. Nil fields keep their
+// stored value.
+type UserChange struct {
+	DisplayName *string
+	Role        *string
+	QuotaBytes  *int64
+	Disabled    *bool
+}
+
+// ChangeUser writes only the fields set in ch and returns the user as
+// stored afterwards. A field it does not set is never written back from an
+// earlier read, so a concurrent change to it is kept.
+func (s *Store) ChangeUser(ctx context.Context, userID string, ch UserChange) (*User, error) {
+	return scanUser(s.DB.QueryRowContext(ctx, `UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
+		quota_bytes = coalesce(?, quota_bytes), disabled = coalesce(?, disabled) WHERE id = ? RETURNING `+userCols,
+		ch.DisplayName, ch.Role, ch.QuotaBytes, ch.Disabled, userID))
 }
 
 func (s *Store) CountAdmins(ctx context.Context) (int, error) {
@@ -285,11 +359,21 @@ func (s *Store) CreateToken(ctx context.Context, userID, name, prefix, hash stri
 	return t, err
 }
 
+// TokenByHash returns the unexpired token with this secret's hash.
 func (s *Store) TokenByHash(ctx context.Context, hash string) (*Token, error) {
+	return s.tokenWhere(ctx, `hash = ?`, hash)
+}
+
+// TokenByID returns the unexpired token with this ID.
+func (s *Store) TokenByID(ctx context.Context, id string) (*Token, error) {
+	return s.tokenWhere(ctx, `id = ?`, id)
+}
+
+func (s *Store) tokenWhere(ctx context.Context, cond string, arg any) (*Token, error) {
 	var t Token
 	var created int64
 	var last, exp sql.NullInt64
-	err := s.DB.QueryRowContext(ctx, `SELECT id, user_id, name, prefix, created_at, last_used_at, expires_at FROM tokens WHERE hash = ?`, hash).
+	err := s.DB.QueryRowContext(ctx, `SELECT id, user_id, name, prefix, created_at, last_used_at, expires_at FROM tokens WHERE `+cond, arg).
 		Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &created, &last, &exp)
 	if err != nil {
 		return nil, notFound(err)

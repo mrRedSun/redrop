@@ -15,7 +15,7 @@ func (a *API) getMe(c fuego.ContextNoBody) (api.Me, error) {
 }
 
 func (a *API) updateMe(c fuego.ContextWithBody[api.UpdateMeRequest]) (api.Me, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.Me{}, err
 	}
@@ -27,7 +27,7 @@ func (a *API) updateMe(c fuego.ContextWithBody[api.UpdateMeRequest]) (api.Me, er
 }
 
 func (a *API) changePassword(c fuego.ContextWithBody[api.ChangePasswordRequest]) (api.OK, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.OK{}, err
 	}
@@ -44,7 +44,7 @@ func (a *API) totpSetup(c fuego.ContextNoBody) (api.TOTPSetup, error) {
 }
 
 func (a *API) totpEnable(c fuego.ContextWithBody[api.TOTPCode]) (api.OK, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.OK{}, err
 	}
@@ -53,7 +53,7 @@ func (a *API) totpEnable(c fuego.ContextWithBody[api.TOTPCode]) (api.OK, error) 
 }
 
 func (a *API) totpDisable(c fuego.ContextWithBody[api.TOTPCode]) (api.OK, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.OK{}, err
 	}
@@ -83,7 +83,7 @@ func (a *API) listTokens(c fuego.ContextNoBody) (api.TokenList, error) {
 }
 
 func (a *API) createToken(c fuego.ContextWithBody[api.CreateTokenRequest]) (api.CreatedToken, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.CreatedToken{}, err
 	}

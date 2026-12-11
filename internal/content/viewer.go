@@ -25,7 +25,7 @@ import (
 func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision) {
 	// A tunnel has no stored paths: the app answers every one, in the frame.
 	if !sharing.IsTunnel(a) {
-		switch t := h.sharing.ResolvePath(r.Context(), snap, r.URL.Path); t.Kind {
+		switch t := h.sharing.ResolvePath(r.Context(), a, snap, r.URL.Path); t.Kind {
 		case sharing.TargetRedirect:
 			redirect(w, r, withQuery(t.Location, r.URL.RawQuery), http.StatusMovedPermanently)
 			return

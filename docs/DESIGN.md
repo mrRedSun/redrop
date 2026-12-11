@@ -52,7 +52,12 @@ Two separately configured origins:
 
 The content domain must be a different registrable domain from the app origin
 so untrusted HTML can never be same-site with the dashboard or other services
-(cookie tossing, same-site CSRF, Safe Browsing blast radius). Per-artifact
+(cookie tossing, same-site CSRF, Safe Browsing blast radius). The server
+refuses to start when `REDROP_PUBLIC_URL` and `REDROP_CONTENT_URL` share an
+eTLD+1 by the Public Suffix List (`config.registrableDomain`). An IP address,
+`localhost`, or a host directly under a public suffix is its own site, so
+loopback and LAN setups (an IP dashboard with an `sslip.io` content domain)
+still start. Per-artifact
 subdomains give each artifact its own browser origin, so artifacts cannot read
 each other's storage or cookies, while still allowing normal
 `localStorage`/`fetch` inside one artifact. No content host serves a service
@@ -618,7 +623,13 @@ index page or SPA fallback.
   to every version, and an older listing version stays browsable while a
   newer site version is closed. A closed snapshot answers browse pages,
   README previews, `?redrop-format=tree` and the source stream with the
-  uniform miss, and no page links "Browse files". Tunnels refuse the
+  uniform miss, and no page links "Browse files". The artifact's own
+  directory listings follow the rule too (`sharing.ResolvePath`): in a
+  closed snapshot, a subdirectory without an index page is the uniform
+  miss, neither a listing nor a redirect to one. Directory matches are
+  exact and case-sensitive, like the paths, and a listing of more than
+  5,000 entries says it shows only the first; the code browser pages
+  through any number. Tunnels refuse the
   setting. An end-to-end encrypted artifact stores it, and its encrypted
   code browser applies the same rule in the page (see "Encrypted code
   browser").
@@ -1361,7 +1372,10 @@ segment  = AES-256-GCM ciphertext of up to 65536 plaintext bytes, then its 16-by
   the full link given, else the key store, check it, say so on stderr, and
   publish encrypted. Without a key they exit 2, and nothing was uploaded.
   `watch` checks at startup. `--e2e` now only insists that the artifact is
-  encrypted. In `pkg/client`, a plaintext `Update`, `UpdateWithOptions`
+  encrypted. A key on this machine outranks the server: when the full link
+  given or the key store has a key for the artifact, `update` and `watch`
+  take the encrypted path whatever the flags, and if the server says the
+  artifact is not end-to-end encrypted they exit 1 with nothing sent. In `pkg/client`, a plaintext `Update`, `UpdateWithOptions`
   or `UpdateDigest` reads the artifact after preparing the source and
   before uploading or applying settings, and stops with
   `ErrEncryptedArtifact`.
@@ -2049,6 +2063,35 @@ inside their containers on narrow screens. The document is readable without JS.
 * First start with no users prints a one-time setup URL to the log. Users join
   through admin-created invite links (optionally via OIDC). Forgotten passwords
   are reset with an admin-created reset link; no email is required.
+* **Password changes revoke access.** Redeeming a reset link ends every
+  session of the account; changing the password ends every other session.
+  Both delete every API token of the account, through the same path as
+  revoking one, so tunnels connected with them end too: whoever knew the
+  old password may have made one. A password change checks the current
+  password against the account as stored when it runs, and applies only if
+  that password and the caller's session are still unchanged, so a request
+  authenticated before a reset cannot take the account back.
+* **Late bodies.** A request is authenticated from its headers, and its
+  body can arrive much later. A JSON body must arrive within 30 seconds of
+  the request being admitted (a per-request read deadline; the server
+  has no read timeout, for slow uploads, and upload chunks are not bound by
+  it). After decoding the body, every authenticated handler checks the
+  caller again before acting (`httpapi.authedBody`): the session or token
+  still exists, the account is still active, and the route still admits
+  its role. Account writes change only their own fields: a display name
+  change, or an administrator's patch, never writes back the rest of an
+  account row read at authentication, so it cannot undo a suspension or
+  demotion made meanwhile.
+* **Cross-site GETs.** The single sign-on start and the invite and reset
+  link lookups (`GET /auth/oidc/{provider}/start`, `/invites/{token}`,
+  `/reset/{token}`) spend per-network limits, and any page can make a
+  browser request a URL. They refuse (`403`) a request whose
+  `Sec-Fetch-Site` is neither `same-origin` nor `none` unless its
+  `Sec-Fetch-Mode` is `navigate`: following a link from anywhere still
+  works, an image or script from another site does not. Single sign-on
+  starts have their own limit, 30 per network per 15 minutes, charged only
+  for a configured provider whose discovery succeeded, and never spend
+  password sign-in attempts.
 * OIDC providers are configured by environment; identities are linked
   explicitly from the account page or by accepting an invite through OIDC.
   Accounts are never auto-linked by email address.
@@ -2123,7 +2166,9 @@ token or password appears.
 * **Trusted proxies.** Forwarded headers count only on requests whose
   socket peer is in `REDROP_TRUSTED_PROXIES`. Without a hop count, the
   client is the first `X-Forwarded-For` entry from the right that is not a
-  trusted address. A trusted range that covers a whole CDN makes that
+  trusted address. Every header line counts, joined in order, so a proxy
+  that adds its own line instead of appending to the client's cannot leave
+  the client's line to be read. A trusted range that covers a whole CDN makes that
   spoofable: a CDN worker sends requests from inside the range with any
   `X-Forwarded-For`, and the walk skips both its hop and the edge's. The
   server logs a startup warning in this mode for a trusted range wider than
@@ -2199,7 +2244,8 @@ token or password appears.
 * **Request bodies.** Every route that takes a JSON body checks it before
   decoding: another `Content-Type` (or a body without one) gets `415`, and
   a body over its limit (4 KiB above, 1 MiB elsewhere) gets `413`, with or
-  without a declared length. Malformed JSON gets `400`. Upload chunks
+  without a declared length. Malformed JSON gets `400`. The body must
+  arrive within 30 seconds (see "Late bodies"). Upload chunks
   (`PUT /uploads/{id}`) are raw bytes and keep their own limits.
 
 ## CLI
@@ -2763,7 +2809,8 @@ count.
 * **Expiry** is a timer on the connection, set again when the TTL changes.
   Requests check it anyway (`Decide`).
 * **Tokens.** Deleting the API token a tunnel connected with ends the
-  tunnel, and so does the token's expiry.
+  tunnel, and so does the token's expiry. A password reset or change
+  deletes all of the account's tokens, and ends their tunnels.
 * **Admins.** The admin artifact list shows tunnels with their owner and
   online state, like every artifact (metadata only). `GET
   /api/v1/admin/tunnels` lists the connected ones, and `DELETE

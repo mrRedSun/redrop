@@ -189,7 +189,9 @@ names. Explicit `--title` and `--note` metadata remain plaintext.
   artifact first and encrypt every new version with its key, with or
   without `--e2e`. Without a key (from the store or the link) they upload
   nothing and exit 2, and the server refuses a plaintext upload declared
-  for an encrypted artifact before any byte of it arrives. Upgrade the CLI
+  for an encrypted artifact before any byte of it arrives. With a key on
+  this machine, a server that says the artifact is not encrypted is
+  refused: they exit 1 and send nothing. Upgrade the CLI
   on every machine you publish from: an older CLI's `update` still
   uploads the plaintext before the server refuses the version.
 - **Still works:** passwords, expiry, view limits and `--once` (the key is

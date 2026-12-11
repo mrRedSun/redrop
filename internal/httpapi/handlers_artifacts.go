@@ -15,7 +15,7 @@ import (
 // --- uploads ---
 
 func (a *API) createUpload(c fuego.ContextWithBody[api.CreateUploadRequest]) (api.Upload, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.Upload{}, err
 	}
@@ -64,7 +64,7 @@ func (a *API) listArtifacts(c fuego.ContextNoBody) (api.ArtifactList, error) {
 }
 
 func (a *API) createArtifact(c fuego.ContextWithBody[api.CreateArtifactRequest]) (api.Artifact, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.Artifact{}, err
 	}
@@ -90,7 +90,7 @@ func (a *API) getArtifact(c fuego.ContextNoBody) (api.Artifact, error) {
 }
 
 func (a *API) updateArtifact(c fuego.ContextWithBody[api.UpdateArtifactRequest]) (api.Artifact, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.Artifact{}, err
 	}
@@ -131,7 +131,7 @@ func (a *API) listVersions(c fuego.ContextNoBody) (api.VersionList, error) {
 }
 
 func (a *API) createVersion(c fuego.ContextWithBody[api.PublishRequest]) (api.Artifact, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.Artifact{}, err
 	}
@@ -214,7 +214,7 @@ func (a *API) listFeedback(c fuego.ContextNoBody) (api.CommentList, error) {
 }
 
 func (a *API) resolveComment(c fuego.ContextWithBody[api.ResolveCommentRequest]) (api.Comment, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.Comment{}, err
 	}

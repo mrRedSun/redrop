@@ -48,7 +48,9 @@ func (a *API) sameOriginOnly(next http.Handler) http.Handler {
 }
 
 // reportBody admits a report's JSON body, up to maxReportBody.
-func (a *API) reportBody(next http.Handler) http.Handler { return jsonBody(next, maxReportBody) }
+func (a *API) reportBody(next http.Handler) http.Handler {
+	return jsonBody(next, maxReportBody, jsonReadTimeout)
+}
 
 func (h adminAPI) listReports(c fuego.ContextNoBody) (api.ReportList, error) {
 	page := 1
@@ -67,7 +69,7 @@ func (h adminAPI) listReports(c fuego.ContextNoBody) (api.ReportList, error) {
 }
 
 func (h adminAPI) updateReport(c fuego.ContextWithBody[api.ReportStatusUpdate]) (api.Report, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.Report{}, err
 	}

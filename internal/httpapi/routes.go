@@ -45,13 +45,16 @@ func (a *API) routes() {
 	fuego.Get(authG, "/version", a.getVersion, op("getVersion", "Server build version and minimum supported CLI version")...)
 	fuego.Post(authG, "/auth/login", a.login, with(publicWrite, op("login", "Sign in with username and password")...)...)
 	fuego.Post(authG, "/auth/logout", a.logout, with(publicWrite, op("logout", "Sign out")...)...)
-	fuego.GetStd(authG, "/auth/oidc/{provider}/start", a.ssoStart, with(nil, append(op("ssoStart", "Begin single sign-on (browser redirect)"),
+	// GET routes that spend a per-network limit refuse another site's
+	// non-navigation requests (sameSiteOrNavigation).
+	linkGet := routeOpts{option.Middleware(sameSiteOrNavigation)}
+	fuego.GetStd(authG, "/auth/oidc/{provider}/start", a.ssoStart, with(linkGet, append(op("ssoStart", "Begin single sign-on (browser redirect)"),
 		option.Query("mode", "login, link, or invite"), option.Query("token", "Invite token when mode=invite"))...)...)
 	fuego.GetStd(authG, "/auth/oidc/{provider}/callback", a.ssoCallback, option.Hide())
 	fuego.Post(authG, "/setup", a.setup, with(publicWrite, op("setup", "Create the first admin account")...)...)
-	fuego.Get(authG, "/invites/{token}", a.inviteInfo, op("getInvite", "Inspect an invite link")...)
+	fuego.Get(authG, "/invites/{token}", a.inviteInfo, with(linkGet, op("getInvite", "Inspect an invite link")...)...)
 	fuego.Post(authG, "/invites/{token}/accept", a.acceptInvite, with(publicWrite, op("acceptInvite", "Create an account from an invite")...)...)
-	fuego.Get(authG, "/reset/{token}", a.resetInfo, op("getReset", "Inspect a password reset link")...)
+	fuego.Get(authG, "/reset/{token}", a.resetInfo, with(linkGet, op("getReset", "Inspect a password reset link")...)...)
 	fuego.Post(authG, "/reset/{token}", a.resetPassword, with(publicWrite, op("resetPassword", "Set a new password from a reset link")...)...)
 
 	// Account.

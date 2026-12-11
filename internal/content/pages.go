@@ -192,6 +192,7 @@ type listingData struct {
 	Dir    string // "" for the root, else "dir/"
 	Crumbs []crumb
 	Items  []listItem
+	More   bool   // the directory has more entries than Items
 	Browse string // the code browser view of this folder, "" for none
 }
 
@@ -239,7 +240,9 @@ func browseCrumbs(title, p string, q browseQuery) []crumb {
 
 // listing renders a directory of an artifact on origin self; browse is its
 // code browser view, "" when it has none. Its rows stay raw file links.
-func (p *pages) listing(w http.ResponseWriter, self, dir string, entries []sharing.DirEntry, browse string) {
+// more says entries stop short of the directory's children; the page says
+// so rather than ending as if it were complete.
+func (p *pages) listing(w http.ResponseWriter, self, dir string, entries []sharing.DirEntry, more bool, browse string) {
 	items := make([]listItem, 0, len(entries))
 	for _, e := range entries {
 		it := listItem{Name: e.Name, Href: url.PathEscape(e.Name), Size: e.Size, IsDir: e.IsDir}
@@ -250,7 +253,7 @@ func (p *pages) listing(w http.ResponseWriter, self, dir string, entries []shari
 		items = append(items, it)
 	}
 	styles := p.cardStyles()
-	page := pageData{layout{Title: "Files", IconBase: artifactIcons}.loads(styles), listingData{Dir: dir, Crumbs: breadcrumbs(dir), Items: items, Browse: browse}}
+	page := pageData{layout{Title: "Files", IconBase: artifactIcons}.loads(styles), listingData{Dir: dir, Crumbs: breadcrumbs(dir), Items: items, More: more, Browse: browse}}
 	p.render(w, http.StatusOK, "listing.html", page, neutralPolicy(self, styles, p.embedders))
 }
 

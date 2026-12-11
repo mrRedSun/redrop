@@ -51,11 +51,13 @@ func (c *ClientResolver) IP(r *http.Request) string {
 	if c.TrustedHops > 0 {
 		return c.fromHops(r, host)
 	}
-	hdr := r.Header.Get(c.IPHeader)
-	if hdr == "" {
+	// A proxy may add its own line instead of appending to the client's:
+	// every line counts, in order, as fromHops reads them.
+	values := r.Header.Values(c.IPHeader)
+	if len(values) == 0 {
 		return host
 	}
-	parts := strings.Split(hdr, ",")
+	parts := strings.Split(strings.Join(values, ","), ",")
 	for i := len(parts) - 1; i >= 0; i-- {
 		cip := net.ParseIP(strings.TrimSpace(parts[i]))
 		if cip == nil {

@@ -22,10 +22,54 @@ const CSRFHeader = "X-Redrop-Request"
 
 type ctxKey struct{}
 
+// authState is what requireAuth leaves in the request context: the caller,
+// and how to check them again once the request body has arrived.
+type authState struct {
+	p       *accounts.Principal
+	recheck func(context.Context) error
+}
+
 // principalFrom returns the authenticated caller set by requireAuth.
 func principalFrom(ctx context.Context) *accounts.Principal {
-	p, _ := ctx.Value(ctxKey{}).(*accounts.Principal)
-	return p
+	st, _ := ctx.Value(ctxKey{}).(*authState)
+	if st == nil {
+		return nil
+	}
+	return st.p
+}
+
+// withCaller returns ctx carrying p as the caller of a route with access
+// level, for principalFrom and recheckCaller.
+func (a *API) withCaller(ctx context.Context, p *accounts.Principal, level access) context.Context {
+	return context.WithValue(ctx, ctxKey{}, &authState{p: p, recheck: func(ctx context.Context) error {
+		if err := a.accounts.Recheck(ctx, p); err != nil {
+			return err
+		}
+		return authorize(p, level, a.cfg.AdminRequiresSSO)
+	}})
+}
+
+// recheckCaller checks the caller of an authenticated request again: its
+// session or token still exists, its account is active and the route still
+// admits it. The body of a request can arrive long after its headers were
+// authenticated, so a handler calls this (through authedBody) after
+// decoding the body and before acting on it.
+func recheckCaller(ctx context.Context) error {
+	st, _ := ctx.Value(ctxKey{}).(*authState)
+	if st == nil {
+		return apperr.Unauthorized("not signed in")
+	}
+	return st.recheck(ctx)
+}
+
+// authedBody decodes the JSON body of an authenticated route, then checks
+// the caller again (recheckCaller).
+func authedBody[B any](c fuego.ContextWithBody[B]) (B, error) {
+	body, err := c.Body()
+	if err != nil {
+		return body, err
+	}
+	return body, recheckCaller(c.Context())
 }
 
 // actorFrom adapts the principal for the sharing service.
@@ -97,7 +141,7 @@ func (a *API) requireAuth(level access) func(http.Handler) http.Handler {
 				writeError(w, r, err)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
+			next.ServeHTTP(w, r.WithContext(a.withCaller(r.Context(), p, level)))
 		})
 	}
 }
@@ -147,19 +191,31 @@ const (
 	maxJSONBody = 1 << 20
 )
 
+// jsonReadTimeout is how long a JSON body may take to arrive once the
+// request has been admitted (authenticated, where the route requires it). The server has no read timeout, for slow
+// uploads (upload chunks are raw bodies, not JSON, and are not bound by
+// this); without one here a client could hold a JSON request open
+// indefinitely. 1 MiB in 30 seconds is about 35 KB/s.
+const jsonReadTimeout = 30 * time.Second
+
 // authBody admits the JSON body of an unauthenticated sign-in or onboarding
 // route, up to maxAuthBody.
-func (a *API) authBody(next http.Handler) http.Handler { return jsonBody(next, maxAuthBody) }
+func (a *API) authBody(next http.Handler) http.Handler {
+	return jsonBody(next, maxAuthBody, jsonReadTimeout)
+}
 
 // jsonIn admits the JSON body of any other route, up to maxJSONBody.
-func (a *API) jsonIn(next http.Handler) http.Handler { return jsonBody(next, maxJSONBody) }
+func (a *API) jsonIn(next http.Handler) http.Handler {
+	return jsonBody(next, maxJSONBody, jsonReadTimeout)
+}
 
 // jsonBody runs before anything decodes the body. A body that is not
 // application/json gets 415; Fuego would otherwise pick a decoder from the
 // Content-Type and panic on text/plain. A declared length over n gets 413,
 // and a body without one is cut off at n (413 from toProblem). A request
 // with neither a body nor a Content-Type passes: Fuego decodes it as empty.
-func jsonBody(next http.Handler, n int64) http.Handler {
+// The body must arrive within timeout.
+func jsonBody(next http.Handler, n int64, timeout time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ct := r.Header.Get("Content-Type"); ct != "" || r.ContentLength != 0 {
 			if mt, _, err := mime.ParseMediaType(ct); err != nil || mt != "application/json" {
@@ -172,8 +228,40 @@ func jsonBody(next http.Handler, n int64) http.Handler {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, n)
+		// net/http lifts the deadline itself once the body has been read
+		// to its end, when it starts watching the connection for a client
+		// that goes away, so a handler working longer is not cancelled.
+		if r.ContentLength != 0 {
+			http.NewResponseController(w).SetReadDeadline(time.Now().Add(timeout))
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// sameSiteOrNavigation refuses a GET that another site's page made its
+// visitor's browser send without navigating to it (an image, a script, a
+// fetch): such a request could only spend the visitor's rate limits. The
+// dashboard's own requests are same-origin, and a link followed from
+// anywhere is a navigation, so both pass. Browsers that send no fetch
+// metadata pass too.
+func sameSiteOrNavigation(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if crossSiteSubresource(r) {
+			writeError(w, r, apperr.Forbidden("cross-site request rejected"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// crossSiteSubresource reports a request another site made the browser send
+// without a navigation, according to its fetch metadata.
+func crossSiteSubresource(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "", "same-origin", "none":
+		return false
+	}
+	return r.Header.Get("Sec-Fetch-Mode") != "navigate"
 }
 
 // securityHeaders applies dashboard-origin headers.

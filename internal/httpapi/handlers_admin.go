@@ -33,7 +33,7 @@ func (h adminAPI) listUsers(c fuego.ContextNoBody) (api.UserList, error) {
 }
 
 func (h adminAPI) updateUser(c fuego.ContextWithBody[api.AdminUpdateUserRequest]) (api.User, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.User{}, err
 	}
@@ -45,7 +45,7 @@ func (h adminAPI) updateUser(c fuego.ContextWithBody[api.AdminUpdateUserRequest]
 }
 
 func (h adminAPI) resetLink(c fuego.ContextWithBody[api.AdminResetRequest]) (api.ResetLink, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.ResetLink{}, err
 	}
@@ -65,7 +65,7 @@ func (h adminAPI) listInvites(c fuego.ContextNoBody) (api.InviteList, error) {
 }
 
 func (h adminAPI) createInvite(c fuego.ContextWithBody[api.CreateInviteRequest]) (api.Invite, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.Invite{}, err
 	}
@@ -101,7 +101,7 @@ func (h adminAPI) listArtifacts(c fuego.ContextNoBody) (api.ArtifactList, error)
 }
 
 func (h adminAPI) updateArtifact(c fuego.ContextWithBody[api.AdminArtifactUpdate]) (api.Artifact, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.Artifact{}, err
 	}
