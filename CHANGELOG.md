@@ -71,6 +71,8 @@ pull requests.
 
 ### Fixed
 
+- Build with Go 1.26.12 and golang.org/x/net v0.64.0 to fix
+  GO-2026-7052, GO-2026-7051, GO-2026-7049 and GO-2026-7037.
 - go-jose denial of service (CVE-2026-116587); dependency bump. (#2)
 - Deterministic test suite: bounded waits, no timing or chance in tests. (#22)
 - Hardening follow-ups for watch, the rate limiter, and install.sh staging. (#23)

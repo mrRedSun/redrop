@@ -14,7 +14,7 @@ COPY internal/content/ui/dist/.gitkeep /src/internal/content/ui/dist/.gitkeep
 RUN npm run build
 
 # --- Go module cache shared by the CLI and server stages ---
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:7092ef53ed1c692a612acc4547cd4f7779deff8936f5e12bd0da12e61fc06b95 AS gobase
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS gobase
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
