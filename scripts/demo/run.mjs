@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createRuntime } from './lifecycle.mjs'
-import { buildDemo, bootDemo } from './server.mjs'
+import { assertDemoPortFree, buildDemo, bootDemo } from './server.mjs'
 import { seedDemo } from './seed.mjs'
 import { runScreenshots } from './screenshots.mjs'
 
@@ -10,6 +10,7 @@ assert(['serve', 'screenshots', 'check'].includes(mode), 'invalid demo mode')
 const runtime = await createRuntime(process.cwd())
 
 try {
+  await assertDemoPortFree()
   await buildDemo(runtime)
   const server = await bootDemo(runtime)
   const demo = await seedDemo(runtime, server)
