@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAtomSet, useAtomValue } from '@effect/atom-react'
+import { useBlocker, type BlockerFunction } from 'react-router'
 import { Exit, Option } from 'effect'
 import { AsyncResult, Atom } from 'effect/reactivity'
 import * as auth from '@/features/auth/atoms'
@@ -66,7 +67,9 @@ export function useSelection() {
  * Runs a publish mutation (upload/atoms.ts) with progress and cancel.
  * Failures toast centrally; `start` resolves to the artifact, or undefined
  * when the publication failed or was cancelled. Leaving the page while it
- * runs asks first, since that cancels it.
+ * runs asks first, since that cancels it: closing the tab or reloading gets
+ * the browser's prompt, and navigating to another dashboard page is held by
+ * a router blocker until `leave` is answered (render LeaveUploadDialog).
  */
 export function usePublish<V>(
   mutation: Atom.AtomResultFn<PublishInput<V>, Artifact, unknown>,
@@ -77,6 +80,15 @@ export function usePublish<V>(
   const progress = useAtomValue(progressAtom)
   const setProgress = useAtomSet(progressAtom)
   const [running, setRunning] = useState(false)
+  // The blocker reads a ref, not `running`: a caller that navigates once
+  // start() resolves (to the new artifact) does so before React re-renders.
+  const active = useRef(false)
+  const blockLeaving = useCallback<BlockerFunction>(
+    // Only another page: the artifacts list keeps its search in the query.
+    ({ currentLocation, nextLocation }) => active.current && currentLocation.pathname !== nextLocation.pathname,
+    [],
+  )
+  const blocker = useBlocker(blockLeaving)
 
   useEffect(() => {
     if (!running) return
@@ -85,9 +97,15 @@ export function usePublish<V>(
     return () => window.removeEventListener('beforeunload', warn)
   }, [running])
 
+  // The upload ended while the question was open: nothing is left to cancel.
+  useEffect(() => {
+    if (!running && blocker.state === 'blocked') blocker.reset()
+  }, [running, blocker])
+
   const start = async (plan: Plan, values: V): Promise<Artifact | undefined> => {
     setProgress(undefined)
     setRunning(true)
+    active.current = true
     try {
       const exit = await run({ plan, values })
       return Exit.isSuccess(exit) ? exit.value : undefined
@@ -96,8 +114,20 @@ export function usePublish<V>(
       control(Atom.Reset)
       setProgress(undefined)
       setRunning(false)
+      active.current = false
     }
   }
   const cancel = () => control(Atom.Interrupt)
-  return { running, progress, start, cancel }
+  /** Set while a navigation to another page waits for an answer. */
+  const leave =
+    blocker.state === 'blocked'
+      ? {
+          stay: () => blocker.reset(),
+          go: () => {
+            cancel()
+            blocker.proceed()
+          },
+        }
+      : undefined
+  return { running, progress, start, cancel, leave }
 }

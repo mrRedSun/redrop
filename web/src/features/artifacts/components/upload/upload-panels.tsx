@@ -7,6 +7,7 @@ import type { Artifact } from '../../schemas'
 import * as uploads from '../../upload/atoms'
 import { useSelection, usePublish } from '../../upload/hooks'
 import { DropZone } from './drop-zone'
+import { LeaveUploadDialog } from './leave-upload-dialog'
 import { NewArtifactForm, NewVersionForm } from './publish-forms'
 import { SelectionSummary } from './selection-summary'
 import { UploadProgressView } from './upload-progress'
@@ -22,6 +23,7 @@ export function NewArtifactUpload() {
   return (
     <>
       <DropOverlay visible={dragging} title="Drop to publish" hint={hint} />
+      <LeaveUploadDialog leave={publish.leave} progress={publish.progress} />
       {selection.state === 'ready' ? (
         <Card className="mb-6">
           <CardHeader><CardTitle className="text-base">New artifact</CardTitle></CardHeader>
@@ -70,6 +72,7 @@ export function NewVersionUpload({ artifact }: { artifact: Artifact }) {
       <CardHeader><CardTitle className="text-base">New version</CardTitle></CardHeader>
       <CardContent className="space-y-6">
         <DropOverlay visible={dragging} title="Drop to publish a new version" hint="The link stays the same." />
+        <LeaveUploadDialog leave={publish.leave} progress={publish.progress} />
         {selection.state === 'ready' ? (
           <>
             <SelectionSummary plan={selection.plan} />

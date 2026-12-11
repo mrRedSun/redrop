@@ -1867,7 +1867,10 @@ five failures in a row, or any other 4xx, end it. Each chunk request has a
 chunk while sending (fetch reports no progress within a request), and as a
 "publishing" step while the server unpacks. Cancelling interrupts the
 upload and aborts the request in flight; it is not offered once publishing
-has started. A cancelled or failed upload's session stays on the server
+has started. Leaving the page while an upload runs asks first: closing or
+reloading the tab gets the browser's prompt, and going to another dashboard
+page opens a confirmation (a router blocker), since leaving cancels the
+upload. A change within the page, such as the list's search, does not ask. A cancelled or failed upload's session stays on the server
 until its idle hour expires, counting against the account's open uploads
 and reservation, as an abandoned CLI upload does.
 
