@@ -178,9 +178,7 @@ func jsonBody(next http.Handler, n int64) http.Handler {
 
 // securityHeaders applies dashboard-origin headers.
 func (a *API) securityHeaders(next http.Handler) http.Handler {
-	// 'wasm-unsafe-eval' lets the dashboard compile WebAssembly (the web
-	// upload's SHA-256); it does not allow eval or inline scripts.
-	csp := "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src " + a.cfg.ContentFrameSource() +
+	csp := "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src " + a.cfg.ContentFrameSource() +
 		"; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()

@@ -198,21 +198,22 @@ func TestSetRetryAfter(t *testing.T) {
 	}
 }
 
-func TestDashboardCSPAllowsOnlyWasmCompilation(t *testing.T) {
+func TestDashboardCSPAllowsNoEval(t *testing.T) {
 	public, _ := url.Parse("https://redrop.example.com")
 	content, _ := url.Parse("https://usercontent.example")
 	a := &API{cfg: &config.Config{PublicURL: public, ContentURL: content}}
 	w := httptest.NewRecorder()
 	a.securityHeaders(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(w, httptest.NewRequest("GET", "/artifacts", nil))
 	csp := w.Header().Get("Content-Security-Policy")
-	var script string
-	for _, d := range strings.Split(csp, ";") {
-		if d = strings.TrimSpace(d); strings.HasPrefix(d, "script-src ") {
-			script = d
-		}
+	if !strings.Contains(csp, "default-src 'self'") {
+		t.Fatalf("no default-src 'self' in %q", csp)
 	}
-	// The web upload hashes with WebAssembly; nothing else may widen scripts.
-	if script != "script-src 'self' 'wasm-unsafe-eval'" {
-		t.Fatalf("script-src = %q in %q", script, csp)
+	// Scripts fall back to default-src 'self'. The dashboard compiles no
+	// code at run time (its SHA-256 is plain JavaScript), so neither eval
+	// nor WebAssembly compilation may be allowed.
+	for _, s := range []string{"'unsafe-eval'", "'wasm-unsafe-eval'"} {
+		if strings.Contains(csp, s) {
+			t.Fatalf("CSP contains %q: %q", s, csp)
+		}
 	}
 }
