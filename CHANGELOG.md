@@ -7,7 +7,9 @@ under Unreleased; `scripts/release-prep.sh` dates that section when a
 release is cut (see [docs/RELEASING.md](docs/RELEASING.md)). The GitHub
 release notes, generated from pull-request titles, are the uncurated list.
 
-## Unreleased
+## [Unreleased]
+
+## [0.1.0] - 2026-12-11
 
 ### Added
 
@@ -106,3 +108,6 @@ release notes, generated from pull-request titles, are the uncurated list.
 - Supply chain: SHA-pinned GitHub Actions, Dependabot, govulncheck in CI, a
   weekly rescan of the published image, and private vulnerability reporting
   in SECURITY.md. (#28)
+
+[Unreleased]: https://github.com/mrRedSun/redrop/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mrRedSun/redrop/releases/tag/v0.1.0
