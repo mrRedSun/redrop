@@ -1,7 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority"
-// Local change: cn comes from @/lib/utils (clsx + tailwind-merge); the
-// registry's "cn" package is not a dependency of this project.
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 function Empty({ className, ...props }: React.ComponentProps<"div">) {
   return (

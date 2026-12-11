@@ -1,7 +1,5 @@
 import * as React from "react"
-// Local change: cn comes from @/lib/utils (clsx + tailwind-merge); the
-// registry's "cn" package is not a dependency of this project.
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 import { ChevronRight, MoreHorizontal } from "lucide-react"
 import { Slot } from "radix-ui"
 
