@@ -8,6 +8,7 @@ import test from 'node:test'
 import { DemoApi } from './api.mjs'
 import { createRuntime } from './lifecycle.mjs'
 import { makeMedia } from './media.mjs'
+import { isRedropHealth } from './server.mjs'
 import { createVisitor } from './visits.mjs'
 import { transcriptPage } from '../../web/demo/transcript.mjs'
 
@@ -195,4 +196,21 @@ test('transcript markup escapes actual output without interpreting HTML', () => 
     ),
   )
   assert(!markup.includes('<demo>'))
+})
+
+test('health probe accepts only the redrop /healthz response', async () => {
+  const cases = [
+    [200, 'text/plain', 'ok\n', true],
+    [200, 'text/plain; charset=utf-8', 'ok\n', true],
+    [200, 'text/plain', 'existing service', false],
+    [200, 'application/json', 'ok\n', false],
+    [200, null, 'ok\n', false],
+    [500, 'text/plain', 'ok\n', false],
+  ]
+  for (const [status, type, body, expected] of cases) {
+    const headers = type ? { 'content-type': type } : {}
+    const bytes = new TextEncoder().encode(body)
+    const response = new Response(bytes, { status, headers })
+    assert.equal(await isRedropHealth(response), expected, `${status} ${type}`)
+  }
 })
