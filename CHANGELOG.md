@@ -97,7 +97,7 @@ pull requests.
   next release. Before any release they still report `0.0.0-main+<commit>`.
   Both forms are main builds that `redrop version` and `redrop self-update`
   never compare with releases. Release images are tagged `vX.Y.Z` (the tag
-  as pushed) and never `latest`. (#PR)
+  as pushed) and never `latest`. (#62)
 - The CLI checks an `ID|URL` argument's shape before any request: anything
   that isn't an artifact ID, a slug or a link exits 2 (usage) without
   echoing it. A mistyped ID used to reach the server and exit 4 (not
