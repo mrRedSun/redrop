@@ -473,9 +473,7 @@ test('artifact page has a new-version drop zone, off for encrypted links', async
   await expect(zone).toBeVisible()
   await expect(zone.getByText('The link stays the same')).toBeVisible()
   await expect(zone.getByRole('button', { name: 'Choose files' })).toBeEnabled()
-  await shot(page, 'upload-version', {
-    region: page.locator('[data-slot="card"]', { hasText: 'New version' }),
-  })
+  await shot(page, 'upload-version', { region: zone })
   await page.goto(`${demo.app}/artifacts/${artifacts.e2e.id}`)
   const locked = page.getByRole('group', {
     name: 'New versions of encrypted artifacts come from the CLI',
