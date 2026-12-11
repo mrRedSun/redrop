@@ -1,0 +1,18 @@
+# Categories for the release notes GitHub generates on a vX.Y.Z tag. A pull
+# request lands in the first category whose label it carries. The "Pull
+# request checks" workflow labels pull requests from their title (feat ->
+# enhancement, fix -> bug, docs -> documentation, (deps) scope ->
+# dependencies); Dependabot adds "dependencies" itself. CHANGELOG.md stays
+# the curated record.
+changelog:
+  categories:
+    - title: Features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Docs
+      labels: [documentation]
+    - title: Other
+      labels: ['*']

@@ -304,9 +304,18 @@ from an existing decision.
 
 Use a focused branch named `feat/...`, `fix/...`, `docs/...`, `chore/...` or
 `release/...`. Never push to the default branch. Use Conventional Commit-style
-PR titles, such as `docs: explain local screenshot regeneration`. Keep commits
-terse and reviewable, with the repository's configured human Git identity.
-Do not add tool attribution or generated-by trailers.
+PR titles, such as `docs: explain local screenshot regeneration`; CI rejects
+other titles. Keep commits terse and reviewable, with the repository's
+configured human Git identity. Do not add tool attribution or generated-by
+trailers.
+
+Add one line per user-visible change under `## Unreleased` in
+[CHANGELOG.md](CHANGELOG.md), in the Added, Changed, Fixed or Security group,
+ending with the PR number in parentheses. CI fails a pull request that
+changes code or docs without one. A PR where nothing user-visible changes
+(tests, refactoring, CI) takes the `skip-changelog` label instead. CI also
+labels the PR from its title type, which groups the generated release notes;
+see [RELEASING.md](docs/RELEASING.md#pull-requests-and-the-changelog).
 
 Before pushing, inspect the full diff and run relevant local checks. In the PR,
 state the behavior changed, exact test commands/results and anything not

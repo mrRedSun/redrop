@@ -1184,10 +1184,9 @@ any URL the visitor opened; the viewer can't remove that.
     moved can hold the key only if the visitor typed it there. A
     cross-engine browser test (`TestE2EBrowser`) checks address rewrites,
     fragment changes and Navigation API navigations by the artifact in
-    Chromium and WebKit: each is cancelled, unseen by a later capturing
-    listener, and ends the artifact. The pinned Playwright Firefox lacks
-    the Navigation API, so there the viewer opens nothing (below); Safari
-    itself was not tested.
+    Chromium, Firefox and WebKit: each is cancelled, unseen by a later
+    capturing listener, and ends the artifact. A browser without the
+    Navigation API opens nothing (below); Safari itself was not tested.
   * The viewer's own address updates go through the guard, which knows
     each by the exact URL it goes to, not by a flag, and hides it from
     later listeners too. So a write the artifact makes while one is
@@ -3482,7 +3481,8 @@ stream.
 ## Releases and versions
 
 Versions are stamped at build time with `-ldflags` into both binaries: the
-version (`vX.Y.Z` for a tag, `0.0.0-main+<sha>` for a `main` build, `dev`
+version (`vX.Y.Z` for a tag; `0.0.0-main+<sha>` for a `main` build before
+the first tag and `X.Y.(Z+1)-main.<N>+<sha>` once `vX.Y.Z` exists; `dev`
 for a local `go build`), the abbreviated commit, and the commit time. The
 server reports them at `GET /api/v1/version`, which is public like
 `/api/v1/auth/config` and also carries `min_cli_version`, the oldest release

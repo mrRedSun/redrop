@@ -64,7 +64,7 @@ type AuthConfig struct {
 
 // ServerVersion is the build report served by GET /api/v1/version.
 type ServerVersion struct {
-	Version       string `json:"version" description:"Server version, e.g. v1.2.3 or 0.0.0-main+abc1234"`
+	Version       string `json:"version" description:"Server version, e.g. v1.2.3 or 0.1.1-main.4+abc123456789"`
 	Commit        string `json:"commit,omitempty" description:"Abbreviated git revision the server was built from"`
 	Date          string `json:"date,omitempty" description:"RFC 3339 build time"`
 	MinCLIVersion string `json:"min_cli_version" description:"Oldest CLI version this server still supports"`
