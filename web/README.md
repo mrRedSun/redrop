@@ -31,7 +31,7 @@ npm run test:browser   # Playwright gates; see docs/ARCHITECTURE.md
 
 | Source | Generator | Outputs |
 | --- | --- | --- |
-| `design/tokens.json` | `npm run gen:tokens` | `shared/tokens.css`, `shared/email-tokens.ts`, `share/security-core/page-tokens.gen.ts` |
+| `design/tokens.json` | `npm run gen:tokens` | `shared/tokens.css`, `shared/email-tokens.ts`, `share/security-core/page-tokens.gen.ts`, `src/theme.gen.css` |
 | `design/preview-policy.json` | `npm run gen:policy` | `share/preview/policy.gen.ts`, `../internal/sharing/preview_policy_gen.go` |
 | `design/share-contract.json`, `design/icons.json` | `npm run gen:contract` | `share/contract.gen.ts`, `shared/ui/icons.gen.ts`, `../internal/webcontract/*_gen.go` |
 | `design/file-types.json` | `npm run gen:file-types` | `shared/file-types.gen.ts`, `../internal/webcontract/file_types_gen.go` |

@@ -1,6 +1,8 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+// Local change: rd-focus adds redrop's solid focus outline (shared --rd-ring,
+// 3:1 contrast) to shadcn's focus ring.
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <input

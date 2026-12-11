@@ -212,7 +212,7 @@ Public routes are `/login`, `/setup/:token`, `/invite/:token`, `/reset/:token`, 
 
 Every page is a lazy route. The eager shells have Suspense fallbacks, and the root provides an initial hydration fallback and an error boundary. Since matched loaders run concurrently, artifact prefetch loaders await the session guard themselves before requesting private data. The HTTP service remains the authorization boundary even if a UI guard fails.
 
-Shared components have no feature imports. Tables retain textual labels; status is never color-only. Stats use labeled numbers and single-measure progress indicators rather than charts with categorical color. Tailwind/shadcn variables map to generated semantic tokens from `web/design/tokens.json`. The existing theme provider still selects `.light`/`.dark`. Dashboard login and Go share-page theme screenshots now run in CI; this does not replace authenticated dashboard, OIDC or cross-engine interaction testing.
+Shared components have no feature imports. Tables retain textual labels; status is never color-only. Stats use labeled numbers and single-measure progress indicators rather than charts with categorical color. The shadcn/ui variables come from the `dashboard` section of `web/design/tokens.json` (`src/theme.gen.css`), with Geist from `@fontsource-variable`. The theme provider selects `.light`/`.dark`. Dashboard login and Go share-page theme screenshots now run in CI; this does not replace authenticated dashboard, OIDC or cross-engine interaction testing.
 
 ### Presentation generation
 
@@ -223,8 +223,12 @@ for text and 3:1 for focus rings. `npm run gen:tokens` writes:
 
 - `web/shared/tokens.css`, browser variables with system and explicit themes.
 - `web/shared/email-tokens.ts`, typed literal colors and pixel dimensions.
-Do not edit those generated files. The dashboard imports the variables and
-recipes; Vite minifies its production CSS. Share pages get their CSS from
+- `web/src/theme.gen.css`, the dashboard's shadcn/ui theme: OKLCH colors
+  and `--radius` under shadcn's names, with the same system and explicit
+  dark selection. Its contrast floors are checked on the sRGB conversion.
+Do not edit those generated files. The dashboard imports its theme, plus
+the shared variables and recipes for its focus outline; Vite minifies its
+production CSS. Share pages get their CSS from
 the share build: `web/share/styles/pages/{card,file,viewer}.css` import the
 generated variables, the recipes and the share-only layout parts
 (`card.css`, `frame.css`, `panel.css`, `media.css`) in order, and each
@@ -240,7 +244,8 @@ also rejects invalid tokens, copied palettes, insufficient contrast and
 undefined `var(--rd-*)` references in shared/share CSS, dashboard sources,
 Go templates and email components. Token names come from the data, not a
 second inventory in the generator; contrast pairings remain code policy.
-The `--rd-*` namespace is reserved for generated design tokens. Player height
+The `--rd-*` namespace is reserved for generated design tokens; the
+dashboard's generated shadcn variables keep shadcn's unprefixed names. Player height
 and playback progress use `--viewer-*` properties for their runtime values.
 Go mail tests pin
 complete escaped message snapshots under `internal/mail/testdata`; update
