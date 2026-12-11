@@ -3,6 +3,7 @@ package httpapi
 import (
 	"go/parser"
 	"go/token"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -194,5 +195,24 @@ func TestSetRetryAfter(t *testing.T) {
 		if got := w.Header().Get("Retry-After"); got != c.want {
 			t.Errorf("%v: Retry-After %q, want %q", c.err, got, c.want)
 		}
+	}
+}
+
+func TestDashboardCSPAllowsOnlyWasmCompilation(t *testing.T) {
+	public, _ := url.Parse("https://redrop.example.com")
+	content, _ := url.Parse("https://usercontent.example")
+	a := &API{cfg: &config.Config{PublicURL: public, ContentURL: content}}
+	w := httptest.NewRecorder()
+	a.securityHeaders(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(w, httptest.NewRequest("GET", "/artifacts", nil))
+	csp := w.Header().Get("Content-Security-Policy")
+	var script string
+	for _, d := range strings.Split(csp, ";") {
+		if d = strings.TrimSpace(d); strings.HasPrefix(d, "script-src ") {
+			script = d
+		}
+	}
+	// The web upload hashes with WebAssembly; nothing else may widen scripts.
+	if script != "script-src 'self' 'wasm-unsafe-eval'" {
+		t.Fatalf("script-src = %q in %q", script, csp)
 	}
 }
