@@ -3,6 +3,7 @@ package httpapi
 import (
 	"go/parser"
 	"go/token"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -193,6 +194,26 @@ func TestSetRetryAfter(t *testing.T) {
 		setRetryAfter(w, c.err)
 		if got := w.Header().Get("Retry-After"); got != c.want {
 			t.Errorf("%v: Retry-After %q, want %q", c.err, got, c.want)
+		}
+	}
+}
+
+func TestDashboardCSPAllowsNoEval(t *testing.T) {
+	public, _ := url.Parse("https://redrop.example.com")
+	content, _ := url.Parse("https://usercontent.example")
+	a := &API{cfg: &config.Config{PublicURL: public, ContentURL: content}}
+	w := httptest.NewRecorder()
+	a.securityHeaders(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(w, httptest.NewRequest("GET", "/artifacts", nil))
+	csp := w.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "default-src 'self'") {
+		t.Fatalf("no default-src 'self' in %q", csp)
+	}
+	// Scripts fall back to default-src 'self'. The dashboard compiles no
+	// code at run time (its SHA-256 is plain JavaScript), so neither eval
+	// nor WebAssembly compilation may be allowed.
+	for _, s := range []string{"'unsafe-eval'", "'wasm-unsafe-eval'"} {
+		if strings.Contains(csp, s) {
+			t.Fatalf("CSP contains %q: %q", s, csp)
 		}
 	}
 }

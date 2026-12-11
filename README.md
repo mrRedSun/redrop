@@ -9,7 +9,7 @@ someone else should take one command, not a deployment project. redrop gives it
 a link, keeps revisions on that link, and lets the recipient send feedback.
 
 Run one Go server with its dashboard embedded. Publish with the CLI from Linux,
-macOS, or Windows. Recipients need a browser, not an account. Publishing is
+macOS, or Windows, or drop a file or folder on the dashboard. Recipients need a browser, not an account. Publishing is
 invite-only, with built-in accounts, optional TOTP, and OIDC single sign-on.
 
 **Status:** pre-release. No version tag has been cut yet. CI publishes builds

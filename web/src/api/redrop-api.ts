@@ -1,5 +1,5 @@
-import { Context, Effect, Layer, Option, Schema, flow } from 'effect'
-import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
+import { Context, Duration, Effect, Layer, Option, Schema, flow } from 'effect'
+import { HttpBody, HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { Reactivity } from 'effect/reactivity'
 import { type ApiError, fromProblem, offline } from './errors'
 import { Ok } from './codecs'
@@ -24,22 +24,32 @@ declare module 'effect/reactivity/Reactivity' {
 /** Path segments under /api/v1. Each dynamic segment is URL-encoded by RedropApi, never by callers. */
 export type ApiPath = readonly [string, ...ReadonlyArray<string | number>]
 
-/** A JSON body paired with the schema that encodes it. Built with `json()`. */
-export interface JsonBody {
+/** A request body: JSON paired with its encoding schema (`json()`), or raw bytes (`bytes()`). */
+export interface RequestBody {
   readonly encode: (req: HttpClientRequest.HttpClientRequest) => Effect.Effect<HttpClientRequest.HttpClientRequest>
 }
 
-export const json = <S extends Schema.Codec<any, any>>(schema: S, value: S['Type']): JsonBody => ({
+export const json = <S extends Schema.Codec<any, any>>(schema: S, value: S['Type']): RequestBody => ({
   // Encoding a value that already satisfied its own Type is a bug, not a user error.
   encode: (req) => HttpClientRequest.schemaBodyJson(schema)(req, value).pipe(Effect.orDie),
 })
 
+/** Raw bytes as `application/octet-stream`. A Blob (a File or a slice of one) is streamed by the browser, not read into memory first. */
+export const bytes = (blob: Blob): RequestBody => ({
+  encode: (req) =>
+    Effect.succeed(HttpClientRequest.setBody(req, HttpBody.raw(blob, { contentType: 'application/octet-stream', contentLength: blob.size }))),
+})
+
+const defaultTimeout = Duration.seconds(30)
+
 export interface Call {
-  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   readonly path: ApiPath
   /** Undefined and empty values are dropped. */
   readonly query?: Readonly<Record<string, string | undefined>>
-  readonly body?: JsonBody
+  readonly body?: RequestBody
+  /** Bound on waiting for the response (default 30 s). Only calls that send a large body, such as upload chunks, raise it. */
+  readonly timeout?: Duration.Input
   /**
    * Endpoints where 401 is an answer about the submitted credentials, not a
    * lost session (login, setup, invite, reset). They skip the session re-check.
@@ -67,7 +77,6 @@ export class RedropApi extends Context.Service<RedropApi, RedropApiShape>()('red
         HttpClientRequest.setHeader('X-Redrop-Request', '1'), // server CSRF check for cookie auth
         HttpClientRequest.acceptJson,
       )),
-      HttpClient.timeout('30 seconds'),
     )
 
     const send = (spec: Call): Effect.Effect<HttpClientResponse.HttpClientResponse, ApiError> =>
@@ -76,7 +85,10 @@ export class RedropApi extends Context.Service<RedropApi, RedropApiShape>()('red
         const urlParams = Object.entries(spec.query ?? {}).filter((e): e is [string, string] => !!e[1])
         let req = HttpClientRequest.make(spec.method)(url, { urlParams })
         if (spec.body) req = yield* spec.body.encode(req)
-        const res = yield* client.execute(req).pipe(Effect.mapError(() => offline('Cannot reach the server')))
+        const res = yield* client.execute(req).pipe(
+          Effect.timeout(spec.timeout ?? defaultTimeout),
+          Effect.mapError(() => offline('Cannot reach the server')),
+        )
         if (res.status < 400) return res
         const problem = yield* HttpClientResponse.schemaBodyJson(ProblemBody)(res).pipe(
           Effect.orElseSucceed(() => ({ title: undefined, detail: undefined })), // proxy error page, empty body

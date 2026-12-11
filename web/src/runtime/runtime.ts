@@ -39,6 +39,9 @@ export const prefetch = (atom: Atom.Atom<unknown>): void => void registry.get(at
 export const query = <A, E>(keys: Reactivity.KeysInput, effect: Effect.Effect<A, E, FeatureServices>) =>
   appRuntime.atom(effect).pipe(Atom.withReactivity(keys))
 
+/** A typed failure whose message is safe to show: an ApiError, or a feature's own (an upload's unreadable file). */
+export type DisplayableError = ApiError | { readonly _tag: string; readonly message: string }
+
 export interface MutationOptions<Arg, A> {
   /** Feature keys whose queries refresh after success. */
   readonly invalidates: Reactivity.KeysInput
@@ -54,15 +57,16 @@ export interface MutationOptions<Arg, A> {
 
 /**
  * A server write. Components get it as an atom (`useAtomSet(atom, { mode: 'promiseExit' })`)
- * and pass form values or ids, never request bodies.
+ * and pass form values or ids, never request bodies. `run` may write other
+ * atoms through `get` (an upload's progress, for one).
  */
-export const mutation = <Arg, A, E extends ApiError>(
-  run: (arg: Arg) => Effect.Effect<A, E, FeatureServices>,
+export const mutation = <Arg, A, E extends DisplayableError>(
+  run: (arg: Arg, get: Atom.FnContext) => Effect.Effect<A, E, FeatureServices>,
   options: MutationOptions<Arg, A>,
 ) =>
   appRuntime.fn<Arg>()(
-    (arg) =>
-      run(arg).pipe(
+    (arg, get) =>
+      run(arg, get).pipe(
         Effect.tap((value) => {
           const message = typeof options.success === 'function' ? options.success(value, arg) : options.success
           return message ? Notifier.use((n) => n.success(message)) : Effect.void

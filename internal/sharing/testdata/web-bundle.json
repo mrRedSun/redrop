@@ -1,0 +1,37 @@
+[
+  {
+    "path": "index.html",
+    "size": 82,
+    "sha256": "56bb78729e27a1516d1613e0cbb4022f58aee0323e3536f0467e14af5975e42b"
+  },
+  {
+    "path": "css/site.css",
+    "size": 19,
+    "sha256": "b4d5deb2f19a59cc8683e443244245fad7c2e9a22e20b02dc2068698c69a9528"
+  },
+  {
+    "path": "empty.txt",
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "block.bin",
+    "size": 512,
+    "sha256": "d86e386278a71782a283f96aae4f4e7437471abef71136bd2811f98245488d89"
+  },
+  {
+    "path": "deep/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee/page.html",
+    "size": 17,
+    "sha256": "329893e2a3736c1c963fa64fb634f7403a6990aa2ae2aa419280f658f64fd7f6"
+  },
+  {
+    "path": "naïve/résumé.txt",
+    "size": 15,
+    "sha256": "959256bb23fd10356d119e8ec8b45efa8706e689b614254f5428be0b95e3937c"
+  },
+  {
+    "path": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.txt",
+    "size": 18,
+    "sha256": "bec10b272811a4a13a116a5dca4d1d462b54c4bde9e40ac97af915579d4cbf78"
+  }
+]

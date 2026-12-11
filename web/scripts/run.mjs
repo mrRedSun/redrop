@@ -13,7 +13,7 @@ const harnesses = {
   browse: './browse-browser.mjs',
 }
 const aliased = {
-  test: ['./share.test.ts', './unit.test.ts', './share-viewer.test.ts', './security-core.test.ts', './report-e2e.test.ts', './share-preview.test.ts', './share-browse.test.ts'],
+  test: ['./share.test.ts', './unit.test.ts', './share-viewer.test.ts', './security-core.test.ts', './report-e2e.test.ts', './share-preview.test.ts', './share-browse.test.ts', './upload.test.ts'],
   contract: ['./contract-check.ts'],
 }
 

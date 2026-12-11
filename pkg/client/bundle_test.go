@@ -1,8 +1,10 @@
 package client
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"errors"
 	"io"
 	"os"
@@ -472,5 +474,60 @@ func TestSingleFileAndZipUseBundleWriter(t *testing.T) {
 	defer p.Close()
 	if files := unpackPrepared(t, p); len(files) != 2 || files["index.html"] != "<h1>Zip</h1>" || files["style.css"] != "body{}" {
 		t.Fatalf("ZIP conversion changed: %v", files)
+	}
+}
+
+// TestWebBundleMatchesCLIPacker checks that the dashboard's tar writer
+// (web/src/features/artifacts/upload/tar.ts), whose output is the fixture
+// internal/sharing/testdata/web-bundle.tar.gz, lays out an archive exactly
+// as this packer does for the same files in the same order.
+func TestWebBundleMatchesCLIPacker(t *testing.T) {
+	f, err := os.Open("../../internal/sharing/testdata/web-bundle.tar.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web, err := io.ReadAll(gz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var packed bytes.Buffer
+	tr := tar.NewReader(bytes.NewReader(web))
+	err = writeTarGzip(&packed, func(tw *tar.Writer) error {
+		for {
+			h, err := tr.Next()
+			if err == io.EOF {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if _, err := addBundleFile(tw, h.Name, tr, h.Size); err != nil {
+				return err
+			}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz, err = gzip.NewReader(&packed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli, err := io.ReadAll(gz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(web, cli) {
+		for i := range min(len(web), len(cli)) {
+			if web[i] != cli[i] {
+				t.Fatalf("archives differ at byte %d (block %d, offset %d); lengths %d and %d", i, i/512, i%512, len(web), len(cli))
+			}
+		}
+		t.Fatalf("archive lengths %d (web) and %d (CLI)", len(web), len(cli))
 	}
 }
