@@ -1850,9 +1850,11 @@ and SHA-256, then again while it is sent, a chunk at a time; the second
 build is hashed too and must match before publishing (a file edited in
 between fails the upload, and the server checks the hash regardless).
 Resuming below what was sent rebuilds the archive and skips ahead. SHA-256
-uses `hash-wasm` (WebAssembly), so the dashboard's CSP allows
-`script-src 'self' 'wasm-unsafe-eval'`: WebAssembly compilation only, not
-`eval` or inline scripts.
+is `@noble/hashes`, an incremental hash in plain JavaScript (WebCrypto has
+no streaming digest), fed the stream's chunks as they arrive. It needs no
+WebAssembly, so the dashboard's CSP stays as it was: scripts fall back to
+`default-src 'self'`, with no `'unsafe-eval'` or `'wasm-unsafe-eval'`
+(`TestDashboardCSPAllowsNoEval`).
 
 The upload engine (`upload/engine.ts`) declares the size, and for a version
 the artifact ID, then sends chunks sequentially at the server's

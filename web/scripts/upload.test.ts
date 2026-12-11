@@ -17,7 +17,7 @@ import { Reactivity } from 'effect/reactivity'
 import { Conflict } from '@/api/errors'
 import { RedropApi } from '@/api/redrop-api'
 import { PublishForm, VersionForm, publishDefaults, quotaProblem, toCreateArtifactRequest, toPublishRequest, versionDefaults } from '@/features/artifacts/schemas'
-import { bundleStream, prepareContent } from '@/features/artifacts/upload/content'
+import { StreamChunks, bundleStream, prepareContent } from '@/features/artifacts/upload/content'
 import { finalize, publish, send, type EngineOptions } from '@/features/artifacts/upload/engine'
 import { fromEntries, fromFiles, type Entry } from '@/features/artifacts/upload/pick'
 import { progressReporter, type UploadProgress } from '@/features/artifacts/upload/progress'
@@ -357,6 +357,20 @@ await test('a bundle resumes below what was sent by rebuilding its archive, and 
   assert(tar.includes(bigText) && tar.includes('index.html') && !tar.includes('site/'), 'paths are relative to the folder')
   assert(server.log.includes('GET /api/v1/uploads/up1'))
   assert.equal(server.log.filter((l) => l === 'PUT /api/v1/uploads/up1?offset=512').length, 2, 'chunk 2 sent again')
+})
+
+await test('stream chunks: sha256() can be read mid-stream and again, and keeps covering what is read next', async () => {
+  const bytes = new TextEncoder().encode(bigText)
+  const chunks = new StreamChunks(() => new Blob([bytes]).stream())
+  assert.equal(chunks.sha256(), '')
+  await chunks.read(0, 400)
+  const first = chunks.sha256()
+  assert.equal(first, sha(bytes.subarray(0, 400)))
+  assert.equal(chunks.sha256(), first)
+  await chunks.read(400, 600)
+  assert.equal(chunks.sha256(), sha(bytes))
+  assert.equal(chunks.sha256(), sha(bytes))
+  await chunks.close()
 })
 
 await test('the upload declares the artifact it is a version of, and the e2e refusal stops it before any byte', async () => {

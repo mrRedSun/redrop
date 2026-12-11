@@ -1,4 +1,5 @@
-import { createSHA256 } from 'hash-wasm'
+import { sha256 as sha256Hash } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import type { ContentKind } from '../schemas'
 import type { Plan } from './selection'
 import { SourceChangedError, tarStream } from './tar'
@@ -32,7 +33,7 @@ const abortError = () => new DOMException('The upload was cancelled', 'AbortErro
 
 /** Hashes a stream to its end; returns the hex digest and the byte count. */
 async function digest(stream: ReadableStream<Uint8Array>, signal: AbortSignal, onBytes?: (n: number) => void) {
-  const hasher = await createSHA256()
+  const hasher = sha256Hash.create()
   const reader = stream.getReader()
   const abort = () => void reader.cancel(abortError()).catch(() => undefined)
   signal.addEventListener('abort', abort, { once: true })
@@ -41,7 +42,7 @@ async function digest(stream: ReadableStream<Uint8Array>, signal: AbortSignal, o
     for (;;) {
       const { value, done } = await reader.read()
       if (signal.aborted) throw abortError()
-      if (done) return { sha256: hasher.digest('hex'), size }
+      if (done) return { sha256: bytesToHex(hasher.digest()), size }
       hasher.update(value)
       size += value.length
       onBytes?.(size)
@@ -63,7 +64,7 @@ export const bundleStream = (files: Extract<Plan, { kind: 'bundle' }>['files'], 
  */
 export class StreamChunks {
   private reader: ReadableStreamDefaultReader<Uint8Array> | undefined
-  private hasher: Awaited<ReturnType<typeof createSHA256>> | undefined
+  private hasher: ReturnType<typeof sha256Hash.create> | undefined
   private leftover: Uint8Array = new Uint8Array(0)
   private position = 0
   private readonly open: () => ReadableStream<Uint8Array>
@@ -95,7 +96,7 @@ export class StreamChunks {
     if (!this.reader || offset !== this.position) {
       await this.close()
       this.reader = this.open().getReader()
-      this.hasher = await createSHA256()
+      this.hasher = sha256Hash.create()
       this.leftover = new Uint8Array(0)
       this.position = 0
       await this.take(offset, false)
@@ -103,8 +104,12 @@ export class StreamChunks {
     return new Blob((await this.take(n, true)) as BlobPart[])
   }
 
-  /** Hex digest of everything read so far. */
-  readonly sha256 = (): string => this.hasher?.digest('hex') ?? ''
+  /**
+   * Hex digest of everything read so far. Digests a clone, because
+   * digesting finalizes a hasher: reading can continue and this can be
+   * called again.
+   */
+  readonly sha256 = (): string => (this.hasher ? bytesToHex(this.hasher.clone().digest()) : '')
 
   readonly close = async (): Promise<void> => {
     const reader = this.reader
