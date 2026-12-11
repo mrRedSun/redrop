@@ -342,7 +342,14 @@ func TestSelfUpdateCheckOutput(t *testing.T) {
 // self-update refuses and names the flag; --check reports without offering
 // an update; with --version it installs.
 func TestSelfUpdateMainBuild(t *testing.T) {
-	const mainVersion = "0.0.0-main+abc123456789"
+	// Before the first tag, and after it: 0.1.1-main.4 sorts above v0.1.0
+	// in semver, yet it is still not compared with the release list.
+	for _, mainVersion := range []string{"0.0.0-main+abc123456789", "0.1.1-main.4+abc123456789"} {
+		t.Run(mainVersion, func(t *testing.T) { testSelfUpdateMainBuild(t, mainVersion) })
+	}
+}
+
+func testSelfUpdateMainBuild(t *testing.T, mainVersion string) {
 	t.Run("refuses without --version", func(t *testing.T) {
 		f := &fakeReleaseServer{tag: "v0.5.0", binary: []byte("release")}
 		o := updateOpts(t, newFakeRelease(t, f))

@@ -14,7 +14,7 @@ import (
 )
 
 // semverRE matches a plain release version, `vX.Y.Z` or `X.Y.Z`, and nothing
-// else. Suffixed versions (0.0.0-main+sha, v1.2.0-rc1) and stamps without a
+// else. Suffixed versions (main builds, v1.2.0-rc1) and stamps without a
 // numeric triple (dev, preview builds) are not comparable: main builds track
 // their server rather than the release list, and prereleases do not order
 // like the plain comparison here.
@@ -22,7 +22,8 @@ var semverRE = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)$`)
 
 // parseSemver returns the numeric triple of a release version, or false when
 // it is not a plain release: dev and preview stamps, main builds
-// (0.0.0-main+sha) and prereleases (v1.2.0-rc1) never compare.
+// (0.0.0-main+sha, 0.1.1-main.4+sha) and prereleases (v1.2.0-rc1) never
+// compare.
 func parseSemver(v string) ([3]int, bool) {
 	m := semverRE.FindStringSubmatch(strings.TrimSpace(v))
 	if m == nil {
@@ -39,10 +40,16 @@ func parseSemver(v string) ([3]int, bool) {
 	return out, true
 }
 
-// isMainBuild reports whether v is a main-branch build stamp
-// (0.0.0-main+sha), the form the server's own /install.sh serves.
+// mainBuildRE matches a main-branch build stamp (see docs/RELEASING.md):
+// 0.0.0-main+<sha> before the first release tag, and
+// X.Y.(Z+1)-main.<commits since vX.Y.Z>+<sha> after it.
+var mainBuildRE = regexp.MustCompile(`^\d+\.\d+\.\d+-main(\.\d+)?\+[0-9A-Za-z.-]+$`)
+
+// isMainBuild reports whether v is a main-branch build stamp, the form the
+// server's own /install.sh serves. Main builds track their server, so they
+// are never offered or compared as releases.
 func isMainBuild(v string) bool {
-	return strings.Contains(v, "-main")
+	return mainBuildRE.MatchString(strings.TrimSpace(v))
 }
 
 // compareSemver compares two numeric triples: -1, 0, or 1.

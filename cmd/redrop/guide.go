@@ -486,8 +486,10 @@ self-update refuses a binary in a system or package-manager directory
 write to: update through the package manager or rerun the installer instead.
 
 Versions: a tagged build reports vX.Y.Z. A CLI installed from a server's
-/install.sh usually reports 0.0.0-main+<commit>, a build of the development
-branch that matches that server. Such a CLI is not compared with releases:
+/install.sh usually reports a main build that matches that server:
+0.0.0-main+<commit> before the first release, X.Y.Z-main.N+<commit> after
+one (N commits past the previous release, so 0.1.1-main.4+... follows
+v0.1.0). Such a CLI is not compared with releases:
 "redrop version" never warns about it, and self-update replaces it only
 with an explicit --version. A "dev" version is a local go build.
 

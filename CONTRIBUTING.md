@@ -152,15 +152,17 @@ to visit untrusted or production content.
 
 `web/demo/screenshots.spec.mjs` asserts visible controls and loaded content
 before each capture. It covers real login submission, both dashboard themes,
-settings, versions, access log, owner feedback, the viewer panel, highlighted
-code, playable audio, password unlock, encrypted intake plus decrypted viewing,
-Markdown, image preview, admin overview/reports, a real CLI transcript and a
+settings, versions, access log, owner feedback, the dashboard's drop zone, the
+publish form, upload progress and the new-version zone (and its disabled state
+for an encrypted artifact), the viewer panel, highlighted code, playable audio,
+password unlock, encrypted intake plus decrypted viewing, Markdown, image preview, admin overview/reports, a real CLI transcript and a
 390-pixel phone viewport. Browser requests are restricted to the local fixture
 hosts. The CLI transcript is escaped into a small terminal-style HTML page;
 its output is not invented or substituted. Captures blur the active control
 and move the pointer away so clicks leave no focus ring or hover state.
 Short pages are clipped to their content instead of padded to the default
-viewport height.
+viewport height. An artifact page's tab content sits below the new-version
+zone, so those captures use the full page height.
 
 Captures use fixed viewport sizes, 2x device scale, reduced motion, an `en-GB`
 locale, UTC, and a browser clock held at the end of seeding. Server timestamps,
@@ -186,12 +188,15 @@ node web/demo/render-poster.mjs
 This uses the installed Playwright browser or the `CHROMIUM` override described
 above. No downloaded illustration or image conversion dependency is needed.
 
-The named `dashboard drag-and-drop upload / capture after feat/web-upload
-merges` test is reserved for the upcoming upload screen. The upload-screen
-slot fills in once dashboard upload lands. It skips while no Upload button
-exists. Once the feature lands, it opens the control, asserts
-the file input and drop-zone text, and writes `dashboard-upload.png`. If its
-final accessible names differ, update that test when merging the feature.
+The upload captures pick `scripts/demo/content/site` through the folder input,
+which feeds the same selection and publish code as a drop (a real folder drop
+needs a native drag, which the test browser does not offer). They stop before
+**Publish**, except the progress test, which publishes once its screenshot is
+taken. That test holds the first chunk request with a route that delays it and
+then continues it unchanged, so the real server answers and the bar sits at 0%
+until the test releases it. Nothing is mocked. The capture therefore shows the
+upload stage, not a part-way bar: the server's chunks are far larger than the
+fixture.
 
 CI runs `scripts/demo.sh check` after installing browsers, without writing or
 uploading screenshots. To update the committed images, run capture mode
@@ -299,9 +304,18 @@ from an existing decision.
 
 Use a focused branch named `feat/...`, `fix/...`, `docs/...`, `chore/...` or
 `release/...`. Never push to the default branch. Use Conventional Commit-style
-PR titles, such as `docs: explain local screenshot regeneration`. Keep commits
-terse and reviewable, with the repository's configured human Git identity.
-Do not add tool attribution or generated-by trailers.
+PR titles, such as `docs: explain local screenshot regeneration`; CI rejects
+other titles. Keep commits terse and reviewable, with the repository's
+configured human Git identity. Do not add tool attribution or generated-by
+trailers.
+
+Add one line per user-visible change under `## Unreleased` in
+[CHANGELOG.md](CHANGELOG.md), in the Added, Changed, Fixed or Security group,
+ending with the PR number in parentheses. CI fails a pull request that
+changes code or docs without one. A PR where nothing user-visible changes
+(tests, refactoring, CI) takes the `skip-changelog` label instead. CI also
+labels the PR from its title type, which groups the generated release notes;
+see [RELEASING.md](docs/RELEASING.md#pull-requests-and-the-changelog).
 
 Before pushing, inspect the full diff and run relevant local checks. In the PR,
 state the behavior changed, exact test commands/results and anything not
