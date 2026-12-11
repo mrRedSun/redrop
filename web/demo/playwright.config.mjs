@@ -21,6 +21,8 @@ export default defineConfig({
     colorScheme: 'light',
     reducedMotion: 'reduce',
     // No traces or videos: demo sessions and encrypted keys are ephemeral.
-    trace: 'off', video: 'off', screenshot: 'off',
+    trace: 'off',
+    video: 'off',
+    screenshot: 'off',
   },
 })

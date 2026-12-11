@@ -85,11 +85,11 @@ Install frontend dependencies once, then run:
 ./scripts/demo.sh                 # leave the seeded demo up until Ctrl-C
 ./scripts/demo.sh screenshots     # regenerate docs/images/*.png, then stop
 ./scripts/demo.sh check           # same browser assertions, no PNG writes
-node --test scripts/demo/lifecycle.test.mjs # startup, isolation, Ctrl-C, build failure
+node --test --test-concurrency=1 scripts/demo/*.test.mjs # helpers, startup, isolation, cleanup
 ```
 
 The script builds from this checkout. It clears inherited server/CLI settings,
-binds a fresh loopback port, creates a private temporary data directory, and
+binds loopback port `47853`, creates a private temporary data directory, and
 seeds through the **real API and CLI**, never SQLite writes or test-only
 endpoints. Re-running starts fresh rather than appending duplicate records.
 It does not use `redrop-dev`, Docker volumes or any shared application state.
@@ -102,6 +102,20 @@ audio and PDF, a source folder, password/view-limited/expired links, an
 encrypted share, comments, visits, tokens and a visitor abuse report. The live
 tunnel forwards to a separate loopback-only HTTP app started by this script.
 No relay or public DNS service is needed. SMTP and OIDC are not enabled.
+
+The demo keeps genuine HTTP loopback URLs rather than the README's HTTPS
+example domains. Mapping those domains would also need local certificates,
+HTTPS termination and matching CLI/Node routing. A fixed port keeps captures
+stable without certificate exceptions or changes to the instance's security
+settings. Port `47853` must be free; an occupied port fails instead of silently
+choosing a different URL. Only the internal tunnel target uses an ephemeral
+port, which is not shown in screenshots.
+
+The runner delegates process ownership and cleanup to `lifecycle.mjs`, build
+and startup to `server.mjs`, API requests to `api.mjs`, and the publication
+scenario to `seed.mjs`. `visits.mjs` routes fictional clients through loopback;
+`tunnel.mjs` owns the live preview target. `screenshots.mjs` runs Playwright and
+checks the PNG budget. `media.mjs` generates the audio and PDF fixtures.
 
 Ctrl-C and SIGTERM stop only the child processes owned by this run and remove
 its temporary data, credentials, keys, logs and test results. Normal success
@@ -143,11 +157,14 @@ code, playable audio, password unlock, encrypted intake plus decrypted viewing,
 Markdown, image preview, admin overview/reports, a real CLI transcript and a
 390-pixel phone viewport. Browser requests are restricted to the local fixture
 hosts. The CLI transcript is escaped into a small terminal-style HTML page;
-its output is not invented or substituted.
+its output is not invented or substituted. Captures blur the active control
+and move the pointer away so clicks leave no focus ring or hover state.
+Short pages are clipped to their content instead of padded to the default
+viewport height.
 
 Captures use fixed viewport sizes, 2x device scale, reduced motion, an `en-GB`
 locale, UTC, and a browser clock held at the end of seeding. Server timestamps,
-random slugs/IDs, the chosen local port and platform fonts remain genuine and
+random slugs/IDs and platform fonts remain genuine and
 can differ between runs. New artifact creations are spaced a second apart so
 second-precision timestamps cannot change their list order. These are
 reproducible scenarios, **not byte-for-byte
@@ -159,9 +176,20 @@ If `oxipng` is installed, capture mode optimizes the PNGs losslessly. Otherwise
 it keeps Chromium's compressed PNGs. The captures total only a few MiB; avoid
 large videos, remote fonts, or photographic assets just for README decoration.
 
+`poster.png` is rendered from `scripts/demo/content/poster.svg`. After changing
+the SVG, regenerate the 1200 × 760 PNG with the same Chromium launch policy:
+
+```sh
+node web/demo/render-poster.mjs
+```
+
+This uses the installed Playwright browser or the `CHROMIUM` override described
+above. No downloaded illustration or image conversion dependency is needed.
+
 The named `dashboard drag-and-drop upload / capture after feat/web-upload
-merges` test is reserved for the upcoming upload screen. It skips while no
-Upload button exists. Once the feature lands, it opens the control, asserts
+merges` test is reserved for the upcoming upload screen. The upload-screen
+slot fills in once dashboard upload lands. It skips while no Upload button
+exists. Once the feature lands, it opens the control, asserts
 the file input and drop-zone text, and writes `dashboard-upload.png`. If its
 final accessible names differ, update that test when merging the feature.
 
