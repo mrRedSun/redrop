@@ -68,6 +68,14 @@ pull requests.
   only a non-extractable key; redrop's viewer decrypts in the browser, and
   the key's text never reaches the page's own scripts. (#33)
 - `docs`: artifacts never contain anything redrop-specific. (#19)
+- Web uploads: drop files or a folder on the dashboard's artifacts list to
+  publish a new artifact, or on an artifact's page to publish a new version,
+  with title, expiry, password, view limit and note. Same resumable chunked
+  protocol, folder skip rules and archive layout as the CLI; folders are
+  packed in the browser without being held in memory. Reading, packing and
+  hashing run in a same-origin Web Worker, so the page stays responsive while
+  large files are read. End-to-end encrypted artifacts still take new
+  versions from the CLI only.
 
 ### Fixed
 

@@ -31,7 +31,7 @@ export type ApiError =
   | Unauthorized | Forbidden | NotFound | Conflict | Invalid | Gone | TooLarge | RateLimited | ServerError | Offline
 
 /** Problem codes the dashboard branches on. One list, next to the decoder. */
-export const ProblemCode = { totpRequired: 'totp_required' } as const
+export const ProblemCode = { totpRequired: 'totp_required', publicationBusy: 'publication_in_progress' } as const
 
 /** The single status -> tagged error mapping (mirror of httpapi.StatusOf). */
 export function fromProblem(status: number, title: string | undefined, detail: string | undefined): ApiError {

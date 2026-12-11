@@ -1,12 +1,16 @@
 import { Effect } from 'effect'
-import { RedropApi, json } from '@/api/redrop-api'
+import { RedropApi, bytes, json } from '@/api/redrop-api'
 import {
   Artifact,
   ArtifactList,
   CommentList,
   Comment,
+  CreateArtifactRequest,
+  CreateUploadRequest,
   FileList,
   PreviewLink,
+  PublishRequest,
+  Upload,
   UpdateArtifactRequest,
   VersionList,
   ViewList,
@@ -83,3 +87,28 @@ export const resolveComment = (id: string, commentId: string, resolved: boolean)
 
 export const deleteComment = (id: string, commentId: string) =>
   RedropApi.use((api) => api.call({ method: 'DELETE', path: ['artifacts', id, 'feedback', commentId] }))
+
+// ---- publishing (DESIGN.md "Uploads"); the upload engine drives these ----
+
+export const createUpload = (req: CreateUploadRequest) =>
+  RedropApi.use((api) => api.call({ method: 'POST', path: ['uploads'], body: json(CreateUploadRequest, req), response: Upload }))
+
+/** How many bytes the server holds, to resume from. */
+export const uploadStatus = (id: string) => RedropApi.use((api) => api.call({ method: 'GET', path: ['uploads', id], response: Upload }))
+
+/**
+ * One chunk at `offset`, which must equal the bytes the server holds (409 otherwise).
+ * Bounded by 10 minutes rather than 30 s: a 32 MiB chunk on a slow uplink takes minutes.
+ */
+export const putChunk = (id: string, offset: number, chunk: Blob) =>
+  RedropApi.use((api) =>
+    api.call({ method: 'PUT', path: ['uploads', id], query: { offset: String(offset) }, body: bytes(chunk), timeout: '10 minutes', response: Upload }),
+  )
+
+export const create = (req: CreateArtifactRequest) =>
+  RedropApi.use((api) => api.call({ method: 'POST', path: ['artifacts'], body: json(CreateArtifactRequest, req), response: Artifact }))
+
+export const createVersion = (id: string, req: PublishRequest) =>
+  RedropApi.use((api) =>
+    api.call({ method: 'POST', path: ['artifacts', id, 'versions'], body: json(PublishRequest, req), response: Artifact }),
+  )

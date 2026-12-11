@@ -1,17 +1,14 @@
 import { useForm, useWatch } from 'react-hook-form'
 import { FormRootError } from '@/components/form-root-error'
-import { PasswordInput } from '@/components/password-input'
 import { Button } from '@/components/ui/button'
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel } from '@/components/ui/form'
 import { Switch } from '@/components/ui/switch'
 import { formatDate } from '@/lib/format'
 import { schemaResolver, useFormSubmit } from '@/lib/forms'
 import * as artifacts from '../atoms'
-import { ArtifactSettingsForm, settingsDefaults, type Artifact } from '../schemas'
+import { ArtifactSettingsForm, settingsDefaults, settingsTtlLabels, type Artifact } from '../schemas'
+import { ChoiceField, PasswordField, TitleField, ViewLimitField } from './artifact-fields'
 
-const ttlLabels = { keep: 'Keep current expiry', '1h': '1 hour from now', '1d': '1 day from now', '7d': '7 days from now', '30d': '30 days from now', '1y': '1 year from now', never: 'Never expire' } as const
 const passwordLabels = { keep: 'Keep current setting', set: 'Set a new password', remove: 'Remove password' } as const
 
 /**
@@ -32,59 +29,26 @@ export function SettingsForm({ artifact, spa }: { artifact: Artifact; spa: boole
   return (
     <Form {...form}>
       <form onSubmit={onSubmit} className="max-w-xl space-y-6">
-        <FormField control={form.control} name="title" render={({ field }) => (
-          <FormItem>
-            <FormLabel>Title</FormLabel>
-            <FormControl><Input {...field} /></FormControl>
-            <FormMessage />
-          </FormItem>
-        )} />
-        <FormField control={form.control} name="ttl" render={({ field }) => (
-          <FormItem>
-            <FormLabel>Expiry</FormLabel>
-            <Select value={field.value} onValueChange={field.onChange}>
-              <FormControl><SelectTrigger className="w-full"><SelectValue /></SelectTrigger></FormControl>
-              <SelectContent>
-                {Object.entries(ttlLabels).map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <FormDescription>Currently {artifact.expires_at ? `expires ${formatDate(artifact.expires_at)}` : 'never expires'}.</FormDescription>
-            <FormMessage />
-          </FormItem>
-        )} />
-        <FormField control={form.control} name="passwordAction" render={({ field }) => (
-          <FormItem>
-            <FormLabel>Password</FormLabel>
-            <Select value={field.value} onValueChange={field.onChange}>
-              <FormControl><SelectTrigger className="w-full"><SelectValue /></SelectTrigger></FormControl>
-              <SelectContent>
-                {Object.entries(passwordLabels)
-                  .filter(([v]) => v !== 'remove' || artifact.has_password)
-                  .map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <FormDescription>{artifact.has_password ? 'This link is password protected.' : 'Anyone with the link can open it.'} Changing the password signs out current visitors.</FormDescription>
-            <FormMessage />
-          </FormItem>
-        )} />
+        <TitleField control={form.control} name="title" />
+        <ChoiceField
+          control={form.control}
+          name="ttl"
+          label="Expiry"
+          choices={settingsTtlLabels}
+          description={`Currently ${artifact.expires_at ? `expires ${formatDate(artifact.expires_at)}` : 'never expires'}.`}
+        />
+        <ChoiceField
+          control={form.control}
+          name="passwordAction"
+          label="Password"
+          choices={Object.fromEntries(Object.entries(passwordLabels).filter(([v]) => v !== 'remove' || artifact.has_password))}
+          description={`${artifact.has_password ? 'This link is password protected.' : 'Anyone with the link can open it.'} Changing the password signs out current visitors.`}
+        />
         {passwordAction === 'set' && (
-          <FormField control={form.control} name="password" render={({ field }) => (
-            <FormItem>
-              <FormLabel>New password</FormLabel>
-              <FormControl><PasswordInput autoComplete="new-password" onGenerate={(pw) => form.setValue('password', pw, { shouldDirty: true })} {...field} /></FormControl>
-              <FormMessage />
-            </FormItem>
-          )} />
+          <PasswordField control={form.control} name="password" label="New password" onGenerate={(pw) => form.setValue('password', pw, { shouldDirty: true })} />
         )}
         {!tunnel && (
-          <FormField control={form.control} name="maxViews" render={({ field }) => (
-            <FormItem>
-              <FormLabel>View limit</FormLabel>
-              <FormControl><Input inputMode="numeric" {...field} /></FormControl>
-              <FormDescription>0 = unlimited, 1 = one-time link. {artifact.views} view(s) so far.</FormDescription>
-              <FormMessage />
-            </FormItem>
-          )} />
+          <ViewLimitField control={form.control} name="maxViews" description={`0 = unlimited, 1 = one-time link. ${artifact.views} view(s) so far.`} />
         )}
         {!tunnel && (
           <FormField control={form.control} name="resetViews" render={({ field }) => (

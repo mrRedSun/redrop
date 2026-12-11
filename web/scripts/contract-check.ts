@@ -15,7 +15,9 @@ import { RedropApi } from '@/api/redrop-api'
 import * as account from '@/features/account/endpoints'
 import * as admin from '@/features/admin/endpoints'
 import * as artifacts from '@/features/artifacts/endpoints'
-import { settingsDefaults, ArtifactSettingsForm, toUpdateRequest } from '@/features/artifacts/schemas'
+import { settingsDefaults, ArtifactSettingsForm, toCreateArtifactRequest, toPublishRequest, toUpdateRequest } from '@/features/artifacts/schemas'
+import { publish } from '@/features/artifacts/upload/engine'
+import { plan } from '@/features/artifacts/upload/selection'
 import * as auth from '@/features/auth/endpoints'
 import * as reports from '@/features/reports/endpoints'
 import * as tokens from '@/features/tokens/endpoints'
@@ -147,6 +149,28 @@ const program = Effect.gen(function* () {
       const restored = yield* admin.setArtifactRevoked(first.id, false)
       check('admin restore clears it', restored.status === 'active' && !restored.revoked_by_admin)
     }
+  }
+
+  // Web upload: the dashboard's engine publishes a folder, then a single file as its next version, and cleans up.
+  const noProgress = () => undefined
+  const folder = plan({
+    roots: ['contract-site'],
+    files: [
+      { path: 'contract-site/index.html', file: new File(['<!doctype html><title>Contract upload</title>'], 'index.html') },
+      { path: 'contract-site/a.txt', file: new File(['a'], 'a.txt') },
+    ],
+    skippedDirs: [],
+  })
+  const page = plan({ roots: ['next.html'], files: [{ path: 'next.html', file: new File(['<!doctype html><title>Next</title>'], 'next.html') }], skippedDirs: [] })
+  if (folder.ok && page.ok) {
+    const created = yield* publish(folder.plan, '', undefined, noProgress, (c) =>
+      artifacts.create(toCreateArtifactRequest(c, { title: '', ttl: '1h', password: '', maxViews: 0, note: 'contract', entry: '' })))
+    check('web upload publishes a folder bundle', created.kind === 'bundle' && created.title === 'Contract upload' && created.files === 2)
+    const next = yield* publish(page.plan, '', created.id, noProgress, (c) => artifacts.createVersion(created.id, toPublishRequest(c, { note: 'next', entry: '' })))
+    check('web upload publishes a new version', next.id === created.id && next.version === 2 && next.kind === 'html')
+    yield* artifacts.remove(created.id)
+  } else {
+    check('web upload plans decode', false)
   }
 
   yield* auth.logout

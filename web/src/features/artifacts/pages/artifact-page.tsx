@@ -20,6 +20,7 @@ import { LinkActions } from '../components/link-actions'
 import { PreviewPanel } from '../components/preview-panel'
 import { SettingsForm } from '../components/settings-form'
 import { StatusBadge } from '../components/status-badge'
+import { NewVersionUpload } from '../components/upload/upload-panels'
 import { VersionsPanel } from '../components/versions-panel'
 import { shareLink, tunnelState, type Artifact } from '../schemas'
 
@@ -69,6 +70,7 @@ export function Component() {
         </Alert>
       )}
       <Stats artifact={artifact} />
+      {!tunnel && <div className="mt-6"><NewVersionUpload artifact={artifact} /></div>}
       <Tabs defaultValue="settings" className="mt-6">
         <TabsList>
           <TabsTrigger value="settings">Settings</TabsTrigger>
