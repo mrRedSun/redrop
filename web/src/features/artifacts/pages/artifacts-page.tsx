@@ -15,7 +15,7 @@ import { useKeepPrevious } from '@/runtime/use-keep-previous'
 import * as artifacts from '../atoms'
 import { E2EBadge } from '../components/e2e'
 import { LinkActions } from '../components/link-actions'
-import { StatusBadge } from '../components/status-badge'
+import { ArtifactStatusBadge } from '../components/status-badge'
 import { NewArtifactUpload } from '../components/upload/upload-panels'
 import { defaultFilter, filterFromSearch, tunnelState, type Artifact } from '../schemas'
 
@@ -54,20 +54,22 @@ export function Component() {
     <>
       <PageHeader title="Artifacts" description="Pages, files and sites you shared. Drop files here to publish, or use the redrop CLI." />
       <NewArtifactUpload />
-      <div className="flex flex-wrap items-center gap-3 pb-4">
-        <Tabs value={filter.status} onValueChange={setStatus}>
-          <TabsList>
-            {statusTabs.map((s) => <TabsTrigger key={s} value={s} className="capitalize">{s}</TabsTrigger>)}
-          </TabsList>
-        </Tabs>
-        <div className="relative ml-auto w-full sm:w-72">
-          <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
-          <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Search title, id, or token" className="pl-8" />
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <Tabs value={filter.status} onValueChange={setStatus}>
+            <TabsList>
+              {statusTabs.map((s) => <TabsTrigger key={s} value={s} className="capitalize">{s}</TabsTrigger>)}
+            </TabsList>
+          </Tabs>
+          <div className="relative w-full @xl/main:ml-auto @xl/main:w-72">
+            <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
+            <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Search title, id, or token" className="pl-8" />
+          </div>
         </div>
+        <AsyncResultView result={result} loading={<ArtifactTable rows={undefined} />}>
+          {(items, waiting) => <ArtifactTable rows={[...items]} stale={waiting} filtered={filter.q !== '' || filter.status !== 'all'} />}
+        </AsyncResultView>
       </div>
-      <AsyncResultView result={result} loading={<ArtifactTable rows={undefined} />}>
-        {(items, waiting) => <ArtifactTable rows={[...items]} stale={waiting} filtered={filter.q !== '' || filter.status !== 'all'} />}
-      </AsyncResultView>
     </>
   )
 }
@@ -94,7 +96,7 @@ function ArtifactTable({ rows, stale, filtered }: { rows: Artifact[] | undefined
             </Link>
           ),
         },
-        { header: 'Status', cell: (a) => <StatusBadge artifact={a} /> },
+        { header: 'Status', cell: (a) => <ArtifactStatusBadge artifact={a} /> },
         { header: 'Kind', className: 'hidden md:table-cell', cell: (a) => <span className="text-muted-foreground">{a.kind === 'tunnel' ? `tunnel, ${tunnelState(a)}` : a.kind}</span> },
         { header: 'Views', cell: (a) => (a.max_views ? `${a.views} / ${a.max_views}` : a.views) },
         { header: 'Expires', className: 'hidden md:table-cell', cell: (a) => (a.expires_at ? relativeTime(a.expires_at) : 'never') },

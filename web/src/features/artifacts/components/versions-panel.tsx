@@ -4,6 +4,7 @@ import { AsyncResultView } from '@/components/async-result-view'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
+import { StatusBadge } from '@/components/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatBytes, formatDate } from '@/lib/format'
@@ -20,13 +21,13 @@ export function VersionsPanel({ id }: { id: string }) {
     <AsyncResultView result={result}>
       {(versions) => (
         <>
-          <p className="text-muted-foreground mb-3 text-sm">Notes on new versions are shown to viewers in the info panel's version list. Notes written before that stay private.</p>
+          <p className="text-muted-foreground mb-4 text-sm">Notes on new versions are shown to viewers in the info panel's version list. Notes written before that stay private.</p>
           <DataTable<Version>
             rows={[...versions]}
             rowKey={(v) => String(v.number)}
             empty={<EmptyState title="No versions" />}
             columns={[
-              { header: 'Version', cell: (v) => <span className="flex items-center gap-2">v{v.number}{v.current && <Badge>live</Badge>}</span> },
+              { header: 'Version', cell: (v) => <span className="flex items-center gap-2">v{v.number}{v.current && <StatusBadge tone="success">live</StatusBadge>}</span> },
               { header: 'Published', cell: (v) => formatDate(v.created_at) },
               { header: 'Size', cell: (v) => `${formatBytes(v.size)} · ${v.files} file(s)` },
               { header: 'Note', cell: (v) => <span className="text-muted-foreground">{v.note || (v.token_name ? `via ${v.token_name}` : '—')}{v.note && <Badge variant="outline" className="ml-2">{v.note_public ? 'shown to viewers' : 'private'}</Badge>}</span> },

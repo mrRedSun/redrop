@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router'
 import { AsyncResultView } from '@/components/async-result-view'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
+import { StatusBadge } from '@/components/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -29,7 +30,7 @@ export function Component() {
   const setFilter = (patch: Partial<ReportFilter>) => setSearch((p) => reportSearch(p, patch), { replace: true })
   return (
     <>
-      <div className="mb-4 flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3">
         <Tabs value={filter.status} onValueChange={(status) => setFilter({ status: status as ReportFilter['status'] })}>
           <TabsList aria-label="Report status">
             {filters.map((f) => <TabsTrigger key={f} value={f} className="capitalize">{f}</TabsTrigger>)}
@@ -72,9 +73,9 @@ function ReportCard({ report: r, waiting }: { report: Report; waiting: boolean }
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center gap-2">
-        <Badge variant={r.category === 'phishing' || r.category === 'malware' ? 'destructive' : 'secondary'} className="capitalize">{r.category}</Badge>
+        <StatusBadge tone={r.category === 'phishing' || r.category === 'malware' ? 'destructive' : 'neutral'} className="capitalize">{r.category}</StatusBadge>
         <Badge variant="outline">{r.source === 'system' ? `Upload check, version ${r.version}` : 'Visitor report'}</Badge>
-        <Badge variant={r.status === 'open' ? 'default' : 'secondary'} className="capitalize">{r.status}</Badge>
+        <Badge variant={r.status === 'open' ? 'secondary' : 'outline'} className="capitalize">{r.status}</Badge>
         <span className="text-muted-foreground ml-auto text-sm" title={formatDate(r.created_at)}>{relativeTime(r.created_at)}</span>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -92,7 +93,7 @@ function ReportCard({ report: r, waiting }: { report: Report; waiting: boolean }
           <dt className="text-muted-foreground">Owner</dt>
           <dd>
             {r.owner_username || 'unknown'}
-            {r.owner_suspended && <Badge variant="destructive" className="ml-2">suspended</Badge>}
+            {r.owner_suspended && <StatusBadge tone="destructive" className="ml-2">suspended</StatusBadge>}
           </dd>
           {r.details && (
             <>

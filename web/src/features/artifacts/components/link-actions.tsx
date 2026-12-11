@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useAtomSet } from '@effect/atom-react'
-import { Copy, ExternalLink, MoreHorizontal, RefreshCw, RotateCcw, ShieldOff, Trash2 } from 'lucide-react'
+import { Copy, ExternalLink, RefreshCw, RotateCcw, ShieldOff, Trash2 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { paths } from '@/app/paths'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Button } from '@/components/ui/button'
+import { RowActionsButton } from '@/components/row-actions-button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,9 +33,7 @@ export function LinkActions({ artifact, afterDelete }: { artifact: Artifact; aft
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Artifact actions">
-            <MoreHorizontal className="size-4" />
-          </Button>
+          <RowActionsButton aria-label="Artifact actions" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => copy(shareLink(artifact), 'Link copied')}>

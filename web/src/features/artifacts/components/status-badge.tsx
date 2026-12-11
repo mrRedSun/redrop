@@ -1,13 +1,13 @@
-import { Badge } from '@/components/ui/badge'
+import { StatusBadge, type StatusTone } from '@/components/status-badge'
 import { type ArtifactStatus, statusLabel } from '../schemas'
 
-const variants: Record<ArtifactStatus, 'default' | 'secondary' | 'destructive' | 'outline'> = {
-  active: 'default',
-  expired: 'secondary',
-  exhausted: 'secondary',
+const tones: Record<ArtifactStatus, StatusTone> = {
+  active: 'success',
+  expired: 'neutral',
+  exhausted: 'neutral',
   revoked: 'destructive',
 }
 
-export function StatusBadge({ artifact }: { artifact: { readonly status: ArtifactStatus; readonly revoked_by_admin: boolean } }) {
-  return <Badge variant={variants[artifact.status]}>{statusLabel(artifact)}</Badge>
+export function ArtifactStatusBadge({ artifact }: { artifact: { readonly status: ArtifactStatus; readonly revoked_by_admin: boolean } }) {
+  return <StatusBadge tone={tones[artifact.status]}>{statusLabel(artifact)}</StatusBadge>
 }

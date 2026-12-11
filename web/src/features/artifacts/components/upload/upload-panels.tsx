@@ -25,8 +25,8 @@ export function NewArtifactUpload() {
       <DropOverlay visible={dragging} title="Drop to publish" hint={hint} />
       <LeaveUploadDialog leave={publish.leave} progress={publish.progress} />
       {selection.state === 'ready' ? (
-        <Card className="mb-6">
-          <CardHeader><CardTitle className="text-base">New artifact</CardTitle></CardHeader>
+        <Card>
+          <CardHeader><CardTitle>New artifact</CardTitle></CardHeader>
           <CardContent className="space-y-6">
             <SelectionSummary plan={selection.plan} />
             <NewArtifactForm
@@ -43,16 +43,14 @@ export function NewArtifactUpload() {
           </CardContent>
         </Card>
       ) : (
-        <div className="mb-6">
-          <DropZone
-            title="Drop files or a folder here to publish"
-            hint={hint}
-            active={dragging}
-            busy={selection.state === 'listing'}
-            error={selection.state === 'invalid' ? selection.error : undefined}
-            onFiles={fromInput}
-          />
-        </div>
+        <DropZone
+          title="Drop files or a folder here to publish"
+          hint={hint}
+          active={dragging}
+          busy={selection.state === 'listing'}
+          error={selection.state === 'invalid' ? selection.error : undefined}
+          onFiles={fromInput}
+        />
       )}
     </>
   )
@@ -68,13 +66,13 @@ export function NewVersionUpload({ artifact }: { artifact: Artifact }) {
   const publish = usePublish(uploads.publishVersion(artifact.id), uploads.progress(artifact.id))
   const dragging = useFileDrop(fromDrop, !artifact.e2e && !publish.running)
   return (
-    <Card>
-      <CardHeader><CardTitle className="text-base">New version</CardTitle></CardHeader>
-      <CardContent className="space-y-6">
-        <DropOverlay visible={dragging} title="Drop to publish a new version" hint="The link stays the same." />
-        <LeaveUploadDialog leave={publish.leave} progress={publish.progress} />
-        {selection.state === 'ready' ? (
-          <>
+    <>
+      <DropOverlay visible={dragging} title="Drop to publish a new version" hint="The link stays the same." />
+      <LeaveUploadDialog leave={publish.leave} progress={publish.progress} />
+      {selection.state === 'ready' ? (
+        <Card>
+          <CardHeader><CardTitle>New version</CardTitle></CardHeader>
+          <CardContent className="space-y-6">
             <SelectionSummary plan={selection.plan} />
             <NewVersionForm
               key={selection.id}
@@ -86,20 +84,20 @@ export function NewVersionUpload({ artifact }: { artifact: Artifact }) {
               }}
               progress={<UploadProgressView progress={publish.progress} onCancel={publish.cancel} />}
             />
-          </>
-        ) : (
-          <DropZone
-            title={artifact.e2e ? 'New versions of encrypted artifacts come from the CLI' : 'Drop files or a folder to publish a new version'}
-            hint="The link stays the same; viewers get the new version."
-            active={dragging}
-            busy={selection.state === 'listing'}
-            error={selection.state === 'invalid' ? selection.error : undefined}
-            disabled={artifact.e2e}
-            disabledReason={<>End-to-end encrypted: publish new versions with <code>redrop update {artifact.id} PATH</code>, which encrypts on your computer.</>}
-            onFiles={fromInput}
-          />
-        )}
-      </CardContent>
-    </Card>
+          </CardContent>
+        </Card>
+      ) : (
+        <DropZone
+          title={artifact.e2e ? 'New versions of encrypted artifacts come from the CLI' : 'Drop files or a folder to publish a new version'}
+          hint="The link stays the same; viewers get the new version."
+          active={dragging}
+          busy={selection.state === 'listing'}
+          error={selection.state === 'invalid' ? selection.error : undefined}
+          disabled={artifact.e2e}
+          disabledReason={<>End-to-end encrypted: publish new versions with <code>redrop update {artifact.id} PATH</code>, which encrypts on your computer.</>}
+          onFiles={fromInput}
+        />
+      )}
+    </>
   )
 }

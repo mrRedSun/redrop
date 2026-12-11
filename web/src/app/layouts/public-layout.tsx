@@ -2,12 +2,15 @@ import { Suspense } from 'react'
 import { Outlet } from 'react-router'
 import { PageSpinner } from '@/components/spinner'
 
-/** Centered card shell for sign-in, setup, invite, and reset pages. */
+/** Centered card shell for sign-in, setup, invite, reset and report pages (shadcn's login-03). */
 export function PublicLayout() {
   return (
-    <main className="bg-muted/40 flex min-h-svh items-center justify-center p-4">
-      <div className="w-full max-w-sm space-y-6">
-        <div className="text-center text-xl font-semibold tracking-tight">redrop</div>
+    <main className="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <div className="flex items-center gap-2 self-center font-medium">
+          <img src="/favicon.svg" alt="" className="size-6 rounded-md" />
+          redrop
+        </div>
         <Suspense fallback={<PageSpinner />}>
           <Outlet />
         </Suspense>
