@@ -144,7 +144,7 @@ web/src/
     auth/                          Config, password/TOTP login, logout, SSO navigation
     onboarding/                    First-run setup, invite acceptance, password reset
     artifacts/                     List, settings, versions, files, log, owner preview, and web upload
-      upload/                      Pick -> plan (CLI skip and entry rules), tar writer, content hashing, upload engine, atoms, hooks
+      upload/                      Pick -> plan (CLI skip and entry rules), tar writer, hashing in a worker, upload engine, atoms, hooks
     tokens/                        Token creation/revocation and CLI instructions
     account/                       Profile, password, TOTP enrollment/QR, SSO identities
     admin/                         Usage, users, invites, metadata-only artifact moderation, abuse queue
@@ -194,7 +194,7 @@ Successful sign-in, setup, and invite acceptance use full navigation. Confirmed 
 
 ### Web upload
 
-`features/artifacts/upload/` holds the dashboard's publishing (DESIGN.md "Web uploads"). `pick.ts` lists a drop or a picker's files (the only DOM code); `selection.ts` turns them into a plan with the CLI's kind, skip and entry rules (`skip-rules.ts`); `tar.ts` and `content.ts` stream a bundle's tar.gz and hash it with `@noble/hashes` (plain JavaScript, so the CSP needs no WebAssembly); `engine.ts` runs the chunked, resumable protocol over the feature's endpoint functions as Effects, so cancelling is fiber interruption. `atoms.ts` declares the publish mutations and a progress atom per target; `hooks.ts` gives components `useSelection` and `usePublish`. Components under `components/upload/` render the drop zone, form and progress and call only those hooks. `mutation` passes its `FnContext` to `run` so a mutation can write such a progress atom; failures with a user-safe message (an `ApiError`, or the upload's `SourceError`) toast centrally.
+`features/artifacts/upload/` holds the dashboard's publishing (DESIGN.md "Web uploads"). `pick.ts` lists a drop or a picker's files (the only DOM code); `selection.ts` turns them into a plan with the CLI's kind, skip and entry rules (`skip-rules.ts`); `tar.ts` and `hashing.ts` stream a bundle's tar.gz and hash it with `@noble/hashes` (plain JavaScript, so the CSP needs no WebAssembly), which `hash.worker.ts` runs in a same-origin module worker behind the typed messages of `hash-protocol.ts`; `content.ts` turns a plan into the bytes, size and hash the engine sends; `engine.ts` runs the chunked, resumable protocol over the feature's endpoint functions as Effects, so cancelling is fiber interruption. `atoms.ts` declares the publish mutations and a progress atom per target; `hooks.ts` gives components `useSelection` and `usePublish`. Components under `components/upload/` render the drop zone, form and progress and call only those hooks. `mutation` passes its `FnContext` to `run` so a mutation can write such a progress atom; failures with a user-safe message (an `ApiError`, or the upload's `SourceError`) toast centrally.
 
 ### Forms and secrets
 

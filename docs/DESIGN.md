@@ -1856,6 +1856,36 @@ WebAssembly, so the dashboard's CSP stays as it was: scripts fall back to
 `default-src 'self'`, with no `'unsafe-eval'` or `'wasm-unsafe-eval'`
 (`TestDashboardCSPAllowsNoEval`).
 
+The hash runs at about 70 to 130 MB/s depending on the browser build, so
+the reading, packing and hashing run in a dedicated module worker
+(`upload/hash.worker.ts`), one per publication, and the page's main thread
+only moves progress, chunks and requests. Vite emits it as
+`assets/hash.worker-*.js`, a same-origin script that `default-src 'self'`
+allows as a worker; no blob: or data: worker is used. The page and the
+worker talk through `upload/hash-protocol.ts`, one request at a time:
+
+- `hash` takes the File, or the bundle's paths and Files, which cross by
+  reference, not by copying their bytes. The worker answers with the size
+  and SHA-256, posting the source bytes read at most every 100 ms.
+- For a bundle the worker stays up for the upload: `chunk` builds the next
+  piece of the second build and returns it as a Blob (again a reference),
+  and `sent` returns the hash of what was built, which `verify` compares.
+  A single file's chunks are slices of the File, so its worker stops after
+  hashing.
+- A failure comes back as data: a file that changed keeps its
+  `SourceChangedError`, anything else its message. A worker that cannot
+  start, or a message that cannot be passed, fails the upload with a
+  message to reload.
+
+Cancelling, leaving the page, a failure and the end of an upload terminate
+the worker, which stops every read it has open. Where `Worker` does not
+exist (Node, in the unit tests), the same code (`upload/hashing.ts`) runs
+on the calling thread. Measured in headless Chromium 156 on a 200 MB file,
+the read took about 2.6 s either way, but on the main thread it was one
+2.6 s task with no frame painted; in the worker the longest frame gap was
+17 ms. A 180 MB folder's second build had cost 330 to 350 ms tasks per
+32 MiB chunk on the main thread, which is why it moved too.
+
 The upload engine (`upload/engine.ts`) declares the size, and for a version
 the artifact ID, then sends chunks sequentially at the server's
 `chunk_size`. After a network error, a 409 or a 5xx it waits 1, 4, 9, 16, 25
@@ -1884,8 +1914,8 @@ version drop zone is disabled and points to `redrop update ID PATH`, and
 the server refuses a plaintext upload declared for one before any byte
 arrives. Web uploads of new encrypted artifacts are out of scope.
 
-Rollback: web uploads are dashboard code plus the CSP directive. An older
-build simply has no drop zone; nothing is stored differently.
+Rollback: web uploads are dashboard code only. An older build simply has
+no drop zone; nothing is stored differently.
 
 ## Markdown documents
 

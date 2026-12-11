@@ -72,8 +72,10 @@ pull requests.
   publish a new artifact, or on an artifact's page to publish a new version,
   with title, expiry, password, view limit and note. Same resumable chunked
   protocol, folder skip rules and archive layout as the CLI; folders are
-  packed in the browser without being held in memory. End-to-end encrypted
-  artifacts still take new versions from the CLI only.
+  packed in the browser without being held in memory. Reading, packing and
+  hashing run in a same-origin Web Worker, so the page stays responsive while
+  large files are read. End-to-end encrypted artifacts still take new
+  versions from the CLI only.
 
 ### Fixed
 
