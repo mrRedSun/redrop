@@ -1,18 +1,19 @@
 import { useState } from 'react'
 import { useAtomSet, useAtomValue } from '@effect/atom-react'
-import { Lock, MoreHorizontal, Search } from 'lucide-react'
+import { Lock, Search } from 'lucide-react'
 import { AsyncResultView } from '@/components/async-result-view'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { RowActionsButton } from '@/components/row-actions-button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { formatBytes, relativeTime } from '@/lib/format'
 import { useKeepPrevious } from '@/runtime/use-keep-previous'
-import { statusLabel, tunnelState } from '@/features/artifacts/schemas'
+import { ArtifactStatusBadge } from '@/features/artifacts/components/status-badge'
+import { tunnelState } from '@/features/artifacts/schemas'
 import * as admin from '../atoms'
 import type { AdminArtifact } from '../schemas'
 
@@ -22,8 +23,8 @@ export function Component() {
   const q = useDebouncedValue(draft.trim(), 300)
   const result = useKeepPrevious(useAtomValue(admin.artifacts(admin.artifactsKey('all', q))))
   return (
-    <>
-      <div className="relative mb-4 w-full sm:w-72">
+    <div className="flex flex-col gap-4">
+      <div className="relative w-full @xl/main:w-72">
         <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
         <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Search title, id, or token" className="pl-8" />
       </div>
@@ -47,7 +48,7 @@ export function Component() {
               },
               { header: 'Owner', cell: (a) => a.owner_username },
               { header: 'Kind', className: 'hidden md:table-cell', cell: (a) => <span className="text-muted-foreground">{a.kind === 'tunnel' ? `tunnel, ${tunnelState(a)}` : a.kind}</span> },
-              { header: 'Status', cell: (a) => <Badge variant={a.status === 'revoked' ? 'destructive' : a.status === 'active' ? 'default' : 'secondary'}>{statusLabel(a)}</Badge> },
+              { header: 'Status', cell: (a) => <ArtifactStatusBadge artifact={a} /> },
               { header: 'Views', className: 'hidden md:table-cell', cell: (a) => (a.max_views ? `${a.views} / ${a.max_views}` : a.views) },
               { header: 'Size', className: 'hidden md:table-cell', cell: (a) => formatBytes(a.total_size) },
               { header: 'Expires', className: 'hidden lg:table-cell', cell: (a) => (a.expires_at ? relativeTime(a.expires_at) : 'never') },
@@ -56,7 +57,7 @@ export function Component() {
           />
         )}
       </AsyncResultView>
-    </>
+    </div>
   )
 }
 
@@ -71,7 +72,7 @@ function ModerationActions({ artifact }: { artifact: AdminArtifact }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Moderation actions"><MoreHorizontal className="size-4" /></Button>
+          <RowActionsButton aria-label="Moderation actions" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setRevoked(!revoked)}>{revoked ? 'Restore' : 'Revoke'}</DropdownMenuItem>

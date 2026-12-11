@@ -30,7 +30,7 @@ export function Component() {
         actions={<Button onClick={() => setCreating(true)}><Plus className="size-4" /> New token</Button>}
       />
       {welcome && (
-        <Alert className="mb-6">
+        <Alert>
           <PartyPopper />
           <AlertTitle>Welcome to redrop</AlertTitle>
           <AlertDescription>

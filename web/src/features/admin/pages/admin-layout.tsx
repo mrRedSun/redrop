@@ -18,20 +18,23 @@ export function Component() {
   return (
     <>
       <PageHeader title="Administration" />
-      <nav className="mb-6 flex gap-1 border-b">
-        {tabs.map((t) => (
-          <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) =>
-              cn('-mb-px border-b-2 px-3 py-2 text-sm font-medium', isActive ? 'border-primary text-foreground' : 'text-muted-foreground hover:text-foreground border-transparent')
-            }
-          >
-            {t.label}
-          </NavLink>
-        ))}
-      </nav>
+      {/* The nav overlaps the wrapper's border, so the active underline covers it and the strip can scroll on phones. */}
+      <div className="border-b">
+        <nav aria-label="Administration" className="-mb-px flex gap-1 overflow-x-auto">
+          {tabs.map((t) => (
+            <NavLink
+              key={t.to}
+              to={t.to}
+              end={t.end}
+              className={({ isActive }) =>
+                cn('border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap', isActive ? 'border-primary text-foreground' : 'text-muted-foreground hover:text-foreground border-transparent')
+              }
+            >
+              {t.label}
+            </NavLink>
+          ))}
+        </nav>
+      </div>
       <Suspense fallback={<PageSpinner />}>
         <Outlet />
       </Suspense>

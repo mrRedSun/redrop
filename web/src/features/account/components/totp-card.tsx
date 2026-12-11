@@ -2,12 +2,11 @@ import { useState } from 'react'
 import { useAtomSet } from '@effect/atom-react'
 import { Exit, Redacted } from 'effect'
 import { Atom } from 'effect/reactivity'
-import { ShieldCheck } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import QRCode from 'react-qr-code'
 import { CopyField } from '@/components/copy-field'
 import { FormRootError } from '@/components/form-root-error'
-import { Badge } from '@/components/ui/badge'
+import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
@@ -34,7 +33,7 @@ export function TotpCard({ enabled }: { enabled: boolean }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          Two-step verification {enabled && <Badge><ShieldCheck className="size-3" /> on</Badge>}
+          Two-step verification {enabled && <StatusBadge tone="success">on</StatusBadge>}
         </CardTitle>
         <CardDescription>Password sign-ins also ask for a code from an authenticator app.</CardDescription>
       </CardHeader>

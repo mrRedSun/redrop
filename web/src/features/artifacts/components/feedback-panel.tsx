@@ -4,6 +4,7 @@ import { MessageSquare } from 'lucide-react'
 import { AsyncResultView } from '@/components/async-result-view'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
+import { StatusBadge } from '@/components/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -53,7 +54,7 @@ export function FeedbackPanel({ artifact }: { artifact: Artifact }) {
                 <section key={group.version} className="space-y-3">
                   <h3 className="flex items-center gap-2 text-sm font-semibold">
                     Version {group.version}
-                    {group.version === artifact.version && <Badge>live</Badge>}
+                    {group.version === artifact.version && <StatusBadge tone="success">live</StatusBadge>}
                     <span className="text-muted-foreground font-normal">· {group.comments.length} comment(s)</span>
                   </h3>
                   {group.comments.map((c) => (

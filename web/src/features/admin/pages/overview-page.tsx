@@ -1,6 +1,6 @@
 import { useAtomValue } from '@effect/atom-react'
 import { AsyncResultView } from '@/components/async-result-view'
-import { StatCard } from '@/components/stat-card'
+import { StatCard, StatGrid } from '@/components/stat-card'
 import { formatBytes } from '@/lib/format'
 import * as admin from '../atoms'
 
@@ -9,7 +9,7 @@ export function Component() {
   return (
     <AsyncResultView result={result}>
       {(s) => (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatGrid>
           <StatCard label="Users" value={s.users} />
           <StatCard label="Artifacts" value={s.artifacts} hint={`${s.active_artifacts} active`} />
           <StatCard
@@ -19,7 +19,7 @@ export function Component() {
             progress={s.max_total_bytes > 0 ? (s.logical_bytes / s.max_total_bytes) * 100 : undefined}
           />
           <StatCard label="Blob storage" value={formatBytes(s.stored_bytes)} hint={`${formatBytes(s.staged_bytes)} received in uploads, ${formatBytes(s.reserved_bytes)} reserved`} />
-        </div>
+        </StatGrid>
       )}
     </AsyncResultView>
   )

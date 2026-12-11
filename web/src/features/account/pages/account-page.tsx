@@ -22,14 +22,14 @@ export function Component() {
   return (
     <>
       <PageHeader title="Account" />
-      {linked && <Alert className="mb-6"><AlertDescription>Identity linked. Your current session is unchanged; sign in with single sign-on to use it.</AlertDescription></Alert>}
+      {linked && <Alert><AlertDescription>Identity linked. Your current session is unchanged; sign in with single sign-on to use it.</AlertDescription></Alert>}
       {error && (
-        <Alert variant="destructive" className="mb-6">
+        <Alert variant="destructive">
           <AlertCircle />
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <div className="grid gap-6">
+      <div className="grid max-w-3xl gap-6">
         <ProfileCard me={me} />
         {config.password_login && <PasswordCard />}
         {config.password_login && <TotpCard enabled={me.user.totp_enabled} />}

@@ -43,23 +43,25 @@ export function DropZone({ title, hint, active, busy, error, disabled, disabledR
         aria-describedby={error ? `${hintId} ${errorId}` : hintId}
         aria-busy={busy || undefined}
         className={cn(
-          'flex flex-col items-center gap-3 rounded-lg border-2 border-dashed px-4 py-6 text-center transition-colors sm:py-8',
-          active && !disabled ? 'border-primary bg-primary/5' : 'border-border',
+          'flex flex-col items-center gap-4 rounded-lg border border-dashed p-6 text-center transition-colors @2xl/main:flex-row @2xl/main:text-left',
+          active && !disabled && 'border-primary bg-accent',
           disabled && 'opacity-60',
         )}
       >
-        {busy ? <Spinner /> : <Upload className="text-muted-foreground size-7" aria-hidden />}
-        <div className="space-y-1">
-          <p id={titleId} className="font-medium">{title}</p>
+        <div className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg">
+          {busy ? <Spinner /> : <Upload className="size-5" aria-hidden />}
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          <p id={titleId} className="text-sm font-medium">{title}</p>
           <p id={hintId} className="text-muted-foreground text-sm">{disabled && disabledReason ? disabledReason : hint}</p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Button type="button" variant="outline" size="sm" disabled={disabled || busy} onClick={() => files.current?.click()}>
-            <FileUp className="size-4" /> Choose files
+            <FileUp /> Choose files
           </Button>
           {canPickFolders() && (
             <Button type="button" variant="outline" size="sm" disabled={disabled || busy} onClick={() => folder.current?.click()}>
-              <FolderUp className="size-4" /> Choose folder
+              <FolderUp /> Choose folder
             </Button>
           )}
         </div>

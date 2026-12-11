@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { browserCSS, composite, contrast, generate, validate } from './gen-tokens.mjs'
+import { browserCSS, composite, contrast, dashboardCSS, generate, oklchToRgb, validate } from './gen-tokens.mjs'
 
 const web = fileURLToPath(new URL('../', import.meta.url))
 const tokens = JSON.parse(await readFile(path.join(web, 'design/tokens.json'), 'utf8'))
@@ -13,6 +13,7 @@ const generatedFiles = [
   'shared/tokens.css',
   'shared/email-tokens.ts',
   'share/security-core/page-tokens.gen.ts',
+  'src/theme.gen.css',
 ]
 
 const consumerDirectories = [
@@ -132,6 +133,60 @@ test('invalid structure, names and values fail with their token location', () =>
     assert.throws(() => validate(bad), message)
   }
   assert.throws(() => validate(null), /tokens: expected a non-empty object/)
+})
+
+test('the dashboard theme is shadcn/ui new-york neutral, in OKLCH, with the same dark selection', () => {
+  const css = dashboardCSS(tokens)
+  for (const declaration of [
+    '--radius: 0.625rem;',
+    '--background: oklch(1 0 0);',
+    '--foreground: oklch(0.145 0 0);',
+    '--primary: oklch(0.205 0 0);',
+    '--muted-foreground: oklch(0.556 0 0);',
+    '--destructive: oklch(0.577 0.245 27.325);',
+    '--ring: oklch(0.708 0 0);',
+    '--border: oklch(1 0 0 / 10%);',
+    '--sidebar-primary: oklch(0.488 0.243 264.376);',
+  ]) assert.ok(css.includes(declaration), declaration)
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\n  :root:not\(\.light\):not\(\[data-theme="light"\]\) \{\n    color-scheme: dark;\n    --background: oklch\(0\.145 0 0\);/)
+  assert.match(css, /:root\.dark, :root\[data-theme="dark"\] \{\n  color-scheme: dark;\n  --background: oklch\(0\.145 0 0\);/)
+  assert.doesNotMatch(css, /--rd-/, 'the dashboard theme uses shadcn names, not the shared namespace')
+})
+
+test('OKLCH converts to sRGB for the contrast checks', () => {
+  const round = rgb => rgb.map(Math.round)
+  assert.deepEqual(round(oklchToRgb([1, 0, 0])), [255, 255, 255])
+  assert.deepEqual(round(oklchToRgb([0, 0, 0])), [0, 0, 0])
+  assert.deepEqual(round(oklchToRgb([0.145, 0, 0])), [10, 10, 10])
+  assert.deepEqual(round(oklchToRgb([0.556, 0, 0])), [115, 115, 115])
+  assert.deepEqual(oklchToRgb([1, 0, 0, 0.1]).slice(3), [0.1])
+  // Out of the sRGB gamut: clipped, never above 255 or below 0.
+  for (const channel of oklchToRgb([0.577, 0.245, 27.325])) assert.ok(channel >= 0 && channel <= 255)
+})
+
+test('invalid dashboard theme values fail with their token location', () => {
+  const cases = [
+    [t => { delete t.dashboard }, /dashboard: expected a non-empty object/],
+    [t => { t.dashboard.colors.white = [255, 255, 255] }, /dashboard\.colors\.white: expected lightness 0-1/],
+    [t => { t.dashboard.colors.white = [1, 0] }, /dashboard\.colors\.white: expected OKLCH lightness/],
+    [t => { t.dashboard.colors.white = [1, 0, 360] }, /dashboard\.colors\.white: expected lightness 0-1/],
+    [t => { t.dashboard.themes.light.foreground = 'ink' }, /dashboard\.themes\.light\.foreground: unknown color reference "ink"/],
+    [t => { delete t.dashboard.themes.dark.success }, /dashboard\.themes\.dark\.success: missing role defined in dashboard\.themes\.light/],
+    [t => { t.dashboard.radius = '10px' }, /dashboard\.radius: expected a rem value/],
+    [t => { t.dashboard.themes.light['muted-foreground'] = 'neutral400' }, /dashboard\.themes\.light: muted-foreground on background contrast .* < 4\.5/],
+    [t => { t.dashboard.themes.dark.success = 'neutral800' }, /dashboard\.themes\.dark: success on background contrast .* < 3/],
+    [t => { t.dashboard.themes.light.background = 'white10' }, /dashboard\.themes\.light\.background: contrast policy requires an opaque background/],
+  ]
+  for (const [mutate, message] of cases) {
+    const bad = structuredClone(tokens)
+    mutate(bad)
+    assert.throws(() => validate(bad), message)
+  }
+  for (const role of ['primary-foreground', 'destructive', 'success']) {
+    const bad = structuredClone(tokens)
+    for (const theme of Object.values(bad.dashboard.themes)) delete theme[role]
+    assert.throws(() => validate(bad), { message: `dashboard.themes.light.${role}: missing role required by contrast policy` })
+  }
 })
 
 test('contrast policy explicitly requires its roles even when both themes omit them', () => {

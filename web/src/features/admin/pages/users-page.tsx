@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useAtomValue } from '@effect/atom-react'
-import { MoreHorizontal } from 'lucide-react'
 import { AsyncResultView } from '@/components/async-result-view'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { RowActionsButton } from '@/components/row-actions-button'
+import { StatusBadge } from '@/components/status-badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Progress } from '@/components/ui/progress'
 import { formatBytes, formatDate } from '@/lib/format'
@@ -37,8 +37,8 @@ export function Component() {
               header: 'Role',
               cell: (u) => (
                 <div className="flex gap-1">
-                  <Badge variant={u.role === 'admin' ? 'default' : 'secondary'}>{u.role}</Badge>
-                  {u.disabled && <Badge variant="destructive">disabled</Badge>}
+                  <Badge variant={u.role === 'admin' ? 'secondary' : 'outline'}>{u.role}</Badge>
+                  {u.disabled && <StatusBadge tone="destructive">disabled</StatusBadge>}
                   {u.totp_enabled && <Badge variant="outline">2FA</Badge>}
                 </div>
               ),
@@ -67,7 +67,7 @@ function UserActions({ user }: { user: User }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="User actions"><MoreHorizontal className="size-4" /></Button>
+          <RowActionsButton aria-label="User actions" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setDialog('edit')}>Edit role, quota, status</DropdownMenuItem>

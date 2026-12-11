@@ -26,7 +26,7 @@ async function session(context, username = 'demo-gardener') {
     }),
   )
 }
-async function shot(page, name, { bottom, region, ...options } = {}) {
+async function shot(page, name, { bottom, region, fullPage, ...options } = {}) {
   // Screenshots never include browser chrome, credentials, API responses or keys.
   await page.evaluate(async () => {
     await document.fonts.ready
@@ -40,6 +40,14 @@ async function shot(page, name, { bottom, region, ...options } = {}) {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
+  if (fullPage) {
+    // Grow the viewport to the page instead of Playwright's fullPage, which
+    // keeps fixed elements such as the dashboard sidebar at viewport height.
+    const height = await page.evaluate(
+      () => document.documentElement.scrollHeight,
+    )
+    await page.setViewportSize({ width: page.viewportSize().width, height })
+  }
   if (bottom || region) {
     const bounds = await (bottom ?? region).boundingBox()
     expect(bounds).not.toBeNull()
@@ -289,15 +297,43 @@ test('CLI transcript from a real share command', async ({ page }) => {
   await shot(page, 'cli', { bottom: page.locator('footer') })
 })
 
+test('dashboard at phone width: sidebar sheet and no overflow', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const route of ['/artifacts', `/artifacts/${artifacts.report.id}`]) {
+    await page.goto(demo.app + route)
+    await expect(page.getByRole('heading').first()).toBeVisible()
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true)
+  }
+  await page.getByRole('combobox', { name: 'Section' }).click()
+  await page.getByRole('option', { name: 'Access log' }).click()
+  await expect(
+    page.getByRole('columnheader', { name: 'Outcome' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Toggle Sidebar' }).first().click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('link', { name: 'API tokens' })).toBeVisible()
+  await sheet.getByRole('link', { name: 'API tokens' }).click()
+  await expect(sheet).toBeHidden()
+  await expect(
+    page.getByText('Garden notebook agent', { exact: true }),
+  ).toBeVisible()
+})
+
 test('admin overview', async ({ page, context }) => {
   await session(context, 'demo-admin')
   await page.setViewportSize({ width: 1280, height: 420 })
   await page.goto(demo.app + '/admin')
   await expect(page.getByText('Users', { exact: true }).last()).toBeVisible()
   await expect(page.getByText('Blob storage', { exact: true })).toBeVisible()
-  await shot(page, 'admin', {
-    bottom: page.locator('[data-slot="card"]').last(),
-  })
+  // The whole 420px viewport: cropping below the cards would cut through the
+  // sidebar's account footer.
+  await shot(page, 'admin')
 })
 
 test('admin abuse reports queue', async ({ page, context }) => {
@@ -437,9 +473,7 @@ test('artifact page has a new-version drop zone, off for encrypted links', async
   await expect(zone).toBeVisible()
   await expect(zone.getByText('The link stays the same')).toBeVisible()
   await expect(zone.getByRole('button', { name: 'Choose files' })).toBeEnabled()
-  await shot(page, 'upload-version', {
-    region: page.locator('[data-slot="card"]', { hasText: 'New version' }),
-  })
+  await shot(page, 'upload-version', { region: zone })
   await page.goto(`${demo.app}/artifacts/${artifacts.e2e.id}`)
   const locked = page.getByRole('group', {
     name: 'New versions of encrypted artifacts come from the CLI',

@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import type { Control, FieldPath, FieldValues } from 'react-hook-form'
 import { PasswordInput } from '@/components/password-input'
+import { FieldContent } from '@/components/ui/field'
 import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
 /** Artifact form fields shared by the settings form and the publish forms. Each binds one field by name. */
@@ -67,6 +69,21 @@ export function ViewLimitField<T extends FieldValues, Out>({ control, name, desc
         <FormControl><Input inputMode="numeric" {...field} /></FormControl>
         {description && <FormDescription>{description}</FormDescription>}
         <FormMessage />
+      </FormItem>
+    )} />
+  )
+}
+
+/** A switch with its label and description beside it, one row of a settings list. */
+export function SwitchField<T extends FieldValues, Out>({ control, name, description, label, disabled }: FieldProps<T, Out> & { label: string; disabled?: boolean }) {
+  return (
+    <FormField control={control} name={name} render={({ field }) => (
+      <FormItem className="flex items-start justify-between gap-4">
+        <FieldContent>
+          <FormLabel>{label}</FormLabel>
+          {description && <FormDescription>{description}</FormDescription>}
+        </FieldContent>
+        <FormControl><Switch checked={field.value} disabled={disabled} onCheckedChange={field.onChange} /></FormControl>
       </FormItem>
     )} />
   )

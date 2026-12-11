@@ -162,8 +162,16 @@ spacing, radii, control sizes and focus dimensions. The offline generator
 produces CSS variables and a typed literal email module. There are no
 hand-maintained browser/email palette copies.
 
-The dashboard maps its existing Tailwind/shadcn variables to these tokens
-and retains its class-based theme provider. Share pages follow the system
+The dashboard is a shadcn/ui (new-york, neutral) app and follows shadcn's
+theme, not the share pages' palette. The same file's `dashboard` section
+holds shadcn's OKLCH light/dark colors, `--radius` and a `success` status
+color; the generator writes them under shadcn's own variable names
+(`--background`, `--primary`, ...) and checks their contrast after
+converting to sRGB. The dashboard bundles Geist and Geist Mono
+(`@fontsource-variable`), served from its own origin. It keeps redrop's
+focus outline (`.rd-focus`, the shared `--rd-ring`) on buttons and inputs,
+and its class-based theme provider. Share pages and emails keep their
+system font stacks. Share pages follow the system
 color scheme without JavaScript; explicit `.light`/`.dark` or
 `data-theme="light"`/`"dark"` overrides apply only to the redrop document.
 The panel and file/media pages use the same neutral colors, with named link

@@ -8,9 +8,9 @@ import { FormRootError } from '@/components/form-root-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { FieldSeparator } from '@/components/ui/field'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
 import { schemaResolver, useFormSubmit } from '@/lib/forms'
 import * as auth from '../atoms'
 import { SsoButtons } from '../components/sso-buttons'
@@ -35,7 +35,7 @@ export function Component() {
         <CardTitle>{pending ? 'Two-step verification' : 'Sign in'}</CardTitle>
         <CardDescription>{pending ? 'Enter the code from your authenticator app.' : 'Manage your shared artifacts.'}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-6">
         {ssoError && (
           <Alert variant="destructive">
             <AlertCircle />
@@ -47,7 +47,9 @@ export function Component() {
         ) : (
           <>
             {config.password_login && <PasswordStep onOutcome={onOutcome} />}
-            {config.password_login && providers.length > 0 && <Separator />}
+            {config.password_login && providers.length > 0 && (
+              <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">Or</FieldSeparator>
+            )}
             <SsoButtons providers={providers} mode="login" />
           </>
         )}
