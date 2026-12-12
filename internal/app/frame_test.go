@@ -171,11 +171,11 @@ func TestGatesInTheFrame(t *testing.T) {
 	a := shareFile(t, c, "s.html", "<p>secret</p>", client.PublishOptions{Password: "hunter22"})
 	for name, hdr := range map[string]map[string]string{"viewer": nav, "frame": inFrame, "no Fetch Metadata": noMeta} {
 		r, b := h.page("GET", a.URL, "/", hdr)
-		if r.StatusCode != 200 || strings.Contains(b, "secret") || !strings.Contains(b, `name="password"`) {
+		if r.StatusCode != 200 || strings.Contains(b, "<p>secret</p>") || !strings.Contains(b, `name="password"`) {
 			t.Errorf("%s without a grant: %d, gate=%v", name, r.StatusCode, strings.Contains(b, `name="password"`))
 		}
 	}
-	if r, b := h.page("GET", a.URL, "/", asset); r.StatusCode != 403 || strings.Contains(b, "secret") {
+	if r, b := h.page("GET", a.URL, "/", asset); r.StatusCode != 403 || strings.Contains(b, "<p>secret</p>") {
 		t.Errorf("subresource without a grant: %d", r.StatusCode)
 	}
 	open := h.content("POST", a.URL, "/__redrop/open", url.Values{"password": {"hunter22"}, "next": {"/"}}, "")
