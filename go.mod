@@ -7,7 +7,7 @@ require (
 	github.com/coder/websocket v1.8.16
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/fsnotify/fsnotify v1.10.1
-	github.com/getkin/kin-openapi v0.153.0
+	github.com/getkin/kin-openapi v0.154.0
 	github.com/go-fuego/fuego v0.21.0
 	github.com/hashicorp/yamux v0.1.2
 	github.com/pquerna/otp v1.5.0
