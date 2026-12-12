@@ -9,6 +9,8 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
 ### Security
 
 - A slow profile or account request can no longer undo a suspension or
@@ -138,5 +140,6 @@ release notes, generated from pull-request titles, are the uncurated list.
   weekly rescan of the published image, and private vulnerability reporting
   in SECURITY.md. (#28)
 
-[Unreleased]: https://github.com/mrRedSun/redrop/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mrRedSun/redrop/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/mrRedSun/redrop/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mrRedSun/redrop/releases/tag/v0.1.0
