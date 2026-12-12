@@ -34,10 +34,10 @@
   "dependencies": {
     "@effect/atom-react": "4.2.1",
     "@effect/platform-browser": "4.2.1",
-    "@fontsource-variable/geist": "5.3.0",
-    "@fontsource-variable/geist-mono": "5.3.0",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "@hookform/resolvers": "^7.0.12",
-    "@noble/hashes": "2.4.0",
+    "@noble/hashes": "2.5.0",
     "@tailwindcss/vite": "^4.3.5",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
