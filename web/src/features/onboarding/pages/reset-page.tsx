@@ -13,7 +13,7 @@ import * as onboarding from '../atoms'
 import { LinkInvalid } from '../components/link-invalid'
 import { NewPasswordForm, newPasswordDefaults } from '../schemas'
 
-/** Password reset from an admin-created link; every session of the user ends. */
+/** Password reset from an admin-created link; every session of the user ends and every API token is revoked. */
 export function Component() {
   const token = useParams().token ?? ''
   const info = useAtomSuspense(onboarding.resetInfo(token)).value
@@ -24,7 +24,7 @@ export function Component() {
     <Card>
       <CardHeader>
         <CardTitle>Choose a new password</CardTitle>
-        <CardDescription>For {info.username}. You will be signed out everywhere.</CardDescription>
+        <CardDescription>For {info.username}. You will be signed out everywhere, and your API tokens will stop working.</CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>

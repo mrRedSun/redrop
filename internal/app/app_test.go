@@ -285,7 +285,9 @@ func TestBundleTraversalRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for path, want := range map[string]int{"/": 200, "/docs/a.txt": 200, "/docs": 301, "/docs/": 200, "/client/route": 200, "/missing.js": 404} {
+	// The site keeps its file names closed (browse_files off), so the docs
+	// directory is neither listed nor redirected to: the SPA entry answers.
+	for path, want := range map[string]int{"/": 200, "/docs/a.txt": 200, "/docs": 200, "/docs/": 200, "/client/route": 200, "/missing.js": 404} {
 		expectStatus(t, h.content("GET", a.URL, path, nil, ""), want, "bundle "+path)
 	}
 }

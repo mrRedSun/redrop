@@ -16,7 +16,7 @@ export function PasswordCard() {
     <Card>
       <CardHeader>
         <CardTitle>Password</CardTitle>
-        <CardDescription>Changing it signs out your other sessions. Leave “current” empty if you only use single sign-on.</CardDescription>
+        <CardDescription>Changing it signs out your other sessions and revokes your API tokens. Leave “current” empty if you only use single sign-on.</CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>

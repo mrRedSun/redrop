@@ -654,7 +654,7 @@ func withQuery(p, rawQuery string) string {
 // files are served ("" for the current version); direct leaves the info
 // panel off the file page.
 func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, base, p string, direct bool) {
-	t := h.sharing.ResolvePath(r.Context(), snap, p)
+	t := h.sharing.ResolvePath(r.Context(), a, snap, p)
 	switch t.Kind {
 	case sharing.TargetFile:
 		h.sendFile(w, r, t.File, r.URL.Query().Has("download"))
@@ -669,7 +669,8 @@ func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.
 			Info: info, Feedback: info != nil && h.sharing.FeedbackOpen(a), Report: h.reportLink(a, r),
 		}))
 	case sharing.TargetListing:
-		h.pages.listing(w, h.selfOrigin(a), t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir), h.browseLink(r.Context(), a, snap, t.Dir))
+		entries, more := h.sharing.ListDir(r.Context(), snap, t.Dir)
+		h.pages.listing(w, h.selfOrigin(a), t.Dir, entries, more, h.browseLink(r.Context(), a, snap, t.Dir))
 	case sharing.TargetRedirect:
 		redirect(w, r, base+t.Location, http.StatusMovedPermanently)
 	default:
@@ -827,7 +828,7 @@ func (h *Handler) favicon(w http.ResponseWriter, r *http.Request, slug string) {
 					return
 				}
 			} else if proven {
-				if t := h.sharing.ResolvePath(r.Context(), sharing.CurrentSnapshot(a), r.URL.Path); t.Kind == sharing.TargetFile {
+				if t := h.sharing.ResolvePath(r.Context(), a, sharing.CurrentSnapshot(a), r.URL.Path); t.Kind == sharing.TargetFile {
 					h.sendFile(w, r, t.File, false)
 					return
 				}

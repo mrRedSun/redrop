@@ -202,3 +202,36 @@ func TestTrustedHopsSetting(t *testing.T) {
 		t.Fatalf("hops with CF-Connecting-IP: %v", err)
 	}
 }
+
+// The dashboard and the content domain must be different sites: a shared
+// registrable domain is refused at startup. IP addresses, localhost and
+// hosts directly under a public suffix are their own sites, so the
+// loopback and LAN development setups keep working.
+func TestContentDomainIsAnotherSite(t *testing.T) {
+	for _, tc := range []struct {
+		public, content string
+		ok              bool
+	}{
+		{"https://redrop.example.com", "https://usercontent.example", true},
+		{"http://127.0.0.1:8080", "http://localhost:8080", true},
+		{"http://192.0.2.10:8080", "http://192-0-2-10.sslip.io:8080", true},
+		{"http://[2001:db8::1]:8080", "http://usercontent.example", true},
+		{"http://app.test", "http://content.test", true},
+		{"http://localhost:8080", "http://usercontent.localhost:8080", true},
+		{"https://redrop.github.io", "https://usercontent.github.io", true},
+		{"https://redrop.example.com", "https://usercontent.example.com", false},
+		{"https://example.com", "https://usercontent.example.com", false},
+		{"https://redrop.example.com", "https://u.redrop.example.com", false},
+		{"https://share.example.co.uk", "https://files.example.co.uk", false},
+	} {
+		t.Setenv("REDROP_PUBLIC_URL", tc.public)
+		t.Setenv("REDROP_CONTENT_URL", tc.content)
+		_, err := Load()
+		if tc.ok && err != nil {
+			t.Errorf("%s with %s: %v", tc.public, tc.content, err)
+		}
+		if !tc.ok && (err == nil || !strings.Contains(err.Error(), "different registrable domains")) {
+			t.Errorf("%s with %s: %v, want a refusal", tc.public, tc.content, err)
+		}
+	}
+}

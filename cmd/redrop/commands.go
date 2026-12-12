@@ -598,9 +598,15 @@ process lists.`,
 			// The settings are saved before the upload (see UpdateWithOptions).
 			vo := vs.versionOptions()
 			var key *client.E2EKey
-			if e2e || src.Reader != nil {
+			_, held, err := heldKey(c, ref, id)
+			if err != nil {
+				return err
+			}
+			if e2e || held || src.Reader != nil {
 				// Stdin can be read only once, so for it the artifact is
-				// checked before anything is prepared.
+				// checked before anything is prepared. With a key on this
+				// machine, the encrypted path is the only one: the server
+				// is not trusted to say the artifact is plaintext.
 				if key, err = versionKey(cmd.Context(), c, ref, id, e2e); err != nil {
 					return err
 				}

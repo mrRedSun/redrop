@@ -11,7 +11,7 @@ import (
 func serverMailEnv(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for k, v := range map[string]string{"REDROP_DATA_DIR": dir, "REDROP_PUBLIC_URL": "http://app.example.com", "REDROP_CONTENT_URL": "http://content.example.com", "REDROP_SMTP_ADDR": "127.0.0.1:1", "REDROP_SMTP_TLS": "plain", "REDROP_SMTP_INSECURE_ALLOW_PLAIN": "true", "REDROP_MAIL_FROM": "share@example.com", "REDROP_NOTIFY_EMAIL": ""} {
+	for k, v := range map[string]string{"REDROP_DATA_DIR": dir, "REDROP_PUBLIC_URL": "http://redrop.example.com", "REDROP_CONTENT_URL": "http://usercontent.example", "REDROP_SMTP_ADDR": "127.0.0.1:1", "REDROP_SMTP_TLS": "plain", "REDROP_SMTP_INSECURE_ALLOW_PLAIN": "true", "REDROP_MAIL_FROM": "share@example.com", "REDROP_NOTIFY_EMAIL": ""} {
 		t.Setenv(k, v)
 	}
 	return dir

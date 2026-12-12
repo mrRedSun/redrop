@@ -69,12 +69,13 @@ func TestBrowseEntryBundleClosed(t *testing.T) {
 	if got := f.views("site"); got != before {
 		t.Fatalf("misses counted %d views", got-before)
 	}
-	// No link offers it: not the viewer panel, not a subdirectory listing.
+	// No link offers it: not the viewer panel. A subdirectory without an
+	// index page is the uniform miss too: its listing would name the files.
 	if body := f.get("site", "/", "document").Body.String(); strings.Contains(body, "Browse files") || strings.Contains(body, "/__redrop/browse/") {
 		t.Fatal("the viewer panel links a closed code browser")
 	}
-	if w := f.get("site", "/__redrop/v/1/docs/", "iframe"); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Browse files") {
-		t.Fatalf("subdirectory listing: %d, links a closed code browser", w.Code)
+	if w := f.get("site", "/__redrop/v/1/docs/", "iframe"); !f.isMissRecorder(w) {
+		t.Fatalf("closed subdirectory listing: %d, not the uniform miss", w.Code)
 	}
 	// The artifact's own URLs answer as before.
 	if w := f.get("site", "/src/main.go", "iframe"); w.Code != http.StatusOK || w.Body.String() != "package v2\n" {

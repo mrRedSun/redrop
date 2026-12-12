@@ -6,7 +6,6 @@ import (
 	"os"
 	"path"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -305,10 +304,12 @@ func (s *Service) fileAt(ctx context.Context, snap Snapshot, p string) *store.Fi
 	return f
 }
 
-// ResolvePath maps a URL path onto one version's content. End-to-end
+// ResolvePath maps a URL path onto one version snap of artifact a. End-to-end
 // encrypted versions have no paths the server knows: only E2EObject
-// reaches their objects.
-func (s *Service) ResolvePath(ctx context.Context, snap Snapshot, urlPath string) Target {
+// reaches their objects. A directory without an index page is listed only
+// while a's file names are open (BrowseOpen); otherwise it is not found,
+// like any other path no link leads to.
+func (s *Service) ResolvePath(ctx context.Context, a *store.Artifact, snap Snapshot, urlPath string) Target {
 	if snap.E2E {
 		return Target{}
 	}
@@ -350,7 +351,7 @@ func (s *Service) ResolvePath(ctx context.Context, snap Snapshot, urlPath string
 		}
 		return Target{Kind: TargetFile, File: f}
 	}
-	if files, _ := s.db.DirFiles(ctx, snap.ArtifactID, snap.Version, p+"/"); len(files) > 0 {
+	if ok, _ := s.db.HasDir(ctx, snap.ArtifactID, snap.Version, p+"/"); ok && s.BrowseOpen(ctx, a, snap) {
 		if !trailing {
 			return Target{Kind: TargetRedirect, Location: "/" + p + "/"}
 		}
@@ -412,28 +413,21 @@ type DirEntry struct {
 	Size  int64
 }
 
-// ListDir returns the immediate children of dir in snap, for the artifact's
-// own directory listing; the code browser pages with ListDirPage instead.
-func (s *Service) ListDir(ctx context.Context, snap Snapshot, dir string) []DirEntry {
-	files, _ := s.db.DirFiles(ctx, snap.ArtifactID, snap.Version, dir)
-	seen := map[string]bool{}
-	var out []DirEntry
-	for _, f := range files {
-		rest := strings.TrimPrefix(f.Path, dir)
-		if name, _, isDir := strings.Cut(rest, "/"); isDir {
-			if !seen[name] {
-				seen[name] = true
-				out = append(out, DirEntry{Name: name, IsDir: true})
-			}
-			continue
-		}
-		out = append(out, DirEntry{Name: rest, Size: f.Size})
+// listingEntries is the most entries an artifact's own directory listing
+// shows; the code browser pages through any number.
+const listingEntries = 5000
+
+// ListDir returns the immediate children of dir in snap, directories first,
+// for the artifact's own directory listing, and whether there are more than
+// it returns (listingEntries). The code browser pages with ListDirPage.
+func (s *Service) ListDir(ctx context.Context, snap Snapshot, dir string) (entries []DirEntry, more bool) {
+	rows, _ := s.db.DirectoryPage(ctx, snap.ArtifactID, snap.Version, dir, nil, listingEntries+1)
+	if len(rows) > listingEntries {
+		rows, more = rows[:listingEntries], true
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].IsDir != out[j].IsDir {
-			return out[i].IsDir
-		}
-		return out[i].Name < out[j].Name
-	})
-	return out
+	entries = make([]DirEntry, 0, len(rows))
+	for _, r := range rows {
+		entries = append(entries, DirEntry{Name: r.Name, IsDir: r.IsDir, Size: r.Size})
+	}
+	return entries, more
 }

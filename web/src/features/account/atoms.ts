@@ -19,9 +19,10 @@ export const updateProfile = mutation((v: ProfileValues) => endpoints.updateProf
   failures: 'form',
 })
 
+/** A password change also revokes every API token, so the token list refreshes. */
 export const changePassword = mutation((v: PasswordValues) => endpoints.changePassword(toChangePasswordRequest(v)), {
-  invalidates: [],
-  success: 'Password changed; other sessions were signed out',
+  invalidates: ['tokens'],
+  success: 'Password changed; other sessions were signed out and API tokens revoked',
   failures: 'form',
 })
 

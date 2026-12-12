@@ -234,17 +234,43 @@ func e2eKeyFor(c *client.Client, arg, id string) (client.E2EKey, string, error) 
 	return key, "this machine's key store", nil
 }
 
+// heldKey reports whether this machine has a key for artifact id: in the
+// full link given as arg, or in the key store. It says where.
+func heldKey(c *client.Client, arg, id string) (string, bool, error) {
+	_, ok, err := client.E2EKeyFromLink(arg)
+	if err != nil {
+		return "", false, withCode(exitUsage, "%v", err)
+	}
+	if ok {
+		return "its link", true, nil
+	}
+	if _, ok, err = storedKey(c.BaseURL, id); err != nil || !ok {
+		return "", false, err
+	}
+	return "this machine's key store", true, nil
+}
+
 // versionKey reads artifact id before update or watch prepares anything,
 // so plaintext never leaves this machine for an end-to-end encrypted
 // artifact. For such an artifact it returns its key, from the full link in
 // arg or the key store, checked against the artifact; without one it
 // refuses. --e2e (flag) only insists that the artifact is encrypted.
+//
+// The server's word that an artifact is not encrypted is not enough when
+// this machine holds its key: a key means it was shared end-to-end
+// encrypted, and a server that says otherwise is refused with nothing sent.
 func versionKey(ctx context.Context, c *client.Client, arg, id string, flag bool) (*client.E2EKey, error) {
 	a, err := c.GetArtifact(ctx, id)
 	if err != nil {
 		return nil, mapErr(err)
 	}
 	if !a.E2E {
+		if from, ok, err := heldKey(c, arg, id); err != nil {
+			return nil, err
+		} else if ok {
+			return nil, withCode(exitGeneral, "the server says artifact %s is not end-to-end encrypted, but %s has its key, so nothing was uploaded: "+
+				"the server may be misconfigured or not the one the artifact was shared on", id, from)
+		}
 		if flag {
 			return nil, withCode(exitUsage, "artifact %s is not end-to-end encrypted: publish it without --e2e", id)
 		}

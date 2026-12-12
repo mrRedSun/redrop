@@ -144,3 +144,22 @@ func TestTrustedWalkIsSpoofableWithCDNRanges(t *testing.T) {
 		t.Fatalf("two hops = %s", got)
 	}
 }
+
+// A trusted proxy that adds its own X-Forwarded-For line, rather than
+// appending to the client's, leaves the client's line first. Every line
+// counts, in order, so the client cannot choose its address by sending one.
+func TestForwardedForAcrossHeaderLines(t *testing.T) {
+	_, proxy, _ := net.ParseCIDR("192.0.2.10/32")
+	c := &ClientResolver{TrustedProxies: []*net.IPNet{proxy}, IPHeader: "X-Forwarded-For"}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "192.0.2.10:5555"
+	r.Header.Add("X-Forwarded-For", "198.51.100.66") // sent by the client
+	r.Header.Add("X-Forwarded-For", "203.0.113.9")   // added by the proxy
+	if got := c.IP(r); got != "203.0.113.9" {
+		t.Fatalf("client IP %s, want the proxy's entry 203.0.113.9", got)
+	}
+	c.TrustedHops = 1
+	if got := c.IP(r); got != "203.0.113.9" {
+		t.Fatalf("with one trusted hop: %s", got)
+	}
+}

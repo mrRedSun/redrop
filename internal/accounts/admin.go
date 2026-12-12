@@ -64,26 +64,21 @@ func (a *Administration) UpdateUser(ctx context.Context, admin *Principal, userI
 			return User{}, apperr.Conflict("cannot remove the last admin")
 		}
 	}
-	if patch.QuotaBytes != nil {
-		if *patch.QuotaBytes < 0 {
-			return User{}, apperr.Invalid("quota must be >= 0 (0 = only the server total applies)")
-		}
-		u.QuotaBytes = *patch.QuotaBytes
+	if patch.QuotaBytes != nil && *patch.QuotaBytes < 0 {
+		return User{}, apperr.Invalid("quota must be >= 0 (0 = only the server total applies)")
 	}
-	if patch.Disabled != nil {
-		u.Disabled = *patch.Disabled
+	if patch.Role != nil && *patch.Role != api.RoleAdmin && *patch.Role != api.RoleUser {
+		return User{}, apperr.Invalid("role must be user or admin")
 	}
-	if patch.Role != nil {
-		if *patch.Role != api.RoleAdmin && *patch.Role != api.RoleUser {
-			return User{}, apperr.Invalid("role must be user or admin")
-		}
-		u.Role = *patch.Role
-	}
+	ch := store.UserChange{QuotaBytes: patch.QuotaBytes, Disabled: patch.Disabled, Role: patch.Role}
 	if patch.DisplayName != nil {
-		u.DisplayName = truncate(strings.TrimSpace(*patch.DisplayName), 64)
+		name := truncate(strings.TrimSpace(*patch.DisplayName), 64)
+		ch.DisplayName = &name
 	}
-	if err := s.db.UpdateUser(ctx, u); err != nil {
-		return User{}, apperr.Internal(err)
+	// Only the patched fields are written, so a change made to the others
+	// since u was read is kept.
+	if u, err = s.db.ChangeUser(ctx, u.ID, ch); err != nil {
+		return User{}, mapStore(err)
 	}
 	if u.Disabled {
 		if err := s.db.DeleteUserSessions(ctx, u.ID, ""); err != nil {

@@ -158,7 +158,9 @@ func (s *Service) ResetInfo(ctx context.Context, network, token string) (ResetIn
 	return ResetInfo{Valid: true, Username: u.Username}, nil
 }
 
-// ResetPassword redeems a reset link; all of the user's sessions end.
+// ResetPassword redeems a reset link. All of the user's sessions end and
+// all of their API tokens are revoked: whoever held the old password may
+// have made one.
 func (s *Service) ResetPassword(ctx context.Context, network, token, password string) error {
 	o, err := s.lookupLink(ctx, network, store.PurposeReset, token)
 	if err != nil {
@@ -171,7 +173,14 @@ func (s *Service) ResetPassword(ctx context.Context, network, token, password st
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	return mapStore(s.db.RedeemReset(ctx, o, ids.Hash(token), hash))
+	tokens, err := s.db.RedeemReset(ctx, o, ids.Hash(token), hash)
+	if err != nil {
+		return mapStore(err)
+	}
+	for _, id := range tokens {
+		s.tokenDeleted(id)
+	}
+	return nil
 }
 
 func truncate(s string, n int) string {

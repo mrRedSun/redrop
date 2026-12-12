@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/publicsuffix"
+
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
@@ -228,6 +230,19 @@ func parseOrigin(key, def string) (*url.URL, error) {
 	return u, nil
 }
 
+// registrableDomain is the site a browser groups host into: its eTLD+1 by
+// the Public Suffix List. An IP address, or a host that is itself a public
+// suffix or a single label (such as localhost), is its own site.
+func registrableDomain(host string) string {
+	if net.ParseIP(host) != nil {
+		return host
+	}
+	if d, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return d
+	}
+	return host
+}
+
 // Load reads configuration from REDROP_* environment variables.
 func Load() (*Config, error) {
 	c := &Config{
@@ -244,6 +259,10 @@ func Load() (*Config, error) {
 	}
 	if c.PublicURL.Hostname() == c.ContentURL.Hostname() || strings.HasSuffix(c.PublicURL.Hostname(), "."+c.ContentURL.Hostname()) {
 		return nil, fmt.Errorf("REDROP_PUBLIC_URL must not be the content domain or one of its subdomains")
+	}
+	if site := registrableDomain(c.PublicURL.Hostname()); site == registrableDomain(c.ContentURL.Hostname()) {
+		return nil, fmt.Errorf("REDROP_PUBLIC_URL and REDROP_CONTENT_URL must be on different registrable domains (both are under %s): "+
+			"artifact pages would be same-site with the dashboard", site)
 	}
 	if c.Insecure, err = envBool("REDROP_INSECURE_COOKIES", c.PublicURL.Scheme == "http"); err != nil {
 		return nil, err

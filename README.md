@@ -157,7 +157,8 @@ separate registrable domains**:
 | Untrusted content | `usercontent.example` | Apex plus wildcard DNS and certificate for `*.usercontent.example` |
 
 Do not put content at `files.example.com` alongside `redrop.example.com`.
-Different subdomains of the same registrable domain are not sufficient. Send
+Different subdomains of the same registrable domain are not sufficient, and
+the server refuses to start with them. Send
 the dashboard, content apex and every artifact subdomain to the same server.
 
 ### 1. Choose a published image

@@ -18,7 +18,7 @@ import (
 func (a *API) SetTunnels(r *tunnel.Registry) { a.tunnels = r }
 
 func (a *API) createTunnel(c fuego.ContextWithBody[api.CreateTunnelRequest]) (api.Artifact, error) {
-	body, err := c.Body()
+	body, err := authedBody(c)
 	if err != nil {
 		return api.Artifact{}, err
 	}
@@ -74,7 +74,7 @@ func (a *API) recheckTunnel(r *http.Request, before tunnel.Owner) (tunnel.Owner,
 	if tokenID, _ := p.Token(); !p.IsToken() || tokenID != before.TokenID || p.UserID() != before.UserID {
 		return tunnel.Owner{}, apperr.Unauthorized("the API token changed while connecting")
 	}
-	ctx := context.WithValue(r.Context(), ctxKey{}, p)
+	ctx := a.withCaller(r.Context(), p, tokenOnly)
 	return a.sharing.TunnelOwner(ctx, actorFrom(ctx), before.ArtifactID, before.Client)
 }
 

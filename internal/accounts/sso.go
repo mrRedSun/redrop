@@ -132,14 +132,17 @@ func FailurePath(mode string) string {
 }
 
 // BeginSSO validates the request and builds the provider redirect.
-// current is required for SSOLink.
+// current is required for SSOLink. Starts are limited per network by their
+// own limiter, charged only for a configured, reachable provider: any page
+// can send a browser here, and must not use up the network's password
+// sign-in attempts, nor the starts with names that never reach a provider.
 func (s *Service) BeginSSO(ctx context.Context, network, providerID, mode string, current *Principal, inviteToken string) (*SSOStart, error) {
-	if !s.loginIPLimiter.Allow(network) {
-		return nil, tooManySignIns(s.loginIPLimiter, network)
-	}
 	p, err := s.discover(ctx, providerID)
 	if err != nil {
 		return nil, apperr.Forbidden("single sign-on provider is unavailable")
+	}
+	if !s.ssoLimiter.Allow(network) {
+		return nil, tooManySignIns(s.ssoLimiter, network)
 	}
 	st := ssoState{State: ids.Secret(), Nonce: ids.Secret(), Verifier: oauth2.GenerateVerifier(), Mode: mode, Provider: p.cfg.ID}
 	switch mode {
