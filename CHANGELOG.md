@@ -9,6 +9,10 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ## [Unreleased]
 
+### Changed
+
+- The README now points to published releases and pins the Docker Compose example to the v0.1.1 multi-platform image digest. (#74)
+
 ## [0.1.1] - 2026-12-12
 
 ### Security

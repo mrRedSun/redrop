@@ -13,9 +13,8 @@ macOS, or Windows, or drop a file or folder on the dashboard. Recipients need a
 browser, not an account. Publishing is invite-only, with built-in accounts,
 optional TOTP, and OIDC single sign-on.
 
-**Status:** pre-release. No version tag has been cut yet. CI publishes builds
-from `main`; pin an immutable image tag rather than following `main` unattended.
-See the [changelog](CHANGELOG.md).
+See [GitHub Releases](https://github.com/mrRedSun/redrop/releases) for versioned
+releases and the [changelog](CHANGELOG.md) for changes.
 
 [Install](#install-with-docker-compose) · [CLI](#share-from-an-agent-or-terminal) ·
 [Security](#security-model) · [Contributing](CONTRIBUTING.md)
@@ -164,15 +163,18 @@ the dashboard, content apex and every artifact subdomain to the same server.
 ### 1. Choose a published image
 
 GitHub Actions publishes `ghcr.io/mrredsun/redrop` for `linux/amd64` and
-`linux/arm64` only after checks and image scanning pass. Set `REDROP_IMAGE` in a
-local `.env` to a published `sha-<full-commit>` tag or image digest. The `main`
-tag is a mutable convenience alias, not a reproducible deployment reference.
-Do not substitute a version tag that has not been released.
+`linux/arm64` only after checks and image scanning pass. Set `REDROP_IMAGE` in
+your local `.env` to a published image digest. This example pins the
+multi-platform image for [v0.1.1](https://github.com/mrRedSun/redrop/releases/tag/v0.1.1):
 
 ```dotenv
-# Replace the placeholder with a full commit whose main image build passed.
-REDROP_IMAGE=ghcr.io/mrredsun/redrop:sha-<full-commit>
+REDROP_IMAGE=ghcr.io/mrredsun/redrop@sha256:78571817e82b68660cca85de84d6cca253410c2a0be8abbeb5cdf788faa36898
 ```
+
+For another release, copy its multi-platform digest from the
+[package page](https://github.com/mrRedSun/redrop/pkgs/container/redrop). To
+deploy a specific CI build instead, use its published `sha-<full-commit>` tag.
+The `main` tag moves as new builds are published.
 
 ### 2. Save `compose.yaml`
 
