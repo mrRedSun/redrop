@@ -11,7 +11,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Added
 
-- `redrop skill install`, `update`, `status`, `uninstall` and `show` install the agent skill for using redrop from the CLI itself, in `.agents/skills/redrop` with a Claude Code link, and keep it in step with the CLI; `self-update` refreshes it and `whoami` says when it is out of date.
+- `redrop skill install`, `update`, `status`, `uninstall` and `show` install the agent skill for using redrop from the CLI itself, in `.agents/skills/redrop` with a Claude Code link, and keep it in step with the CLI; `self-update` refreshes it and `whoami` says when it is out of date (#75).
 
 ### Changed
 
