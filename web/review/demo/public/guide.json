@@ -2,13 +2,13 @@
   "format": "redrop.review-guide",
   "version": 1,
   "title": "PR #68 · Security fixes",
-  "overview": "The server now checks permissions again before acting. This patch also changes when tokens expire, what the CLI uploads and which deployments can start.",
+  "overview": "A session can expire while the server waits for a request body. This patch also changes when tokens expire, what the CLI uploads and which deployments can start.",
   "repository": "redrop",
   "base": { "label": "main", "sha": "31ab7be" },
   "head": { "label": "fix/security-review-v0.1.0", "sha": "213b02c" },
-  "generatedAt": "2026-12-14T14:00:00Z",
+  "generatedAt": "2026-12-14T13:00:00Z",
   "author": "review agent",
-  "tldr": "Access can change while a request is still in flight.",
+  "tldr": "JSON handlers recheck access before they act.",
   "stops": [
     {
       "id": "late-bodies",
@@ -44,7 +44,7 @@
         { "path": "internal/store/users.go", "side": "new", "line": 176, "title": "Why coalesce?", "body": "A nil pointer becomes SQL `NULL`. The query keeps the value already in the row." }
       ],
       "questions": [
-        { "id": "enforce-authed-body", "text": "Keep this as a convention, or require a test for every handler?" }
+        { "id": "enforce-authed-body", "text": "Rely on convention, or test every handler for a recheck?" }
       ]
     },
     {
@@ -68,7 +68,7 @@
         { "path": "internal/store/users.go", "side": "new", "line": 97, "title": "Why check the hash twice?", "body": "A reset can win the race. If it does, the older request updates zero rows and must start over." }
       ],
       "questions": [
-        { "id": "keep-tokens-on-change", "text": "Revoke tokens on every change, or only on reset?" }
+        { "id": "keep-tokens-on-change", "text": "Revoke tokens on every password change, or only on reset?" }
       ]
     },
     {
@@ -153,7 +153,7 @@
       ],
       "notes": [
         { "path": "internal/config/config.go", "side": "new", "line": 243, "title": "When lookup fails", "body": "The host itself counts as the site." },
-        { "path": "internal/httpapi/middleware.go", "side": "new", "line": 261, "title": "Sibling domains", "body": "A same-site request is still cross-origin. Only the dashboard shares its own origin." }
+        { "path": "internal/httpapi/middleware.go", "side": "new", "line": 261, "title": "Sibling domains", "body": "A same-site request is still cross-origin. The dashboard sends same-origin requests." }
       ],
       "questions": [
         { "id": "upgrade-note", "text": "Keep the changelog entry alone, or add a migration guide?" }

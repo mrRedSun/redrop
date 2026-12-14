@@ -23,15 +23,13 @@ export type Side = typeof Side.Type
 
 export const Line = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100_000_000 }))
 export const Path = required(REVIEW_LIMITS.pathChars)
+
 // Count code points, not UTF-16 units. Avoid allocating an array for an oversized field.
 function prose(max: number, required = false, singleLine = false) {
   return Schema.String.check(Schema.makeFilter(value => {
     if (required && !value.trim()) return 'Expected non-empty text'
     if (singleLine && /[\r\n\u0085\p{Zl}\p{Zp}]/u.test(value)) return 'Expected one line'
-    let length = 0
-    for (const _point of value) {
-      if (++length > max) return `Expected at most ${max} characters`
-    }
+    if (value.length > max * 2 || [...value].length > max) return `Expected at most ${max} characters`
     return undefined
   }))
 }
