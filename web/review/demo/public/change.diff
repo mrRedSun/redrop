@@ -1,0 +1,2353 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 16ce147..9a945b7 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -9,6 +9,35 @@ release notes, generated from pull-request titles, are the uncurated list.
+ 
+ ## [Unreleased]
+ 
++### Security
++
++- A slow profile or account request can no longer undo a suspension or
++  demotion made while it was open: account writes change only their own
++  fields, authenticated JSON requests check the session, token and account
++  again once the body arrives, and a JSON body must arrive within 30
++  seconds. (#68)
++- A password change sent before a password reset can no longer set the
++  password afterwards: it applies only if the password and the session are
++  unchanged. (#68)
++- Password resets and password changes revoke all of the account's API
++  tokens and end the tunnels connected with them. The dashboard says so.
++  (#68)
++- Other websites can no longer lock a network out of password sign-in:
++  single sign-on starts have their own limit, charged only for a working
++  provider, and sign-on starts and invite or reset link lookups refuse
++  cross-site requests that are not navigations. (#68)
++- A site with file browsing off no longer lists its subdirectories, which
++  showed the names of files no page links to. Directory matching is
++  case-sensitive and a long listing says it is partial. (#68)
++- `redrop update` and `redrop watch` refuse, with nothing sent, when the
++  server says an artifact is not end-to-end encrypted but this machine has
++  its key, instead of uploading plaintext. (#68)
++- Behind a trusted proxy, every `X-Forwarded-For` header line counts, so a
++  client cannot pick the address its rate limits use when the proxy adds a
++  separate line. (#68)
++- The server refuses to start when the dashboard and content URLs share a
++  registrable domain. (#68)
++
+ ## [0.1.0] - 2026-12-11
+ 
+ ### Added
+diff --git a/README.md b/README.md
+index dd1375a..9d8eae7 100644
+--- a/README.md
++++ b/README.md
+@@ -157,7 +157,8 @@ separate registrable domains**:
+ | Untrusted content | `usercontent.example` | Apex plus wildcard DNS and certificate for `*.usercontent.example` |
+ 
+ Do not put content at `files.example.com` alongside `redrop.example.com`.
+-Different subdomains of the same registrable domain are not sufficient. Send
++Different subdomains of the same registrable domain are not sufficient, and
++the server refuses to start with them. Send
+ the dashboard, content apex and every artifact subdomain to the same server.
+ 
+ ### 1. Choose a published image
+diff --git a/cmd/redrop-server/mail_test.go b/cmd/redrop-server/mail_test.go
+index 9a228cf..14d3d47 100644
+--- a/cmd/redrop-server/mail_test.go
++++ b/cmd/redrop-server/mail_test.go
+@@ -11,7 +11,7 @@ import (
+ func serverMailEnv(t *testing.T) string {
+ 	t.Helper()
+ 	dir := t.TempDir()
+-	for k, v := range map[string]string{"REDROP_DATA_DIR": dir, "REDROP_PUBLIC_URL": "http://app.example.com", "REDROP_CONTENT_URL": "http://content.example.com", "REDROP_SMTP_ADDR": "127.0.0.1:1", "REDROP_SMTP_TLS": "plain", "REDROP_SMTP_INSECURE_ALLOW_PLAIN": "true", "REDROP_MAIL_FROM": "share@example.com", "REDROP_NOTIFY_EMAIL": ""} {
++	for k, v := range map[string]string{"REDROP_DATA_DIR": dir, "REDROP_PUBLIC_URL": "http://redrop.example.com", "REDROP_CONTENT_URL": "http://usercontent.example", "REDROP_SMTP_ADDR": "127.0.0.1:1", "REDROP_SMTP_TLS": "plain", "REDROP_SMTP_INSECURE_ALLOW_PLAIN": "true", "REDROP_MAIL_FROM": "share@example.com", "REDROP_NOTIFY_EMAIL": ""} {
+ 		t.Setenv(k, v)
+ 	}
+ 	return dir
+diff --git a/cmd/redrop/commands.go b/cmd/redrop/commands.go
+index ad829bb..8cd018f 100644
+--- a/cmd/redrop/commands.go
++++ b/cmd/redrop/commands.go
+@@ -598,9 +598,15 @@ process lists.`,
+ 			// The settings are saved before the upload (see UpdateWithOptions).
+ 			vo := vs.versionOptions()
+ 			var key *client.E2EKey
+-			if e2e || src.Reader != nil {
++			_, held, err := heldKey(c, ref, id)
++			if err != nil {
++				return err
++			}
++			if e2e || held || src.Reader != nil {
+ 				// Stdin can be read only once, so for it the artifact is
+-				// checked before anything is prepared.
++				// checked before anything is prepared. With a key on this
++				// machine, the encrypted path is the only one: the server
++				// is not trusted to say the artifact is plaintext.
+ 				if key, err = versionKey(cmd.Context(), c, ref, id, e2e); err != nil {
+ 					return err
+ 				}
+diff --git a/cmd/redrop/e2e.go b/cmd/redrop/e2e.go
+index fb851f1..edd7180 100644
+--- a/cmd/redrop/e2e.go
++++ b/cmd/redrop/e2e.go
+@@ -234,17 +234,43 @@ func e2eKeyFor(c *client.Client, arg, id string) (client.E2EKey, string, error)
+ 	return key, "this machine's key store", nil
+ }
+ 
++// heldKey reports whether this machine has a key for artifact id: in the
++// full link given as arg, or in the key store. It says where.
++func heldKey(c *client.Client, arg, id string) (string, bool, error) {
++	_, ok, err := client.E2EKeyFromLink(arg)
++	if err != nil {
++		return "", false, withCode(exitUsage, "%v", err)
++	}
++	if ok {
++		return "its link", true, nil
++	}
++	if _, ok, err = storedKey(c.BaseURL, id); err != nil || !ok {
++		return "", false, err
++	}
++	return "this machine's key store", true, nil
++}
++
+ // versionKey reads artifact id before update or watch prepares anything,
+ // so plaintext never leaves this machine for an end-to-end encrypted
+ // artifact. For such an artifact it returns its key, from the full link in
+ // arg or the key store, checked against the artifact; without one it
+ // refuses. --e2e (flag) only insists that the artifact is encrypted.
++//
++// The server's word that an artifact is not encrypted is not enough when
++// this machine holds its key: a key means it was shared end-to-end
++// encrypted, and a server that says otherwise is refused with nothing sent.
+ func versionKey(ctx context.Context, c *client.Client, arg, id string, flag bool) (*client.E2EKey, error) {
+ 	a, err := c.GetArtifact(ctx, id)
+ 	if err != nil {
+ 		return nil, mapErr(err)
+ 	}
+ 	if !a.E2E {
++		if from, ok, err := heldKey(c, arg, id); err != nil {
++			return nil, err
++		} else if ok {
++			return nil, withCode(exitGeneral, "the server says artifact %s is not end-to-end encrypted, but %s has its key, so nothing was uploaded: "+
++				"the server may be misconfigured or not the one the artifact was shared on", id, from)
++		}
+ 		if flag {
+ 			return nil, withCode(exitUsage, "artifact %s is not end-to-end encrypted: publish it without --e2e", id)
+ 		}
+diff --git a/cmd/redrop/e2e_downgrade_test.go b/cmd/redrop/e2e_downgrade_test.go
+new file mode 100644
+index 0000000..22fdf6e
+--- /dev/null
++++ b/cmd/redrop/e2e_downgrade_test.go
+@@ -0,0 +1,91 @@
++package main
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"errors"
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strings"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/mrRedSun/redrop/pkg/api"
++	"github.com/mrRedSun/redrop/pkg/client"
++)
++
++// A server that says an artifact is not end-to-end encrypted cannot make
++// update or watch send plaintext while this machine holds the artifact's
++// key, from its link or the key store: the CLI refuses with nothing sent.
++func TestServerCannotDowngradeEncryptedUpdate(t *testing.T) {
++	const id = "artifactidabcdef"
++	const contentURL = "https://amber-otter-quilt-river.usercontent.example/"
++	var unexpected atomic.Int32
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		w.Header().Set("Content-Type", "application/json")
++		plain := api.Artifact{ID: id, URL: contentURL} // E2E false: the lie
++		switch {
++		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/artifacts/"+id:
++			json.NewEncoder(w).Encode(plain)
++		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/artifacts":
++			json.NewEncoder(w).Encode(api.ArtifactList{Items: []api.Artifact{plain}})
++		default:
++			unexpected.Add(1)
++			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
++			w.WriteHeader(http.StatusTeapot)
++		}
++	}))
++	defer srv.Close()
++	key := newTestKey(t)
++	link := client.E2ELink("https://redrop.example.com/e/amber-otter-quilt-river", key)
++	page := writeCLIFile(t, t.TempDir(), "page.html", "<p>secret</p>")
++
++	for _, tc := range []struct {
++		name     string
++		args     []string
++		stdin    string
++		storeKey bool
++	}{
++		{"update with a stored key", []string{"update", id, page}, "", true},
++		{"update with the link on stdin", []string{"update", "-", page}, link, false},
++		{"watch with a stored key", []string{"watch", id, page, "--debounce", "1ms"}, "", true},
++		{"watch with the link on stdin", []string{"watch", "-", page, "--debounce", "1ms"}, link, false},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			cfg := filepath.Join(t.TempDir(), "config.json")
++			if tc.storeKey {
++				useConfigPath(t, cfg)
++				if err := saveKey(srv.URL, id, key); err != nil {
++					t.Fatal(err)
++				}
++			}
++			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
++			defer cancel()
++			args := append([]string{"-test.run=^TestCLIProcess$", "--", "--url", srv.URL, "--token", "rdp_test"}, tc.args...)
++			cmd := exec.CommandContext(ctx, os.Args[0], args...)
++			cmd.Env = append(os.Environ(), "REDROP_TEST_CLI_PROCESS=1", "REDROP_CONFIG="+cfg, "REDROP_URL=", "REDROP_TOKEN=")
++			cmd.Stdin = strings.NewReader(tc.stdin)
++			var stderr bytes.Buffer
++			cmd.Stderr = &stderr
++			err := cmd.Run()
++			var exit *exec.ExitError
++			if !errors.As(err, &exit) || exit.ExitCode() != exitGeneral {
++				t.Fatalf("exit = %v; want %d; stderr=%s", err, exitGeneral, stderr.String())
++			}
++			if !strings.Contains(stderr.String(), "not end-to-end encrypted") || !strings.Contains(stderr.String(), "nothing was uploaded") {
++				t.Fatalf("missing refusal: %s", stderr.String())
++			}
++			if strings.Contains(stderr.String(), key.String()) {
++				t.Fatal("the refusal printed the key")
++			}
++		})
++	}
++	if n := unexpected.Load(); n != 0 {
++		t.Fatalf("the CLI made %d requests beyond reading the artifact", n)
++	}
++}
+diff --git a/docs/CLI.md b/docs/CLI.md
+index bc007a8..d118a63 100644
+--- a/docs/CLI.md
++++ b/docs/CLI.md
+@@ -189,7 +189,9 @@ names. Explicit `--title` and `--note` metadata remain plaintext.
+   artifact first and encrypt every new version with its key, with or
+   without `--e2e`. Without a key (from the store or the link) they upload
+   nothing and exit 2, and the server refuses a plaintext upload declared
+-  for an encrypted artifact before any byte of it arrives. Upgrade the CLI
++  for an encrypted artifact before any byte of it arrives. With a key on
++  this machine, a server that says the artifact is not encrypted is
++  refused: they exit 1 and send nothing. Upgrade the CLI
+   on every machine you publish from: an older CLI's `update` still
+   uploads the plaintext before the server refuses the version.
+ - **Still works:** passwords, expiry, view limits and `--once` (the key is
+diff --git a/docs/DESIGN.md b/docs/DESIGN.md
+index 8f9d721..3906125 100644
+--- a/docs/DESIGN.md
++++ b/docs/DESIGN.md
+@@ -52,7 +52,12 @@ Two separately configured origins:
+ 
+ The content domain must be a different registrable domain from the app origin
+ so untrusted HTML can never be same-site with the dashboard or other services
+-(cookie tossing, same-site CSRF, Safe Browsing blast radius). Per-artifact
++(cookie tossing, same-site CSRF, Safe Browsing blast radius). The server
++refuses to start when `REDROP_PUBLIC_URL` and `REDROP_CONTENT_URL` share an
++eTLD+1 by the Public Suffix List (`config.registrableDomain`). An IP address,
++`localhost`, or a host directly under a public suffix is its own site, so
++loopback and LAN setups (an IP dashboard with an `sslip.io` content domain)
++still start. Per-artifact
+ subdomains give each artifact its own browser origin, so artifacts cannot read
+ each other's storage or cookies, while still allowing normal
+ `localStorage`/`fetch` inside one artifact. No content host serves a service
+@@ -618,7 +623,13 @@ index page or SPA fallback.
+   to every version, and an older listing version stays browsable while a
+   newer site version is closed. A closed snapshot answers browse pages,
+   README previews, `?redrop-format=tree` and the source stream with the
+-  uniform miss, and no page links "Browse files". Tunnels refuse the
++  uniform miss, and no page links "Browse files". The artifact's own
++  directory listings follow the rule too (`sharing.ResolvePath`): in a
++  closed snapshot, a subdirectory without an index page is the uniform
++  miss, neither a listing nor a redirect to one. Directory matches are
++  exact and case-sensitive, like the paths, and a listing of more than
++  5,000 entries says it shows only the first; the code browser pages
++  through any number. Tunnels refuse the
+   setting. An end-to-end encrypted artifact stores it, and its encrypted
+   code browser applies the same rule in the page (see "Encrypted code
+   browser").
+@@ -1361,7 +1372,10 @@ segment  = AES-256-GCM ciphertext of up to 65536 plaintext bytes, then its 16-by
+   the full link given, else the key store, check it, say so on stderr, and
+   publish encrypted. Without a key they exit 2, and nothing was uploaded.
+   `watch` checks at startup. `--e2e` now only insists that the artifact is
+-  encrypted. In `pkg/client`, a plaintext `Update`, `UpdateWithOptions`
++  encrypted. A key on this machine outranks the server: when the full link
++  given or the key store has a key for the artifact, `update` and `watch`
++  take the encrypted path whatever the flags, and if the server says the
++  artifact is not end-to-end encrypted they exit 1 with nothing sent. In `pkg/client`, a plaintext `Update`, `UpdateWithOptions`
+   or `UpdateDigest` reads the artifact after preparing the source and
+   before uploading or applying settings, and stops with
+   `ErrEncryptedArtifact`.
+@@ -2049,6 +2063,35 @@ inside their containers on narrow screens. The document is readable without JS.
+ * First start with no users prints a one-time setup URL to the log. Users join
+   through admin-created invite links (optionally via OIDC). Forgotten passwords
+   are reset with an admin-created reset link; no email is required.
++* **Password changes revoke access.** Redeeming a reset link ends every
++  session of the account; changing the password ends every other session.
++  Both delete every API token of the account, through the same path as
++  revoking one, so tunnels connected with them end too: whoever knew the
++  old password may have made one. A password change checks the current
++  password against the account as stored when it runs, and applies only if
++  that password and the caller's session are still unchanged, so a request
++  authenticated before a reset cannot take the account back.
++* **Late bodies.** A request is authenticated from its headers, and its
++  body can arrive much later. A JSON body must arrive within 30 seconds of
++  the request being admitted (a per-request read deadline; the server
++  has no read timeout, for slow uploads, and upload chunks are not bound by
++  it). After decoding the body, every authenticated handler checks the
++  caller again before acting (`httpapi.authedBody`): the session or token
++  still exists, the account is still active, and the route still admits
++  its role. Account writes change only their own fields: a display name
++  change, or an administrator's patch, never writes back the rest of an
++  account row read at authentication, so it cannot undo a suspension or
++  demotion made meanwhile.
++* **Cross-site GETs.** The single sign-on start and the invite and reset
++  link lookups (`GET /auth/oidc/{provider}/start`, `/invites/{token}`,
++  `/reset/{token}`) spend per-network limits, and any page can make a
++  browser request a URL. They refuse (`403`) a request whose
++  `Sec-Fetch-Site` is neither `same-origin` nor `none` unless its
++  `Sec-Fetch-Mode` is `navigate`: following a link from anywhere still
++  works, an image or script from another site does not. Single sign-on
++  starts have their own limit, 30 per network per 15 minutes, charged only
++  for a configured provider whose discovery succeeded, and never spend
++  password sign-in attempts.
+ * OIDC providers are configured by environment; identities are linked
+   explicitly from the account page or by accepting an invite through OIDC.
+   Accounts are never auto-linked by email address.
+@@ -2123,7 +2166,9 @@ token or password appears.
+ * **Trusted proxies.** Forwarded headers count only on requests whose
+   socket peer is in `REDROP_TRUSTED_PROXIES`. Without a hop count, the
+   client is the first `X-Forwarded-For` entry from the right that is not a
+-  trusted address. A trusted range that covers a whole CDN makes that
++  trusted address. Every header line counts, joined in order, so a proxy
++  that adds its own line instead of appending to the client's cannot leave
++  the client's line to be read. A trusted range that covers a whole CDN makes that
+   spoofable: a CDN worker sends requests from inside the range with any
+   `X-Forwarded-For`, and the walk skips both its hop and the edge's. The
+   server logs a startup warning in this mode for a trusted range wider than
+@@ -2199,7 +2244,8 @@ token or password appears.
+ * **Request bodies.** Every route that takes a JSON body checks it before
+   decoding: another `Content-Type` (or a body without one) gets `415`, and
+   a body over its limit (4 KiB above, 1 MiB elsewhere) gets `413`, with or
+-  without a declared length. Malformed JSON gets `400`. Upload chunks
++  without a declared length. Malformed JSON gets `400`. The body must
++  arrive within 30 seconds (see "Late bodies"). Upload chunks
+   (`PUT /uploads/{id}`) are raw bytes and keep their own limits.
+ 
+ ## CLI
+@@ -2763,7 +2809,8 @@ count.
+ * **Expiry** is a timer on the connection, set again when the TTL changes.
+   Requests check it anyway (`Decide`).
+ * **Tokens.** Deleting the API token a tunnel connected with ends the
+-  tunnel, and so does the token's expiry.
++  tunnel, and so does the token's expiry. A password reset or change
++  deletes all of the account's tokens, and ends their tunnels.
+ * **Admins.** The admin artifact list shows tunnels with their owner and
+   online state, like every artifact (metadata only). `GET
+   /api/v1/admin/tunnels` lists the connected ones, and `DELETE
+diff --git a/internal/accounts/admin.go b/internal/accounts/admin.go
+index eb50b13..e760e70 100644
+--- a/internal/accounts/admin.go
++++ b/internal/accounts/admin.go
+@@ -64,26 +64,21 @@ func (a *Administration) UpdateUser(ctx context.Context, admin *Principal, userI
+ 			return User{}, apperr.Conflict("cannot remove the last admin")
+ 		}
+ 	}
+-	if patch.QuotaBytes != nil {
+-		if *patch.QuotaBytes < 0 {
+-			return User{}, apperr.Invalid("quota must be >= 0 (0 = only the server total applies)")
+-		}
+-		u.QuotaBytes = *patch.QuotaBytes
++	if patch.QuotaBytes != nil && *patch.QuotaBytes < 0 {
++		return User{}, apperr.Invalid("quota must be >= 0 (0 = only the server total applies)")
+ 	}
+-	if patch.Disabled != nil {
+-		u.Disabled = *patch.Disabled
+-	}
+-	if patch.Role != nil {
+-		if *patch.Role != api.RoleAdmin && *patch.Role != api.RoleUser {
+-			return User{}, apperr.Invalid("role must be user or admin")
+-		}
+-		u.Role = *patch.Role
++	if patch.Role != nil && *patch.Role != api.RoleAdmin && *patch.Role != api.RoleUser {
++		return User{}, apperr.Invalid("role must be user or admin")
+ 	}
++	ch := store.UserChange{QuotaBytes: patch.QuotaBytes, Disabled: patch.Disabled, Role: patch.Role}
+ 	if patch.DisplayName != nil {
+-		u.DisplayName = truncate(strings.TrimSpace(*patch.DisplayName), 64)
++		name := truncate(strings.TrimSpace(*patch.DisplayName), 64)
++		ch.DisplayName = &name
+ 	}
+-	if err := s.db.UpdateUser(ctx, u); err != nil {
+-		return User{}, apperr.Internal(err)
++	// Only the patched fields are written, so a change made to the others
++	// since u was read is kept.
++	if u, err = s.db.ChangeUser(ctx, u.ID, ch); err != nil {
++		return User{}, mapStore(err)
+ 	}
+ 	if u.Disabled {
+ 		if err := s.db.DeleteUserSessions(ctx, u.ID, ""); err != nil {
+diff --git a/internal/accounts/held_request_test.go b/internal/accounts/held_request_test.go
+new file mode 100644
+index 0000000..35c2863
+--- /dev/null
++++ b/internal/accounts/held_request_test.go
+@@ -0,0 +1,262 @@
++package accounts
++
++import (
++	"context"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"testing"
++
++	"github.com/mrRedSun/redrop/internal/apperr"
++	"github.com/mrRedSun/redrop/pkg/api"
++)
++
++// Tests for requests whose caller was authenticated before an administrator
++// or a password reset changed the account: the later write must not undo
++// the change.
++
++// revocationLog records what the service reports as revoked.
++type revocationLog struct {
++	mu     sync.Mutex
++	tokens []string
++	users  []string
++}
++
++func (r *revocationLog) EndUser(id string) { r.mu.Lock(); r.users = append(r.users, id); r.mu.Unlock() }
++func (r *revocationLog) EndToken(id string) {
++	r.mu.Lock()
++	r.tokens = append(r.tokens, id)
++	r.mu.Unlock()
++}
++
++func (r *revocationLog) endedTokens() []string {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	return append([]string(nil), r.tokens...)
++}
++
++// signedIn signs a user in and mints an API token for them.
++func signedIn(t *testing.T, s *Service, username, password string) (*Session, NewToken) {
++	t.Helper()
++	sess, err := s.Login(context.Background(), "192.0.2.1", username, password, "")
++	if err != nil {
++		t.Fatal(err)
++	}
++	tok, err := s.CreateToken(context.Background(), sess.Principal, "cli", "")
++	if err != nil {
++		t.Fatal(err)
++	}
++	return sess, tok
++}
++
++// A display name change by a caller authenticated before a suspension or a
++// demotion leaves the suspension and the demotion in place.
++func TestDisplayNameKeepsLaterSuspensionAndDemotion(t *testing.T) {
++	s, _ := newTestService(t)
++	ctx := context.Background()
++	root := addUser(t, s, "root", "root-password-123", api.RoleAdmin)
++	addUser(t, s, "member", "member-password-123", api.RoleUser)
++	addUser(t, s, "deputy", "deputy-password-123", api.RoleAdmin)
++	admin := &Principal{user: root, method: MethodPassword}
++
++	sess, tok := signedIn(t, s, "member", "member-password-123")
++	held, err := s.AuthenticateSession(ctx, sess.Secret)
++	if err != nil {
++		t.Fatal(err)
++	}
++	yes := true
++	if _, err := s.Administration().UpdateUser(ctx, admin, held.UserID(), UserPatch{Disabled: &yes}); err != nil {
++		t.Fatal(err)
++	}
++	s.UpdateDisplayName(ctx, held, "renamed")
++	if u, _ := s.db.UserByID(ctx, held.UserID()); !u.Disabled {
++		t.Fatal("the held display name change re-enabled a suspended account")
++	}
++	if _, err := s.AuthenticateToken(ctx, tok.Secret); err == nil {
++		t.Fatal("a suspended account's API token works again")
++	}
++	if _, err := s.Login(ctx, "192.0.2.2", "member", "member-password-123", ""); err == nil {
++		t.Fatal("a suspended account can sign in again")
++	}
++
++	dsess, _ := signedIn(t, s, "deputy", "deputy-password-123")
++	dheld, err := s.AuthenticateSession(ctx, dsess.Secret)
++	if err != nil {
++		t.Fatal(err)
++	}
++	role := api.RoleUser
++	if _, err := s.Administration().UpdateUser(ctx, admin, dheld.UserID(), UserPatch{Role: &role}); err != nil {
++		t.Fatal(err)
++	}
++	s.UpdateDisplayName(ctx, dheld, "renamed")
++	if u, _ := s.db.UserByID(ctx, dheld.UserID()); u.Role != api.RoleUser {
++		t.Fatalf("the held display name change restored role %q", u.Role)
++	}
++}
++
++// Display name changes racing a suspension never undo it.
++func TestDisplayNameRaceKeepsSuspension(t *testing.T) {
++	for trial := range 10 {
++		s, _ := newTestService(t)
++		ctx := context.Background()
++		addUser(t, s, "root", "root-password-123", api.RoleAdmin)
++		m := addUser(t, s, "member", "member-password-123", api.RoleUser)
++		sess, tok := signedIn(t, s, "member", "member-password-123")
++		var stop atomic.Bool
++		var wg sync.WaitGroup
++		for range 4 {
++			wg.Add(1)
++			go func() {
++				defer wg.Done()
++				for !stop.Load() {
++					if p, err := s.AuthenticateSession(ctx, sess.Secret); err == nil {
++						s.UpdateDisplayName(ctx, p, "x")
++					}
++				}
++			}()
++		}
++		// What a suspension does to the row and the sessions.
++		if _, err := s.db.DB.ExecContext(ctx, `UPDATE users SET disabled = 1 WHERE id = ?`, m.ID); err != nil {
++			t.Fatal(err)
++		}
++		if _, err := s.db.DB.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, m.ID); err != nil {
++			t.Fatal(err)
++		}
++		stop.Store(true)
++		wg.Wait()
++		if _, err := s.AuthenticateToken(ctx, tok.Secret); err == nil {
++			t.Fatalf("trial %d: a concurrent display name change undid the suspension", trial)
++		}
++	}
++}
++
++// resetVia redeems an administrator's reset link for u.
++func resetVia(t *testing.T, s *Service, adminID, userID, password string) {
++	t.Helper()
++	link, err := s.Administration().CreateResetLink(context.Background(), adminID, userID, false)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := s.ResetPassword(context.Background(), "192.0.2.9", link.URL[strings.LastIndex(link.URL, "/")+1:], password); err != nil {
++		t.Fatal(err)
++	}
++}
++
++// A password change whose caller authenticated before a reset is checked
++// against the password as it is now, so it cannot take the account back.
++func TestHeldPasswordChangeCannotUndoReset(t *testing.T) {
++	s, _ := newTestService(t)
++	ctx := context.Background()
++	root := addUser(t, s, "root", "root-password-123", api.RoleAdmin)
++	v := addUser(t, s, "member", "old-password-123", api.RoleUser)
++	sess, _ := signedIn(t, s, "member", "old-password-123")
++	held, err := s.AuthenticateSession(ctx, sess.Secret)
++	if err != nil {
++		t.Fatal(err)
++	}
++	resetVia(t, s, root.ID, v.ID, "recovered-password-123")
++	if err := s.ChangePassword(ctx, held, "old-password-123", "taken-back-password-1"); err == nil {
++		t.Fatal("a held password change succeeded after a reset")
++	}
++	if _, err := s.Login(ctx, "192.0.2.3", "member", "taken-back-password-1", ""); err == nil {
++		t.Fatal("the held password change took the account back")
++	}
++	if _, err := s.Login(ctx, "192.0.2.4", "member", "recovered-password-123", ""); err != nil {
++		t.Fatalf("the reset password stopped working: %v", err)
++	}
++}
++
++// Of concurrent password changes that all knew the current password, one
++// succeeds; the others find it changed and are refused.
++func TestConcurrentPasswordChangesOneWins(t *testing.T) {
++	s, _ := newTestService(t)
++	ctx := context.Background()
++	addUser(t, s, "member", "old-password-123", api.RoleUser)
++	sess, _ := signedIn(t, s, "member", "old-password-123")
++	const n = 4
++	var wins atomic.Int32
++	var wg sync.WaitGroup
++	for i := range n {
++		wg.Add(1)
++		go func() {
++			defer wg.Done()
++			if err := s.ChangePassword(ctx, sess.Principal, "old-password-123", "new-password-12"+string(rune('a'+i))); err == nil {
++				wins.Add(1)
++			} else if !apperr.Is(err, apperr.KindUnauthorized) {
++				t.Errorf("losing change: %v", err)
++			}
++		}()
++	}
++	wg.Wait()
++	if got := wins.Load(); got != 1 {
++		t.Fatalf("%d of %d concurrent password changes succeeded", got, n)
++	}
++}
++
++// A password reset revokes every API token of the account, and tells the
++// tunnel registry, so connections made with them end too.
++func TestResetRevokesAPITokens(t *testing.T) {
++	s, _ := newTestService(t)
++	ctx := context.Background()
++	log := &revocationLog{}
++	s.SetRevocations(log)
++	root := addUser(t, s, "root", "root-password-123", api.RoleAdmin)
++	v := addUser(t, s, "member", "old-password-123", api.RoleUser)
++	_, tok := signedIn(t, s, "member", "old-password-123")
++	_, other := signedIn(t, s, "root", "root-password-123")
++	resetVia(t, s, root.ID, v.ID, "recovered-password-123")
++	if _, err := s.AuthenticateToken(ctx, tok.Secret); err == nil {
++		t.Fatal("an API token survived the password reset")
++	}
++	if got := log.endedTokens(); len(got) != 1 || got[0] != tok.Token.ID {
++		t.Fatalf("revoked tokens reported: %v, want [%s]", got, tok.Token.ID)
++	}
++	if _, err := s.AuthenticateToken(ctx, other.Secret); err != nil {
++		t.Fatalf("another account's token was revoked: %v", err)
++	}
++}
++
++// A password change revokes every API token and ends the other sessions,
++// keeping the session that made the change.
++func TestPasswordChangeRevokesAPITokens(t *testing.T) {
++	s, _ := newTestService(t)
++	ctx := context.Background()
++	log := &revocationLog{}
++	s.SetRevocations(log)
++	addUser(t, s, "member", "old-password-123", api.RoleUser)
++	sess, tok := signedIn(t, s, "member", "old-password-123")
++	elsewhere, _ := signedIn(t, s, "member", "old-password-123")
++	if err := s.ChangePassword(ctx, sess.Principal, "old-password-123", "new-password-123"); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := s.AuthenticateToken(ctx, tok.Secret); err == nil {
++		t.Fatal("an API token survived the password change")
++	}
++	if len(log.endedTokens()) != 2 {
++		t.Fatalf("revoked tokens reported: %v, want both", log.endedTokens())
++	}
++	if _, err := s.AuthenticateSession(ctx, elsewhere.Secret); err == nil {
++		t.Fatal("another session survived the password change")
++	}
++	if _, err := s.AuthenticateSession(ctx, sess.Secret); err != nil {
++		t.Fatalf("the changing session ended: %v", err)
++	}
++}
++
++// Single sign-on starts, which any page can make a browser send, never
++// spend the network's password sign-in attempts; a start for a provider
++// that does not exist is not charged at all.
++func TestSSOStartsDoNotSpendPasswordSignIns(t *testing.T) {
++	s, _ := newTestService(t)
++	ctx := context.Background()
++	addUser(t, s, "member", "member-password-123", api.RoleUser)
++	const network = "198.51.100.7"
++	for range 60 {
++		if _, err := s.BeginSSO(ctx, network, "missing", SSOLogin, nil, ""); apperr.Is(err, apperr.KindRateLimited) {
++			t.Fatal("starts for an unknown provider were rate limited")
++		}
++	}
++	if _, err := s.Login(ctx, network, "member", "member-password-123", ""); err != nil {
++		t.Fatalf("password sign-in after single sign-on starts: %v", err)
++	}
++}
+diff --git a/internal/accounts/links.go b/internal/accounts/links.go
+index a5fc9d5..edc3c7f 100644
+--- a/internal/accounts/links.go
++++ b/internal/accounts/links.go
+@@ -158,7 +158,9 @@ func (s *Service) ResetInfo(ctx context.Context, network, token string) (ResetIn
+ 	return ResetInfo{Valid: true, Username: u.Username}, nil
+ }
+ 
+-// ResetPassword redeems a reset link; all of the user's sessions end.
++// ResetPassword redeems a reset link. All of the user's sessions end and
++// all of their API tokens are revoked: whoever held the old password may
++// have made one.
+ func (s *Service) ResetPassword(ctx context.Context, network, token, password string) error {
+ 	o, err := s.lookupLink(ctx, network, store.PurposeReset, token)
+ 	if err != nil {
+@@ -171,7 +173,14 @@ func (s *Service) ResetPassword(ctx context.Context, network, token, password st
+ 	if err != nil {
+ 		return apperr.Internal(err)
+ 	}
+-	return mapStore(s.db.RedeemReset(ctx, o, ids.Hash(token), hash))
++	tokens, err := s.db.RedeemReset(ctx, o, ids.Hash(token), hash)
++	if err != nil {
++		return mapStore(err)
++	}
++	for _, id := range tokens {
++		s.tokenDeleted(id)
++	}
++	return nil
+ }
+ 
+ func truncate(s string, n int) string {
+diff --git a/internal/accounts/profile.go b/internal/accounts/profile.go
+index 888dba2..f77f332 100644
+--- a/internal/accounts/profile.go
++++ b/internal/accounts/profile.go
+@@ -3,6 +3,7 @@ package accounts
+ import (
+ 	"context"
+ 	"crypto/subtle"
++	"errors"
+ 	"strings"
+ 	"time"
+ 
+@@ -81,23 +82,31 @@ func (s *Service) checkTOTP(ctx context.Context, u *store.User, code string) (to
+ 	return res, err
+ }
+ 
+-// UpdateDisplayName changes the caller's display name.
++// UpdateDisplayName changes the caller's display name. It writes that one
++// field: the account row the caller authenticated with may be older than a
++// suspension or a role change made since, and must never be written back.
+ func (s *Service) UpdateDisplayName(ctx context.Context, p *Principal, name string) (Me, error) {
+ 	name = strings.TrimSpace(name)
+ 	if len([]rune(name)) > 64 {
+ 		return Me{}, apperr.Invalid("display name is too long")
+ 	}
+-	p.user.DisplayName = name
+-	if err := s.db.UpdateUser(ctx, p.user); err != nil {
++	if err := s.db.SetDisplayName(ctx, p.user.ID, name); err != nil {
+ 		return Me{}, mapStore(err)
+ 	}
++	p.user.DisplayName = name
+ 	return s.Me(ctx, p)
+ }
+ 
+-// ChangePassword verifies the current password (when one is set) and signs
+-// out every other session.
++// ChangePassword verifies the current password (when one is set) against
++// the account as stored now, then replaces it only if it has not changed
++// since and the caller's session still exists. Every other session ends
++// and every API token is revoked.
+ func (s *Service) ChangePassword(ctx context.Context, p *Principal, current, next string) error {
+-	if p.user.PasswordHash != "" && !security.CheckPassword(p.user.PasswordHash, current) {
++	u, err := s.activeUser(ctx, p.user.ID)
++	if err != nil {
++		return err
++	}
++	if u.PasswordHash != "" && !security.CheckPassword(u.PasswordHash, current) {
+ 		return apperr.Unauthorized("current password is wrong")
+ 	}
+ 	if err := validatePassword(next); err != nil {
+@@ -107,10 +116,17 @@ func (s *Service) ChangePassword(ctx context.Context, p *Principal, current, nex
+ 	if err != nil {
+ 		return apperr.Internal(err)
+ 	}
+-	if err := s.db.SetPassword(ctx, p.user.ID, hash); err != nil {
++	tokens, err := s.db.ChangePassword(ctx, u.ID, u.PasswordHash, hash, p.sessionHash)
++	if errors.Is(err, store.ErrStale) {
++		return apperr.Unauthorized("your password or session changed while this request was open; sign in again")
++	}
++	if err != nil {
+ 		return apperr.Internal(err)
+ 	}
+-	return mapStore(s.db.DeleteUserSessions(ctx, p.user.ID, p.sessionHash))
++	for _, id := range tokens {
++		s.tokenDeleted(id)
++	}
++	return nil
+ }
+ 
+ // TOTPEnrollment is shown once while enabling two-factor authentication.
+diff --git a/internal/accounts/recheck_test.go b/internal/accounts/recheck_test.go
+new file mode 100644
+index 0000000..5eb0769
+--- /dev/null
++++ b/internal/accounts/recheck_test.go
+@@ -0,0 +1,65 @@
++package accounts
++
++import (
++	"context"
++	"testing"
++
++	"github.com/mrRedSun/redrop/internal/apperr"
++	"github.com/mrRedSun/redrop/pkg/api"
++)
++
++// Recheck refuses a caller whose session or token is gone or whose account
++// was disabled after authentication, and reloads a changed role.
++func TestRecheck(t *testing.T) {
++	s, _ := newTestService(t)
++	ctx := context.Background()
++	root := addUser(t, s, "root", "root-password-123", api.RoleAdmin)
++	addUser(t, s, "deputy", "deputy-password-123", api.RoleAdmin)
++	admin := &Principal{user: root, method: MethodPassword}
++	sess, tok := signedIn(t, s, "deputy", "deputy-password-123")
++	bySession, err := s.AuthenticateSession(ctx, sess.Secret)
++	if err != nil {
++		t.Fatal(err)
++	}
++	byToken, err := s.AuthenticateToken(ctx, tok.Secret)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := s.Recheck(ctx, bySession); err != nil {
++		t.Fatalf("unchanged session: %v", err)
++	}
++
++	role := api.RoleUser
++	if _, err := s.Administration().UpdateUser(ctx, admin, bySession.UserID(), UserPatch{Role: &role}); err != nil {
++		t.Fatal(err)
++	}
++	if !bySession.CanAdmin(false) {
++		t.Fatal("precondition: the principal read before the demotion is an admin")
++	}
++	if err := s.Recheck(ctx, bySession); err != nil || bySession.CanAdmin(false) {
++		t.Fatalf("after demotion: err %v, admin %v", err, bySession.CanAdmin(false))
++	}
++
++	if err := s.RevokeToken(ctx, bySession, tok.Token.ID); err != nil {
++		t.Fatal(err)
++	}
++	if err := s.Recheck(ctx, byToken); !apperr.Is(err, apperr.KindUnauthorized) {
++		t.Fatalf("revoked token: %v", err)
++	}
++	s.Logout(ctx, sess.Secret)
++	if err := s.Recheck(ctx, bySession); !apperr.Is(err, apperr.KindUnauthorized) {
++		t.Fatalf("ended session: %v", err)
++	}
++
++	sess2, _ := signedIn(t, s, "deputy", "deputy-password-123")
++	p2, err := s.AuthenticateSession(ctx, sess2.Secret)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err := s.db.DB.ExecContext(ctx, `UPDATE users SET disabled = 1 WHERE id = ?`, p2.UserID()); err != nil {
++		t.Fatal(err)
++	}
++	if err := s.Recheck(ctx, p2); !apperr.Is(err, apperr.KindUnauthorized) {
++		t.Fatalf("disabled account: %v", err)
++	}
++}
+diff --git a/internal/accounts/service.go b/internal/accounts/service.go
+index 6defccf..e8b3cfd 100644
+--- a/internal/accounts/service.go
++++ b/internal/accounts/service.go
+@@ -94,6 +94,7 @@ type Service struct {
+ 
+ 	loginLimiter   *security.Limiter // per client network + username
+ 	loginIPLimiter *security.Limiter // per client network
++	ssoLimiter     *security.Limiter // per client network, single sign-on starts
+ 	linkLimiter    *security.Limiter // per client network, unauthenticated link lookups
+ 	accountBackoff *security.Backoff // per username, from any network
+ 	totpLimiter    *security.Limiter // wrong authenticator codes per user
+@@ -144,6 +145,7 @@ func newService(db *store.Store, cfg *config.Config, secret []byte, log *slog.Lo
+ 	}
+ 	s.loginLimiter = security.NewLimiter(5, 5*time.Minute, maxLimiterKeys, security.EvictOldest, now)
+ 	s.loginIPLimiter = security.NewLimiter(30, 15*time.Minute, maxLimiterKeys, security.EvictOldest, now)
++	s.ssoLimiter = security.NewLimiter(30, 15*time.Minute, maxLimiterKeys, security.EvictOldest, now)
+ 	s.linkLimiter = security.NewLimiter(60, 10*time.Minute, maxLimiterKeys, security.EvictOldest, now)
+ 	s.accountBackoff = security.NewBackoff(accountSlots, accountFreeAttempts, accountBaseDelay, accountMaxDelay, accountForget, now)
+ 	s.totpLimiter = security.NewLimiter(totpFailuresPerHour, time.Hour, maxLimiterKeys, security.RefuseNew, now)
+@@ -159,6 +161,7 @@ func (s *Service) SetMailer(q *mail.Queue) { s.mail = q }
+ func (s *Service) Close() {
+ 	s.loginLimiter.Close()
+ 	s.loginIPLimiter.Close()
++	s.ssoLimiter.Close()
+ 	s.linkLimiter.Close()
+ 	s.totpLimiter.Close()
+ }
+@@ -201,6 +204,27 @@ func (s *Service) AuthenticateSession(ctx context.Context, secret string) (*Prin
+ 	return &Principal{user: u, method: se.Method, sessionHash: hash}, nil
+ }
+ 
++// Recheck confirms that p's session or API token still exists and that its
++// account is still active, and reloads the account, so the role and quota
++// read afterwards are current. A request body can arrive long after the
++// request was authenticated; call it once the body is read, before acting
++// on it.
++func (s *Service) Recheck(ctx context.Context, p *Principal) error {
++	if p.token != nil {
++		if _, err := s.db.TokenByID(ctx, p.token.ID); err != nil {
++			return apperr.Unauthorized("invalid or expired API token")
++		}
++	} else if _, err := s.db.SessionByHash(ctx, p.sessionHash); err != nil {
++		return apperr.Unauthorized("session expired")
++	}
++	u, err := s.activeUser(ctx, p.user.ID)
++	if err != nil {
++		return err
++	}
++	p.user = u
++	return nil
++}
++
+ func (s *Service) activeUser(ctx context.Context, id string) (*store.User, error) {
+ 	u, err := s.db.UserByID(ctx, id)
+ 	if err != nil || u.Disabled {
+diff --git a/internal/accounts/sso.go b/internal/accounts/sso.go
+index fb3b12e..f9db8b0 100644
+--- a/internal/accounts/sso.go
++++ b/internal/accounts/sso.go
+@@ -132,15 +132,18 @@ func FailurePath(mode string) string {
+ }
+ 
+ // BeginSSO validates the request and builds the provider redirect.
+-// current is required for SSOLink.
++// current is required for SSOLink. Starts are limited per network by their
++// own limiter, charged only for a configured, reachable provider: any page
++// can send a browser here, and must not use up the network's password
++// sign-in attempts, nor the starts with names that never reach a provider.
+ func (s *Service) BeginSSO(ctx context.Context, network, providerID, mode string, current *Principal, inviteToken string) (*SSOStart, error) {
+-	if !s.loginIPLimiter.Allow(network) {
+-		return nil, tooManySignIns(s.loginIPLimiter, network)
+-	}
+ 	p, err := s.discover(ctx, providerID)
+ 	if err != nil {
+ 		return nil, apperr.Forbidden("single sign-on provider is unavailable")
+ 	}
++	if !s.ssoLimiter.Allow(network) {
++		return nil, tooManySignIns(s.ssoLimiter, network)
++	}
+ 	st := ssoState{State: ids.Secret(), Nonce: ids.Secret(), Verifier: oauth2.GenerateVerifier(), Mode: mode, Provider: p.cfg.ID}
+ 	switch mode {
+ 	case SSOLogin:
+diff --git a/internal/app/app_test.go b/internal/app/app_test.go
+index 16ac6ed..6eaf23d 100644
+--- a/internal/app/app_test.go
++++ b/internal/app/app_test.go
+@@ -285,7 +285,9 @@ func TestBundleTraversalRejected(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	for path, want := range map[string]int{"/": 200, "/docs/a.txt": 200, "/docs": 301, "/docs/": 200, "/client/route": 200, "/missing.js": 404} {
++	// The site keeps its file names closed (browse_files off), so the docs
++	// directory is neither listed nor redirected to: the SPA entry answers.
++	for path, want := range map[string]int{"/": 200, "/docs/a.txt": 200, "/docs": 200, "/docs/": 200, "/client/route": 200, "/missing.js": 404} {
+ 		expectStatus(t, h.content("GET", a.URL, path, nil, ""), want, "bundle "+path)
+ 	}
+ }
+diff --git a/internal/app/held_request_test.go b/internal/app/held_request_test.go
+new file mode 100644
+index 0000000..5a6292f
+--- /dev/null
++++ b/internal/app/held_request_test.go
+@@ -0,0 +1,151 @@
++package app
++
++import (
++	"bufio"
++	"fmt"
++	"net"
++	"net/http"
++	"net/url"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/mrRedSun/redrop/pkg/api"
++)
++
++// invitedAs creates an account with role through an invite and returns its
++// session cookie and ID; the harness keeps the admin session.
++func (h *harness) invitedAs(name, role string) (*http.Cookie, string) {
++	h.t.Helper()
++	r := h.do("POST", "/api/v1/admin/invites", api.CreateInviteRequest{Role: role}, true)
++	expectStatus(h.t, r, 201, "invite")
++	inv := decode[api.Invite](h.t, r)
++	admin := h.session
++	defer func() { h.session = admin }()
++	h.session = nil
++	r = h.do("POST", "/api/v1/invites/"+inv.URL[strings.LastIndex(inv.URL, "/")+1:]+"/accept", api.AcceptInviteRequest{Username: name, Password: "long-enough-password"}, true)
++	expectStatus(h.t, r, 200, "accept")
++	return cookieNamed(r, "redrop_session"), decode[api.Me](h.t, r).User.ID
++}
++
++// holdPatchMe sends PATCH /api/v1/me with the session's cookie and holds
++// its body back until finish is called; finish returns the answer's status.
++func (h *harness) holdPatchMe(session *http.Cookie) (finish func() int) {
++	h.t.Helper()
++	u, _ := url.Parse(h.srv.URL)
++	conn, err := net.Dial("tcp", u.Host)
++	if err != nil {
++		h.t.Fatal(err)
++	}
++	h.t.Cleanup(func() { conn.Close() })
++	body := `{"display_name":"renamed"}`
++	fmt.Fprintf(conn, "PATCH /api/v1/me HTTP/1.1\r\nHost: %s\r\nCookie: %s=%s\r\nX-Redrop-Request: 1\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n",
++		u.Host, session.Name, session.Value, len(body))
++	// Let the server authenticate the headers and wait for the body.
++	time.Sleep(200 * time.Millisecond)
++	return func() int {
++		conn.Write([]byte(body))
++		conn.SetReadDeadline(time.Now().Add(10 * time.Second))
++		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
++		if err != nil {
++			h.t.Fatal(err)
++		}
++		resp.Body.Close()
++		return resp.StatusCode
++	}
++}
++
++func (h *harness) bearerStatus(token, path string) int {
++	h.t.Helper()
++	r := h.bearer("GET", path, token)
++	r.Body.Close()
++	return r.StatusCode
++}
++
++// A profile change sent before a suspension, whose body arrives after it,
++// is refused and leaves the account suspended.
++func TestHeldProfileChangeCannotUndoSuspension(t *testing.T) {
++	h := newHarness(t)
++	h.setupAdmin()
++	session, id := h.invitedAs("member", api.RoleUser)
++	admin := h.session
++	h.session = session
++	r := h.do("POST", "/api/v1/tokens", api.CreateTokenRequest{Name: "cli"}, true)
++	expectStatus(t, r, 201, "token")
++	token := decode[api.CreatedToken](t, r).Secret
++	h.session = admin
++
++	finish := h.holdPatchMe(session)
++	yes := true
++	expectStatus(t, h.do("PATCH", "/api/v1/admin/users/"+id, api.AdminUpdateUserRequest{Disabled: &yes}, true), 200, "suspend")
++	if got := finish(); got != http.StatusUnauthorized {
++		t.Fatalf("held profile change after the suspension: %d, want 401", got)
++	}
++	if got := h.bearerStatus(token, "/api/v1/me"); got == http.StatusOK {
++		t.Fatal("the suspended account's API token works again")
++	}
++}
++
++// A profile change sent before a demotion, whose body arrives after it,
++// cannot restore admin rights.
++func TestHeldProfileChangeCannotUndoDemotion(t *testing.T) {
++	h := newHarness(t)
++	h.setupAdmin()
++	session, id := h.invitedAs("deputy", api.RoleAdmin)
++	finish := h.holdPatchMe(session)
++	role := api.RoleUser
++	expectStatus(t, h.do("PATCH", "/api/v1/admin/users/"+id, api.AdminUpdateUserRequest{Role: &role}, true), 200, "demote")
++	if got := finish(); got != http.StatusOK {
++		t.Fatalf("held profile change after the demotion: %d", got)
++	}
++	h.session = session
++	if r := h.do("GET", "/api/v1/admin/users", nil, false); r.StatusCode != http.StatusForbidden {
++		t.Fatalf("the demoted admin lists users: %d", r.StatusCode)
++	}
++}
++
++// Requests another site makes a browser send without navigating (images,
++// scripts, fetches) are refused on the GET routes that spend a network's
++// limits, and none of them locks the network out of password sign-in.
++func TestCrossSiteGetsCannotLockOutSignIn(t *testing.T) {
++	h := newHarness(t)
++	h.setupAdmin()
++	h.session = nil
++	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
++	get := func(path, site, mode string) int {
++		t.Helper()
++		req, _ := http.NewRequest("GET", h.srv.URL+path, nil)
++		if site != "" {
++			req.Header.Set("Sec-Fetch-Site", site)
++			req.Header.Set("Sec-Fetch-Mode", mode)
++		}
++		resp, err := noFollow.Do(req)
++		if err != nil {
++			t.Fatal(err)
++		}
++		resp.Body.Close()
++		return resp.StatusCode
++	}
++	for _, path := range []string{"/api/v1/auth/oidc/missing/start", "/api/v1/invites/nope", "/api/v1/reset/nope"} {
++		for _, site := range []string{"cross-site", "same-site"} {
++			if got := get(path, site, "no-cors"); got != http.StatusForbidden {
++				t.Errorf("%s from a %s image: %d, want 403", path, site, got)
++			}
++		}
++	}
++	if got := get("/api/v1/invites/nope", "same-origin", "cors"); got != http.StatusOK {
++		t.Errorf("dashboard invite lookup: %d", got)
++	}
++	if got := get("/api/v1/reset/nope", "", ""); got != http.StatusOK {
++		t.Errorf("reset lookup without fetch metadata: %d", got)
++	}
++	// Links followed from another site still work, and a start for a
++	// provider that does not exist is not charged.
++	for range 40 {
++		if got := get("/api/v1/auth/oidc/missing/start", "cross-site", "navigate"); got != http.StatusSeeOther {
++			t.Fatalf("followed single sign-on link: %d", got)
++		}
++	}
++	r := h.do("POST", "/api/v1/auth/login", api.LoginRequest{Username: "admin", Password: "long-enough-password"}, true)
++	expectStatus(t, r, 200, "password sign-in after cross-site requests")
++}
+diff --git a/internal/config/config.go b/internal/config/config.go
+index 949d7c5..0f214dc 100644
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -12,6 +12,8 @@ import (
+ 	"strings"
+ 	"time"
+ 
++	"golang.org/x/net/publicsuffix"
++
+ 	"github.com/mrRedSun/redrop/pkg/api"
+ )
+ 
+@@ -228,6 +230,19 @@ func parseOrigin(key, def string) (*url.URL, error) {
+ 	return u, nil
+ }
+ 
++// registrableDomain is the site a browser groups host into: its eTLD+1 by
++// the Public Suffix List. An IP address, or a host that is itself a public
++// suffix or a single label (such as localhost), is its own site.
++func registrableDomain(host string) string {
++	if net.ParseIP(host) != nil {
++		return host
++	}
++	if d, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
++		return d
++	}
++	return host
++}
++
+ // Load reads configuration from REDROP_* environment variables.
+ func Load() (*Config, error) {
+ 	c := &Config{
+@@ -245,6 +260,10 @@ func Load() (*Config, error) {
+ 	if c.PublicURL.Hostname() == c.ContentURL.Hostname() || strings.HasSuffix(c.PublicURL.Hostname(), "."+c.ContentURL.Hostname()) {
+ 		return nil, fmt.Errorf("REDROP_PUBLIC_URL must not be the content domain or one of its subdomains")
+ 	}
++	if site := registrableDomain(c.PublicURL.Hostname()); site == registrableDomain(c.ContentURL.Hostname()) {
++		return nil, fmt.Errorf("REDROP_PUBLIC_URL and REDROP_CONTENT_URL must be on different registrable domains (both are under %s): "+
++			"artifact pages would be same-site with the dashboard", site)
++	}
+ 	if c.Insecure, err = envBool("REDROP_INSECURE_COOKIES", c.PublicURL.Scheme == "http"); err != nil {
+ 		return nil, err
+ 	}
+diff --git a/internal/config/config_test.go b/internal/config/config_test.go
+index 5b4b7cb..33f1194 100644
+--- a/internal/config/config_test.go
++++ b/internal/config/config_test.go
+@@ -202,3 +202,36 @@ func TestTrustedHopsSetting(t *testing.T) {
+ 		t.Fatalf("hops with CF-Connecting-IP: %v", err)
+ 	}
+ }
++
++// The dashboard and the content domain must be different sites: a shared
++// registrable domain is refused at startup. IP addresses, localhost and
++// hosts directly under a public suffix are their own sites, so the
++// loopback and LAN development setups keep working.
++func TestContentDomainIsAnotherSite(t *testing.T) {
++	for _, tc := range []struct {
++		public, content string
++		ok              bool
++	}{
++		{"https://redrop.example.com", "https://usercontent.example", true},
++		{"http://127.0.0.1:8080", "http://localhost:8080", true},
++		{"http://192.0.2.10:8080", "http://192-0-2-10.sslip.io:8080", true},
++		{"http://[2001:db8::1]:8080", "http://usercontent.example", true},
++		{"http://app.test", "http://content.test", true},
++		{"http://localhost:8080", "http://usercontent.localhost:8080", true},
++		{"https://redrop.github.io", "https://usercontent.github.io", true},
++		{"https://redrop.example.com", "https://usercontent.example.com", false},
++		{"https://example.com", "https://usercontent.example.com", false},
++		{"https://redrop.example.com", "https://u.redrop.example.com", false},
++		{"https://share.example.co.uk", "https://files.example.co.uk", false},
++	} {
++		t.Setenv("REDROP_PUBLIC_URL", tc.public)
++		t.Setenv("REDROP_CONTENT_URL", tc.content)
++		_, err := Load()
++		if tc.ok && err != nil {
++			t.Errorf("%s with %s: %v", tc.public, tc.content, err)
++		}
++		if !tc.ok && (err == nil || !strings.Contains(err.Error(), "different registrable domains")) {
++			t.Errorf("%s with %s: %v, want a refusal", tc.public, tc.content, err)
++		}
++	}
++}
+diff --git a/internal/content/browse_rule_test.go b/internal/content/browse_rule_test.go
+index 064df44..2057332 100644
+--- a/internal/content/browse_rule_test.go
++++ b/internal/content/browse_rule_test.go
+@@ -69,12 +69,13 @@ func TestBrowseEntryBundleClosed(t *testing.T) {
+ 	if got := f.views("site"); got != before {
+ 		t.Fatalf("misses counted %d views", got-before)
+ 	}
+-	// No link offers it: not the viewer panel, not a subdirectory listing.
++	// No link offers it: not the viewer panel. A subdirectory without an
++	// index page is the uniform miss too: its listing would name the files.
+ 	if body := f.get("site", "/", "document").Body.String(); strings.Contains(body, "Browse files") || strings.Contains(body, "/__redrop/browse/") {
+ 		t.Fatal("the viewer panel links a closed code browser")
+ 	}
+-	if w := f.get("site", "/__redrop/v/1/docs/", "iframe"); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Browse files") {
+-		t.Fatalf("subdirectory listing: %d, links a closed code browser", w.Code)
++	if w := f.get("site", "/__redrop/v/1/docs/", "iframe"); !f.isMissRecorder(w) {
++		t.Fatalf("closed subdirectory listing: %d, not the uniform miss", w.Code)
+ 	}
+ 	// The artifact's own URLs answer as before.
+ 	if w := f.get("site", "/src/main.go", "iframe"); w.Code != http.StatusOK || w.Body.String() != "package v2\n" {
+diff --git a/internal/content/handler.go b/internal/content/handler.go
+index 562f117..257b914 100644
+--- a/internal/content/handler.go
++++ b/internal/content/handler.go
+@@ -654,7 +654,7 @@ func withQuery(p, rawQuery string) string {
+ // files are served ("" for the current version); direct leaves the info
+ // panel off the file page.
+ func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, base, p string, direct bool) {
+-	t := h.sharing.ResolvePath(r.Context(), snap, p)
++	t := h.sharing.ResolvePath(r.Context(), a, snap, p)
+ 	switch t.Kind {
+ 	case sharing.TargetFile:
+ 		h.sendFile(w, r, t.File, r.URL.Query().Has("download"))
+@@ -669,7 +669,8 @@ func (h *Handler) serveContent(w http.ResponseWriter, r *http.Request, a *store.
+ 			Info: info, Feedback: info != nil && h.sharing.FeedbackOpen(a), Report: h.reportLink(a, r),
+ 		}))
+ 	case sharing.TargetListing:
+-		h.pages.listing(w, h.selfOrigin(a), t.Dir, h.sharing.ListDir(r.Context(), snap, t.Dir), h.browseLink(r.Context(), a, snap, t.Dir))
++		entries, more := h.sharing.ListDir(r.Context(), snap, t.Dir)
++		h.pages.listing(w, h.selfOrigin(a), t.Dir, entries, more, h.browseLink(r.Context(), a, snap, t.Dir))
+ 	case sharing.TargetRedirect:
+ 		redirect(w, r, base+t.Location, http.StatusMovedPermanently)
+ 	default:
+@@ -827,7 +828,7 @@ func (h *Handler) favicon(w http.ResponseWriter, r *http.Request, slug string) {
+ 					return
+ 				}
+ 			} else if proven {
+-				if t := h.sharing.ResolvePath(r.Context(), sharing.CurrentSnapshot(a), r.URL.Path); t.Kind == sharing.TargetFile {
++				if t := h.sharing.ResolvePath(r.Context(), a, sharing.CurrentSnapshot(a), r.URL.Path); t.Kind == sharing.TargetFile {
+ 					h.sendFile(w, r, t.File, false)
+ 					return
+ 				}
+diff --git a/internal/content/listing_rule_test.go b/internal/content/listing_rule_test.go
+new file mode 100644
+index 0000000..fb5a08a
+--- /dev/null
++++ b/internal/content/listing_rule_test.go
+@@ -0,0 +1,76 @@
++package content
++
++import (
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++
++	"github.com/mrRedSun/redrop/internal/store"
++)
++
++func (f *fixture) getPath(a *store.Artifact, target string) *httptest.ResponseRecorder {
++	f.t.Helper()
++	r := httptest.NewRequest(http.MethodGet, "https://"+a.Slug+".usercontent.example"+target, nil)
++	r.RemoteAddr = "192.0.2.1:12345"
++	r.Header.Set("Sec-Fetch-Dest", "iframe")
++	w := httptest.NewRecorder()
++	f.h.ServeHTTP(w, r)
++	return w
++}
++
++var listingFiles = map[string]string{
++	"index.html":        "<p>hi</p>",
++	"assets/app.js":     "x",
++	"assets/app.js.map": "{}",
++	"backup/.env.bak":   "SECRET=1",
++	"Docs/readme.txt":   "upper",
++}
++
++// A site (a bundle with an entry page) keeps the names of files no link
++// leads to undiscoverable while browse_files is off: a subdirectory without
++// an index page answers as a miss, not as a listing or a redirect to one.
++// Turning browse_files on, or a bundle without an entry page, lists it.
++// Directory matches are case-sensitive, like the paths themselves.
++func TestSubdirectoryListingFollowsBrowseRule(t *testing.T) {
++	f := newFixture(t, nil)
++	closed := f.publish(publication{NewArtifact: store.NewArtifact{Title: "site"}, Entry: "index.html", Files: listingFiles})
++	open := f.publish(publication{NewArtifact: store.NewArtifact{Title: "site", BrowseFiles: true}, Entry: "index.html", Files: listingFiles})
++	folder := f.publish(publication{NewArtifact: store.NewArtifact{Title: "folder"}, Files: listingFiles})
++
++	for _, p := range []string{"/assets/", "/assets", "/backup/", "/Docs/", "/docs/"} {
++		w := f.getPath(closed, p)
++		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), ".env.bak") || strings.Contains(w.Body.String(), "app.js.map") {
++			t.Errorf("closed site %s: %d %q", p, w.Code, w.Header().Get("Location"))
++		}
++	}
++	if w := f.getPath(closed, "/assets/app.js"); w.Code != http.StatusOK {
++		t.Errorf("closed site file: %d", w.Code)
++	}
++	for _, a := range []*store.Artifact{open, folder} {
++		if w := f.getPath(a, "/backup/"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), ".env.bak") {
++			t.Errorf("%s listing: %d", a.Title, w.Code)
++		}
++		if w := f.getPath(a, "/Docs/"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "readme.txt") {
++			t.Errorf("%s exact-case listing: %d", a.Title, w.Code)
++		}
++		if w := f.getPath(a, "/docs/"); w.Code != http.StatusNotFound {
++			t.Errorf("%s other-case directory: %d, want 404", a.Title, w.Code)
++		}
++	}
++}
++
++// A listing longer than the page shows says it stops short.
++func TestLongListingSaysItIsPartial(t *testing.T) {
++	f := newFixture(t, nil)
++	files := map[string]string{}
++	for i := range 5001 {
++		files[fmt.Sprintf("many/f%05d.txt", i)] = "x"
++	}
++	a := f.publish(publication{NewArtifact: store.NewArtifact{Title: "folder"}, Files: files})
++	w := f.getPath(a, "/many/")
++	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Showing the first 5000 items") || strings.Contains(w.Body.String(), "f05000.txt") {
++		t.Fatalf("long listing: %d", w.Code)
++	}
++}
+diff --git a/internal/content/pages.go b/internal/content/pages.go
+index 49d27f4..6953652 100644
+--- a/internal/content/pages.go
++++ b/internal/content/pages.go
+@@ -192,6 +192,7 @@ type listingData struct {
+ 	Dir    string // "" for the root, else "dir/"
+ 	Crumbs []crumb
+ 	Items  []listItem
++	More   bool   // the directory has more entries than Items
+ 	Browse string // the code browser view of this folder, "" for none
+ }
+ 
+@@ -239,7 +240,9 @@ func browseCrumbs(title, p string, q browseQuery) []crumb {
+ 
+ // listing renders a directory of an artifact on origin self; browse is its
+ // code browser view, "" when it has none. Its rows stay raw file links.
+-func (p *pages) listing(w http.ResponseWriter, self, dir string, entries []sharing.DirEntry, browse string) {
++// more says entries stop short of the directory's children; the page says
++// so rather than ending as if it were complete.
++func (p *pages) listing(w http.ResponseWriter, self, dir string, entries []sharing.DirEntry, more bool, browse string) {
+ 	items := make([]listItem, 0, len(entries))
+ 	for _, e := range entries {
+ 		it := listItem{Name: e.Name, Href: url.PathEscape(e.Name), Size: e.Size, IsDir: e.IsDir}
+@@ -250,7 +253,7 @@ func (p *pages) listing(w http.ResponseWriter, self, dir string, entries []shari
+ 		items = append(items, it)
+ 	}
+ 	styles := p.cardStyles()
+-	page := pageData{layout{Title: "Files", IconBase: artifactIcons}.loads(styles), listingData{Dir: dir, Crumbs: breadcrumbs(dir), Items: items, Browse: browse}}
++	page := pageData{layout{Title: "Files", IconBase: artifactIcons}.loads(styles), listingData{Dir: dir, Crumbs: breadcrumbs(dir), Items: items, More: more, Browse: browse}}
+ 	p.render(w, http.StatusOK, "listing.html", page, neutralPolicy(self, styles, p.embedders))
+ }
+ 
+diff --git a/internal/content/templates/listing.html b/internal/content/templates/listing.html
+index e008baf..330215a 100644
+--- a/internal/content/templates/listing.html
++++ b/internal/content/templates/listing.html
+@@ -1,6 +1,6 @@
+ {{template "document-start" .}}{{with .Data}}<main class="card wide">
+ {{if .Crumbs}}{{template "breadcrumbs" .Crumbs}}{{end}}<h1>/{{.Dir}}</h1>
+-<p class="meta">{{len .Items}} items{{with .Browse}} · <a href="{{.}}">Browse files</a>{{end}}</p>
++<p class="meta">{{if .More}}Showing the first {{len .Items}} items{{else}}{{len .Items}} items{{end}}{{with .Browse}} · <a href="{{.}}">Browse files</a>{{end}}</p>
+ <ul class="files">
+ {{if .Dir}}<li><a href="../">../</a></li>
+ {{end}}{{range .Items}}{{template "dir-row" .}}{{end}}</ul>
+diff --git a/internal/content/viewer.go b/internal/content/viewer.go
+index 911eb2b..e64a3bf 100644
+--- a/internal/content/viewer.go
++++ b/internal/content/viewer.go
+@@ -25,7 +25,7 @@ import (
+ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision) {
+ 	// A tunnel has no stored paths: the app answers every one, in the frame.
+ 	if !sharing.IsTunnel(a) {
+-		switch t := h.sharing.ResolvePath(r.Context(), snap, r.URL.Path); t.Kind {
++		switch t := h.sharing.ResolvePath(r.Context(), a, snap, r.URL.Path); t.Kind {
+ 		case sharing.TargetRedirect:
+ 			redirect(w, r, withQuery(t.Location, r.URL.RawQuery), http.StatusMovedPermanently)
+ 			return
+diff --git a/internal/httpapi/body_deadline_test.go b/internal/httpapi/body_deadline_test.go
+new file mode 100644
+index 0000000..7c6b839
+--- /dev/null
++++ b/internal/httpapi/body_deadline_test.go
+@@ -0,0 +1,90 @@
++package httpapi
++
++import (
++	"bufio"
++	"errors"
++	"fmt"
++	"io"
++	"net"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++	"time"
++)
++
++// rawRequest sends a JSON POST with a declared length to srv and writes
++// body after delay; it returns the connection for reading the answer.
++func rawRequest(t *testing.T, srv *httptest.Server, body string, declared int, delay time.Duration) net.Conn {
++	t.Helper()
++	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { conn.Close() })
++	fmt.Fprintf(conn, "POST / HTTP/1.1\r\nHost: app.test\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n", declared)
++	go func() {
++		time.Sleep(delay)
++		conn.Write([]byte(body))
++	}()
++	return conn
++}
++
++// A JSON body that does not arrive within the read timeout fails the read,
++// so a client cannot hold an authenticated request open indefinitely.
++func TestJSONBodyReadDeadline(t *testing.T) {
++	readErr := make(chan error, 1)
++	h := jsonBody(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		_, err := io.ReadAll(r.Body)
++		readErr <- err
++		if err != nil {
++			w.WriteHeader(http.StatusRequestTimeout)
++		}
++	}), 4096, 150*time.Millisecond)
++	srv := httptest.NewServer(h)
++	t.Cleanup(srv.Close)
++
++	rawRequest(t, srv, `{}`, 2, 10*time.Second) // never in time
++	select {
++	case err := <-readErr:
++		var ne net.Error
++		if !errors.As(err, &ne) || !ne.Timeout() {
++			t.Fatalf("held body read: %v, want a timeout", err)
++		}
++	case <-time.After(5 * time.Second):
++		t.Fatal("a held JSON body was waited for past the read timeout")
++	}
++}
++
++// Once the body has arrived the deadline no longer applies (net/http lifts
++// it when it starts watching for a client that goes away): a handler that
++// works longer than the read timeout afterwards is not cancelled, and a body
++// that arrives in time is read whole.
++func TestJSONBodyDeadlineLiftedAfterBody(t *testing.T) {
++	const timeout = 150 * time.Millisecond
++	h := jsonBody(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		b, err := io.ReadAll(r.Body)
++		if err != nil {
++			t.Errorf("read: %v", err)
++		}
++		time.Sleep(3 * timeout)
++		if err := r.Context().Err(); err != nil {
++			t.Errorf("handler cancelled after the body arrived: %v", err)
++		}
++		w.Write(b)
++	}), 4096, timeout)
++	srv := httptest.NewServer(h)
++	t.Cleanup(srv.Close)
++
++	conn := rawRequest(t, srv, `{"a":1}`, 7, timeout/3)
++	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
++	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer resp.Body.Close()
++	got, _ := io.ReadAll(resp.Body)
++	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(got)) != `{"a":1}` {
++		t.Fatalf("answer %d %q", resp.StatusCode, got)
++	}
++}
+diff --git a/internal/httpapi/handlers_account.go b/internal/httpapi/handlers_account.go
+index 70d34fc..fe7e280 100644
+--- a/internal/httpapi/handlers_account.go
++++ b/internal/httpapi/handlers_account.go
+@@ -15,7 +15,7 @@ func (a *API) getMe(c fuego.ContextNoBody) (api.Me, error) {
+ }
+ 
+ func (a *API) updateMe(c fuego.ContextWithBody[api.UpdateMeRequest]) (api.Me, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.Me{}, err
+ 	}
+@@ -27,7 +27,7 @@ func (a *API) updateMe(c fuego.ContextWithBody[api.UpdateMeRequest]) (api.Me, er
+ }
+ 
+ func (a *API) changePassword(c fuego.ContextWithBody[api.ChangePasswordRequest]) (api.OK, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.OK{}, err
+ 	}
+@@ -44,7 +44,7 @@ func (a *API) totpSetup(c fuego.ContextNoBody) (api.TOTPSetup, error) {
+ }
+ 
+ func (a *API) totpEnable(c fuego.ContextWithBody[api.TOTPCode]) (api.OK, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.OK{}, err
+ 	}
+@@ -53,7 +53,7 @@ func (a *API) totpEnable(c fuego.ContextWithBody[api.TOTPCode]) (api.OK, error)
+ }
+ 
+ func (a *API) totpDisable(c fuego.ContextWithBody[api.TOTPCode]) (api.OK, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.OK{}, err
+ 	}
+@@ -83,7 +83,7 @@ func (a *API) listTokens(c fuego.ContextNoBody) (api.TokenList, error) {
+ }
+ 
+ func (a *API) createToken(c fuego.ContextWithBody[api.CreateTokenRequest]) (api.CreatedToken, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.CreatedToken{}, err
+ 	}
+diff --git a/internal/httpapi/handlers_admin.go b/internal/httpapi/handlers_admin.go
+index 5400a49..9f598fc 100644
+--- a/internal/httpapi/handlers_admin.go
++++ b/internal/httpapi/handlers_admin.go
+@@ -33,7 +33,7 @@ func (h adminAPI) listUsers(c fuego.ContextNoBody) (api.UserList, error) {
+ }
+ 
+ func (h adminAPI) updateUser(c fuego.ContextWithBody[api.AdminUpdateUserRequest]) (api.User, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.User{}, err
+ 	}
+@@ -45,7 +45,7 @@ func (h adminAPI) updateUser(c fuego.ContextWithBody[api.AdminUpdateUserRequest]
+ }
+ 
+ func (h adminAPI) resetLink(c fuego.ContextWithBody[api.AdminResetRequest]) (api.ResetLink, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.ResetLink{}, err
+ 	}
+@@ -65,7 +65,7 @@ func (h adminAPI) listInvites(c fuego.ContextNoBody) (api.InviteList, error) {
+ }
+ 
+ func (h adminAPI) createInvite(c fuego.ContextWithBody[api.CreateInviteRequest]) (api.Invite, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.Invite{}, err
+ 	}
+@@ -101,7 +101,7 @@ func (h adminAPI) listArtifacts(c fuego.ContextNoBody) (api.ArtifactList, error)
+ }
+ 
+ func (h adminAPI) updateArtifact(c fuego.ContextWithBody[api.AdminArtifactUpdate]) (api.Artifact, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.Artifact{}, err
+ 	}
+diff --git a/internal/httpapi/handlers_artifacts.go b/internal/httpapi/handlers_artifacts.go
+index 506c0eb..c98d862 100644
+--- a/internal/httpapi/handlers_artifacts.go
++++ b/internal/httpapi/handlers_artifacts.go
+@@ -15,7 +15,7 @@ import (
+ // --- uploads ---
+ 
+ func (a *API) createUpload(c fuego.ContextWithBody[api.CreateUploadRequest]) (api.Upload, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.Upload{}, err
+ 	}
+@@ -64,7 +64,7 @@ func (a *API) listArtifacts(c fuego.ContextNoBody) (api.ArtifactList, error) {
+ }
+ 
+ func (a *API) createArtifact(c fuego.ContextWithBody[api.CreateArtifactRequest]) (api.Artifact, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.Artifact{}, err
+ 	}
+@@ -90,7 +90,7 @@ func (a *API) getArtifact(c fuego.ContextNoBody) (api.Artifact, error) {
+ }
+ 
+ func (a *API) updateArtifact(c fuego.ContextWithBody[api.UpdateArtifactRequest]) (api.Artifact, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.Artifact{}, err
+ 	}
+@@ -131,7 +131,7 @@ func (a *API) listVersions(c fuego.ContextNoBody) (api.VersionList, error) {
+ }
+ 
+ func (a *API) createVersion(c fuego.ContextWithBody[api.PublishRequest]) (api.Artifact, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.Artifact{}, err
+ 	}
+@@ -214,7 +214,7 @@ func (a *API) listFeedback(c fuego.ContextNoBody) (api.CommentList, error) {
+ }
+ 
+ func (a *API) resolveComment(c fuego.ContextWithBody[api.ResolveCommentRequest]) (api.Comment, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.Comment{}, err
+ 	}
+diff --git a/internal/httpapi/handlers_reports.go b/internal/httpapi/handlers_reports.go
+index 4afb3db..f80c581 100644
+--- a/internal/httpapi/handlers_reports.go
++++ b/internal/httpapi/handlers_reports.go
+@@ -48,7 +48,9 @@ func (a *API) sameOriginOnly(next http.Handler) http.Handler {
+ }
+ 
+ // reportBody admits a report's JSON body, up to maxReportBody.
+-func (a *API) reportBody(next http.Handler) http.Handler { return jsonBody(next, maxReportBody) }
++func (a *API) reportBody(next http.Handler) http.Handler {
++	return jsonBody(next, maxReportBody, jsonReadTimeout)
++}
+ 
+ func (h adminAPI) listReports(c fuego.ContextNoBody) (api.ReportList, error) {
+ 	page := 1
+@@ -67,7 +69,7 @@ func (h adminAPI) listReports(c fuego.ContextNoBody) (api.ReportList, error) {
+ }
+ 
+ func (h adminAPI) updateReport(c fuego.ContextWithBody[api.ReportStatusUpdate]) (api.Report, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.Report{}, err
+ 	}
+diff --git a/internal/httpapi/handlers_tunnels.go b/internal/httpapi/handlers_tunnels.go
+index 7b12ddb..87f723e 100644
+--- a/internal/httpapi/handlers_tunnels.go
++++ b/internal/httpapi/handlers_tunnels.go
+@@ -18,7 +18,7 @@ import (
+ func (a *API) SetTunnels(r *tunnel.Registry) { a.tunnels = r }
+ 
+ func (a *API) createTunnel(c fuego.ContextWithBody[api.CreateTunnelRequest]) (api.Artifact, error) {
+-	body, err := c.Body()
++	body, err := authedBody(c)
+ 	if err != nil {
+ 		return api.Artifact{}, err
+ 	}
+@@ -74,7 +74,7 @@ func (a *API) recheckTunnel(r *http.Request, before tunnel.Owner) (tunnel.Owner,
+ 	if tokenID, _ := p.Token(); !p.IsToken() || tokenID != before.TokenID || p.UserID() != before.UserID {
+ 		return tunnel.Owner{}, apperr.Unauthorized("the API token changed while connecting")
+ 	}
+-	ctx := context.WithValue(r.Context(), ctxKey{}, p)
++	ctx := a.withCaller(r.Context(), p, tokenOnly)
+ 	return a.sharing.TunnelOwner(ctx, actorFrom(ctx), before.ArtifactID, before.Client)
+ }
+ 
+diff --git a/internal/httpapi/middleware.go b/internal/httpapi/middleware.go
+index 8a85e08..b19b1d5 100644
+--- a/internal/httpapi/middleware.go
++++ b/internal/httpapi/middleware.go
+@@ -22,10 +22,54 @@ const CSRFHeader = "X-Redrop-Request"
+ 
+ type ctxKey struct{}
+ 
++// authState is what requireAuth leaves in the request context: the caller,
++// and how to check them again once the request body has arrived.
++type authState struct {
++	p       *accounts.Principal
++	recheck func(context.Context) error
++}
++
+ // principalFrom returns the authenticated caller set by requireAuth.
+ func principalFrom(ctx context.Context) *accounts.Principal {
+-	p, _ := ctx.Value(ctxKey{}).(*accounts.Principal)
+-	return p
++	st, _ := ctx.Value(ctxKey{}).(*authState)
++	if st == nil {
++		return nil
++	}
++	return st.p
++}
++
++// withCaller returns ctx carrying p as the caller of a route with access
++// level, for principalFrom and recheckCaller.
++func (a *API) withCaller(ctx context.Context, p *accounts.Principal, level access) context.Context {
++	return context.WithValue(ctx, ctxKey{}, &authState{p: p, recheck: func(ctx context.Context) error {
++		if err := a.accounts.Recheck(ctx, p); err != nil {
++			return err
++		}
++		return authorize(p, level, a.cfg.AdminRequiresSSO)
++	}})
++}
++
++// recheckCaller checks the caller of an authenticated request again: its
++// session or token still exists, its account is active and the route still
++// admits it. The body of a request can arrive long after its headers were
++// authenticated, so a handler calls this (through authedBody) after
++// decoding the body and before acting on it.
++func recheckCaller(ctx context.Context) error {
++	st, _ := ctx.Value(ctxKey{}).(*authState)
++	if st == nil {
++		return apperr.Unauthorized("not signed in")
++	}
++	return st.recheck(ctx)
++}
++
++// authedBody decodes the JSON body of an authenticated route, then checks
++// the caller again (recheckCaller).
++func authedBody[B any](c fuego.ContextWithBody[B]) (B, error) {
++	body, err := c.Body()
++	if err != nil {
++		return body, err
++	}
++	return body, recheckCaller(c.Context())
+ }
+ 
+ // actorFrom adapts the principal for the sharing service.
+@@ -97,7 +141,7 @@ func (a *API) requireAuth(level access) func(http.Handler) http.Handler {
+ 				writeError(w, r, err)
+ 				return
+ 			}
+-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
++			next.ServeHTTP(w, r.WithContext(a.withCaller(r.Context(), p, level)))
+ 		})
+ 	}
+ }
+@@ -147,19 +191,31 @@ const (
+ 	maxJSONBody = 1 << 20
+ )
+ 
++// jsonReadTimeout is how long a JSON body may take to arrive once the
++// request has been admitted (authenticated, where the route requires it). The server has no read timeout, for slow
++// uploads (upload chunks are raw bodies, not JSON, and are not bound by
++// this); without one here a client could hold a JSON request open
++// indefinitely. 1 MiB in 30 seconds is about 35 KB/s.
++const jsonReadTimeout = 30 * time.Second
++
+ // authBody admits the JSON body of an unauthenticated sign-in or onboarding
+ // route, up to maxAuthBody.
+-func (a *API) authBody(next http.Handler) http.Handler { return jsonBody(next, maxAuthBody) }
++func (a *API) authBody(next http.Handler) http.Handler {
++	return jsonBody(next, maxAuthBody, jsonReadTimeout)
++}
+ 
+ // jsonIn admits the JSON body of any other route, up to maxJSONBody.
+-func (a *API) jsonIn(next http.Handler) http.Handler { return jsonBody(next, maxJSONBody) }
++func (a *API) jsonIn(next http.Handler) http.Handler {
++	return jsonBody(next, maxJSONBody, jsonReadTimeout)
++}
+ 
+ // jsonBody runs before anything decodes the body. A body that is not
+ // application/json gets 415; Fuego would otherwise pick a decoder from the
+ // Content-Type and panic on text/plain. A declared length over n gets 413,
+ // and a body without one is cut off at n (413 from toProblem). A request
+ // with neither a body nor a Content-Type passes: Fuego decodes it as empty.
+-func jsonBody(next http.Handler, n int64) http.Handler {
++// The body must arrive within timeout.
++func jsonBody(next http.Handler, n int64, timeout time.Duration) http.Handler {
+ 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+ 		if ct := r.Header.Get("Content-Type"); ct != "" || r.ContentLength != 0 {
+ 			if mt, _, err := mime.ParseMediaType(ct); err != nil || mt != "application/json" {
+@@ -172,10 +228,42 @@ func jsonBody(next http.Handler, n int64) http.Handler {
+ 			return
+ 		}
+ 		r.Body = http.MaxBytesReader(w, r.Body, n)
++		// net/http lifts the deadline itself once the body has been read
++		// to its end, when it starts watching the connection for a client
++		// that goes away, so a handler working longer is not cancelled.
++		if r.ContentLength != 0 {
++			http.NewResponseController(w).SetReadDeadline(time.Now().Add(timeout))
++		}
++		next.ServeHTTP(w, r)
++	})
++}
++
++// sameSiteOrNavigation refuses a GET that another site's page made its
++// visitor's browser send without navigating to it (an image, a script, a
++// fetch): such a request could only spend the visitor's rate limits. The
++// dashboard's own requests are same-origin, and a link followed from
++// anywhere is a navigation, so both pass. Browsers that send no fetch
++// metadata pass too.
++func sameSiteOrNavigation(next http.Handler) http.Handler {
++	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if crossSiteSubresource(r) {
++			writeError(w, r, apperr.Forbidden("cross-site request rejected"))
++			return
++		}
+ 		next.ServeHTTP(w, r)
+ 	})
+ }
+ 
++// crossSiteSubresource reports a request another site made the browser send
++// without a navigation, according to its fetch metadata.
++func crossSiteSubresource(r *http.Request) bool {
++	switch r.Header.Get("Sec-Fetch-Site") {
++	case "", "same-origin", "none":
++		return false
++	}
++	return r.Header.Get("Sec-Fetch-Mode") != "navigate"
++}
++
+ // securityHeaders applies dashboard-origin headers.
+ func (a *API) securityHeaders(next http.Handler) http.Handler {
+ 	csp := "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src " + a.cfg.ContentFrameSource() +
+diff --git a/internal/httpapi/routes.go b/internal/httpapi/routes.go
+index 1010c5c..7117329 100644
+--- a/internal/httpapi/routes.go
++++ b/internal/httpapi/routes.go
+@@ -45,13 +45,16 @@ func (a *API) routes() {
+ 	fuego.Get(authG, "/version", a.getVersion, op("getVersion", "Server build version and minimum supported CLI version")...)
+ 	fuego.Post(authG, "/auth/login", a.login, with(publicWrite, op("login", "Sign in with username and password")...)...)
+ 	fuego.Post(authG, "/auth/logout", a.logout, with(publicWrite, op("logout", "Sign out")...)...)
+-	fuego.GetStd(authG, "/auth/oidc/{provider}/start", a.ssoStart, with(nil, append(op("ssoStart", "Begin single sign-on (browser redirect)"),
++	// GET routes that spend a per-network limit refuse another site's
++	// non-navigation requests (sameSiteOrNavigation).
++	linkGet := routeOpts{option.Middleware(sameSiteOrNavigation)}
++	fuego.GetStd(authG, "/auth/oidc/{provider}/start", a.ssoStart, with(linkGet, append(op("ssoStart", "Begin single sign-on (browser redirect)"),
+ 		option.Query("mode", "login, link, or invite"), option.Query("token", "Invite token when mode=invite"))...)...)
+ 	fuego.GetStd(authG, "/auth/oidc/{provider}/callback", a.ssoCallback, option.Hide())
+ 	fuego.Post(authG, "/setup", a.setup, with(publicWrite, op("setup", "Create the first admin account")...)...)
+-	fuego.Get(authG, "/invites/{token}", a.inviteInfo, op("getInvite", "Inspect an invite link")...)
++	fuego.Get(authG, "/invites/{token}", a.inviteInfo, with(linkGet, op("getInvite", "Inspect an invite link")...)...)
+ 	fuego.Post(authG, "/invites/{token}/accept", a.acceptInvite, with(publicWrite, op("acceptInvite", "Create an account from an invite")...)...)
+-	fuego.Get(authG, "/reset/{token}", a.resetInfo, op("getReset", "Inspect a password reset link")...)
++	fuego.Get(authG, "/reset/{token}", a.resetInfo, with(linkGet, op("getReset", "Inspect a password reset link")...)...)
+ 	fuego.Post(authG, "/reset/{token}", a.resetPassword, with(publicWrite, op("resetPassword", "Set a new password from a reset link")...)...)
+ 
+ 	// Account.
+diff --git a/internal/netutil/client.go b/internal/netutil/client.go
+index bdaba4b..b2eed4c 100644
+--- a/internal/netutil/client.go
++++ b/internal/netutil/client.go
+@@ -51,11 +51,13 @@ func (c *ClientResolver) IP(r *http.Request) string {
+ 	if c.TrustedHops > 0 {
+ 		return c.fromHops(r, host)
+ 	}
+-	hdr := r.Header.Get(c.IPHeader)
+-	if hdr == "" {
++	// A proxy may add its own line instead of appending to the client's:
++	// every line counts, in order, as fromHops reads them.
++	values := r.Header.Values(c.IPHeader)
++	if len(values) == 0 {
+ 		return host
+ 	}
+-	parts := strings.Split(hdr, ",")
++	parts := strings.Split(strings.Join(values, ","), ",")
+ 	for i := len(parts) - 1; i >= 0; i-- {
+ 		cip := net.ParseIP(strings.TrimSpace(parts[i]))
+ 		if cip == nil {
+diff --git a/internal/netutil/client_test.go b/internal/netutil/client_test.go
+index b5aff47..f8c2534 100644
+--- a/internal/netutil/client_test.go
++++ b/internal/netutil/client_test.go
+@@ -144,3 +144,22 @@ func TestTrustedWalkIsSpoofableWithCDNRanges(t *testing.T) {
+ 		t.Fatalf("two hops = %s", got)
+ 	}
+ }
++
++// A trusted proxy that adds its own X-Forwarded-For line, rather than
++// appending to the client's, leaves the client's line first. Every line
++// counts, in order, so the client cannot choose its address by sending one.
++func TestForwardedForAcrossHeaderLines(t *testing.T) {
++	_, proxy, _ := net.ParseCIDR("192.0.2.10/32")
++	c := &ClientResolver{TrustedProxies: []*net.IPNet{proxy}, IPHeader: "X-Forwarded-For"}
++	r := httptest.NewRequest("GET", "/", nil)
++	r.RemoteAddr = "192.0.2.10:5555"
++	r.Header.Add("X-Forwarded-For", "198.51.100.66") // sent by the client
++	r.Header.Add("X-Forwarded-For", "203.0.113.9")   // added by the proxy
++	if got := c.IP(r); got != "203.0.113.9" {
++		t.Fatalf("client IP %s, want the proxy's entry 203.0.113.9", got)
++	}
++	c.TrustedHops = 1
++	if got := c.IP(r); got != "203.0.113.9" {
++		t.Fatalf("with one trusted hop: %s", got)
++	}
++}
+diff --git a/internal/sharing/access.go b/internal/sharing/access.go
+index 8c054f7..76a9bf2 100644
+--- a/internal/sharing/access.go
++++ b/internal/sharing/access.go
+@@ -6,7 +6,6 @@ import (
+ 	"os"
+ 	"path"
+ 	"regexp"
+-	"sort"
+ 	"strconv"
+ 	"strings"
+ 	"time"
+@@ -305,10 +304,12 @@ func (s *Service) fileAt(ctx context.Context, snap Snapshot, p string) *store.Fi
+ 	return f
+ }
+ 
+-// ResolvePath maps a URL path onto one version's content. End-to-end
++// ResolvePath maps a URL path onto one version snap of artifact a. End-to-end
+ // encrypted versions have no paths the server knows: only E2EObject
+-// reaches their objects.
+-func (s *Service) ResolvePath(ctx context.Context, snap Snapshot, urlPath string) Target {
++// reaches their objects. A directory without an index page is listed only
++// while a's file names are open (BrowseOpen); otherwise it is not found,
++// like any other path no link leads to.
++func (s *Service) ResolvePath(ctx context.Context, a *store.Artifact, snap Snapshot, urlPath string) Target {
+ 	if snap.E2E {
+ 		return Target{}
+ 	}
+@@ -350,7 +351,7 @@ func (s *Service) ResolvePath(ctx context.Context, snap Snapshot, urlPath string
+ 		}
+ 		return Target{Kind: TargetFile, File: f}
+ 	}
+-	if files, _ := s.db.DirFiles(ctx, snap.ArtifactID, snap.Version, p+"/"); len(files) > 0 {
++	if ok, _ := s.db.HasDir(ctx, snap.ArtifactID, snap.Version, p+"/"); ok && s.BrowseOpen(ctx, a, snap) {
+ 		if !trailing {
+ 			return Target{Kind: TargetRedirect, Location: "/" + p + "/"}
+ 		}
+@@ -412,28 +413,21 @@ type DirEntry struct {
+ 	Size  int64
+ }
+ 
+-// ListDir returns the immediate children of dir in snap, for the artifact's
+-// own directory listing; the code browser pages with ListDirPage instead.
+-func (s *Service) ListDir(ctx context.Context, snap Snapshot, dir string) []DirEntry {
+-	files, _ := s.db.DirFiles(ctx, snap.ArtifactID, snap.Version, dir)
+-	seen := map[string]bool{}
+-	var out []DirEntry
+-	for _, f := range files {
+-		rest := strings.TrimPrefix(f.Path, dir)
+-		if name, _, isDir := strings.Cut(rest, "/"); isDir {
+-			if !seen[name] {
+-				seen[name] = true
+-				out = append(out, DirEntry{Name: name, IsDir: true})
+-			}
+-			continue
+-		}
+-		out = append(out, DirEntry{Name: rest, Size: f.Size})
++// listingEntries is the most entries an artifact's own directory listing
++// shows; the code browser pages through any number.
++const listingEntries = 5000
++
++// ListDir returns the immediate children of dir in snap, directories first,
++// for the artifact's own directory listing, and whether there are more than
++// it returns (listingEntries). The code browser pages with ListDirPage.
++func (s *Service) ListDir(ctx context.Context, snap Snapshot, dir string) (entries []DirEntry, more bool) {
++	rows, _ := s.db.DirectoryPage(ctx, snap.ArtifactID, snap.Version, dir, nil, listingEntries+1)
++	if len(rows) > listingEntries {
++		rows, more = rows[:listingEntries], true
+ 	}
+-	sort.SliceStable(out, func(i, j int) bool {
+-		if out[i].IsDir != out[j].IsDir {
+-			return out[i].IsDir
+-		}
+-		return out[i].Name < out[j].Name
+-	})
+-	return out
++	entries = make([]DirEntry, 0, len(rows))
++	for _, r := range rows {
++		entries = append(entries, DirEntry{Name: r.Name, IsDir: r.IsDir, Size: r.Size})
++	}
++	return entries, more
+ }
+diff --git a/internal/store/artifacts.go b/internal/store/artifacts.go
+index 7ca5b1a..8db9d1d 100644
+--- a/internal/store/artifacts.go
++++ b/internal/store/artifacts.go
+@@ -517,23 +517,13 @@ func (s *Store) FileAt(ctx context.Context, artifactID string, version int, path
+ 	return &f, nil
+ }
+ 
+-// HasPrefix reports whether any file lives under dir/ (for directory listing).
+-func (s *Store) DirFiles(ctx context.Context, artifactID string, version int, dir string) ([]File, error) {
+-	like := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(dir) + "%"
+-	rows, err := s.DB.QueryContext(ctx, `SELECT path, blob, size, content_type FROM files WHERE artifact_id = ? AND version = ? AND path LIKE ? ESCAPE '\' ORDER BY path LIMIT 5000`, artifactID, version, like)
+-	if err != nil {
+-		return nil, err
+-	}
+-	defer rows.Close()
+-	var out []File
+-	for rows.Next() {
+-		var f File
+-		if err := rows.Scan(&f.Path, &f.Blob, &f.Size, &f.ContentType); err != nil {
+-			return nil, err
+-		}
+-		out = append(out, f)
+-	}
+-	return out, rows.Err()
++// HasDir reports whether any file of the version lives under dir, which
++// ends in "/". The match is exact and case-sensitive, like the paths.
++func (s *Store) HasDir(ctx context.Context, artifactID string, version int, dir string) (bool, error) {
++	var ok bool
++	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM files WHERE artifact_id = ? AND version = ? AND path >= ? AND path < ?)`,
++		artifactID, version, dir, directoryUpperBound(dir)).Scan(&ok)
++	return ok, err
+ }
+ 
+ // --- views ---
+diff --git a/internal/store/onetime.go b/internal/store/onetime.go
+index ee1ac4c..81bd532 100644
+--- a/internal/store/onetime.go
++++ b/internal/store/onetime.go
+@@ -147,9 +147,12 @@ func (s *Store) RedeemAccountLink(ctx context.Context, o *OneTime, hash, usernam
+ }
+ 
+ // RedeemReset consumes a reset link and sets the new password. hash is the
+-// link's hash that was looked up; consume matches it.
+-func (s *Store) RedeemReset(ctx context.Context, o *OneTime, hash, passwordHash string) error {
+-	return s.Tx(ctx, func(tx *sql.Tx) error {
++// link's hash that was looked up; consume matches it. Every session of the
++// user ends and every API token is deleted; the deleted tokens' IDs are
++// returned so their long-lived connections can be ended.
++func (s *Store) RedeemReset(ctx context.Context, o *OneTime, hash, passwordHash string) ([]string, error) {
++	var tokens []string
++	err := s.Tx(ctx, func(tx *sql.Tx) error {
+ 		if err := consume(ctx, tx, o.ID, hash, o.UserID); err != nil {
+ 			return err
+ 		}
+@@ -161,9 +164,14 @@ func (s *Store) RedeemReset(ctx context.Context, o *OneTime, hash, passwordHash
+ 				return err
+ 			}
+ 		}
+-		_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, o.UserID)
++		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, o.UserID); err != nil {
++			return err
++		}
++		var err error
++		tokens, err = deleteUserTokens(ctx, tx, o.UserID)
+ 		return err
+ 	})
++	return tokens, err
+ }
+ 
+ // HasOpenSetup reports whether an unused setup link exists.
+diff --git a/internal/store/user_writes_test.go b/internal/store/user_writes_test.go
+new file mode 100644
+index 0000000..3d2f281
+--- /dev/null
++++ b/internal/store/user_writes_test.go
+@@ -0,0 +1,131 @@
++package store
++
++import (
++	"context"
++	"errors"
++	"path/filepath"
++	"slices"
++	"testing"
++	"time"
++)
++
++func openTestStore(t *testing.T) *Store {
++	t.Helper()
++	db, err := Open(filepath.Join(t.TempDir(), "t.db"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { db.Close() })
++	return db
++}
++
++// ChangeUser and SetDisplayName write only their own fields: a change made
++// to another field since the caller read the user is kept.
++func TestUserWritesKeepOtherFields(t *testing.T) {
++	ctx := context.Background()
++	db := openTestStore(t)
++	u, err := createUser(ctx, db.DB, "member", "Member", "", "admin", 100)
++	if err != nil {
++		t.Fatal(err)
++	}
++	// A suspension and demotion that another request made meanwhile.
++	if _, err := db.DB.ExecContext(ctx, `UPDATE users SET disabled = 1, role = 'user' WHERE id = ?`, u.ID); err != nil {
++		t.Fatal(err)
++	}
++	if err := db.SetDisplayName(ctx, u.ID, "Renamed"); err != nil {
++		t.Fatal(err)
++	}
++	quota := int64(500)
++	got, err := db.ChangeUser(ctx, u.ID, UserChange{QuotaBytes: &quota})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !got.Disabled || got.Role != "user" || got.DisplayName != "Renamed" || got.QuotaBytes != 500 {
++		t.Fatalf("after field writes: %+v", got)
++	}
++	if err := db.SetDisplayName(ctx, "missing", "x"); !errors.Is(err, ErrNotFound) {
++		t.Fatalf("missing user: %v", err)
++	}
++	if _, err := db.ChangeUser(ctx, "missing", UserChange{QuotaBytes: &quota}); !errors.Is(err, ErrNotFound) {
++		t.Fatalf("missing user: %v", err)
++	}
++}
++
++// ChangePassword replaces the hash only while it is still the one the
++// caller checked and the caller's session exists; it ends the other
++// sessions and deletes every token of the user.
++func TestChangePasswordCompareAndSet(t *testing.T) {
++	ctx := context.Background()
++	db := openTestStore(t)
++	u, err := createUser(ctx, db.DB, "member", "Member", "old", "user", 0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	other, err := createUser(ctx, db.DB, "other", "Other", "x", "user", 0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, h := range []string{"keep", "elsewhere"} {
++		if err := db.CreateSession(ctx, h, u.ID, "password", time.Hour); err != nil {
++			t.Fatal(err)
++		}
++	}
++	t1, _ := db.CreateToken(ctx, u.ID, "a", "rdp_a", "ha", nil)
++	t2, _ := db.CreateToken(ctx, u.ID, "b", "rdp_b", "hb", nil)
++	if _, err := db.CreateToken(ctx, other.ID, "c", "rdp_c", "hc", nil); err != nil {
++		t.Fatal(err)
++	}
++
++	if _, err := db.ChangePassword(ctx, u.ID, "stale", "next", "keep"); !errors.Is(err, ErrStale) {
++		t.Fatalf("stale hash: %v", err)
++	}
++	if _, err := db.ChangePassword(ctx, u.ID, "old", "next", "gone"); !errors.Is(err, ErrStale) {
++		t.Fatalf("missing session: %v", err)
++	}
++	if got, _ := db.UserByID(ctx, u.ID); got.PasswordHash != "old" {
++		t.Fatalf("a refused change wrote %q", got.PasswordHash)
++	}
++	ids, err := db.ChangePassword(ctx, u.ID, "old", "next", "keep")
++	if err != nil {
++		t.Fatal(err)
++	}
++	slices.Sort(ids)
++	want := []string{t1.ID, t2.ID}
++	slices.Sort(want)
++	if !slices.Equal(ids, want) {
++		t.Fatalf("deleted tokens %v, want %v", ids, want)
++	}
++	if got, _ := db.UserByID(ctx, u.ID); got.PasswordHash != "next" {
++		t.Fatalf("hash %q", got.PasswordHash)
++	}
++	if _, err := db.SessionByHash(ctx, "keep"); err != nil {
++		t.Fatal("the changing session ended")
++	}
++	if _, err := db.SessionByHash(ctx, "elsewhere"); err == nil {
++		t.Fatal("another session survived")
++	}
++	if _, err := db.TokenByHash(ctx, "hc"); err != nil {
++		t.Fatal("another user's token was deleted")
++	}
++}
++
++// HasDir matches a directory exactly: case-sensitively, with LIKE's wildcard
++// characters taken literally.
++func TestHasDirIsExact(t *testing.T) {
++	ctx := context.Background()
++	db := openTestStore(t)
++	u, err := createUser(ctx, db.DB, "member", "Member", "", "user", 0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	files := []File{{Path: "Docs/readme.txt", Blob: "b"}, {Path: "a_b/x", Blob: "b"}, {Path: "index.html", Blob: "b"}}
++	id, err := db.CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, &NewVersion{Kind: "bundle", Files: files}, 0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	for dir, want := range map[string]bool{"Docs/": true, "docs/": false, "DOCS/": false, "a_b/": true, "aXb/": false, "a%/": false, "index.html/": false} {
++		if got, err := db.HasDir(ctx, id, 1, dir); err != nil || got != want {
++			t.Errorf("HasDir(%q) = %v, %v; want %v", dir, got, err, want)
++		}
++	}
++}
+diff --git a/internal/store/users.go b/internal/store/users.go
+index 0fb68d9..7da6095 100644
+--- a/internal/store/users.go
++++ b/internal/store/users.go
+@@ -3,6 +3,7 @@ package store
+ import (
+ 	"context"
+ 	"database/sql"
++	"errors"
+ 	"strings"
+ 	"time"
+ 
+@@ -73,9 +74,58 @@ func (s *Store) UsernameTaken(ctx context.Context, username string) (bool, error
+ 	return n > 0, err
+ }
+ 
+-func (s *Store) SetPassword(ctx context.Context, userID, hash string) error {
+-	_, err := s.DB.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, userID)
+-	return err
++// ErrStale reports that a conditional write found the row changed since the
++// caller read it.
++var ErrStale = errors.New("changed concurrently")
++
++// ChangePassword replaces a user's password hash with next, but only while
++// it is still old and the caller's session keepSession still exists: a
++// request that read the account before a reset or another change cannot
++// undo it (ErrStale). In the same transaction every other session of the
++// user ends and every API token is deleted; the deleted tokens' IDs are
++// returned so their long-lived connections can be ended.
++func (s *Store) ChangePassword(ctx context.Context, userID, old, next, keepSession string) ([]string, error) {
++	var tokens []string
++	err := s.Tx(ctx, func(tx *sql.Tx) error {
++		var n int
++		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sessions WHERE hash = ? AND user_id = ? AND expires_at > ?`, keepSession, userID, now()).Scan(&n); err != nil {
++			return err
++		}
++		if n == 0 {
++			return ErrStale
++		}
++		res, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?`, next, userID, old)
++		if err != nil {
++			return err
++		}
++		if n, _ := res.RowsAffected(); n == 0 {
++			return ErrStale
++		}
++		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND hash != ?`, userID, keepSession); err != nil {
++			return err
++		}
++		tokens, err = deleteUserTokens(ctx, tx, userID)
++		return err
++	})
++	return tokens, err
++}
++
++// deleteUserTokens deletes every API token of a user and returns their IDs.
++func deleteUserTokens(ctx context.Context, tx *sql.Tx, userID string) ([]string, error) {
++	rows, err := tx.QueryContext(ctx, `DELETE FROM tokens WHERE user_id = ? RETURNING id`, userID)
++	if err != nil {
++		return nil, err
++	}
++	defer rows.Close()
++	var ids []string
++	for rows.Next() {
++		var id string
++		if err := rows.Scan(&id); err != nil {
++			return nil, err
++		}
++		ids = append(ids, id)
++	}
++	return ids, rows.Err()
+ }
+ 
+ // SetTOTP stores an authenticator secret. Changing the secret forgets the
+@@ -98,10 +148,34 @@ func (s *Store) UseTOTPStep(ctx context.Context, userID string, step int64) (boo
+ 	return n == 1, err
+ }
+ 
+-func (s *Store) UpdateUser(ctx context.Context, u *User) error {
+-	_, err := s.DB.ExecContext(ctx, `UPDATE users SET display_name = ?, role = ?, quota_bytes = ?, disabled = ? WHERE id = ?`,
+-		u.DisplayName, u.Role, u.QuotaBytes, u.Disabled, u.ID)
+-	return err
++// SetDisplayName changes a user's display name and nothing else.
++func (s *Store) SetDisplayName(ctx context.Context, userID, name string) error {
++	res, err := s.DB.ExecContext(ctx, `UPDATE users SET display_name = ? WHERE id = ?`, name, userID)
++	if err != nil {
++		return err
++	}
++	if n, _ := res.RowsAffected(); n == 0 {
++		return ErrNotFound
++	}
++	return nil
++}
++
++// UserChange is an administrator's change to a user. Nil fields keep their
++// stored value.
++type UserChange struct {
++	DisplayName *string
++	Role        *string
++	QuotaBytes  *int64
++	Disabled    *bool
++}
++
++// ChangeUser writes only the fields set in ch and returns the user as
++// stored afterwards. A field it does not set is never written back from an
++// earlier read, so a concurrent change to it is kept.
++func (s *Store) ChangeUser(ctx context.Context, userID string, ch UserChange) (*User, error) {
++	return scanUser(s.DB.QueryRowContext(ctx, `UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
++		quota_bytes = coalesce(?, quota_bytes), disabled = coalesce(?, disabled) WHERE id = ? RETURNING `+userCols,
++		ch.DisplayName, ch.Role, ch.QuotaBytes, ch.Disabled, userID))
+ }
+ 
+ func (s *Store) CountAdmins(ctx context.Context) (int, error) {
+@@ -285,11 +359,21 @@ func (s *Store) CreateToken(ctx context.Context, userID, name, prefix, hash stri
+ 	return t, err
+ }
+ 
++// TokenByHash returns the unexpired token with this secret's hash.
+ func (s *Store) TokenByHash(ctx context.Context, hash string) (*Token, error) {
++	return s.tokenWhere(ctx, `hash = ?`, hash)
++}
++
++// TokenByID returns the unexpired token with this ID.
++func (s *Store) TokenByID(ctx context.Context, id string) (*Token, error) {
++	return s.tokenWhere(ctx, `id = ?`, id)
++}
++
++func (s *Store) tokenWhere(ctx context.Context, cond string, arg any) (*Token, error) {
+ 	var t Token
+ 	var created int64
+ 	var last, exp sql.NullInt64
+-	err := s.DB.QueryRowContext(ctx, `SELECT id, user_id, name, prefix, created_at, last_used_at, expires_at FROM tokens WHERE hash = ?`, hash).
++	err := s.DB.QueryRowContext(ctx, `SELECT id, user_id, name, prefix, created_at, last_used_at, expires_at FROM tokens WHERE `+cond, arg).
+ 		Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &created, &last, &exp)
+ 	if err != nil {
+ 		return nil, notFound(err)
+diff --git a/web/src/features/account/atoms.ts b/web/src/features/account/atoms.ts
+index bd6a035..ce21b9c 100644
+--- a/web/src/features/account/atoms.ts
++++ b/web/src/features/account/atoms.ts
+@@ -19,9 +19,10 @@ export const updateProfile = mutation((v: ProfileValues) => endpoints.updateProf
+   failures: 'form',
+ })
+ 
++/** A password change also revokes every API token, so the token list refreshes. */
+ export const changePassword = mutation((v: PasswordValues) => endpoints.changePassword(toChangePasswordRequest(v)), {
+-  invalidates: [],
+-  success: 'Password changed; other sessions were signed out',
++  invalidates: ['tokens'],
++  success: 'Password changed; other sessions were signed out and API tokens revoked',
+   failures: 'form',
+ })
+ 
+diff --git a/web/src/features/account/components/password-card.tsx b/web/src/features/account/components/password-card.tsx
+index 5f9e645..9de0951 100644
+--- a/web/src/features/account/components/password-card.tsx
++++ b/web/src/features/account/components/password-card.tsx
+@@ -16,7 +16,7 @@ export function PasswordCard() {
+     <Card>
+       <CardHeader>
+         <CardTitle>Password</CardTitle>
+-        <CardDescription>Changing it signs out your other sessions. Leave “current” empty if you only use single sign-on.</CardDescription>
++        <CardDescription>Changing it signs out your other sessions and revokes your API tokens. Leave “current” empty if you only use single sign-on.</CardDescription>
+       </CardHeader>
+       <CardContent>
+         <Form {...form}>
+diff --git a/web/src/features/onboarding/pages/reset-page.tsx b/web/src/features/onboarding/pages/reset-page.tsx
+index dfad57d..8562ad4 100644
+--- a/web/src/features/onboarding/pages/reset-page.tsx
++++ b/web/src/features/onboarding/pages/reset-page.tsx
+@@ -13,7 +13,7 @@ import * as onboarding from '../atoms'
+ import { LinkInvalid } from '../components/link-invalid'
+ import { NewPasswordForm, newPasswordDefaults } from '../schemas'
+ 
+-/** Password reset from an admin-created link; every session of the user ends. */
++/** Password reset from an admin-created link; every session of the user ends and every API token is revoked. */
+ export function Component() {
+   const token = useParams().token ?? ''
+   const info = useAtomSuspense(onboarding.resetInfo(token)).value
+@@ -24,7 +24,7 @@ export function Component() {
+     <Card>
+       <CardHeader>
+         <CardTitle>Choose a new password</CardTitle>
+-        <CardDescription>For {info.username}. You will be signed out everywhere.</CardDescription>
++        <CardDescription>For {info.username}. You will be signed out everywhere, and your API tokens will stop working.</CardDescription>
+       </CardHeader>
+       <CardContent>
+         <Form {...form}>
