@@ -1,8 +1,8 @@
 // How responses leave the page: one request event at a time, each with the
 // round's sequence number the page last saw. The demo ships a transport
-// that mimics the server (demo/demo-transport.ts); phase 2b adds the one
-// over POST /__redrop/review/state and /__redrop/review/events. The page
-// never knows which one it has.
+// that mimics the server (demo/demo-transport.ts); the production page
+// uses the one over POST /__redrop/review/state and /__redrop/review/events
+// (http/http-transport.ts). The page never knows which one it has.
 import type { CommittedEvent, ReviewEventRequest, StateResponse } from '../contract/events.ts'
 
 export interface AppendRequest {

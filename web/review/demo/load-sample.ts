@@ -2,10 +2,7 @@
 // in a published guide artifact.
 import { DIFF_FILE, GUIDE_FILE } from '../contract/guide.ts'
 import type { GuideProblem } from '../guide/decode.ts'
-
-export type GuideFiles =
-  | { readonly ok: true; readonly guide: Uint8Array; readonly diff: Uint8Array }
-  | { readonly ok: false; readonly problems: readonly GuideProblem[] }
+import type { GuideFiles } from '../guide/files.ts'
 
 async function fetchBytes(name: typeof GUIDE_FILE | typeof DIFF_FILE, base: URL): Promise<Uint8Array | GuideProblem> {
   try {
