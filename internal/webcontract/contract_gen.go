@@ -92,9 +92,7 @@ const (
 
 var (
 	// Entries are the share build entries; Go selects one by name for each page kind.
-	Entries = []string{"page", "gate", "frame", "file", "encrypted", "browse", "encrypted-browse"}
-	// ReservedEntries are entry names reserved for a later build (the review page); not built yet.
-	ReservedEntries = []string{"review"}
+	Entries = []string{"page", "gate", "frame", "file", "encrypted", "browse", "encrypted-browse", "review"}
 	// Workers are the share build module workers.
 	Workers = []string{"highlight", "markdown"}
 	// SecurityScripts are every security script, in build order.

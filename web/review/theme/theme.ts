@@ -27,6 +27,15 @@ export function applyTheme(root: { readonly dataset: DOMStringMap }, preference:
   else root.dataset.theme = preference
 }
 
+/** This origin's localStorage, or null where the browser refuses it. */
+export function pageStorage(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
 export function readPreference(storage: PreferenceStorage | null): ThemePreference {
   try {
     const value = storage?.getItem(STORAGE_KEY)

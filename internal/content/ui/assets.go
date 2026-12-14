@@ -32,9 +32,13 @@ const (
 	// browse modules over a snapshot decrypted in the page, behind the
 	// navigation guard. It starts the same preview workers.
 	EncryptedBrowseEntry = "encrypted-browse"
+	// ReviewEntry is a review guide's page: the React tour over the review
+	// endpoints. It starts the same preview workers.
+	ReviewEntry = "review"
 )
 
-// Worker names (webcontract.Workers). Both code browser entries start both.
+// Worker names (webcontract.Workers). Both code browser entries and the
+// review entry start both.
 const (
 	HighlightWorker = "highlight" // syntax highlighting, with lazy grammar chunks
 	MarkdownWorker  = "markdown"  // Markdown parsing for the rendered preview

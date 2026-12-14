@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "description": "Names and limits the Go server and the share frontend must agree on: the reserved URL space, query parameters, share build entry and script names (and entries reserved for a later build, such as the review page), and the feedback and live-reload limits. scripts/gen-contract.mjs generates internal/webcontract/contract_gen.go and web/share/contract.gen.ts from it. security-core keeps its own copies of the protocol strings it needs, checked against this file by scripts/security-boundary.test.ts.",
+  "description": "Names and limits the Go server and the share frontend must agree on: the reserved URL space, query parameters, share build entry and script names, and the feedback and live-reload limits. scripts/gen-contract.mjs generates internal/webcontract/contract_gen.go and web/share/contract.gen.ts from it. security-core keeps its own copies of the protocol strings it needs, checked against this file by scripts/security-boundary.test.ts.",
   "reservedSegment": "__redrop",
   "paths": {
     "assets": { "value": "/__redrop/assets/", "go": "AssetsPath", "doc": "Hashed share build assets." },
@@ -27,8 +27,7 @@
   "formats": {
     "tree": { "value": "tree", "go": "FormatTree", "doc": "The redrop-format value of the folder column's JSON listing." }
   },
-  "entries": ["page", "gate", "frame", "file", "encrypted", "browse", "encrypted-browse"],
-  "reservedEntries": ["review"],
+  "entries": ["page", "gate", "frame", "file", "encrypted", "browse", "encrypted-browse", "review"],
   "workers": ["highlight", "markdown"],
   "securityScripts": {
     "worker": { "value": "e2e-sw.js", "go": "SecurityWorkerScript", "doc": "The decrypting worker, served at e2eWorker." },

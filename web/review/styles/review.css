@@ -1,13 +1,13 @@
 /* The review guide page. Tailwind scans only this page and the shared
    shadcn/ui primitives it uses. Colors come from redrop's generated tokens:
    the shadcn theme (src/theme.gen.css) and shared/tokens.css (syntax, diff
-   and attention colors); review-specific roles derive from them below. */
+   and attention colors); review-specific roles derive from them below.
+   Type is the system's UI and monospace stacks, like every share page: the
+   share build serves scripts and stylesheets only, never font files. */
 @import "tailwindcss" source(none);
 @source "../";
 @source "../../src/components/ui";
 @import "tw-animate-css";
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
 @import "../../shared/tokens.css";
 @import "../../src/theme.gen.css";
 @import "../../src/theme.css";
@@ -30,6 +30,8 @@
 }
 
 @theme inline {
+  --font-sans: var(--rd-font-sans);
+  --font-mono: var(--rd-font-mono);
   --color-addition: var(--ink-positive);
   --color-deletion: var(--ink-negative);
   --color-link: var(--rd-link);

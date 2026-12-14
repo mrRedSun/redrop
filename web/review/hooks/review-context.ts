@@ -1,6 +1,7 @@
 // What every part of the review page reads: the model, the session, the
-// render caches, and (in the demo) the demo controls. The entry builds it
-// once; components reach it only through the hooks below.
+// render caches, the demo controls (in the demo) and, on an earlier round's
+// page, which version it shows. The entry builds it once; components reach
+// it only through the hooks below.
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
 import type { CommittedEvent } from '../contract/events.ts'
 import type { ReviewModel } from '../guide/model.ts'
@@ -19,12 +20,19 @@ export interface DemoControls {
   readonly history: () => readonly CommittedEvent[]
 }
 
+/** An earlier round's page: read-only, its responses not shown. */
+export interface EarlierRound {
+  readonly version: number
+  readonly current: number
+}
+
 export interface ReviewEnvironment {
   readonly review: ReviewModel
   readonly session: ReviewSession
   readonly markdown: MarkdownCache
   readonly highlight: HighlightCache
   readonly demo: DemoControls | null
+  readonly earlier: EarlierRound | null
 }
 
 export const ReviewContext = createContext<ReviewEnvironment | null>(null)
@@ -49,8 +57,8 @@ export function useDispatch(): (command: ReviewCommand) => DispatchResult {
   return useCallback((command: ReviewCommand) => session.dispatch(command), [session])
 }
 
-/** Whether the reviewer can still change anything: not once finished, finishing or closed. */
+/** Whether the reviewer can still change anything: not once finished, finishing, closed or on an earlier version. */
 export function useReadOnly(): boolean {
   const snapshot = useSessionSnapshot()
-  return snapshot.state.finished !== null || snapshot.finishing || (snapshot.round !== null && snapshot.round !== 'open')
+  return snapshot.state.finished !== null || snapshot.finishing || snapshot.closed !== null || (snapshot.round !== null && snapshot.round !== 'open')
 }

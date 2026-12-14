@@ -1,8 +1,8 @@
 import { TerminalIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import mark from '../../../../internal/brand/icons/favicon.svg?url'
 import { useDrafts } from '../../hooks/use-drafts.ts'
 import { useReadOnly, useReviewEnvironment } from '../../hooks/review-context.ts'
+import { BrandMark } from './brand-mark.tsx'
 import { SaveStatus } from './save-status.tsx'
 import { ThemeToggle } from './theme-toggle.tsx'
 
@@ -38,7 +38,7 @@ export function ReviewHeader({ onFinish, onOverview, agentOpen, onToggleAgent }:
           aria-label="redrop overview"
           className="flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight"
         >
-          <img src={mark} alt="" className="size-8 rounded-lg dark:invert" />
+          <BrandMark className="size-8" />
           <span className="hidden min-[360px]:inline">redrop</span>
         </button>
         <span className="hidden border-l pl-3 text-sm font-medium text-muted-foreground md:inline">Review guide</span>

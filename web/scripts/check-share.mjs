@@ -21,6 +21,18 @@ const INERT_URLS = new RegExp([
   String.raw`https://github\.com/highlightjs/highlight\.js/(?:issues/2277|wiki/security)`,
   String.raw`http://\$\{[a-z]\.?[a-z]*\}`,
 ].join('|'), 'g')
+// Text only the review page's own chunks may hold, never fetched: React's
+// minified-error link and its react-dom version check, and the XML
+// namespaces React DOM sets on SVG and MathML elements. Chunks any other
+// entry or worker loads keep the full check.
+const REVIEW_INERT = new RegExp([
+  String.raw`https://react\.dev/errors/`,
+  String.raw`\breact-dom\b`,
+  String.raw`http://www\.w3\.org/(?:1999/xlink|XML/1998/namespace)`,
+].join('|'), 'g')
+// Tailwind's license banner, kept for attribution: the review stylesheet's
+// one remote URL, inside a comment.
+const TAILWIND_BANNER = /^\/\*! tailwindcss v[0-9.]+ \| MIT License \| https:\/\/tailwindcss\.com \*\/\n/
 
 assert.equal(manifest.version, 2)
 assert.deepEqual(Object.keys(manifest.entries).sort(), [...ENTRIES].sort(), 'the entries Go selects by page kind')
@@ -29,13 +41,24 @@ assert.deepEqual(Object.keys(manifest.workers).sort(), [...WORKERS].sort(), 'the
 const built = (await readdir(new URL('assets/', dist))).map(name => 'assets/' + name).sort()
 assert.deepEqual(built, Object.keys(manifest.assets).sort(), 'unlisted or stale build files')
 
+// The review entry's own chunks: those no other entry or worker loads.
+const elsewhere = new Set([
+  ...Object.entries(manifest.entries).filter(([name]) => name !== 'review').flatMap(([, entry]) => [...closure(entry, true)]),
+  ...Object.values(manifest.workers).flatMap(worker => [...workerClosure(worker, true)]),
+])
+const reviewOnly = new Set([...closure(manifest.entries.review, true)].filter(file => !elsewhere.has(file)))
+
 const gzip = {}
 for (const [file, record] of Object.entries(manifest.assets)) {
   assert.ok(['script', 'style', 'worker'].includes(record.type), `unexpected ${record.type} ${file}`)
   const body = await readFile(new URL(file, dist))
   gzip[file] = gzipSync(body, { level: 9 }).length
-  if (record.type !== 'style') assert.doesNotMatch(body.toString('utf8').replace(INERT_URLS, ''), FORBIDDEN, file)
-  if (record.type === 'style') assert.doesNotMatch(body.toString('utf8'), FORBIDDEN_STYLE, file)
+  const text = body.toString('utf8')
+  if (record.type !== 'style') {
+    const code = text.replace(INERT_URLS, '')
+    assert.doesNotMatch(reviewOnly.has(file) ? code.replace(REVIEW_INERT, '') : code, FORBIDDEN, file)
+  }
+  if (record.type === 'style') assert.doesNotMatch(reviewOnly.has(file) ? text.replace(TAILWIND_BANNER, '') : text, FORBIDDEN_STYLE, file)
 }
 
 const total = (files, type) => [...files].filter(f => manifest.assets[f].type === type).reduce((sum, f) => sum + gzip[f], 0)
@@ -43,21 +66,25 @@ const total = (files, type) => [...files].filter(f => manifest.assets[f].type ==
 const scripts = files => [...files].filter(f => manifest.assets[f].type !== 'style').reduce((sum, f) => sum + gzip[f], 0)
 const workerFiles = Object.values(manifest.workers)
 
-// The two code browsers, plaintext and encrypted, start the preview workers.
+// The two code browsers, plaintext and encrypted, start the preview workers,
+// and so does the review page (guide Markdown and highlighted excerpts).
 const BROWSERS = new Set(['browse', 'encrypted-browse'])
+const WORKER_PAGES = new Set([...BROWSERS, 'review'])
 const report = []
 for (const [name, entry] of Object.entries(manifest.entries)) {
   const eager = closure(entry, false)
   const all = closure(entry, true)
   const sizes = { js: total(eager, 'script'), css: total(eager, 'style'), lazy: total(all, 'script') - total(eager, 'script') }
-  // A code browser's lazy chunk is its Markdown sanitizer, under the Markdown budget below.
-  const lazyBudget = BROWSERS.has(name) ? BUDGET.markdown : BUDGET.media
-  assert.ok(sizes.js <= BUDGET.script, `${name} startup JS ${sizes.js} exceeds ${BUDGET.script} gzip bytes`)
+  // A code browser's lazy chunk is its Markdown sanitizer, under the Markdown
+  // budget below; the review page, a React app, has budgets of its own.
+  const scriptBudget = name === 'review' ? BUDGET.reviewScript : BUDGET.script
+  const lazyBudget = name === 'review' ? BUDGET.reviewLazy : BROWSERS.has(name) ? BUDGET.markdown : BUDGET.media
+  assert.ok(sizes.js <= scriptBudget, `${name} startup JS ${sizes.js} exceeds ${scriptBudget} gzip bytes`)
   assert.ok(sizes.css <= BUDGET.style, `${name} CSS ${sizes.css} exceeds ${BUDGET.style} gzip bytes`)
   assert.ok(sizes.lazy <= lazyBudget, `${name} lazy JS ${sizes.lazy} exceeds ${lazyBudget} gzip bytes`)
   report.push(`${name}: JS ${sizes.js}, CSS ${sizes.css}, lazy ${sizes.lazy}`)
   // Only the code browsers start workers; no page loads a worker as a script.
-  assert.deepEqual(manifest.assets[entry].workers, BROWSERS.has(name) ? [manifest.workers.highlight, manifest.workers.markdown] : [], `${name} workers`)
+  assert.deepEqual(manifest.assets[entry].workers, WORKER_PAGES.has(name) ? [manifest.workers.highlight, manifest.workers.markdown] : [], `${name} workers`)
   for (const worker of workerFiles) assert.equal(all.has(worker), false, `${name} loads worker ${worker} as a script`)
 }
 const styles = files => stylesOf(manifest, files)
@@ -92,7 +119,7 @@ const markdownWorker = workerClosure(manifest.workers.markdown, true)
 const sanitizer = lazyFiles(manifest.entries.browse)
 const markdownTotal = scripts(markdownWorker) + scripts(sanitizer)
 assert.ok(markdownTotal <= BUDGET.markdown, `Markdown parser and sanitizer ${markdownTotal} exceed ${BUDGET.markdown} gzip bytes`)
-const pageOnly = new Set(ENTRIES.filter(name => !BROWSERS.has(name)).flatMap(name => [...closure(manifest.entries[name], true)]))
+const pageOnly = new Set(ENTRIES.filter(name => !WORKER_PAGES.has(name)).flatMap(name => [...closure(manifest.entries[name], true)]))
 for (const worker of workerFiles) {
   for (const file of workerClosure(worker, true)) {
     assert.equal(manifest.assets[file].css.length, 0, `${file} in a worker imports CSS`)
@@ -111,4 +138,4 @@ const media = Object.keys(manifest.assets).filter(file => /^assets\/media-/.test
 assert.equal(media.length, 1, 'one lazy media chunk')
 for (const name of ENTRIES.filter(name => name !== 'file')) assert.equal(closure(manifest.entries[name], true).has(media[0]), false, `${name} loads the media player`)
 assert.equal(closure(manifest.entries.file, false).has(media[0]), false, 'the media player is lazy')
-console.log(`Share gzip bytes per entry (budget JS ${BUDGET.script}, CSS ${BUDGET.style}, media ${BUDGET.media}): ${report.join('; ')}.`)
+console.log(`Share gzip bytes per entry (budget JS ${BUDGET.script}, review ${BUDGET.reviewScript}, CSS ${BUDGET.style}, media ${BUDGET.media}): ${report.join('; ')}.`)

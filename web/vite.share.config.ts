@@ -1,14 +1,18 @@
 import path from 'node:path'
 import { rmSync } from 'node:fs'
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import type { Plugin, Rollup } from 'vite'
 import { ENTRIES, WORKERS } from './share/contract.gen.ts'
-import { assertShareModules } from './scripts/share-graph.ts'
+import { assertShareGraph } from './scripts/share-graph.ts'
 import type { AssetRecord, AssetType, Manifest } from './scripts/share-rules.ts'
 
 // The share build: a separate module graph and output from the dashboard,
-// with no dashboard plugins, aliases, public files or CSS reset. Go embeds
-// the output and validates manifest.json at startup (internal/content/ui).
+// with no public files. Go embeds the output and validates manifest.json at
+// startup (internal/content/ui). Only the review entry is a React page: it
+// alone may reach React, Effect Schema, the shared shadcn/ui primitives
+// (through the "@" alias) and Tailwind's reset (scripts/share-graph.ts).
 const root = import.meta.dirname
 const outDir = path.resolve(root, '../internal/content/ui/dist')
 
@@ -26,6 +30,8 @@ const entries: Record<(typeof ENTRIES)[number], string> = {
   // The end-to-end encrypted code browser: the browse modules over a version
   // decrypted in the page, behind the same guard chunk as the viewer.
   'encrypted-browse': path.resolve(root, 'share/entries/encrypted-browse.ts'),
+  // A review guide's page: the React tour over the two review endpoints.
+  review: path.resolve(root, 'review/entry.tsx'),
 }
 
 // Dedicated module workers, built as separate inputs so their imports are
@@ -36,7 +42,11 @@ const workers: Record<(typeof WORKERS)[number], string> = {
   markdown: path.resolve(root, 'share/markdown/markdown-worker.ts'),
 }
 // The entries whose pages may start each worker: their worker-src.
-const workerUsers: Record<string, (keyof typeof workers)[]> = { browse: ['highlight', 'markdown'], 'encrypted-browse': ['highlight', 'markdown'] }
+// The page passes each worker's URL from Go (data attributes), never
+// new URL(..., import.meta.url), so Vite emits no worker asset of its own.
+const workerUsers: Record<string, (keyof typeof workers)[]> = {
+  browse: ['highlight', 'markdown'], 'encrypted-browse': ['highlight', 'markdown'], review: ['highlight', 'markdown'],
+}
 const workerInput = (name: string) => `${name}-worker`
 
 function chunkRecord(chunk: Rollup.OutputChunk, type: AssetType): AssetRecord {
@@ -66,7 +76,7 @@ function shareManifest(): Plugin {
     // (such as the card stylesheet shared by the page and gate entries) and
     // move that CSS onto their importers.
     generateBundle: { order: 'post', handler(_options, bundle) {
-      assertShareModules([...this.getModuleIds()], root)
+      assertShareGraph(Object.values(bundle).filter(item => item.type === 'chunk'), root)
       const manifestEntries: Record<string, string> = {}
       const manifestWorkers: Record<string, string> = {}
       const assets: Record<string, AssetRecord> = {}
@@ -97,7 +107,10 @@ function shareManifest(): Plugin {
 export default defineConfig({
   base: './', // relative chunk imports
   publicDir: false,
-  plugins: [shareManifest()],
+  plugins: [react(), tailwindcss(), shareManifest()],
+  resolve: {
+    alias: { '@': path.resolve(root, 'src') },
+  },
   build: {
     outDir,
     emptyOutDir: false, // keep the tracked embed placeholder
@@ -105,6 +118,9 @@ export default defineConfig({
     // Go emits the tags, so no JS preloads. This does not stop Vite's preload
     // helper injecting a lazy chunk's CSS; check-share forbids lazy CSS.
     modulePreload: false,
+    // Fonts, icons and images are never data: URLs; the manifest admits
+    // only scripts and stylesheets, so any other asset fails the build.
+    assetsInlineLimit: 0,
     rollupOptions: {
       input: { ...entries, ...Object.fromEntries(Object.entries(workers).map(([name, file]) => [workerInput(name), file])) },
       output: {

@@ -269,6 +269,12 @@ func TestWorkerPolicy(t *testing.T) {
 	if got := a.Entry(ui.BrowseEntry).Workers; !reflect.DeepEqual(got, []string{worker, a.Worker(ui.MarkdownWorker), "/__redrop/assets/policy-12345678.js"}) {
 		t.Fatalf("browse worker-src %v", got)
 	}
+	// The review page starts the same workers, and its policy lists its lazy chunk.
+	review := a.Entry(ui.ReviewEntry)
+	if !reflect.DeepEqual(review.Workers, a.Entry(ui.BrowseEntry).Workers) || !reflect.DeepEqual(review.CSS, []string{"/__redrop/assets/review-12345678.css"}) ||
+		!reflect.DeepEqual(review.Scripts, []string{"/__redrop/assets/finish-12345678.js", "/__redrop/assets/render-12345678.js", "/__redrop/assets/review-12345678.js"}) {
+		t.Fatalf("review entry %+v", review)
+	}
 	for _, name := range []string{ui.PageEntry, ui.GateEntry, ui.FrameEntry, ui.FileEntry, ui.EncryptedEntry} {
 		if got := a.Entry(name).Workers; len(got) != 0 {
 			t.Fatalf("%s starts workers %v", name, got)
