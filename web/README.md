@@ -50,6 +50,8 @@ This check creates/revokes a token and an invite, round-trips artifact settings,
 
 `review/` is the review guide page (docs/DESIGN.md "Review guides"): its contract, diff parser, response model and React UI. `npm run dev:review` serves the demo with the sample guide in `review/demo/public`; `npm run build:review-demo` builds it into `dist/review-demo` for publishing as a static bundle. `npm test` runs its unit tests (`scripts/review.test.ts`). It reuses the dashboard's shadcn/ui primitives and theme (`src/theme.css`) and the share build's Markdown and highlight workers; the dashboard's Tailwind sources exclude it.
 
+After `npm run build:review-demo`, run `node scripts/review-browser.ts` with `CHROMIUM` set to a sandboxed Chromium executable. It checks phone layout, draft recovery, keyboard ranges and the finish/retry flow against the built files without contacting a server. Desktop shortcuts: J/K move between stops; in a diff gutter, use Up/Down, hold Shift to extend, Enter to comment and Escape to cancel. Drafts live only in the current tab. The progress meter counts verdicts and answers, not visits.
+
 ## API and feature conventions
 
 Use Effect v4, `@effect/platform-browser`'s `BrowserHttpClient.layerFetch`, and `@effect/atom-react`. Feature modules contain:

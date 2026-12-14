@@ -1,7 +1,7 @@
 /* The review guide page. Tailwind scans only this page and the shared
    shadcn/ui primitives it uses. Colors come from redrop's generated tokens:
    the shadcn theme (src/theme.gen.css) and shared/tokens.css (syntax, diff
-   and attention colors); nothing here defines a palette of its own. */
+   and attention colors); review-specific roles derive from them below. */
 @import "tailwindcss" source(none);
 @source "../";
 @source "../../src/components/ui";
@@ -11,6 +11,8 @@
 @import "../../shared/tokens.css";
 @import "../../src/theme.gen.css";
 @import "../../src/theme.css";
+@import "./tour.css";
+@import "./motion.css";
 
 /* Dark when the reviewer picks it, or when the system does and they have not picked light. */
 @custom-variant dark {
@@ -28,8 +30,8 @@
 }
 
 @theme inline {
-  --color-addition: var(--rd-syntax-addition);
-  --color-deletion: var(--rd-syntax-deletion);
+  --color-addition: var(--ink-positive);
+  --color-deletion: var(--ink-negative);
   --color-link: var(--rd-link);
   --color-warning: var(--rd-warning);
   --color-notice: var(--rd-notice);
@@ -39,7 +41,7 @@
 @layer components {
   /* Rendered guide Markdown: sanitized elements only, no classes from the guide. */
   .review-prose {
-    @apply text-sm leading-6 text-foreground;
+    @apply max-w-[65ch] text-base leading-7 text-foreground;
     overflow-wrap: anywhere;
   }
   .review-prose > * + * {
@@ -106,20 +108,20 @@
     color: var(--rd-syntax-keyword);
   }
   .syntax-string {
-    color: var(--rd-syntax-string);
+    color: var(--ink-positive);
   }
   .syntax-number {
     color: var(--rd-syntax-number);
   }
   .syntax-comment {
-    color: var(--rd-syntax-comment);
+    color: var(--muted-foreground);
     font-style: italic;
   }
   .syntax-addition {
-    color: var(--rd-syntax-addition);
+    color: var(--ink-positive);
   }
   .syntax-deletion {
-    color: var(--rd-syntax-deletion);
+    color: var(--ink-negative);
   }
 }
 
@@ -129,6 +131,6 @@
   }
   body {
     @apply font-sans;
-    overflow-x: hidden;
+    overflow-wrap: anywhere;
   }
 }

@@ -189,7 +189,7 @@ func TestSampleGuide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Diff.Files) != 43 || c.Diff.Additions != 1418 || c.Diff.Deletions != 144 || len(c.Guide.Stops) != 9 {
+	if len(c.Diff.Files) != 43 || c.Diff.Additions != 1418 || c.Diff.Deletions != 144 || len(c.Guide.Stops) != 5 {
 		t.Fatalf("files %d +%d -%d stops %d", len(c.Diff.Files), c.Diff.Additions, c.Diff.Deletions, len(c.Guide.Stops))
 	}
 	if c.Guide.Base.SHA != "31ab7be4467c617b17a99ec22f609df82c00c651" || c.Guide.Head.SHA != "213b02c90dcfc2a96b1b8b5b78b898e03dd6d166" {

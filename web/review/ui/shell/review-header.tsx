@@ -1,53 +1,67 @@
-import { FlagIcon, TerminalIcon } from 'lucide-react'
+import { TerminalIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { reviewTally } from '../../responses/selectors.ts'
-import { useReviewEnvironment, useSessionSnapshot } from '../../hooks/review-context.ts'
+import mark from '../../../../internal/brand/icons/favicon.svg?url'
+import { useDrafts } from '../../hooks/use-drafts.ts'
+import { useReadOnly, useReviewEnvironment } from '../../hooks/review-context.ts'
 import { SaveStatus } from './save-status.tsx'
 import { ThemeToggle } from './theme-toggle.tsx'
 
 export interface ReviewHeaderProps {
   readonly onFinish: () => void
+  readonly onOverview: () => void
   readonly agentOpen: boolean
   readonly onToggleAgent: () => void
 }
 
-/** The sticky bar: progress, save state, theme, the demo's agent view and "Finish review". */
-export function ReviewHeader({ onFinish, agentOpen, onToggleAgent }: ReviewHeaderProps) {
-  const { review, demo } = useReviewEnvironment()
-  const { state } = useSessionSnapshot()
-  const tally = reviewTally(review, state)
+function FinishButton({ onFinish }: Pick<ReviewHeaderProps, 'onFinish'>) {
+  const { entries } = useDrafts()
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <div className="mx-auto flex h-14 max-w-[100rem] items-center gap-2 px-4 sm:gap-3 sm:px-6">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{review.guide.title}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {tally.viewed} of {review.stops.length} stops seen &middot; {tally.comments} {tally.comments === 1 ? 'comment' : 'comments'}
-          </p>
+    <Button variant="outline" onClick={onFinish} className="gap-1">
+      Finish<span className="hidden sm:inline">review</span>
+      {entries.size > 0 && (
+        <span className="rounded bg-muted px-1 text-xs text-link" aria-label={`${entries.size} drafts`}>
+          {entries.size}
+        </span>
+      )}
+    </Button>
+  )
+}
+
+export function ReviewHeader({ onFinish, onOverview, agentOpen, onToggleAgent }: ReviewHeaderProps) {
+  const { demo } = useReviewEnvironment()
+  const finished = useReadOnly()
+  return (
+    <header className="sticky top-0 z-30 border-b bg-background">
+      <div className="frame flex min-h-16 items-center gap-1 sm:gap-3">
+        <button
+          onClick={onOverview}
+          aria-label="redrop overview"
+          className="flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight"
+        >
+          <img src={mark} alt="" className="size-8 rounded-lg dark:invert" />
+          <span className="hidden min-[360px]:inline">redrop</span>
+        </button>
+        <span className="hidden border-l pl-3 text-sm font-medium text-muted-foreground md:inline">Review guide</span>
+        <div className="ml-auto">
+          <SaveStatus />
         </div>
-        <SaveStatus />
         {demo && (
           <Button
             variant={agentOpen ? 'secondary' : 'ghost'}
-            size="icon-sm"
             aria-label="Agent view (demo)"
             aria-pressed={agentOpen}
             aria-controls="agent-view"
-            title="Agent view (demo)"
             onClick={onToggleAgent}
+            className="agent-toggle"
           >
             <TerminalIcon />
+            <span className="hidden sm:inline">Agent view</span>
           </Button>
         )}
         <ThemeToggle />
-        {!state.finished && (
-          <Button size="sm" onClick={onFinish}>
-            <FlagIcon aria-hidden />
-            <span className="hidden sm:inline">Finish review</span>
-            <span className="sm:hidden">Finish</span>
-          </Button>
-        )}
+        {!finished && <FinishButton onFinish={onFinish} />}
       </div>
+      <SaveStatus failureOnly />
     </header>
   )
 }

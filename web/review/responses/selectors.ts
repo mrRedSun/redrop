@@ -2,6 +2,7 @@
 // progress per stop, and what is still open when finishing.
 import { anchorKey } from '../guide/anchors.ts'
 import type { ResolvedStop, ReviewModel } from '../guide/model.ts'
+import type { Question } from '../contract/guide.ts'
 import type { StopVerdict } from '../contract/events.ts'
 import type { ReviewComment, ReviewState } from './state.ts'
 
@@ -46,6 +47,10 @@ export function stopProgress(state: ReviewState, resolved: ResolvedStop): StopPr
     answered: resolved.stop.questions.filter(question => state.answers.has(question.id)).length,
     questions: resolved.stop.questions.length,
   }
+}
+
+export function optionLabel(question: Question, optionId: string | null): string | undefined {
+  return question.options.find(option => option.id === optionId)?.label
 }
 
 export interface OpenItems {

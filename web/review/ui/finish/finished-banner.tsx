@@ -1,24 +1,25 @@
-import { CircleCheckBigIcon } from 'lucide-react'
+import { CheckIcon } from 'lucide-react'
 import { REVIEW_VERDICT_LABELS, formatTimestamp } from '../../guide/labels.ts'
-import { useSessionSnapshot } from '../../hooks/review-context.ts'
+import { useReviewModel, useSessionSnapshot } from '../../hooks/review-context.ts'
 
-/** Shown once the server has the finish: the page is read-only from here, for good. */
 export function FinishedBanner() {
-  const { finished } = useSessionSnapshot().state
+  const review = useReviewModel()
+  const { finished } = useSessionSnapshot().confirmed
   if (!finished) return null
   return (
-    <section aria-labelledby="finished-title" className="grid gap-2 rounded-lg border bg-card p-4 shadow-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <CircleCheckBigIcon aria-hidden className="size-5 text-addition" />
-        <h2 id="finished-title" className="font-semibold">Review submitted: {REVIEW_VERDICT_LABELS[finished.verdict]}</h2>
-        <time dateTime={finished.at} className="text-xs text-muted-foreground">{formatTimestamp(finished.at)}</time>
-      </div>
-      {finished.summary ? (
-        <p className="whitespace-pre-wrap break-words text-sm">{finished.summary}</p>
-      ) : (
-        <p className="text-sm text-muted-foreground">No summary.</p>
-      )}
-      <p className="text-xs text-muted-foreground">Delivered to the publisher. This version of the review is final; another round is a new version.</p>
+    <section className="grid gap-4" aria-live="polite">
+      <span className="seal check">
+        <CheckIcon aria-hidden className="size-9" />
+      </span>
+      <h1 id="tour-heading" tabIndex={-1} className="headline">Review complete</h1>
+      <p>
+        {review.guide.title} · <strong>{REVIEW_VERDICT_LABELS[finished.verdict]}</strong>
+      </p>
+      {finished.summary && <p className="max-h-56 overflow-auto whitespace-pre-wrap">{finished.summary}</p>}
+      <time className="text-sm text-muted-foreground" dateTime={finished.at}>
+        {formatTimestamp(finished.at)}
+      </time>
+      <p>This version is final. Another round needs a new version.</p>
     </section>
   )
 }

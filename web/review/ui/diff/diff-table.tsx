@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import type { DiffFile, DiffLine } from '../../diff/types.ts'
 import { useHighlightedFile } from '../../hooks/use-rendered.ts'
-import { useLineSelection } from '../../hooks/use-line-selection.ts'
+import { useGutter } from '../../hooks/use-line-selection.ts'
 import { useReadOnly, useReviewModel, useSessionSnapshot } from '../../hooks/review-context.ts'
 import { lineKey } from '../../guide/anchors.ts'
 import { lineThreads } from '../../responses/selectors.ts'
@@ -32,23 +32,24 @@ export function DiffTable({ file, segments, stopId, label }: DiffTableProps) {
   const { state } = useSessionSnapshot()
   const readOnly = useReadOnly()
   const highlighted = useHighlightedFile(file)
-  const { selection, pick } = useLineSelection()
+  const gutter = useGutter(file.path, segments)
   const threads = lineThreads(state)
 
   return (
-    <div className="@container overflow-x-auto">
-      <table aria-label={label} className="w-full border-collapse font-mono text-xs leading-5">
+    <div className="@container overflow-x-auto" tabIndex={readOnly ? 0 : -1}>
+      {gutter.error && <p role="alert" className="sticky left-0 p-2 text-sm text-destructive">{gutter.error}</p>}
+      <table aria-label={label} className="w-full border-collapse font-mono text-[13px] leading-6">
         <tbody>
           {segments.map((segment, index) => (
             <Fragment key={index}>
               {(segment.header !== null || index > 0) && (
                 <tr className="bg-muted/60 text-muted-foreground">
-                  <td colSpan={4} className="px-3 py-1 whitespace-pre">
+                  <td colSpan={2} className="px-3 py-1 whitespace-pre">
                     <span className="sticky left-3">{segment.header ?? '⋯'}</span>
                   </td>
                 </tr>
               )}
-              {segment.lines.map(line => {
+              {segment.lines.map((line, position) => {
                 const key = lineKey(file, line)
                 return (
                   <Fragment key={key + line.kind}>
@@ -56,14 +57,15 @@ export function DiffTable({ file, segments, stopId, label }: DiffTableProps) {
                       file={file}
                       line={line}
                       spans={line.kind === 'del' ? highlighted?.old.get(line.oldLine!) : highlighted?.new.get(line.newLine!)}
-                      selection={selection}
+                      selection={gutter.selection}
                       readOnly={readOnly}
-                      onPick={pick}
+                      gutter={gutter.props(gutter.offsets[index]! + position)}
                     />
                     <LineExtras
                       file={file}
                       line={line}
                       stopId={stopId}
+                      table={gutter.table}
                       notes={review.notesByLine.get(key) ?? []}
                       comments={threads.get(key) ?? []}
                     />

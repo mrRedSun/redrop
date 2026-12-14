@@ -11,6 +11,7 @@ export interface ResolvedStop {
   readonly stop: Stop
   /** 0-based position in the tour. */
   readonly index: number
+  readonly minutes: number
   readonly excerpts: readonly ResolvedExcerpt[]
   readonly files: readonly ResolvedStopFile[]
   readonly notes: readonly ResolvedNote[]
@@ -39,6 +40,17 @@ export interface ReviewModel {
   readonly unresolved: number
 }
 
+// Reading estimate: 200 prose words or 20 diff lines a minute, plus time to answer.
+// Count the rendered runs (including intervening deletions), not the requested range.
+function readingMinutes(stop: Stop, excerpts: readonly ResolvedExcerpt[]): number {
+  const prose = [stop.headline, stop.summary, stop.attention?.note,
+    ...stop.questions.flatMap(q => [q.text, q.context, ...q.options.flatMap(o => [o.label, o.consequence])]),
+    ...stop.excerpts.map(e => e.caption), ...stop.notes.map(note => note.body)]
+  const words = prose.join(' ').trim().split(/\s+/u).length
+  const lines = excerpts.flatMap(e => e.chunks).reduce((sum, run) => sum + run.length, 0)
+  return Math.max(1, Math.round(words / 200 + lines / 20 + stop.questions.length / 2))
+}
+
 function resolveStop(diff: ParsedDiff, stop: Stop, index: number): ResolvedStop {
   const excerpts = stop.excerpts.map(excerpt => resolveExcerpt(diff, excerpt))
   const files = stop.files.map(entry => resolveStopFile(diff, entry))
@@ -47,7 +59,7 @@ function resolveStop(diff: ParsedDiff, stop: Stop, index: number): ResolvedStop 
     excerpts.filter(excerpt => excerpt.status !== 'ok').length +
     files.filter(file => file.file === null).length +
     notes.filter(note => note.status !== 'ok').length
-  return { stop, index, excerpts, files, notes, unresolved }
+  return { stop, index, excerpts, files, notes, unresolved, minutes: readingMinutes(stop, excerpts) }
 }
 
 export function buildReview(guide: Guide, diff: ParsedDiff): ReviewModel {
