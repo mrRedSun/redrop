@@ -86,6 +86,28 @@ func TestFeedbackLimits(t *testing.T) {
 	}
 }
 
+func TestReviewLimits(t *testing.T) {
+	t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
+	t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ReviewBurst != 10 || c.ReviewPerMinute != 30 || c.ReviewMaxWaits != 64 {
+		t.Fatalf("defaults: burst=%d perMinute=%d waits=%d", c.ReviewBurst, c.ReviewPerMinute, c.ReviewMaxWaits)
+	}
+	for _, key := range []string{"REDROP_REVIEW_BURST", "REDROP_REVIEW_PER_MINUTE", "REDROP_REVIEW_MAX_WAITS"} {
+		t.Run(key, func(t *testing.T) {
+			for _, v := range []string{"0", "-1", "lots"} {
+				t.Setenv(key, v)
+				if _, err := Load(); err == nil || !strings.Contains(err.Error(), key) {
+					t.Fatalf("%s=%q: err %v, want an error naming the variable", key, v, err)
+				}
+			}
+		})
+	}
+}
+
 func TestLiveLimits(t *testing.T) {
 	t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
 	t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")

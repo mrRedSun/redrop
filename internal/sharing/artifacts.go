@@ -35,7 +35,8 @@ type Content struct {
 	Entry    string
 	SPA      bool
 	Note     string
-	E2E      *E2EContent // end-to-end encrypted content; nil for plaintext
+	E2E      *E2EContent  // end-to-end encrypted content; nil for plaintext
+	Review   *ReviewGuard // a new review version's guard (kind review only)
 }
 
 // Settings are the access settings of a new artifact.
@@ -143,6 +144,20 @@ func (s *Service) materialize(ctx context.Context, actor Actor, c Content, targe
 	}
 
 	v := &store.NewVersion{UploadID: up.ID, Kind: c.Kind, SPA: c.SPA, Note: truncate(strings.TrimSpace(c.Note), maxNote), TokenName: actor.TokenName}
+	if err := checkReviewContent(c); err != nil {
+		return nil, "", err
+	}
+	if c.Kind == api.KindReview {
+		files, err := s.materializeReview(ctx, f, attempt)
+		if err != nil {
+			return nil, "", err
+		}
+		v.Files = files
+		if c.Review != nil {
+			v.Review = &store.ReviewPublish{ExpectCurrent: c.Review.ExpectCurrent, Supersede: c.Review.Supersede}
+		}
+		return v, reviewTitle, nil
+	}
 	if c.E2E != nil {
 		// Ciphertext objects: the kind is the owner's label only, and there
 		// is no title, entry or type the server could read.
@@ -151,7 +166,7 @@ func (s *Service) materialize(ctx context.Context, actor Actor, c Content, targe
 		default:
 			return nil, "", apperr.Invalid("kind must be html, file, or bundle")
 		}
-		files, err := s.extractBundle(f, attempt, true)
+		files, err := s.extractBundle(f, attempt, s.bundleExtraction(true))
 		if err != nil {
 			return nil, "", err
 		}
@@ -183,7 +198,7 @@ func (s *Service) materialize(ctx context.Context, actor Actor, c Content, targe
 		v.Files = []store.File{{Path: name, Blob: sum, Size: size, ContentType: contenttype.For(name, head.buf.Bytes())}}
 		title = name
 	case api.KindBundle:
-		files, err := s.extractBundle(f, attempt, false)
+		files, err := s.extractBundle(f, attempt, s.bundleExtraction(false))
 		if err != nil {
 			return nil, "", err
 		}
@@ -202,10 +217,14 @@ func (s *Service) materialize(ctx context.Context, actor Actor, c Content, targe
 			title = strings.TrimSuffix(sanitizeFilename(c.Filename), ".tar.gz")
 		}
 	default:
-		return nil, "", apperr.Invalid("kind must be html, file, or bundle")
+		return nil, "", apperr.Invalid("kind must be html, file, bundle or review")
 	}
 	return v, title, nil
 }
+
+// reviewTitle is a review artifact's default title: never taken from the
+// guide, whose text is the publisher's to show only to admitted viewers.
+const reviewTitle = "Review guide"
 
 // bundleEntry picks the start page: requested, else index.html, else none (listing).
 func bundleEntry(files []store.File, requested string) (string, error) {
@@ -265,6 +284,9 @@ func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settin
 		return Artifact{}, nil, err
 	}
 	defer func() { attempt.finish(err) }()
+	if err := checkReviewContent(c); err != nil {
+		return Artifact{}, nil, err
+	}
 	exp, err := s.expiry(set.TTL)
 	if err != nil {
 		return Artifact{}, nil, err
@@ -275,6 +297,14 @@ func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settin
 	pwHash, err := hashArtifactPassword(set.Password)
 	if err != nil {
 		return Artifact{}, nil, err
+	}
+	if c.Kind == api.KindReview {
+		if err := checkReviewSettings(set.Feedback, set.BrowseFiles, c.SPA); err != nil {
+			return Artifact{}, nil, err
+		}
+		if c.Review != nil {
+			return Artifact{}, nil, apperr.Invalid("review options are for a new version of a review artifact")
+		}
 	}
 	var reserved, keyCheck string
 	if c.E2E != nil {
@@ -395,7 +425,13 @@ func (s *Service) addVersion(ctx context.Context, actor Actor, id string, c Cont
 	if IsTunnel(a) {
 		return Artifact{}, nil, errTunnelVersions()
 	}
+	if err := checkReviewContent(c); err != nil {
+		return Artifact{}, nil, err
+	}
 	if err := checkE2EVersion(a, c); err != nil {
+		return Artifact{}, nil, err
+	}
+	if err := s.preflightReviewVersion(ctx, a, c); err != nil {
 		return Artifact{}, nil, err
 	}
 	if c.E2E != nil {
@@ -466,6 +502,11 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, p Patch) (
 	}
 	if p.SPA != nil && *p.SPA && a.E2E {
 		return Artifact{}, errE2ESPA
+	}
+	if a.Kind == api.KindReview {
+		if err := checkReviewSettings(p.Feedback != nil && *p.Feedback, p.BrowseFiles != nil && *p.BrowseFiles, p.SPA != nil && *p.SPA); err != nil {
+			return Artifact{}, err
+		}
 	}
 	if p.Revoked != nil && !*p.Revoked && a.AdminRevoked {
 		return Artifact{}, apperr.Forbidden("an administrator revoked this artifact; only an administrator can restore it")

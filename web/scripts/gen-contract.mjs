@@ -54,10 +54,10 @@ function nameList(list, where, pattern) {
 }
 
 export function validateContract(contract) {
-  keysAre(contract, ['formatVersion', 'description', 'reservedSegment', 'paths', 'params', 'formats', 'entries', 'workers', 'securityScripts', 'limits'], CONTRACT, 'top level')
+  keysAre(contract, ['formatVersion', 'description', 'reservedSegment', 'paths', 'params', 'formats', 'entries', 'reservedEntries', 'workers', 'securityScripts', 'limits'], CONTRACT, 'top level')
   check(contract.formatVersion === 1, CONTRACT, 'formatVersion must be 1')
   check(NAME.test(contract.reservedSegment.replace(/^__/, '')), CONTRACT, 'invalid reservedSegment')
-  const goNames = new Set(['ReservedSegment', 'ReservedPrefix', 'Entries', 'Workers', 'SecurityScripts'])
+  const goNames = new Set(['ReservedSegment', 'ReservedPrefix', 'Entries', 'ReservedEntries', 'Workers', 'SecurityScripts'])
   const reserved = `/${contract.reservedSegment}/`
   named(contract.paths, 'paths', value => typeof value === 'string' && PATH.test(value) && !value.includes('//'), goNames)
   named(contract.params, 'params', value => typeof value === 'string' && NAME.test(value), goNames)
@@ -74,6 +74,9 @@ export function validateContract(contract) {
     check(value.startsWith(reserved) || key.startsWith('e2eIntake'), CONTRACT, `paths.${key}: outside ${reserved}`)
   }
   nameList(contract.entries, 'entries', NAME)
+  // Entries a later build adds, named now so nothing else takes the name.
+  nameList(contract.reservedEntries, 'reservedEntries', NAME)
+  check(contract.reservedEntries.every(name => !contract.entries.includes(name)), CONTRACT, 'reservedEntries: a reserved entry is not yet an entry')
   nameList(contract.workers, 'workers', NAME)
   return contract
 }
@@ -112,6 +115,7 @@ function contractTS(c) {
     tsDoc('Query parameters redrop owns on artifact URLs.') + section('PARAMS', c.params),
     tsDoc('Values of the redrop-format parameter.') + section('FORMATS', c.formats),
     list('ENTRIES', 'Share build entries; Go selects one by name for each page kind.', c.entries),
+    list('RESERVED_ENTRIES', 'Entry names reserved for a later build (the review page); not built yet.', c.reservedEntries),
     list('WORKERS', 'Share build module workers.', c.workers),
     tsDoc('The end-to-end encryption\'s classic scripts, built into dist/security/.') + section('SECURITY_SCRIPTS', c.securityScripts),
     tsDoc('Limits the server enforces and the frontend respects.') + section('LIMITS', c.limits, String),
@@ -156,6 +160,8 @@ ${goBlock(c.limits, limit)}
 var (
 \t// Entries are the share build entries; Go selects one by name for each page kind.
 \tEntries = ${list(c.entries)}
+\t// ReservedEntries are entry names reserved for a later build (the review page); not built yet.
+\tReservedEntries = ${list(c.reservedEntries)}
 \t// Workers are the share build module workers.
 \tWorkers = ${list(c.workers)}
 \t// SecurityScripts are every security script, in build order.

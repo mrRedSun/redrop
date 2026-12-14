@@ -53,7 +53,9 @@ type Comment struct {
 
 // FeedbackOpen reports whether a takes comments: the owner turned feedback
 // on, and the info panel that holds the form is shown.
-func (s *Service) FeedbackOpen(a *store.Artifact) bool { return a.Feedback && s.infoButton(a) }
+func (s *Service) FeedbackOpen(a *store.Artifact) bool {
+	return a.Feedback && s.infoButton(a) && a.Kind != api.KindReview
+}
 
 // PostFeedback stores a visitor's comment on a. The caller has already
 // checked that a takes comments (FeedbackOpen) and that the visitor may view

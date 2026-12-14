@@ -19,6 +19,8 @@ All settings are `REDROP_*` environment variables, loaded in
 | `REDROP_CONTENT_MISS_BURST`, `REDROP_CONTENT_MISS_PER_MINUTE` | `30`, `5`: unknown or unavailable links a client may request (burst, then per minute) before getting `429` |
 | `REDROP_FEEDBACK_BURST`, `REDROP_FEEDBACK_PER_MINUTE` | `5`, `1`: viewer comments a client may post (burst, then per minute) |
 | `REDROP_FEEDBACK_MAX_PER_ARTIFACT` | `500`: comments one artifact keeps, open or resolved |
+| `REDROP_REVIEW_BURST`, `REDROP_REVIEW_PER_MINUTE` | `10`, `30`: review responses and state reads a client network may make (burst, then per minute) |
+| `REDROP_REVIEW_MAX_WAITS` | `64`: owner long polls (`redrop review wait`) waiting at once on the server; more get `503` with `Retry-After` |
 | `REDROP_ABUSE_CONTACT` | unset (default): no `security.txt`. An email address, `mailto:` URI or `https://` URL; serves `/.well-known/security.txt` on the dashboard host and the content apex (see [Abuse handling](#abuse-handling)) |
 | `REDROP_REPORTS_PER_HOUR` | `5`: abuse reports one client network may file per hour |
 | `REDROP_REPORTS_MAX_OPEN`, `REDROP_REPORTS_MAX_OPEN_PER_ARTIFACT` | `1000`, `20`: open visitor reports in all, and on one artifact; past them reports are refused or dropped |

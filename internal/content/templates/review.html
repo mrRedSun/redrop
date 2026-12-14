@@ -1,0 +1,13 @@
+{{template "document-start" .}}{{with .Data}}<main class="card">
+<h1>{{.Title}}</h1>
+<p>{{.TLDR}}</p>
+<p>Review guide, version {{.Version}}{{if not .Current}} (an earlier round, read-only){{end}}. Compares {{.Base}} with {{.Head}}.</p>
+<div id="review" hidden data-version="{{.Version}}" data-guide-etag="{{.GuideETag}}" data-diff-etag="{{.DiffETag}}" data-state="{{.StatePath}}" data-events="{{.EventsPath}}"></div>
+<p>The interactive review page is coming to this link. For now, read the guide and the change it describes:</p>
+<div class="actions">
+  <a class="btn secondary" href="{{.Guide}}">guide.json</a>
+  <a class="btn secondary" href="{{.Diff}}">change.diff</a>
+</div>
+<p>Responses to a review are stored on this server in plaintext: its operator can read them.</p>
+{{template "brand-footer"}}</main>
+{{end}}{{template "document-end"}}

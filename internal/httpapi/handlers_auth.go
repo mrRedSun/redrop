@@ -44,7 +44,7 @@ func (a *API) getAuthConfig(c fuego.ContextNoBody) (api.AuthConfig, error) {
 // the build is not secret, and installers or monitoring can read it without
 // a token.
 func (a *API) getVersion(fuego.ContextNoBody) (api.ServerVersion, error) {
-	return api.ServerVersion{Version: Version, Commit: Commit, Date: Date, MinCLIVersion: MinCLIVersion}, nil
+	return api.ServerVersion{Version: Version, Commit: Commit, Date: Date, MinCLIVersion: MinCLIVersion, Capabilities: []string{api.CapabilityReview}}, nil
 }
 
 func (a *API) login(c fuego.ContextWithBody[api.LoginRequest]) (api.Me, error) {

@@ -310,7 +310,9 @@ func (s *Service) fileAt(ctx context.Context, snap Snapshot, p string) *store.Fi
 // while a's file names are open (BrowseOpen); otherwise it is not found,
 // like any other path no link leads to.
 func (s *Service) ResolvePath(ctx context.Context, a *store.Artifact, snap Snapshot, urlPath string) Target {
-	if snap.E2E {
+	if snap.E2E || snap.Kind == api.KindReview {
+		// A review's two members are typed downloads (ReviewMember), never
+		// paths of a site.
 		return Target{}
 	}
 	switch snap.Kind {
@@ -387,7 +389,7 @@ func (s *Service) rootEntry(ctx context.Context, snap Snapshot) (*store.File, er
 // answers closed.
 func (s *Service) BrowseOpen(ctx context.Context, a *store.Artifact, snap Snapshot) bool {
 	switch {
-	case snap.E2E || IsTunnel(a):
+	case snap.E2E || IsTunnel(a) || snap.Kind == api.KindReview:
 		return false
 	case a.BrowseFiles || snap.Kind != api.KindBundle:
 		return true

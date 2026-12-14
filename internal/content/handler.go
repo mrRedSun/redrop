@@ -51,14 +51,16 @@ type Handler struct {
 	install http.Handler // installers and CLI downloads, also served on the apex
 	misses  *security.TokenBucket
 	posts   *security.TokenBucket // viewer feedback posts per client
+	reviews *security.TokenBucket // review state reads and responses per client
 	tunnels *tunnel.Registry      // live tunnel connections (WithTunnels); nil = all offline
 }
 
 func New(sh *sharing.Service, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger, installers http.Handler, assets *ui.Assets) *Handler {
 	return &Handler{
 		sharing: sh, cfg: cfg, clients: clients, log: log, pages: newPages(cfg, assets), install: installers,
-		misses: security.NewTokenBucket(cfg.ContentMissBurst, cfg.ContentMissPerMinute, maxMissClients),
-		posts:  security.NewTokenBucket(cfg.FeedbackBurst, cfg.FeedbackPerMinute, maxMissClients),
+		misses:  security.NewTokenBucket(cfg.ContentMissBurst, cfg.ContentMissPerMinute, maxMissClients),
+		posts:   security.NewTokenBucket(cfg.FeedbackBurst, cfg.FeedbackPerMinute, maxMissClients),
+		reviews: security.NewTokenBucket(cfg.ReviewBurst, cfg.ReviewPerMinute, maxMissClients),
 	}
 }
 
@@ -194,13 +196,15 @@ func (h *Handler) serveUnrouted(w http.ResponseWriter, r *http.Request) bool {
 
 // serveSlug answers a request on a well-formed artifact host whose miss
 // budget is not spent: the end-to-end encrypted key helper, viewer feedback,
-// and the artifact link itself.
+// review responses, and the artifact link itself.
 func (h *Handler) serveSlug(w http.ResponseWriter, r *http.Request, slug string) {
 	switch {
 	case r.URL.Path == webcontract.E2EHelperPath && readMethod(r):
 		h.serveE2EHelper(w, r, slug)
 	case r.Method == http.MethodPost && r.URL.Path == webcontract.FeedbackPath:
 		h.feedback(w, r, slug)
+	case isReviewPost(r):
+		h.reviewPost(w, r, slug)
 	default:
 		h.serveLink(w, r, slug)
 	}
@@ -459,6 +463,10 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, a *store.Artifac
 	if h.damagedE2ELink(w, r, a) {
 		return
 	}
+	if sharing.IsReview(a) {
+		h.serveReview(w, r, a)
+		return
+	}
 	d, ok := h.admit(w, r, a)
 	if !ok {
 		return
@@ -528,6 +536,11 @@ func (h *Handler) damagedE2ELink(w http.ResponseWriter, r *http.Request, a *stor
 // <path>?redrop-version=N.
 func (h *Handler) serveOldVersion(w http.ResponseWriter, r *http.Request, a *store.Artifact, rest string) {
 	if h.damagedE2ELink(w, r, a) {
+		return
+	}
+	if sharing.IsReview(a) {
+		// A review is its page and two downloads; it has no version path space.
+		h.miss(w, r)
 		return
 	}
 	num, sub, _ := strings.Cut(rest, "/")

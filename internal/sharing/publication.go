@@ -152,8 +152,13 @@ func releasesUpload(err error) bool {
 		return true
 	case apperr.KindConflict:
 		// End-to-end content encrypted for a version number another version
-		// took can never be published; the client encrypts again.
-		return e.Code == codeVersionConflict
+		// took can never be published; the client encrypts again. A review
+		// refused for its round or version must be decided on again: the
+		// client publishes a fresh upload once it has.
+		switch e.Code {
+		case codeVersionConflict, api.CodeNotReview, api.CodeReviewOpen, api.CodeReviewFinished, api.CodeStaleVersion:
+			return true
+		}
 	}
 	return false
 }

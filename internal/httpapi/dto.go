@@ -116,6 +116,9 @@ func providersDTO(ps []accounts.Provider) []api.AuthProvider {
 
 func contentFromRequest(p api.PublishRequest) sharing.Content {
 	c := sharing.Content{UploadID: p.UploadID, SHA256: p.SHA256, Kind: p.Kind, Filename: p.Filename, Entry: p.Entry, SPA: p.SPA, Note: p.Note}
+	if p.Review != nil {
+		c.Review = &sharing.ReviewGuard{ExpectCurrent: p.Review.ExpectedCurrentVersion, Supersede: p.Review.Supersede}
+	}
 	if p.E2E != nil {
 		c.E2E = &sharing.E2EContent{KeyCheck: p.E2E.KeyCheck, Version: p.E2E.Version, Reservation: p.E2E.Reservation}
 	}

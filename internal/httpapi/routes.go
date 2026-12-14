@@ -103,6 +103,17 @@ func (a *API) routes() {
 		option.Query("status", "open or all (default all)"), option.QueryInt("version", "Only comments on this version"))...)...)
 	fuego.Patch(art, "/{id}/feedback/{comment}", a.resolveComment, with(anyAuthJSON, op("resolveComment", "Mark a comment resolved or open again")...)...)
 	fuego.Delete(art, "/{id}/feedback/{comment}", a.deleteComment, with(anyAuthOpts, op("deleteComment", "Delete a comment")...)...)
+	// Review rounds (DESIGN.md "Review guides"): reviewer text is untrusted.
+	rev := fuego.Group(art, "/{id}/review", option.Tags("reviews"))
+	fuego.Get(rev, "/status", a.reviewStatus, with(anyAuthOpts, append(op("reviewStatus", "A review round's state and counts"),
+		option.QueryInt("version", "Version (default: the current one)"))...)...)
+	fuego.Get(rev, "/events", a.reviewEvents, with(anyAuthOpts, append(op("reviewEvents", "Committed review responses after a cursor; waits up to wait seconds for one"),
+		option.QueryInt("version", "Version (default: the current one)"), option.QueryInt("after", "Sequence number to read after (exclusive); 0 for all"),
+		option.QueryInt("wait", "Seconds to wait when no event follows, 0 to 20 (default 0)"))...)...)
+	fuego.Get(rev, "/summary", a.reviewSummary, with(anyAuthOpts, append(op("reviewSummary", "A review round folded and joined to its guide"),
+		option.QueryInt("version", "Version (default: the current one)"), option.Query("resolved", "true includes resolved comments"))...)...)
+	fuego.Patch(rev, "/comments/{comment}", a.resolveReviewComment, with(anyAuthJSON, append(op("resolveReviewComment", "Resolve a comment of a finished review round, or clear that"),
+		option.QueryInt("version", "The comment's version", fuego.ParamRequired()))...)...)
 	fuego.Put(art, "/{id}/live/{session}", a.holdLive, with(anyAuthOpts, op("holdLive", "Start or renew a watch session's live reload lease")...)...)
 	fuego.Delete(art, "/{id}/live/{session}", a.releaseLive, with(anyAuthOpts, op("releaseLive", "End a watch session's live reload lease")...)...)
 

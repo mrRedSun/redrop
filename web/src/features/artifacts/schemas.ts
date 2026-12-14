@@ -11,7 +11,7 @@ export const Artifact = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   /** `tunnel`: a live app served from the owner's computer by `redrop tunnel`; no files or versions. */
-  kind: Schema.Literals(['html', 'file', 'bundle', 'tunnel']),
+  kind: Schema.Literals(['html', 'file', 'bundle', 'tunnel', 'review']),
   status: ArtifactStatus,
   /** Secret link. Present for the owner only; admin views use AdminArtifact (no url field at all). */
   url: Schema.String,
@@ -228,6 +228,7 @@ export const settingsDefaults = (a: Artifact, spa: boolean): ArtifactSettingsInp
  * only applies to bundles. The viewer switches are always sent, so saving
  * stores the values the owner saw as the artifact's own. Tunnels have no
  * view limit, older versions or stored files, so those are never sent for them.
+ * Review guides take responses on their own page: no feedback or file browsing.
  */
 export const toUpdateRequest = (v: ArtifactSettings, kind: Artifact['kind']): UpdateArtifactRequest => ({
   title: v.title,
@@ -239,8 +240,8 @@ export const toUpdateRequest = (v: ArtifactSettings, kind: Artifact['kind']): Up
   ...(kind === 'bundle' && { spa: v.spa }),
   info_button: v.infoButton,
   ...(kind !== 'tunnel' && { viewer_old_versions: v.oldVersions }),
-  feedback: v.feedback,
-  ...(kind !== 'tunnel' && { browse_files: v.browseFiles }),
+  ...(kind !== 'review' && { feedback: v.feedback }),
+  ...(kind !== 'tunnel' && kind !== 'review' && { browse_files: v.browseFiles }),
 })
 
 // ---- publishing (DESIGN.md "Uploads": chunked, resumable, then finalized) ----

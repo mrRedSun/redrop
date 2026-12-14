@@ -26,6 +26,10 @@ const (
 	VersionsPath = "/__redrop/v/"
 	// FeedbackPath: Posts a visitor comment.
 	FeedbackPath = "/__redrop/feedback"
+	// ReviewStatePath: Posts {version}: a review round's current state, for its review page.
+	ReviewStatePath = "/__redrop/review/state"
+	// ReviewEventsPath: Posts one reviewer event to the current review round.
+	ReviewEventsPath = "/__redrop/review/events"
 	// LivePath: The live-reload event stream.
 	LivePath = "/__redrop/live"
 	// OpenPath: The gate's Open form action.
@@ -89,6 +93,8 @@ const (
 var (
 	// Entries are the share build entries; Go selects one by name for each page kind.
 	Entries = []string{"page", "gate", "frame", "file", "encrypted", "browse", "encrypted-browse"}
+	// ReservedEntries are entry names reserved for a later build (the review page); not built yet.
+	ReservedEntries = []string{"review"}
 	// Workers are the share build module workers.
 	Workers = []string{"highlight", "markdown"}
 	// SecurityScripts are every security script, in build order.

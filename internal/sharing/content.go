@@ -97,15 +97,34 @@ func (h *headCapture) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// extractBundle unpacks a tar.gz into blobs, enforcing file-count and
-// decompressed-size limits and rejecting links and special files. With
-// encrypted set, every file must be an end-to-end object (by its magic), is
-// stored as ciphertext, and the manifest doesn't count against MaxFiles.
-func (s *Service) extractBundle(r io.Reader, attempt *publication, encrypted bool) ([]store.File, error) {
-	maxFiles := s.cfg.MaxFiles
+// extraction is what one archive may hold: every bundle passes the same
+// framing, path and type checks, within these limits.
+type extraction struct {
+	// encrypted: every file must be an end-to-end object (by its magic) and
+	// is stored as ciphertext.
+	encrypted bool
+	maxFiles  int   // regular files
+	maxBytes  int64 // unpacked bytes, summed
+	readLimit int64 // decompressed archive work, headers and padding included
+	// admit checks a regular entry's cleaned path and declared size before
+	// its body is read; nil admits every entry.
+	admit func(path string, size int64) error
+}
+
+// bundleExtraction is an ordinary bundle's: MaxFiles files (plus the
+// manifest of an end-to-end encrypted one) within the version limit.
+func (s *Service) bundleExtraction(encrypted bool) extraction {
+	x := extraction{encrypted: encrypted, maxFiles: s.cfg.MaxFiles, maxBytes: s.cfg.MaxVersionBytes, readLimit: s.archiveReadLimit()}
 	if encrypted {
-		maxFiles++
+		x.maxFiles++
 	}
+	return x
+}
+
+// extractBundle unpacks a tar.gz into blobs, enforcing the extraction's
+// file-count and size limits and rejecting links and special files.
+func (s *Service) extractBundle(r io.Reader, attempt *publication, x extraction) ([]store.File, error) {
+	maxFiles := x.maxFiles
 	ctx := attempt.ctx
 	gz, err := gzip.NewReader(contextReader{ctx: ctx, r: r})
 	if err != nil {
@@ -115,7 +134,7 @@ func (s *Service) extractBundle(r io.Reader, attempt *publication, encrypted boo
 		return nil, apperr.Invalid("bundle must be a .tar.gz archive")
 	}
 	defer gz.Close()
-	work := &archiveWorkReader{r: contextReader{ctx: ctx, r: gz}, remaining: s.archiveReadLimit(), maxEntries: s.archiveEntryLimit()}
+	work := &archiveWorkReader{r: contextReader{ctx: ctx, r: gz}, remaining: x.readLimit, maxEntries: s.archiveEntryLimit()}
 	tr := tar.NewReader(work)
 	var files []store.File
 	seen := map[string]bool{} // regular-file paths only, bounded by MaxFiles
@@ -161,24 +180,29 @@ func (s *Service) extractBundle(r io.Reader, attempt *publication, encrypted boo
 		if seen[p] {
 			return nil, apperr.Invalid("duplicate normalized bundle path %q", p)
 		}
+		if x.admit != nil {
+			if err := x.admit(p, hdr.Size); err != nil {
+				return nil, err
+			}
+		}
 		if len(files) >= maxFiles {
-			return nil, apperr.Invalid("bundle has more than %d files", s.cfg.MaxFiles)
+			return nil, apperr.Invalid("bundle has more than %d files", maxFiles-boolInt(x.encrypted))
 		}
 		seen[p] = true
-		if hdr.Size < 0 || hdr.Size > s.cfg.MaxVersionBytes-total {
-			return nil, apperr.TooLarge("bundle exceeds the %s per-version limit when unpacked", humanBytes(s.cfg.MaxVersionBytes))
+		if hdr.Size < 0 || hdr.Size > x.maxBytes-total {
+			return nil, apperr.TooLarge("bundle exceeds the %s per-version limit when unpacked", humanBytes(x.maxBytes))
 		}
 		head := &headCapture{max: 512}
 		sum, size, err := attempt.put(io.TeeReader(archiveBody{tr}, head), hdr.Size)
 		if err != nil {
 			if errors.Is(err, blob.ErrTooLarge) {
-				return nil, apperr.TooLarge("bundle exceeds the %s per-version limit when unpacked", humanBytes(s.cfg.MaxVersionBytes))
+				return nil, apperr.TooLarge("bundle exceeds the %s per-version limit when unpacked", humanBytes(x.maxBytes))
 			}
 			return nil, s.blobErr(err)
 		}
 		total += size
 		ct := contenttype.For(p, head.buf.Bytes())
-		if encrypted {
+		if x.encrypted {
 			if !e2e.HasMagic(head.buf.Bytes()) {
 				return nil, apperr.Invalid("%q is not end-to-end encrypted content", p)
 			}
@@ -231,6 +255,13 @@ func fileDirectoryCollision(files []store.File) string {
 		}
 	}
 	return ""
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func humanBytes(n int64) string {
