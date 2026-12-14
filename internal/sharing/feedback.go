@@ -10,6 +10,7 @@ import (
 
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/textsafe"
 	"github.com/mrRedSun/redrop/internal/webcontract"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
@@ -121,46 +122,15 @@ func validPage(p string) bool {
 	}) < 0
 }
 
-// lineBreak reports the line breaks other than \n and \r that consumers
-// may split on: LINE SEPARATOR, PARAGRAPH SEPARATOR and NEXT LINE.
-func lineBreak(r rune) bool { return r == '\u2028' || r == '\u2029' || r == '\u0085' }
+// The text rules live in internal/textsafe, shared with review responses.
+var (
+	lineBreak = textsafe.LineBreak
+	invisible = textsafe.Invisible
+)
 
-// invisible reports characters that render as nothing but that a reader
-// (an agent in particular) still receives: the tag block, which can spell
-// hidden ASCII text, and invisible format characters. ZERO WIDTH JOINER and
-// NON-JOINER stay; emoji sequences and several scripts need them.
-func invisible(r rune) bool {
-	return (r >= 0xE0000 && r <= 0xE007F) || r == '\u200B' || (r >= '\u2060' && r <= '\u2064') || r == '\uFEFF' || r == '\u180E'
-}
-
-// bidi reports the bidirectional embedding, override and isolate controls:
-// text that keeps them can render with a misleading order (for example a
-// file name that reads one way in the queue and another in a file manager).
-func bidi(r rune) bool {
-	return (r >= '\u202A' && r <= '\u202E') || (r >= '\u2066' && r <= '\u2069')
-}
-
-// cleanText makes viewer text valid UTF-8 without control characters (C0,
-// DEL, C1) or invisible characters. Multiline text keeps tabs, and every
-// line break (\r\n, \r, U+2028, U+2029, U+0085) becomes \n; single-line
-// text has no line breaks at all.
-func cleanText(s string, multiline bool) string {
-	s = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\r\n", "\n")
-	return strings.Map(func(r rune) rune {
-		switch {
-		case r == '\n' || r == '\r' || lineBreak(r):
-			if multiline {
-				return '\n'
-			}
-			return -1
-		case multiline && r == '\t':
-			return r
-		case unicode.IsControl(r), invisible(r), bidi(r):
-			return -1
-		}
-		return r
-	}, s)
-}
+// cleanText is textsafe.Clean: valid UTF-8 without controls, invisible
+// characters or bidirectional controls; multiline text keeps tabs and \n.
+func cleanText(s string, multiline bool) string { return textsafe.Clean(s, multiline) }
 
 // FeedbackFilter selects the owner's view of comments.
 type FeedbackFilter struct {
