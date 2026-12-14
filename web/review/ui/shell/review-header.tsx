@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { useDrafts } from '../../hooks/use-drafts.ts'
 import { useReadOnly, useReviewEnvironment } from '../../hooks/review-context.ts'
 import { BrandMark } from './brand-mark.tsx'
+import { RoundNotice } from './round-notice.tsx'
 import { SaveStatus } from './save-status.tsx'
 import { ThemeToggle } from './theme-toggle.tsx'
 
@@ -62,6 +63,7 @@ export function ReviewHeader({ onFinish, onOverview, agentOpen, onToggleAgent }:
         {!finished && <FinishButton onFinish={onFinish} />}
       </div>
       <SaveStatus failureOnly />
+      <RoundNotice />
     </header>
   )
 }

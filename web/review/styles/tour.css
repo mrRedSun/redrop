@@ -514,3 +514,35 @@ dialog::backdrop {
     flex-grow: 1;
   }
 }
+
+/* Before the first response: where responses go, and an optional name. */
+.response-notice {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+/* Under the header: an earlier round, or a round that closed. */
+.round-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+  border-top: 1px solid var(--edge);
+  background: color-mix(in oklab, var(--rd-notice) 62%, var(--background));
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+}
+.round-notice p {
+  max-width: 65ch;
+}
+.round-notice a {
+  color: var(--rd-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

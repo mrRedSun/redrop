@@ -6,6 +6,7 @@ import { useReadOnly, useReviewModel } from '../../hooks/review-context.ts'
 import type { Tour } from '../../hooks/use-tour.ts'
 import { OVERVIEW } from '../../navigation/navigation.ts'
 import { MarkdownBlock } from '../markdown-block.tsx'
+import { ResponseNotice } from '../shell/response-notice.tsx'
 import { AttentionCallout } from './attention.tsx'
 import { ExcerptBlock } from './excerpt-block.tsx'
 import { Questions } from './questions.tsx'
@@ -66,6 +67,7 @@ export function StopView({ resolved, tour, onFinish }: StopViewProps) {
         )}
         {stop.attention && <AttentionCallout attention={stop.attention} />}
         <div className="grid min-w-0 gap-3">
+          <ResponseNotice />
           <Questions questions={stop.questions} stopId={stop.id} />
           <StopResponse stopId={stop.id} />
         </div>

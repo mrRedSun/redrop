@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { formatTimestamp, plural } from '../../guide/labels.ts'
 import { filesOutsideStops } from '../../guide/model.ts'
 import { useReviewEnvironment, useSessionSnapshot } from '../../hooks/review-context.ts'
+import { useDisclosure } from '../../hooks/use-identity.ts'
 import type { Tour } from '../../hooks/use-tour.ts'
 import { MarkdownBlock } from '../markdown-block.tsx'
 import { Progress } from './progress.tsx'
@@ -10,7 +11,8 @@ import { StopList } from './stop-list.tsx'
 import { FinishedBanner } from '../finish/finished-banner.tsx'
 
 export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onFinish: () => void }) {
-  const { review, demo } = useReviewEnvironment()
+  const { review } = useReviewEnvironment()
+  const disclosure = useDisclosure()
   const { state } = useSessionSnapshot()
   const { guide, diff, stops } = review
   const [purpose, ...details] = guide.overview.trim().split(/\r?\n\s*\r?\n/u)
@@ -62,7 +64,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
         )}
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <HardDriveIcon className="size-4 shrink-0" aria-hidden />
-          {demo ? 'Demo responses stay in this browser.' : 'The publisher and their agent can read your responses.'}
+          {disclosure}
         </p>
         {review.unresolved > 0 && (
           <p role="note" className="text-warning">

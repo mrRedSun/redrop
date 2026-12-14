@@ -5,6 +5,7 @@ import { REVIEW_VERDICTS } from '../../contract/events.ts'
 import { REVIEW_LIMITS } from '../../contract/limits.ts'
 import { REVIEW_VERDICT_LABELS, STOP_VERDICT_LABELS, plural } from '../../guide/labels.ts'
 import { useFinishReview, type FinishDialogProps } from '../../hooks/use-finish-review.ts'
+import { useDisclosure } from '../../hooks/use-identity.ts'
 import { SaveStatus } from '../shell/save-status.tsx'
 
 export function FinishDialog(props: FinishDialogProps) {
@@ -31,6 +32,7 @@ export function FinishDialog(props: FinishDialogProps) {
     blocked,
     waiting,
   } = useFinishReview(props)
+  const disclosure = useDisclosure()
   return (
     <dialog ref={ref} aria-labelledby="finish-title" onCancel={() => onOpenChange(false)} onClose={resetChoice}>
       <form onSubmit={submit} className="grid gap-5">
@@ -154,6 +156,7 @@ export function FinishDialog(props: FinishDialogProps) {
           </p>
         )}
         <SaveStatus failureOnly />
+        <p className="text-sm text-muted-foreground">{disclosure}</p>
         <footer className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Keep reviewing
