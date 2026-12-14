@@ -238,8 +238,9 @@ entry's worker edge.
 * All page CSS comes from the build: no page has a `<style>` element or a
   `style` attribute. Each page kind loads exactly one stylesheet, linked
   with its entry: `card` (tokens, recipes and card rules), `file` (card,
-  info panel and player), `browse` (card, info panel and code browser) or
-  `viewer` (frame and info panel). Card and frame
+  info panel and player), `browse` (card, info panel and code browser),
+  `viewer` (frame and info panel) or `review` (the review page's Tailwind
+  build of its own rules and the shadcn/ui primitives). Card and frame
   documents never share layout rules. No lazy chunk carries CSS, so Vite's
   preload helper never injects a stylesheet at run time; the build check
   rejects one that does, and stylesheets that reference anything remote,
@@ -253,7 +254,7 @@ entry's worker edge.
   never service workers; the service-worker ban still applies.
 * The dashboard build is never served on content hosts.
 
-Seven entries exist, and every build must contain all of them:
+Eight entries exist, and every build must contain all of them:
 
 * `page`, on the content apex: a small optional theme switch, hidden
   without JavaScript. Its stylesheet is the card stylesheet, which pages
@@ -283,6 +284,25 @@ Seven entries exist, and every build must contain all of them:
   authenticated snapshot adapter. No ordinary viewer entry loads
   highlighting or Markdown code; `npm run check:share` enforces that and
   the workers' gzip budgets.
+* `review`, on a review guide's link: the React review page
+  (`web/review/entry.tsx`, see [The page](#the-page)), with full-file diffs
+  and the finish dialog as lazy chunks. It starts the same `highlight` and
+  `markdown` workers, at URLs the server passes in as data attributes.
+
+The build's module rule is per chunk (`web/scripts/share-graph.ts`). A
+chunk that any entry other than `review`, or any worker, loads may hold only
+`web/share/`, `web/shared/` and the pinned preview packages. A chunk only
+the review entry loads may also hold `web/review/` (never its demo), the
+dashboard's shadcn/ui primitives (`src/components/ui/`, `src/lib/utils.ts`)
+and the review page's packages: React, react-dom, Effect, lucide-react,
+the Radix slot and the class helpers, and `@noble/hashes`. The check runs on
+the emitted chunks, so a non-review entry that pulls React in, statically,
+lazily or through a chunk shared with the review entry, fails the build.
+`check-share.mjs` lets only those review-only chunks hold React's inert
+strings (its error-page link, the `react-dom` version check, XML
+namespaces) and the review stylesheet Tailwind's license banner, and gives
+the review entry budgets of its own: 170 KiB of startup JS and 20 KiB
+lazy.
 
 Each enhancement mounts on one redrop-owned part of the page, decodes the
 data attributes it needs first (and stays unmounted when they do not
@@ -303,6 +323,7 @@ these profiles (`internal/content/csp.go`); `<o>` is the page's origin and
 | Plain frame | plaintext viewer page | `script-src` the frame entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src` the enabled feedback and live endpoints, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Encrypted frame | end-to-end encrypted viewer page | `script-src` the encrypted entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src <o>/__redrop/v/` plus feedback when enabled, `worker-src <o>/__redrop/e2e-sw.js`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Code browser | `/__redrop/browse/` views | `script-src` the browse entry, its imports and lazy sanitizer chunk, `style-src` the browse stylesheet, `img-src 'self'`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/__redrop/browse/ <o>/__redrop/source/` plus feedback when enabled, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
+| Review | a review guide's `/` | `script-src` the review entry, its imports and lazy chunks, `style-src` the review stylesheet, `img-src` exactly the three redrop icons under `<o>/__redrop/`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/change.diff <o>/guide.json` plus, on the current round's page only, `<o>/__redrop/review/events <o>/__redrop/review/state`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Intake/helper | `<app>/e/<slug>`, `<o>/__redrop/e2e-intake` | `script-src` its one script, `style-src` the card stylesheet (`<app>/e2e/intake.css` on the app origin), `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 
 The gate, file, viewer, code browser, listing and helper pages list their
@@ -2075,9 +2096,8 @@ the answers as they arrive (`redrop review wait`) and acts on the finished
 review. A review is advisory: approving never authorizes a merge, a
 deployment or any other side effect.
 
-**Status.** Phase 2a: the contract, the server and the CLI. The link serves a
-minimal page with the two files; phase 2b mounts the React page from the
-share build there (see [Phase 2b](#phase-2b-the-page)).
+The contract, the server, the CLI and the review page (see
+[The page](#the-page)) are in place.
 
 ### Decisions
 
@@ -2427,16 +2447,76 @@ database with open review rounds. A CLI older than this release has no
 `redrop review`; this CLI refuses to publish to a server without the
 `review-v1` capability.
 
-### Phase 2b: the page
+### The page
 
-`web/review/` holds the React page, built today as a demo (`npm run
-build:review-demo`) whose transport behaves like these endpoints. Phase 2b
-makes it the share build's `review` entry (reserved in
-`web/design/share-contract.json` as `reservedEntries`), with its own module
-graph rule, CSP and manifest entry, and an HTTP transport over the two
-endpoints. The shell at `/` already renders `#review` with the version, the
-members' ETags and the endpoint paths as `data-` attributes, never inline
-JSON.
+The link's `/` is the share build's `review` entry (`web/review/`: React,
+the dashboard's shadcn/ui primitives, Tailwind, and the system UI and
+monospace font stacks; the share build serves no font files). The server
+renders a fallback and an empty `#review` whose data attributes carry, never
+as inline JSON: `data-version` (the version shown), `data-current` (the
+artifact's current version), `data-guide-etag` and `data-diff-etag` (the
+members' blob hashes), `data-state` and `data-events` (the endpoint paths)
+and `data-highlight-worker` and `data-markdown-worker` (the preview
+workers' manifest URLs). The entry decodes them strictly: exact endpoint
+paths, ETags of 64 hex digits, worker URLs of the manifest's shape. If
+anything fails to decode, the fallback stays. Otherwise the entry removes
+the fallback and mounts the page. Without JavaScript the fallback names the
+review, links `guide.json` and `change.diff`, and says who can read
+responses.
+
+**Loading.** The page fetches each member as `/<member>?redrop-version=N`
+with `If-Match` on the shell's ETag, so it never mixes rounds (a `412` asks
+for a reload), with `credentials: same-origin`, `redirect: error`,
+`cache: no-store`, and the members' byte caps (1 MiB and 8 MiB, failing
+rather than truncating). The guide loader then decodes both as UTF-8 with
+errors fatal and checks the digest and every anchor, as the server did.
+
+**The HTTP transport** (`web/review/http/`) posts JSON to the two
+endpoints with `redirect: error`, reads answers up to 8 MiB with the strict
+JSON reader, and decodes them with the contract's schemas; an
+acknowledgment for another event id is refused. Answers map to what the
+session does:
+
+| Answer | Treated as | The page |
+|---|---|---|
+| `409 stale_state` | stale | reloads the projection, keeps drafts and unsent events, and says "Another person or tab changed this review" with Retry |
+| `409 finished`, `409 stale_version`, `403`, `404`, `405` | closed | stops sending and turns read-only; drafts stay; a notice under the header explains and offers a reload |
+| `400`, `409 id_conflict`, `409 review_full`, other errors | refused | drops that event and says why (the server's message, when it is one short line) |
+| `429`, `5xx`, a network error | retry | retried up to four tries with jittered backoff (about 1, 2 and 4 s), or after `Retry-After` up to 60 s; then "Couldn't save" with Retry |
+
+A revoked, expired or deleted link answers posts with the generic `405`,
+so the page names all three. Retrying an append is safe: its event id makes
+it idempotent. The finish shows only once the server acknowledges it.
+
+**Earlier rounds.** A page for `?redrop-version=N` other than the current
+version (which viewers may open only with older versions allowed) is
+read-only: it loads that version's members but never calls the endpoints,
+which serve only the current round. It shows no responses and links the
+current round. Its policy's `connect-src` lists only the two members.
+
+**What the reviewer is told.** Until this tab sends its first response,
+each stop opens with "Sent responses go to the publisher right away. The
+server operator can read this review." and an optional display name,
+labelled unverified, that the session then sends with every event. The
+overview and the finish dialog keep the disclosure.
+
+**Demo and production.** `npm run build:review-demo` builds the same page
+over a demo transport that behaves like the server and keeps responses in
+the browser, with the Agent view (the committed events as `redrop review
+wait` reads them), simulated failures and a reset. The production entry has
+none of these, and no reopen.
+
+**Size.** Gzip bytes of the cold closure: about 159 KiB of startup JS
+(React and react-dom, Effect Schema for the contract, the tour, the
+Markdown sanitizer, the preview clients) and 17 KiB of CSS. Full-file diffs
+and the finish dialog load lazily, about 3 KiB. The guide's Markdown and
+highlighting run in the shared preview workers, which load on first use.
+
+**Tests.** `TestReviewBrowser` (`internal/app`, in `npm run test:browser`)
+answers a review in Chromium against the real server and embedded build:
+desktop and phone sizes, a second tab's stale state, a revoked link, the
+no-JavaScript fallback, no policy violation or unexpected console error,
+and the committed events in order through the owner API.
 
 ## Auth details
 

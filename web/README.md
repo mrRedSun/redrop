@@ -46,9 +46,13 @@ BASE=http://127.0.0.1:8080 npm run check:contract
 
 This check creates/revokes a token and an invite, round-trips artifact settings, and logs in/out. Do not point it at production. `E2E_USER` and `E2E_PASSWORD` override the development fixture credentials. Do not put real credentials in source files or command history.
 
-## Review guide page (phase 1)
+## Review guide page
 
-`review/` is the review guide page (docs/DESIGN.md "Review guides"): its contract, diff parser, response model and React UI. `npm run dev:review` serves the demo with the sample guide in `review/demo/public`; `npm run build:review-demo` builds it into `dist/review-demo` for publishing as a static bundle. `npm test` runs its unit tests (`scripts/review.test.ts`). It reuses the dashboard's shadcn/ui primitives and theme (`src/theme.css`) and the share build's Markdown and highlight workers; the dashboard's Tailwind sources exclude it.
+`review/` is the review guide page (docs/DESIGN.md "Review guides", "The page"): its contract, diff parser, response model, HTTP transport and React UI. The share build compiles `review/entry.tsx` as its `review` entry, which the server mounts on a review link under the page's own policy; it reads the shell's data attributes, fetches `guide.json` and `change.diff` from the link, and posts responses to `/__redrop/review/state` and `/__redrop/review/events`. Only chunks that entry alone loads may bundle React, Effect and the shadcn/ui primitives (`scripts/share-graph.ts`). The page uses the system font stacks: the share build serves no font files.
+
+`npm run dev:review` serves the demo with the sample guide in `review/demo/public`; `npm run build:review-demo` builds it into `dist/review-demo` for publishing as a static bundle. The demo keeps responses in the browser and adds the Agent view, simulated failures and a reset; the production entry has none of them. `npm test` runs the unit tests (`scripts/review.test.ts`). The page reuses the dashboard's shadcn/ui primitives and theme (`src/theme.css`) and the share build's Markdown and highlight workers; the dashboard's Tailwind sources exclude it.
+
+After `npm run build`, `npm run test:browser` includes `TestReviewBrowser`, which runs `scripts/review-server-browser.ts` in Chromium against the real server: desktop and phone flows, a stale second tab, a revoked link, the no-JavaScript fallback and the policy, then the committed events through the owner API. `REVIEW_SHOTS=<dir>` keeps a screenshot of each step.
 
 After `npm run build:review-demo`, run `node scripts/review-browser.ts` with `CHROMIUM` set to a sandboxed Chromium executable. It checks phone layout, draft recovery, keyboard ranges and the finish/retry flow against the built files without contacting a server. Desktop shortcuts: J/K move between stops; in a diff gutter, use Up/Down, hold Shift to extend, Enter to comment and Escape to cancel. Drafts live only in the current tab. The progress meter counts verdicts and answers, not visits.
 

@@ -17,7 +17,9 @@ release notes, generated from pull-request titles, are the uncurated list.
   endpoints, and `redrop review wait --json` prints each answer as it
   arrives, exiting 0 once the reviewer finishes (9 on `--timeout`). The
   owner API reads status, events, a folded summary and resolves comments.
-  Reviews are plaintext; the interactive page arrives in a later release.
+  Reviews are plaintext. The link is an interactive review page: a short
+  tour with questions, line comments, verdicts and a finish, under its own
+  strict content security policy.
 
 ### Changed
 
