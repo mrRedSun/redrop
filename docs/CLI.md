@@ -293,3 +293,44 @@ so dev-server hot reload does. Nothing is added to the app's pages.
 
 The server keeps connected tunnels in memory: run one redrop process. See
 [`docs/DESIGN.md`](DESIGN.md#tunnels) for the protocol and threat model.
+
+### Agent skill
+
+```sh
+redrop skill install                  # ~/.agents/skills/redrop, linked from ~/.claude/skills/redrop
+redrop skill install --scope project  # ./.agents/skills/redrop, linked from ./.claude/skills/redrop
+redrop skill status                   # where it is, which CLI installed it, current or not
+redrop skill update                   # refresh managed installs (self-update does this too)
+redrop skill uninstall --yes
+redrop skill show                     # print SKILL.md without installing
+```
+
+The CLI carries an [Agent Skills](https://agentskills.io/) directory that
+teaches coding agents to publish with redrop: `SKILL.md`, a document
+template, and `references/cli-guide.md`, generated from this binary's
+`redrop guide`. The source lives in `internal/agentskill/skill/` and is
+embedded at build time, so the installed skill always matches the CLI.
+
+The files exist once, in the cross-agent `.agents/skills/redrop`. Claude
+Code reads only `.claude/skills`, so when `~/.claude` (or
+`$CLAUDE_CONFIG_DIR`, or `./.claude` for a project) exists, install links
+`.claude/skills/redrop` to `../../.agents/skills/redrop`, or to the absolute
+path when a relative link would not resolve. `--no-claude-link` skips the
+link. On Windows, or when a symlink can't be made, install prints the
+command to create the link by hand instead of copying the files again.
+`--dir PATH` installs into exactly `PATH`, with no link.
+
+An install is managed: `.redrop-skill.json` records the CLI version and a
+SHA-256 for each file. Install and update replace only managed, unmodified
+content and write through a temporary directory that is renamed into
+place. A directory redrop did not install, a symlink (such as one into a
+dotfiles checkout), local edits, or a `.claude/skills/redrop` that is not
+redrop's link make install exit 2 without writing anything. `--force`
+moves a directory aside to `PATH.bak-<UTC time>` and replaces a symlink
+without touching its target. Delete the backup after checking it: an agent
+may load it as a second `redrop` skill. `uninstall` removes redrop's link
+and only the files that still match the manifest.
+
+`redrop self-update` refreshes managed installs with the new binary, and
+`redrop whoami` prints a hint on stderr when an install is older than the
+CLI. None of the skill commands contacts the server.

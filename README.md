@@ -264,6 +264,7 @@ your own server, then paste the token at the login prompt:
 curl -fsSL https://redrop.example.com/install.sh | sh
 redrop login --url https://redrop.example.com
 redrop whoami
+redrop skill install    # optional: teach coding agents to publish with redrop
 ```
 
 ```powershell
@@ -271,6 +272,11 @@ redrop whoami
 irm https://redrop.example.com/install.ps1 | iex
 redrop login --url https://redrop.example.com
 ```
+
+`redrop skill install` puts the agent skill in `~/.agents/skills/redrop` and
+links it from `~/.claude/skills/redrop` when Claude Code is set up. The skill
+is versioned with the CLI, and `redrop self-update` keeps it current; see
+[the CLI reference](docs/CLI.md#agent-skill).
 
 The token dialog also offers a one-line installer with `REDROP_TOKEN` set.
 That is convenient, but puts the token in shell history. Use the prompt above
