@@ -163,10 +163,11 @@ func encryptedBrowsePolicy(origin string, e ui.Entry) string {
 
 // reviewPolicy is a review guide's page: the review entry with its lazy
 // chunks, the review stylesheet, worker-src naming exactly the preview
-// workers and their static imports, and connect-src naming the two members
-// and, on the current round's page only, the two review endpoints. Members
-// are exact paths: a source expression has no query, so the page's
-// ?redrop-version pin is not part of it. Its only images are redrop's icons
+// workers and their static imports, font-src naming exactly the fonts its
+// stylesheet names, and connect-src naming the two members and, on the
+// current round's page only, the two review endpoints. Members are exact
+// paths: a source expression has no query, so the page's ?redrop-version
+// pin is not part of it. Its only images are redrop's icons
 // (img-src names exactly the three the layout links); it has no frame or
 // form, and it is never framed.
 func reviewPolicy(origin string, e ui.Entry, writable bool) string {
@@ -176,6 +177,7 @@ func reviewPolicy(origin string, e ui.Entry, writable bool) string {
 	}
 	icons := []string{serverIcons + "apple-touch-icon.png", serverIcons + "favicon.ico", serverIcons + "favicon.svg"}
 	return newCSP().entry(origin, e).
+		add("font-src", exact(origin, e.Fonts)...).
 		add("img-src", exact(origin, icons)...).
 		add("worker-src", exact(origin, e.Workers)...).
 		add("connect-src", connect...).

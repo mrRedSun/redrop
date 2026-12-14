@@ -92,6 +92,7 @@ func TestReviewPublishAndServe(t *testing.T) {
 	}
 	origin := strings.TrimSuffix(a.URL, "/")
 	wantPolicy := "default-src 'none'; script-src " + uitest.Sources(origin, entry.Scripts) + "; style-src " + uitest.Sources(origin, entry.Styles) +
+		"; font-src " + uitest.Sources(origin, entry.Fonts) +
 		"; img-src " + origin + "/__redrop/apple-touch-icon.png " + origin + "/__redrop/favicon.ico " + origin + "/__redrop/favicon.svg" +
 		"; worker-src " + uitest.Sources(origin, entry.Workers) +
 		"; connect-src " + origin + "/change.diff " + origin + "/guide.json " + origin + "/__redrop/review/events " + origin + "/__redrop/review/state" +

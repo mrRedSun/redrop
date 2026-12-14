@@ -34,7 +34,7 @@ const REVIEW_INERT = new RegExp([
 // one remote URL, inside a comment.
 const TAILWIND_BANNER = /^\/\*! tailwindcss v[0-9.]+ \| MIT License \| https:\/\/tailwindcss\.com \*\/\n/
 
-assert.equal(manifest.version, 2)
+assert.equal(manifest.version, 3)
 assert.deepEqual(Object.keys(manifest.entries).sort(), [...ENTRIES].sort(), 'the entries Go selects by page kind')
 assert.deepEqual(Object.keys(manifest.workers).sort(), [...WORKERS].sort(), 'the code browser workers')
 
@@ -49,10 +49,16 @@ const elsewhere = new Set([
 const reviewOnly = new Set([...closure(manifest.entries.review, true)].filter(file => !elsewhere.has(file)))
 
 const gzip = {}
+const raw = {}
 for (const [file, record] of Object.entries(manifest.assets)) {
-  assert.ok(['script', 'style', 'worker'].includes(record.type), `unexpected ${record.type} ${file}`)
+  assert.ok(['script', 'style', 'worker', 'font'].includes(record.type), `unexpected ${record.type} ${file}`)
   const body = await readFile(new URL(file, dist))
+  raw[file] = body.length
   gzip[file] = gzipSync(body, { level: 9 }).length
+  if (record.type === 'font') {
+    assert.equal(body.subarray(0, 4).toString('latin1'), 'wOF2', `${file} is not woff2`)
+    continue
+  }
   const text = body.toString('utf8')
   if (record.type !== 'style') {
     const code = text.replace(INERT_URLS, '')
@@ -63,7 +69,7 @@ for (const [file, record] of Object.entries(manifest.assets)) {
 
 const total = (files, type) => [...files].filter(f => manifest.assets[f].type === type).reduce((sum, f) => sum + gzip[f], 0)
 
-const scripts = files => [...files].filter(f => manifest.assets[f].type !== 'style').reduce((sum, f) => sum + gzip[f], 0)
+const scripts = files => [...files].filter(f => ['script', 'worker'].includes(manifest.assets[f].type)).reduce((sum, f) => sum + gzip[f], 0)
 const workerFiles = Object.values(manifest.workers)
 
 // The two code browsers, plaintext and encrypted, start the preview workers,

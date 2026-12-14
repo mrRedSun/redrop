@@ -228,12 +228,14 @@ func TestEncryptedBrowsePolicy(t *testing.T) {
 }
 
 // A review page's policy: the review entry's exact files, lazy chunk
-// included, its workers, the two members and, on the current round's page
-// only, the two endpoints; no image, frame or form, never framed.
+// included, the fonts its stylesheet names, its workers, the two members
+// and, on the current round's page only, the two endpoints; no frame or
+// form, never framed.
 func TestReviewPolicy(t *testing.T) {
 	o := "https://" + strings.Repeat("r", 26) + ".usercontent.example"
 	e := uitest.Entry(t, ui.ReviewEntry)
 	head := "default-src 'none'; script-src " + uitest.Sources(o, e.Scripts) + "; style-src " + uitest.Sources(o, e.Styles) +
+		"; font-src " + o + "/__redrop/assets/sans-12345678.woff2" +
 		"; img-src " + o + "/__redrop/apple-touch-icon.png " + o + "/__redrop/favicon.ico " + o + "/__redrop/favicon.svg" +
 		"; worker-src " + uitest.Sources(o, e.Workers) + "; connect-src " + o + "/change.diff " + o + "/guide.json"
 	const tail = "; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"

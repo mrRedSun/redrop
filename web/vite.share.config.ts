@@ -6,6 +6,7 @@ import { defineConfig } from 'vite'
 import type { Plugin, Rollup } from 'vite'
 import { ENTRIES, WORKERS } from './share/contract.gen.ts'
 import { assertShareGraph } from './scripts/share-graph.ts'
+import { fontsOf } from './scripts/share-rules.ts'
 import type { AssetRecord, AssetType, Manifest } from './scripts/share-rules.ts'
 
 // The share build: a separate module graph and output from the dashboard,
@@ -56,14 +57,17 @@ function chunkRecord(chunk: Rollup.OutputChunk, type: AssetType): AssetRecord {
     dynamicImports: chunk.dynamicImports,
     css: [...(chunk.viteMetadata?.importedCss ?? [])],
     workers: [],
+    fonts: [],
   }
 }
 
-const styleRecord = (): AssetRecord => ({ type: 'style', imports: [], dynamicImports: [], css: [], workers: [] })
+const styleRecord = (fonts: string[]): AssetRecord => ({ type: 'style', imports: [], dynamicImports: [], css: [], workers: [], fonts })
+const fontRecord = (): AssetRecord => ({ type: 'font', imports: [], dynamicImports: [], css: [], workers: [], fonts: [] })
 
 // shareManifest writes manifest.json: entry names to entry chunks, and each
-// emitted file to its type and direct dependencies. It also rejects any
-// resolved module outside web/share and web/shared.
+// emitted file to its type and direct dependencies, a stylesheet's fonts
+// included. It also rejects any resolved module outside web/share and
+// web/shared, and any url() in a stylesheet that names no built font.
 function shareManifest(): Plugin {
   return {
     name: 'share-manifest',
@@ -89,7 +93,12 @@ function shareManifest(): Plugin {
           assets[file] = chunkRecord(item, worker ? 'worker' : 'script')
           if (worker && assets[file].css.length) this.error(`Worker ${worker} imports CSS`)
         } else if (file.endsWith('.css')) {
-          assets[file] = styleRecord()
+          const fonts = fontsOf(file, String(item.source))
+          const missing = fonts.filter(font => bundle[font]?.type !== 'asset')
+          if (missing.length) this.error(`${file} names files the build did not emit: ${missing.join(', ')}`)
+          assets[file] = styleRecord(fonts)
+        } else if (file.endsWith('.woff2')) {
+          assets[file] = fontRecord()
         } else {
           this.error(`Unexpected share asset: ${file}`)
         }
@@ -97,7 +106,7 @@ function shareManifest(): Plugin {
       for (const [entry, names] of Object.entries(workerUsers)) {
         assets[manifestEntries[entry]!]!.workers = names.map(name => manifestWorkers[name]!)
       }
-      const manifest: Manifest = { version: 2, entries: manifestEntries, workers: manifestWorkers, assets }
+      const manifest: Manifest = { version: 3, entries: manifestEntries, workers: manifestWorkers, assets }
       const source = JSON.stringify(manifest, null, 2) + '\n'
       this.emitFile({ type: 'asset', fileName: 'manifest.json', source })
     } },
@@ -119,7 +128,8 @@ export default defineConfig({
     // helper injecting a lazy chunk's CSS; check-share forbids lazy CSS.
     modulePreload: false,
     // Fonts, icons and images are never data: URLs; the manifest admits
-    // only scripts and stylesheets, so any other asset fails the build.
+    // only scripts, stylesheets and woff2 fonts, so any other asset fails
+    // the build.
     assetsInlineLimit: 0,
     rollupOptions: {
       input: { ...entries, ...Object.fromEntries(Object.entries(workers).map(([name, file]) => [workerInput(name), file])) },

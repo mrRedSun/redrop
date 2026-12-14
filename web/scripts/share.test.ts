@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { build } from 'vite'
 import { launchOptions } from './browser-launch.ts'
 import { assertShareGraph, assertShareModules, type GraphChunk } from './share-graph.ts'
-import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, lazyStyles, type AssetRecord, type Manifest } from './share-rules.ts'
+import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, fontsOf, lazyStyles, type AssetRecord, type Manifest } from './share-rules.ts'
 import { toggleTheme } from '../share/theme.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -129,11 +129,20 @@ test('share stylesheets may not reference remote, protocol-relative or imported 
   assert.doesNotMatch(':root{--rd-foreground:#0a0a0a}a{color:var(--rd-link)}', FORBIDDEN_STYLE)
 })
 
+test('a stylesheet names only woff2 files beside it', () => {
+  const css = '@font-face{src:url(./a-AbC_12-x.woff2) format("woff2")}@font-face{src:url("b-12345678.woff2")}a{b:url( \'./a-AbC_12-x.woff2\' )}'
+  assert.deepEqual(fontsOf('assets/review-1.css', css), ['assets/a-AbC_12-x.woff2', 'assets/b-12345678.woff2'])
+  assert.deepEqual(fontsOf('assets/page-1.css', '.card{max-width:420px}'), [])
+  for (const bad of ['url(../x.woff2)', 'url(fonts/x.woff2)', 'url(x.woff)', 'url(x.png)', 'url(x.woff2?v=1)', 'url(data:font/woff2;base64,AA)', 'url(/x.woff2)', 'URL(x.ttf)']) {
+    assert.throws(() => fontsOf('assets/review-1.css', `a{b:${bad}}`), /is not a font beside it/, bad)
+  }
+})
+
 test('a lazy chunk carrying CSS is reported, eager CSS is not', () => {
-  const record = (more: Partial<AssetRecord> = {}): AssetRecord => ({ type: 'script', imports: [], dynamicImports: [], css: [], workers: [], ...more })
-  const style: AssetRecord = { type: 'style', imports: [], dynamicImports: [], css: [], workers: [] }
+  const record = (more: Partial<AssetRecord> = {}): AssetRecord => ({ type: 'script', imports: [], dynamicImports: [], css: [], workers: [], fonts: [], ...more })
+  const style: AssetRecord = { type: 'style', imports: [], dynamicImports: [], css: [], workers: [], fonts: [] }
   const manifest: Manifest = {
-    version: 2, entries: {}, workers: {},
+    version: 3, entries: {}, workers: {},
     assets: {
       'assets/entry.js': record({ css: ['assets/entry.css'], dynamicImports: ['assets/lazy.js'] }),
       'assets/lazy.js': record({ imports: ['assets/shared.js'] }),

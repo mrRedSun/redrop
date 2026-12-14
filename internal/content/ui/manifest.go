@@ -13,8 +13,8 @@ import (
 )
 
 // manifestVersion is the format written by web/vite.share.config.ts.
-// Version 2 added named dedicated workers.
-const manifestVersion = 2
+// Version 2 added named dedicated workers; version 3, stylesheet fonts.
+const manifestVersion = 3
 
 // Bounds on a build. They stop a corrupt or hostile build from becoming an
 // unbounded allocation; a real build is far below each of them.
@@ -32,6 +32,7 @@ const (
 	typeScript = "script"
 	typeStyle  = "style"
 	typeWorker = "worker"
+	typeFont   = "font" // a woff2 file a stylesheet names
 )
 
 var (
@@ -39,7 +40,7 @@ var (
 	// directory, a name, a hash and an extension. It cannot carry percent
 	// escapes, another separator, a dot segment, a query or fragment, or any
 	// punctuation that would end a CSP source.
-	filenamePattern = regexp.MustCompile(`^assets/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,64}\.(js|css)$`)
+	filenamePattern = regexp.MustCompile(`^assets/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,64}\.(js|css|woff2)$`)
 	entryPattern    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 )
 
@@ -50,6 +51,7 @@ type record struct {
 	DynamicImports []string `json:"dynamicImports"` // lazy module imports
 	CSS            []string `json:"css"`            // stylesheets the chunk needs
 	Workers        []string `json:"workers"`        // dedicated worker scripts
+	Fonts          []string `json:"fonts"`          // fonts a stylesheet's url()s name
 }
 
 // manifest maps entry names to entry chunks, worker names to dedicated
@@ -139,7 +141,14 @@ func (m manifest) validateRecord(file string, r record) error {
 		return fmt.Errorf("asset %q has type %q, which does not match its extension", file, r.Type)
 	}
 	if r.Type == typeStyle && len(r.Imports)+len(r.DynamicImports)+len(r.CSS)+len(r.Workers) != 0 {
-		return fmt.Errorf("stylesheet %q lists dependencies", file)
+		return fmt.Errorf("stylesheet %q lists dependencies other than fonts", file)
+	}
+	// Only a stylesheet names fonts, and a font names nothing.
+	if r.Type != typeStyle && len(r.Fonts) != 0 {
+		return fmt.Errorf("%s %q lists fonts", r.Type, file)
+	}
+	if r.Type == typeFont && len(r.Imports)+len(r.DynamicImports)+len(r.CSS)+len(r.Workers) != 0 {
+		return fmt.Errorf("font %q lists dependencies", file)
 	}
 	// A worker has no document to style and starts no workers of its own.
 	if r.Type == typeWorker && len(r.CSS)+len(r.Workers) != 0 {
@@ -153,6 +162,7 @@ func (m manifest) validateRecord(file string, r record) error {
 		{r.DynamicImports, typeScript},
 		{r.CSS, typeStyle},
 		{r.Workers, typeWorker},
+		{r.Fonts, typeFont},
 	} {
 		for _, dep := range edge.deps {
 			if target, ok := m.Assets[dep]; !ok || target.Type != edge.want {
@@ -181,8 +191,11 @@ func (m manifest) validateReachable() error {
 
 // extensionType is the asset type a filename's extension implies.
 func extensionType(file string) string {
-	if strings.HasSuffix(file, ".css") {
+	switch {
+	case strings.HasSuffix(file, ".css"):
 		return typeStyle
+	case strings.HasSuffix(file, ".woff2"):
+		return typeFont
 	}
 	return typeScript
 }
@@ -192,12 +205,16 @@ func extensionType(file string) string {
 const (
 	MIMEJavaScript = "text/javascript; charset=utf-8"
 	MIMEStylesheet = "text/css; charset=utf-8"
+	MIMEWOFF2      = "font/woff2"
 )
 
 // mimeType is the response type of a validated asset.
 func mimeType(t string) string {
-	if t == typeStyle {
+	switch t {
+	case typeStyle:
 		return MIMEStylesheet
+	case typeFont:
+		return MIMEWOFF2
 	}
 	return MIMEJavaScript
 }
@@ -218,9 +235,10 @@ type edges func(record) [][]string
 // imports. They become HTML tags.
 func eagerEdges(r record) [][]string { return [][]string{r.CSS, r.Imports} }
 
-// allEdges include lazy imports and workers. They form a page's policy.
+// allEdges include lazy imports, workers and fonts. They form a page's
+// policy.
 func allEdges(r record) [][]string {
-	return [][]string{r.CSS, r.Imports, r.DynamicImports, r.Workers}
+	return [][]string{r.CSS, r.Imports, r.DynamicImports, r.Workers, r.Fonts}
 }
 
 // walk visits file and its dependencies along follow, each once. visit

@@ -15,7 +15,7 @@ import (
 // page's entry with its own stylesheet, a lazy chunk and the same workers.
 func FS() fs.FS {
 	return fstest.MapFS{
-		"manifest.json": {Data: []byte(`{"version":2,` +
+		"manifest.json": {Data: []byte(`{"version":3,` +
 			`"entries":{"page":"assets/page-12345678.js","gate":"assets/gate-12345678.js","frame":"assets/frame-12345678.js","file":"assets/file-12345678.js","encrypted":"assets/encrypted-12345678.js","browse":"assets/browse-12345678.js","encrypted-browse":"assets/encrypted-browse-12345678.js","review":"assets/review-12345678.js"},` +
 			`"workers":{"highlight":"assets/highlight-worker-12345678.js","markdown":"assets/markdown-worker-12345678.js"},` +
 			`"assets":{"assets/page-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":["assets/card-12345678.css"],"workers":[]},` +
@@ -38,7 +38,8 @@ func FS() fs.FS {
 			`"assets/policy-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
 			`"assets/go-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
 			`"assets/review-12345678.js":{"type":"script","imports":["assets/render-12345678.js"],"dynamicImports":["assets/finish-12345678.js"],"css":["assets/review-12345678.css"],"workers":["assets/highlight-worker-12345678.js","assets/markdown-worker-12345678.js"]},` +
-			`"assets/review-12345678.css":{"type":"style","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
+			`"assets/review-12345678.css":{"type":"style","imports":[],"dynamicImports":[],"css":[],"workers":[],"fonts":["assets/sans-12345678.woff2"]},` +
+			`"assets/sans-12345678.woff2":{"type":"font","imports":[],"dynamicImports":[],"css":[],"workers":[],"fonts":[]},` +
 			`"assets/finish-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]}}}`)},
 		"assets/page-12345678.js":             {Data: []byte(`document.documentElement.dataset.fixture = "true";`)},
 		"assets/gate-12345678.js":             {Data: []byte(`document.documentElement.dataset.gate = "true";`)},
@@ -60,7 +61,8 @@ func FS() fs.FS {
 		"assets/policy-12345678.js":           {Data: []byte(`export const policy = 1;`)},
 		"assets/go-12345678.js":               {Data: []byte(`export default function go() {}`)},
 		"assets/review-12345678.js":           {Data: []byte(`import "./render-12345678.js";`)},
-		"assets/review-12345678.css":          {Data: []byte(`.review-prose { max-width: 65ch }`)},
+		"assets/review-12345678.css":          {Data: []byte(`@font-face { font-family: Sans; src: url(./sans-12345678.woff2) }`)},
+		"assets/sans-12345678.woff2":          {Data: []byte("wOF2 fixture")},
 		"assets/finish-12345678.js":           {Data: []byte(`export const finish = true;`)},
 		// The end-to-end security scripts, served at stable URLs.
 		"security/e2e-sw.js":     {Data: []byte(`self.fixtureWorker = true;`)},

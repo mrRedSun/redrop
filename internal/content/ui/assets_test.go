@@ -43,7 +43,7 @@ func TestManifestValidation(t *testing.T) {
 		{"unknown field", func(f fstest.MapFS) { f["manifest.json"].Data = []byte(`{"unexpected":true}`) }},
 		{"trailing data", func(f fstest.MapFS) { f["manifest.json"].Data = append(f["manifest.json"].Data, []byte(` {}`)...) }},
 		{"unsupported version", func(f fstest.MapFS) {
-			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"version":2`, `"version":1`))
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"version":3`, `"version":2`))
 		}},
 		{"missing file", func(f fstest.MapFS) { delete(f, "assets/page-12345678.js") }},
 		{"missing security script", func(f fstest.MapFS) { delete(f, "security/e2e-sw.js") }},
@@ -89,6 +89,25 @@ func TestManifestValidation(t *testing.T) {
 		}},
 		{"unreachable file", func(f fstest.MapFS) {
 			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"css":["assets/frame-12345678.css"]`, `"css":[]`))
+		}},
+		{"missing font", func(f fstest.MapFS) { delete(f, "assets/sans-12345678.woff2") }},
+		{"font named as a stylesheet", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"css":["assets/review-12345678.css"]`, `"css":["assets/sans-12345678.woff2"]`, 1))
+		}},
+		{"script names a font", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"assets/finish-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]}`, `"assets/finish-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[],"fonts":["assets/sans-12345678.woff2"]}`, 1))
+		}},
+		{"stylesheet names a script as a font", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"fonts":["assets/sans-12345678.woff2"]`, `"fonts":["assets/finish-12345678.js"]`, 1))
+		}},
+		{"font with dependencies", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"assets/sans-12345678.woff2":{"type":"font","imports":[]`, `"assets/sans-12345678.woff2":{"type":"font","imports":["assets/finish-12345678.js"]`, 1))
+		}},
+		{"font typed as a script", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"assets/sans-12345678.woff2":{"type":"font"`, `"assets/sans-12345678.woff2":{"type":"script"`, 1))
+		}},
+		{"unreachable font", func(f fstest.MapFS) {
+			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"fonts":["assets/sans-12345678.woff2"]`, `"fonts":[]`, 1))
 		}},
 		{"missing encrypted entry", func(f fstest.MapFS) {
 			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"encrypted":"assets/encrypted-12345678.js"`, `"other":"assets/encrypted-12345678.js"`))
@@ -161,6 +180,42 @@ func TestExactAssets(t *testing.T) {
 	entry.CSS[0] = "mutated"
 	if reflect.DeepEqual(entry, a.Entry("page")) {
 		t.Fatal("entry exposes mutable build state")
+	}
+}
+
+// A font is served like every hashed asset, as font/woff2; the review entry
+// lists it as font-src, and pages whose stylesheets name none list no font.
+func TestFontAsset(t *testing.T) {
+	a, err := ui.Load(uitest.FS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const font = "/__redrop/assets/sans-12345678.woff2"
+	if got := a.Entry(ui.ReviewEntry).Fonts; !reflect.DeepEqual(got, []string{font}) {
+		t.Fatalf("review fonts %v", got)
+	}
+	for _, name := range []string{ui.PageEntry, ui.GateEntry, ui.FrameEntry, ui.FileEntry, ui.EncryptedEntry, ui.BrowseEntry, ui.EncryptedBrowseEntry} {
+		if got := a.Entry(name).Fonts; len(got) != 0 {
+			t.Fatalf("%s fonts %v", name, got)
+		}
+	}
+	w := httptest.NewRecorder()
+	if !a.Serve(w, httptest.NewRequest("GET", font, nil), "https://r.example") || w.Code != 200 || w.Body.String() != "wOF2 fixture" {
+		t.Fatal(w)
+	}
+	for name, want := range map[string]string{
+		"Content-Type":                 "font/woff2",
+		"X-Content-Type-Options":       "nosniff",
+		"Cache-Control":                "private, max-age=31536000, immutable",
+		"Cross-Origin-Resource-Policy": "same-origin",
+		"Content-Security-Policy":      "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+	} {
+		if got := w.Header().Get(name); got != want {
+			t.Errorf("%s %q, want %q", name, got, want)
+		}
+	}
+	if _, _, ok := a.Stylesheet(font); ok {
+		t.Fatal("font served as a stylesheet")
 	}
 }
 
