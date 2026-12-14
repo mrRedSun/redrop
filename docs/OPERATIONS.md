@@ -20,7 +20,7 @@ All settings are `REDROP_*` environment variables, loaded in
 | `REDROP_FEEDBACK_BURST`, `REDROP_FEEDBACK_PER_MINUTE` | `5`, `1`: viewer comments a client may post (burst, then per minute) |
 | `REDROP_FEEDBACK_MAX_PER_ARTIFACT` | `500`: comments one artifact keeps, open or resolved |
 | `REDROP_REVIEW_BURST`, `REDROP_REVIEW_PER_MINUTE` | `10`, `30`: review responses and state reads a client network may make (burst, then per minute) |
-| `REDROP_REVIEW_MAX_WAITS` | `64`: owner long polls (`redrop review wait`) waiting at once on the server; more get `503` with `Retry-After` |
+| `REDROP_REVIEW_MAX_WAITS`, `REDROP_REVIEW_MAX_WAITS_PER_USER`, `REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT` | `64`, `4`, `4`: owner long polls (`redrop review wait`) waiting at once on the server, per user (whichever token or session they use) and per review; more get `503 review_busy` with `Retry-After`. The smaller caps keep one user or one review from taking every slot |
 | `REDROP_ABUSE_CONTACT` | unset (default): no `security.txt`. An email address, `mailto:` URI or `https://` URL; serves `/.well-known/security.txt` on the dashboard host and the content apex (see [Abuse handling](#abuse-handling)) |
 | `REDROP_REPORTS_PER_HOUR` | `5`: abuse reports one client network may file per hour |
 | `REDROP_REPORTS_MAX_OPEN`, `REDROP_REPORTS_MAX_OPEN_PER_ARTIFACT` | `1000`, `20`: open visitor reports in all, and on one artifact; past them reports are refused or dropped |

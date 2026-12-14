@@ -121,7 +121,7 @@ func New(db *store.Store, blobs *blob.Store, cfg *config.Config, secret []byte, 
 		checkPassword:     security.CheckPassword,
 		live:              newLiveHub(cfg.LiveMaxStreams, cfg.LiveMaxStreamsPerArtifact, time.Now),
 		reviewGuides:      newReviewGuideCache(reviewCacheBytes),
-		reviewWaits:       newReviewWaits(max(cfg.ReviewMaxWaits, 1)),
+		reviewWaits:       newReviewWaits(max(cfg.ReviewMaxWaits, 1), max(cfg.ReviewMaxWaitsPerUser, 1), max(cfg.ReviewMaxWaitsPerArtifact, 1)),
 		now:               time.Now,
 	}
 	if err := os.MkdirAll(s.uploadDir, 0o700); err != nil {

@@ -150,8 +150,8 @@ func (s *Service) ReviewEvents(ctx context.Context, actor Actor, id string, q Re
 		// Subscribe before the first read, so a commit between the read and
 		// the wait still wakes it.
 		var ok bool
-		if w, ok = s.reviewWaits.subscribe(a.ID); !ok {
-			return ReviewEventPage{}, apperr.Unavailable("too many review waits on this server; retry shortly").WithCode(api.CodeReviewBusy).WithRetryAfter(reviewBusyRetry)
+		if w, ok = s.reviewWaits.subscribe(a.ID, actor.UserID); !ok {
+			return ReviewEventPage{}, apperr.Unavailable("too many review waits; retry shortly").WithCode(api.CodeReviewBusy).WithRetryAfter(reviewBusyRetry)
 		}
 		defer s.reviewWaits.unsubscribe(w)
 	}

@@ -12,13 +12,13 @@ import (
 )
 
 func TestReviewWaitsCoalesceAndBound(t *testing.T) {
-	h := newReviewWaits(2)
-	a, ok1 := h.subscribe("x")
-	b, ok2 := h.subscribe("y")
+	h := newReviewWaits(2, 2, 2)
+	a, ok1 := h.subscribe("x", "u")
+	b, ok2 := h.subscribe("y", "v")
 	if !ok1 || !ok2 {
 		t.Fatal("subscribe")
 	}
-	if _, ok := h.subscribe("x"); ok {
+	if _, ok := h.subscribe("x", "w"); ok {
 		t.Fatal("the cap admitted a third waiter")
 	}
 	h.wake("x")
@@ -44,8 +44,47 @@ func TestReviewWaitsCoalesceAndBound(t *testing.T) {
 	default:
 		t.Fatal("shutdown did not end the waits")
 	}
-	if _, ok := h.subscribe("z"); ok {
+	if _, ok := h.subscribe("z", "u"); ok {
 		t.Fatal("a wait after shutdown")
+	}
+}
+
+// One user holding their cap, or one artifact holding its cap, leaves room
+// for everyone else; a released slot is free again.
+func TestReviewWaitsPerPrincipalAndArtifact(t *testing.T) {
+	h := newReviewWaits(10, 2, 3)
+	var mine []*reviewWaiter
+	for _, artifact := range []string{"a1", "a2"} {
+		w, ok := h.subscribe(artifact, "greedy")
+		if !ok {
+			t.Fatal("subscribe")
+		}
+		mine = append(mine, w)
+	}
+	if _, ok := h.subscribe("a3", "greedy"); ok {
+		t.Fatal("a user went past their cap")
+	}
+	if _, ok := h.subscribe("b1", "other"); !ok {
+		t.Fatal("one user's waits blocked another user")
+	}
+	h.unsubscribe(mine[0])
+	if _, ok := h.subscribe("a3", "greedy"); !ok {
+		t.Fatal("a released slot stayed taken")
+	}
+	// Per artifact: three users on one artifact fill it; a fourth waits elsewhere.
+	for _, user := range []string{"p", "q", "r"} {
+		if _, ok := h.subscribe("shared", user); !ok {
+			t.Fatalf("%s: subscribe", user)
+		}
+	}
+	if _, ok := h.subscribe("shared", "s"); ok {
+		t.Fatal("an artifact went past its cap")
+	}
+	if _, ok := h.subscribe("own", "s"); !ok {
+		t.Fatal("a full artifact blocked another artifact")
+	}
+	if h.waiting() != 7 || h.principals["greedy"] != 2 {
+		t.Fatalf("waiting %d, greedy %d", h.waiting(), h.principals["greedy"])
 	}
 }
 

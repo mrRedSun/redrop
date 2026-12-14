@@ -2324,8 +2324,10 @@ writes; other users' artifacts are `404`, other kinds `409 not_review`):
   page waits for a commit, a lifecycle change (`changed`), shutdown or the
   timeout; it subscribes before reading, holds no transaction while waiting,
   and checks the caller's token or session again before answering. At most
-  `REDROP_REVIEW_MAX_WAITS` (64) polls wait at once on the server; another
-  gets `503 review_busy` with `Retry-After`.
+  `REDROP_REVIEW_MAX_WAITS` (64) polls wait at once on the server,
+  `REDROP_REVIEW_MAX_WAITS_PER_USER` (4) per user and
+  `REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT` (4) per review, so one user can't
+  take every slot; another gets `503 review_busy` with `Retry-After`.
 * `GET /summary?version=N&resolved=false`: the fold joined to the guide,
   with `as_of_seq`, `provisional` while open, per stop the verdict, each
   question (its text from the guide) with its latest answer, the chosen
@@ -2411,7 +2413,8 @@ hashes; at most two parses run at once and concurrent loads share one.
   same id with other content is refused.
 * **Resource use.** The review bucket per network, body limits, a
   15-second body deadline, the round's event, byte and comment caps, the
-  bounded guide cache and the global cap on waiting polls bound one link;
+  bounded guide cache and the caps on waiting polls (server, user, review)
+  bound one link;
   the Cloudflare zone rule also counts these posts.
 * **Confidentiality.** Plaintext: the operator and backups hold the change,
   the quotes and the answers. Admins see review artifacts' metadata only,

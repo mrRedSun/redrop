@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -166,6 +168,46 @@ func TestReviewLongPoll(t *testing.T) {
 	if !errors.As(err, &e) || e.Status != http.StatusServiceUnavailable || e.RetryAfter <= 0 || e.Title != api.CodeReviewBusy {
 		t.Fatalf("busy: %#v", err)
 	}
+}
+
+// One user holding their share of the long polls, or of one review's, never
+// blocks another user's wait (security review: the cap used to be global
+// only).
+func TestReviewLongPollCapsPerUserAndArtifact(t *testing.T) {
+	t.Setenv("REDROP_REVIEW_BURST", "100")
+	h := newHarness(t)
+	victim := client.New(h.srv.URL, h.setupAdmin())
+	greedy := client.New(h.srv.URL, h.secondUser("greedy"))
+	mine := h.publishReview(greedy, client.ReviewOptions{})
+	other := h.publishReview(greedy, client.ReviewOptions{})
+	theirs := h.publishReview(victim, client.ReviewOptions{})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var wg sync.WaitGroup
+	var refused atomic.Int32
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := greedy.ReviewEvents(ctx, mine.ID, 1, 0, 20); client.ErrorCode(err) == api.CodeReviewBusy {
+				refused.Add(1)
+			}
+		}()
+	}
+	waitUntil(t, func() bool { return refused.Load() == 4 })
+	if _, err := greedy.ReviewEvents(context.Background(), other.ID, 1, 0, 1); client.ErrorCode(err) != api.CodeReviewBusy {
+		t.Fatalf("a fifth wait of one user: %v", err)
+	}
+	// greedy holds 4 waits on mine (the per-artifact and per-user caps); the
+	// victim's own wait still goes through and times out normally.
+	start := time.Now()
+	page, err := victim.ReviewEvents(context.Background(), theirs.ID, 1, 0, 1)
+	if err != nil || len(page.Events) != 0 || time.Since(start) < 900*time.Millisecond {
+		t.Fatalf("the other user's wait: %+v %v after %s", page, err, time.Since(start))
+	}
+	cancel()
+	wg.Wait()
 }
 
 // A token revoked while its poll waits gets nothing it waited for.
