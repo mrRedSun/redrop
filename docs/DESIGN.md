@@ -188,7 +188,9 @@ converting to sRGB. The dashboard bundles Geist and Geist Mono
 (`@fontsource-variable`), served from its own origin. It keeps redrop's
 focus outline (`.rd-focus`, the shared `--rd-ring`) on buttons and inputs,
 and its class-based theme provider. Share pages and emails keep their
-system font stacks. Share pages follow the system
+system font stacks, except the review page, which loads the Latin subsets
+of the same two fonts from the share build ("Share build assets"). Share
+pages follow the system
 color scheme without JavaScript; explicit `.light`/`.dark` or
 `data-theme="light"`/`"dark"` overrides apply only to the redrop document.
 The panel and file/media pages use the same neutral colors, with named link
@@ -212,12 +214,13 @@ build and validates its `manifest.json` before it opens storage: a missing,
 malformed or inconsistent build stops startup with an error that names
 `npm run build`. `redrop-server check-assets` runs the same validation
 without configuration or state. The manifest lists every file with its type
-and its static, lazy, stylesheet and worker dependencies. Filenames are
-restricted to `assets/<name>-<hash>.js|css`, every dependency must be a
-listed file of the right type, and every file must be reachable from an
-entry. Dedicated module workers are named in the manifest's `workers` map
-(format version 2), never entries: a page reaches one only through its
-entry's worker edge.
+and its static, lazy, stylesheet, worker and font dependencies. Filenames
+are restricted to `assets/<name>-<hash>.js|css|woff2`, every dependency
+must be a listed file of the right type, and every file must be reachable
+from an entry. Dedicated module workers are named in the manifest's
+`workers` map (format version 2), never entries: a page reaches one only
+through its entry's worker edge. Fonts (format version 3) are woff2 files
+that only a stylesheet names, and they name nothing.
 
 * A file is served only when the request path is exactly
   `/__redrop/assets/<name>-<hash>.<ext>` for a listed file: no percent
@@ -229,7 +232,8 @@ entry's worker edge.
   count an artifact. They carry `nosniff`, a strong content-hash ETag,
   `Cache-Control: private, max-age=31536000, immutable`,
   `Cross-Origin-Resource-Policy: same-origin` and
-  `Content-Security-Policy: default-src 'none'`.
+  `Content-Security-Policy: default-src 'none'`. Scripts and workers are
+  `text/javascript`, stylesheets `text/css` and fonts `font/woff2`.
 * A page that loads an entry gets its tags and its CSP from the same
   manifest. `script-src` and `style-src` list each file of the entry's
   closure, lazy chunks included, as one exact URL on the content origin;
@@ -245,6 +249,14 @@ entry's worker edge.
   preload helper never injects a stylesheet at run time; the build check
   rejects one that does, and stylesheets that reference anything remote,
   protocol-relative or imported.
+* Only the review stylesheet names fonts: Geist and Geist Mono, the Latin
+  subset of each variable font (one file each covers every weight the page
+  sets; other scripts fall back to the system stacks). The build records
+  every `url()` in a stylesheet as a font dependency and fails on any that
+  is not a woff2 file it emitted beside the stylesheet; `check-share.mjs`
+  checks that no other entry reaches a font and keeps both within 64 KiB.
+  The review page's `font-src` lists exactly those two URLs; no other
+  profile has `font-src`.
 * Only an entry that starts workers gets `worker-src`: each worker's exact
   URL and its static imports, which browsers fetch with the page's policy
   as worker requests. A worker's own response replaces `default-src 'none'`
@@ -323,7 +335,7 @@ these profiles (`internal/content/csp.go`); `<o>` is the page's origin and
 | Plain frame | plaintext viewer page | `script-src` the frame entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src` the enabled feedback and live endpoints, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Encrypted frame | end-to-end encrypted viewer page | `script-src` the encrypted entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src <o>/__redrop/v/` plus feedback when enabled, `worker-src <o>/__redrop/e2e-sw.js`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Code browser | `/__redrop/browse/` views | `script-src` the browse entry, its imports and lazy sanitizer chunk, `style-src` the browse stylesheet, `img-src 'self'`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/__redrop/browse/ <o>/__redrop/source/` plus feedback when enabled, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
-| Review | a review guide's `/` | `script-src` the review entry, its imports and lazy chunks, `style-src` the review stylesheet, `img-src` exactly the three redrop icons under `<o>/__redrop/`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/change.diff <o>/guide.json` plus, on the current round's page only, `<o>/__redrop/review/events <o>/__redrop/review/state`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+| Review | a review guide's `/` | `script-src` the review entry, its imports and lazy chunks, `style-src` the review stylesheet, `font-src` exactly the two fonts it names, `img-src` exactly the three redrop icons under `<o>/__redrop/`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/change.diff <o>/guide.json` plus, on the current round's page only, `<o>/__redrop/review/events <o>/__redrop/review/state`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Intake/helper | `<app>/e/<slug>`, `<o>/__redrop/e2e-intake` | `script-src` its one script, `style-src` the card stylesheet (`<app>/e2e/intake.css` on the app origin), `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 
 The gate, file, viewer, code browser, listing and helper pages list their
@@ -2490,8 +2502,8 @@ database with open review rounds. A CLI older than this release has no
 ### The page
 
 The link's `/` is the share build's `review` entry (`web/review/`: React,
-the dashboard's shadcn/ui primitives, Tailwind, and the system UI and
-monospace font stacks; the share build serves no font files). The server
+the dashboard's shadcn/ui primitives, Tailwind, and the dashboard's Geist
+and Geist Mono, whose Latin woff2 files the share build serves). The server
 renders a fallback and an empty `#review` whose data attributes carry, never
 as inline JSON: `data-version` (the version shown), `data-current` (the
 artifact's current version), `data-guide-etag` and `data-diff-etag` (the

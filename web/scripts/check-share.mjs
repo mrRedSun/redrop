@@ -139,6 +139,19 @@ for (const file of [...highlightAll, ...markdownWorker, ...sanitizer]) {
   }
 }
 report.push(`highlight worker ${highlightCore} (grammars ${Math.min(...grammars.map(g => gzip[g]))}-${Math.max(...grammars.map(g => gzip[g]))} each), Markdown worker and sanitizer ${markdownTotal}`)
+// Fonts are the review page's only: the Latin subsets of Geist and Geist
+// Mono its stylesheet names, under their own budget in raw bytes (woff2 is
+// already compressed).
+const fonts = Object.keys(manifest.assets).filter(file => manifest.assets[file].type === 'font').sort()
+const [reviewStyle] = styles(closure(manifest.entries.review, false))
+assert.deepEqual(manifest.assets[reviewStyle].fonts, fonts, 'the review stylesheet names every font')
+assert.deepEqual(fonts.map(file => file.replace(/-[A-Za-z0-9_-]{8}\.woff2$/, '')), ['assets/geist-latin-wght-normal', 'assets/geist-mono-latin-wght-normal'], 'the review fonts')
+for (const name of ENTRIES.filter(name => name !== 'review')) {
+  for (const file of closure(manifest.entries[name], true)) assert.notEqual(manifest.assets[file].type, 'font', `${name} loads font ${file}`)
+}
+const fontBytes = fonts.reduce((sum, f) => sum + raw[f], 0)
+assert.ok(fontBytes <= BUDGET.reviewFonts, `review fonts ${fontBytes} exceed ${BUDGET.reviewFonts} bytes`)
+report.push(`review fonts ${fontBytes} (raw woff2)`)
 // The media player is file-page only: no other entry can load it.
 const media = Object.keys(manifest.assets).filter(file => /^assets\/media-/.test(file))
 assert.equal(media.length, 1, 'one lazy media chunk')
