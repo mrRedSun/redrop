@@ -1,0 +1,134 @@
+/* The review guide page. Tailwind scans only this page and the shared
+   shadcn/ui primitives it uses. Colors come from redrop's generated tokens:
+   the shadcn theme (src/theme.gen.css) and shared/tokens.css (syntax, diff
+   and attention colors); nothing here defines a palette of its own. */
+@import "tailwindcss" source(none);
+@source "../";
+@source "../../src/components/ui";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "../../shared/tokens.css";
+@import "../../src/theme.gen.css";
+@import "../../src/theme.css";
+
+/* Dark when the reviewer picks it, or when the system does and they have not picked light. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(
+      :root:not([data-theme="light"]),
+      :root:not([data-theme="light"]) *
+    ) {
+      @slot;
+    }
+  }
+}
+
+@theme inline {
+  --color-addition: var(--rd-syntax-addition);
+  --color-deletion: var(--rd-syntax-deletion);
+  --color-link: var(--rd-link);
+  --color-warning: var(--rd-warning);
+  --color-notice: var(--rd-notice);
+  --color-notice-foreground: var(--rd-notice-foreground);
+}
+
+@layer components {
+  /* Rendered guide Markdown: sanitized elements only, no classes from the guide. */
+  .review-prose {
+    @apply text-sm leading-6 text-foreground;
+    overflow-wrap: anywhere;
+  }
+  .review-prose > * + * {
+    @apply mt-3;
+  }
+  .review-prose :where(h1, h2, h3, h4, h5, h6) {
+    @apply mt-5 text-base font-semibold;
+  }
+  .review-prose :where(ul) {
+    @apply list-disc pl-5;
+  }
+  .review-prose :where(ol) {
+    @apply list-decimal pl-5;
+  }
+  .review-prose :where(li + li) {
+    @apply mt-1;
+  }
+  .review-prose :where(a) {
+    @apply text-link underline underline-offset-2;
+  }
+  .review-prose :where(code) {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.8125rem];
+  }
+  .review-prose :where(pre) {
+    @apply overflow-x-auto rounded-md border bg-muted/50 p-3;
+  }
+  .review-prose :where(pre code) {
+    @apply bg-transparent p-0;
+  }
+  .review-prose :where(blockquote) {
+    @apply border-l-2 pl-3 text-muted-foreground;
+  }
+  .review-prose :where(table) {
+    @apply block overflow-x-auto;
+  }
+  .review-prose :where(th, td) {
+    @apply border px-2 py-1;
+  }
+
+  /* Diff rows. Backgrounds mix the shared addition and deletion colors. */
+  .diff-row-add {
+    background: color-mix(in oklab, var(--rd-syntax-addition) 12%, transparent);
+  }
+  .diff-row-del {
+    background: color-mix(in oklab, var(--rd-syntax-deletion) 12%, transparent);
+  }
+  .diff-gutter-add {
+    background: color-mix(in oklab, var(--rd-syntax-addition) 20%, transparent);
+  }
+  .diff-gutter-del {
+    background: color-mix(in oklab, var(--rd-syntax-deletion) 20%, transparent);
+  }
+  .diff-row-selected {
+    box-shadow: inset 3px 0 0 var(--rd-link);
+    background: color-mix(in oklab, var(--rd-link) 14%, transparent);
+  }
+
+  .diff-code {
+    tab-size: 4;
+  }
+
+  /* Highlight roles from redrop's highlight worker. */
+  .syntax-keyword {
+    color: var(--rd-syntax-keyword);
+  }
+  .syntax-string {
+    color: var(--rd-syntax-string);
+  }
+  .syntax-number {
+    color: var(--rd-syntax-number);
+  }
+  .syntax-comment {
+    color: var(--rd-syntax-comment);
+    font-style: italic;
+  }
+  .syntax-addition {
+    color: var(--rd-syntax-addition);
+  }
+  .syntax-deletion {
+    color: var(--rd-syntax-deletion);
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply font-sans;
+    overflow-x: hidden;
+  }
+}

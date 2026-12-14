@@ -9,6 +9,8 @@
     "check:generated": "npm run check:tokens && npm run check:policy && npm run check:contract-gen && npm run check:file-types",
     "build:dashboard": "vite build",
     "build:share": "vite build --config vite.share.config.ts && node scripts/build-security.ts",
+    "dev:review": "vite --config vite.review.config.ts",
+    "build:review-demo": "vite build --config vite.review.config.ts",
     "check:share": "node scripts/check-share.mjs && node scripts/check-security.mjs",
     "gen:tokens": "node scripts/gen-tokens.mjs",
     "check:tokens": "node scripts/gen-tokens.mjs --check",
