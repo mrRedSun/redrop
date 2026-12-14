@@ -166,14 +166,17 @@ func encryptedBrowsePolicy(origin string, e ui.Entry) string {
 // workers and their static imports, and connect-src naming the two members
 // and, on the current round's page only, the two review endpoints. Members
 // are exact paths: a source expression has no query, so the page's
-// ?redrop-version pin is not part of it. The page shows no image, frame or
+// ?redrop-version pin is not part of it. Its only images are redrop's icons
+// (img-src names exactly the three the layout links); it has no frame or
 // form, and it is never framed.
 func reviewPolicy(origin string, e ui.Entry, writable bool) string {
 	connect := []string{origin + "/" + review.DiffMember, origin + "/" + review.GuideMember}
 	if writable {
 		connect = append(connect, origin+webcontract.ReviewEventsPath, origin+webcontract.ReviewStatePath)
 	}
+	icons := []string{serverIcons + "apple-touch-icon.png", serverIcons + "favicon.ico", serverIcons + "favicon.svg"}
 	return newCSP().entry(origin, e).
+		add("img-src", exact(origin, icons)...).
 		add("worker-src", exact(origin, e.Workers)...).
 		add("connect-src", connect...).
 		add("form-action", srcNone).

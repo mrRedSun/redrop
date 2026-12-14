@@ -234,6 +234,7 @@ func TestReviewPolicy(t *testing.T) {
 	o := "https://" + strings.Repeat("r", 26) + ".usercontent.example"
 	e := uitest.Entry(t, ui.ReviewEntry)
 	head := "default-src 'none'; script-src " + uitest.Sources(o, e.Scripts) + "; style-src " + uitest.Sources(o, e.Styles) +
+		"; img-src " + o + "/__redrop/apple-touch-icon.png " + o + "/__redrop/favicon.ico " + o + "/__redrop/favicon.svg" +
 		"; worker-src " + uitest.Sources(o, e.Workers) + "; connect-src " + o + "/change.diff " + o + "/guide.json"
 	const tail = "; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
 	for writable, want := range map[bool]string{
