@@ -2,6 +2,7 @@
 // render caches, and (in the demo) the demo controls. The entry builds it
 // once; components reach it only through the hooks below.
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
+import type { CommittedEvent } from '../contract/events.ts'
 import type { ReviewModel } from '../guide/model.ts'
 import type { MarkdownCache } from '../render/markdown.ts'
 import type { HighlightCache } from '../render/highlight.ts'
@@ -14,6 +15,8 @@ export interface DemoControls {
   readonly reset: () => void
   /** Whether responses survive a reload in this browser. */
   readonly persistent: boolean
+  /** The committed log, as the publishing agent would read it. */
+  readonly history: () => readonly CommittedEvent[]
 }
 
 export interface ReviewEnvironment {
@@ -46,7 +49,8 @@ export function useDispatch(): (command: ReviewCommand) => DispatchResult {
   return useCallback((command: ReviewCommand) => session.dispatch(command), [session])
 }
 
-/** Whether the reviewer can still change anything. */
+/** Whether the reviewer can still change anything: not once finished, finishing or closed. */
 export function useReadOnly(): boolean {
-  return useSessionSnapshot().state.finished !== null
+  const snapshot = useSessionSnapshot()
+  return snapshot.state.finished !== null || snapshot.finishing || (snapshot.round !== null && snapshot.round !== 'open')
 }

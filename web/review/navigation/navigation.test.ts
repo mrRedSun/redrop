@@ -6,8 +6,8 @@ import { OVERVIEW, hashForView, isTypingTarget, nextView, previousView, sameView
 const review = tinyReview()
 
 await test('views round-trip through the URL fragment, and unknown fragments open the overview', () => {
-  assert.deepEqual(viewFromHash('#stop-readme', review), { kind: 'stop', index: 1 })
-  assert.equal(hashForView({ kind: 'stop', index: 1 }, review), '#stop-readme')
+  assert.deepEqual(viewFromHash('#stop-docs', review), { kind: 'stop', index: 1 })
+  assert.equal(hashForView({ kind: 'stop', index: 1 }, review), '#stop-docs')
   assert.equal(hashForView(OVERVIEW, review), '#overview')
   for (const hash of ['', '#overview', '#stop-', '#stop-nope', '#L10']) assert.deepEqual(viewFromHash(hash, review), OVERVIEW)
 })

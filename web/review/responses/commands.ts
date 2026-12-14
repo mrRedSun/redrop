@@ -1,62 +1,63 @@
 // What the reviewer asks for, checked against the guide and the current
-// state, and turned into the event to append. Commands are where rules live
-// (non-empty comments, nothing changes after finishing); the reducer only
-// folds events that passed them.
+// state, and turned into the request event to send. Commands are where the
+// page's rules live (non-empty comments, nothing changes after finishing);
+// the server checks the same rules again (internal/review) and is the one
+// that decides.
 import {
-  EVENT_VERSION, type CommentTarget, type ReviewEvent, type ReviewVerdict, type StopVerdict,
+  EVENT_VERSION, type CommentTarget, type ReviewEventRequest, type ReviewVerdict, type StopVerdict,
 } from '../contract/events.ts'
 import { REVIEW_LIMITS } from '../contract/limits.ts'
+import { codePoints } from '../contract/text.ts'
 import { stopById, type ReviewModel } from '../guide/model.ts'
 import type { ReviewState } from './state.ts'
 
 export type ReviewCommand =
-  | { readonly type: 'view-stop'; readonly stopId: string }
   | { readonly type: 'add-comment'; readonly stopId: string; readonly target: CommentTarget; readonly body: string }
   | { readonly type: 'edit-comment'; readonly commentId: string; readonly body: string }
   | { readonly type: 'delete-comment'; readonly commentId: string }
   | { readonly type: 'set-answer'; readonly stopId: string; readonly questionId: string; readonly body: string }
   | { readonly type: 'set-verdict'; readonly stopId: string; readonly verdict: StopVerdict | null }
   | { readonly type: 'finish'; readonly verdict: ReviewVerdict; readonly summary: string }
-  | { readonly type: 'reopen' }
 
 export type CommandError =
   | 'finished'
-  | 'not-finished'
   | 'empty'
   | 'too-long'
   | 'unknown-stop'
   | 'unknown-question'
   | 'unknown-comment'
   | 'invalid-lines'
+  | 'review-full'
 
 export const COMMAND_ERROR_MESSAGES: Readonly<Record<CommandError, string>> = {
   'finished': 'The review is finished and can no longer change.',
-  'not-finished': 'The review is not finished.',
   'empty': 'Write something first.',
   'too-long': `Keep it under ${REVIEW_LIMITS.responseChars.toLocaleString('en-US')} characters.`,
   'unknown-stop': 'That stop is not in this guide.',
   'unknown-question': 'That question is not in this stop.',
   'unknown-comment': 'That comment no longer exists.',
   'invalid-lines': `Choose between 1 and ${REVIEW_LIMITS.commentLines} lines.`,
+  'review-full': `This review has ${REVIEW_LIMITS.liveComments} comments, the most it takes; edit or delete one.`,
 }
 
-/** The event to append, nothing (the command changes nothing), or why it was refused. */
+/** The request event to send, nothing (the command changes nothing), or why it was refused. */
 export type CommandResult =
-  | { readonly ok: true; readonly event: ReviewEvent | null }
+  | { readonly ok: true; readonly event: ReviewEventRequest | null }
   | { readonly ok: false; readonly error: CommandError }
 
-/** Where events get their ids and times; tests pass fixed ones. */
+/** Where events get their ids; tests pass fixed ones. Times come from the server. */
 export interface EventEnvironment {
   readonly newId: () => string
+  /** Display time for a sent event until the server's time arrives. */
   readonly now: () => string
 }
 
 const refuse = (error: CommandError): CommandResult => ({ ok: false, error })
-const emit = (event: ReviewEvent | null): CommandResult => ({ ok: true, event })
+const emit = (event: ReviewEventRequest | null): CommandResult => ({ ok: true, event })
 
 function checkBody(body: string, allowEmpty: boolean): CommandError | null {
   if (!allowEmpty && body === '') return 'empty'
-  return body.length > REVIEW_LIMITS.responseChars ? 'too-long' : null
+  return codePoints(body) > REVIEW_LIMITS.responseChars ? 'too-long' : null
 }
 
 function checkTarget(target: CommentTarget): CommandError | null {
@@ -67,19 +68,15 @@ function checkTarget(target: CommentTarget): CommandError | null {
 }
 
 export function commandToEvent(review: ReviewModel, state: ReviewState, command: ReviewCommand, env: EventEnvironment): CommandResult {
-  const head = <T extends ReviewEvent['type']>(type: T) => ({ v: EVENT_VERSION, type, id: env.newId(), at: env.now() })
-  if (command.type === 'view-stop') {
-    if (!stopById(review, command.stopId)) return refuse('unknown-stop')
-    return emit(state.viewed.has(command.stopId) ? null : { ...head('stop.viewed'), stopId: command.stopId })
-  }
-  if (command.type === 'reopen') return state.finished ? emit(head('review.reopened')) : refuse('not-finished')
   if (state.finished) return refuse('finished')
+  const head = { v: EVENT_VERSION, id: env.newId() } as const
   switch (command.type) {
     case 'add-comment': {
       const body = command.body.trim()
       const problem = (stopById(review, command.stopId) ? null : 'unknown-stop') ?? checkBody(body, false) ?? checkTarget(command.target)
       if (problem) return refuse(problem)
-      return emit({ ...head('comment.added'), commentId: env.newId(), stopId: command.stopId, target: command.target, body })
+      if (state.comments.size >= REVIEW_LIMITS.liveComments) return refuse('review-full')
+      return emit({ ...head, type: 'comment.added', commentId: env.newId(), stopId: command.stopId, target: command.target, body })
     }
     case 'edit-comment': {
       const body = command.body.trim()
@@ -87,11 +84,11 @@ export function commandToEvent(review: ReviewModel, state: ReviewState, command:
       if (!comment) return refuse('unknown-comment')
       const problem = checkBody(body, false)
       if (problem) return refuse(problem)
-      return emit(body === comment.body ? null : { ...head('comment.edited'), commentId: command.commentId, body })
+      return emit(body === comment.body ? null : { ...head, type: 'comment.edited', commentId: command.commentId, body })
     }
     case 'delete-comment':
       if (!state.comments.has(command.commentId)) return refuse('unknown-comment')
-      return emit({ ...head('comment.deleted'), commentId: command.commentId })
+      return emit({ ...head, type: 'comment.deleted', commentId: command.commentId })
     case 'set-answer': {
       const stop = stopById(review, command.stopId)
       if (!stop) return refuse('unknown-stop')
@@ -100,18 +97,18 @@ export function commandToEvent(review: ReviewModel, state: ReviewState, command:
       const problem = checkBody(body, true)
       if (problem) return refuse(problem)
       const current = state.answers.get(command.questionId)?.body ?? ''
-      return emit(body === current ? null : { ...head('answer.set'), stopId: command.stopId, questionId: command.questionId, body })
+      return emit(body === current ? null : { ...head, type: 'answer.set', stopId: command.stopId, questionId: command.questionId, body })
     }
     case 'set-verdict': {
       if (!stopById(review, command.stopId)) return refuse('unknown-stop')
       const current = state.verdicts.get(command.stopId) ?? null
-      return emit(command.verdict === current ? null : { ...head('verdict.set'), stopId: command.stopId, verdict: command.verdict })
+      return emit(command.verdict === current ? null : { ...head, type: 'verdict.set', stopId: command.stopId, verdict: command.verdict })
     }
     case 'finish': {
       const summary = command.summary.trim()
       const problem = checkBody(summary, true)
       if (problem) return refuse(problem)
-      return emit({ ...head('review.finished'), verdict: command.verdict, summary })
+      return emit({ ...head, type: 'review.finished', verdict: command.verdict, summary })
     }
   }
 }

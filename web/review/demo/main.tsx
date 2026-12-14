@@ -18,15 +18,16 @@ import { browserStorage, createDemoTransport } from './demo-transport.ts'
 import { loadGuideFiles } from './load-sample.ts'
 import '../styles/review.css'
 
-/** Responses are kept per guide revision. */
+/** Responses are kept per guide revision: the diff it reviews and when it was written. */
 function guideKey(review: ReviewModel): string {
-  const { head, generatedAt } = review.guide
-  return `${head.sha ?? head.label}@${generatedAt}`
+  return `${review.guide.diffSha256}@${review.guide.generatedAt}`
 }
 
 function environmentFor(review: ReviewModel) {
   const transport = createDemoTransport({
+    review,
     guideKey: guideKey(review),
+    now: () => new Date().toISOString(),
     storage: browserStorage(),
     random: Math.random,
     sleep: ms => new Promise(resolve => window.setTimeout(resolve, ms)),
@@ -43,6 +44,7 @@ function environmentFor(review: ReviewModel) {
     highlight: createHighlightCache({ create: createHighlightWorker, timers: browserTimers }),
     demo: {
       persistent: transport.persistent(),
+      history: transport.history,
       reset: () => {
         transport.reset()
         window.location.reload()

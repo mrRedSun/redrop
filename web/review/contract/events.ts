@@ -1,19 +1,39 @@
-// What a reviewer produces, as an append-only stream of events, version 1
-// (docs/DESIGN.md "Review guides"). The agent reads the stream one JSON
-// object per line; the page rebuilds its state by folding the same events.
-// Every event has a unique id, so a retried append is idempotent.
+// What a reviewer produces, version 1 (docs/DESIGN.md "Review guides"). The
+// page sends one request event at a time; the server checks it against the
+// guide and the round, assigns its sequence number and time, derives the
+// code quote of a line comment from the stored diff, and returns the
+// committed event. Events carry no navigation (there is no stop.viewed) and
+// finishing is final (there is no review.reopened). internal/review (Go) is
+// the other side of this contract; internal/review/testdata/events.json is
+// decoded by both.
 import { Schema } from 'effect'
 import { REVIEW_LIMITS } from './limits.ts'
 import { GuideId, Line, Path, Side, Timestamp } from './guide.ts'
+import { codePoints, isBlank, isEventId, isMultiline, isSingleLine } from './text.ts'
 
 export const EVENT_VERSION = 1 as const
 
-export const EventId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{8,64}$/, {
-  message: 'Expected an id of 8 to 64 letters, digits, dashes or underscores',
-}))
+/** 22 random base64url characters (132 bits): event ids and comment ids. */
+export const EventId = Schema.String.check(Schema.makeFilter(value => isEventId(value)
+  ? undefined
+  : 'Expected an id of 22 letters, digits, dashes or underscores'))
 
-const Body = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(REVIEW_LIMITS.responseChars))
-const OptionalBody = Schema.String.check(Schema.isMaxLength(REVIEW_LIMITS.responseChars))
+const response = (min: number) => Schema.String.check(Schema.makeFilter(value => {
+  const length = codePoints(value)
+  if (length < min || isBlank(value) !== (length === 0)) return min > 0 ? 'Expected text' : 'Expected no surrounding whitespace'
+  if (length > REVIEW_LIMITS.responseChars) return `Expected at most ${REVIEW_LIMITS.responseChars} characters`
+  return isMultiline(value) ? undefined : 'Expected no control, invisible or bidirectional characters'
+}))
+const Body = response(1)
+const OptionalBody = response(0)
+
+/** The reviewer's optional display name: unverified, chosen by whoever types it. */
+export const DisplayName = Schema.String.check(Schema.makeFilter(value => {
+  const length = codePoints(value)
+  return length >= 1 && length <= REVIEW_LIMITS.nameChars && isSingleLine(value) && !isBlank(value)
+    ? undefined
+    : `Expected a name of 1 to ${REVIEW_LIMITS.nameChars} characters on one line`
+}))
 
 /** Lines of one side of one file. A single line has start equal to end. */
 export const LineTarget = Schema.Struct({
@@ -38,6 +58,15 @@ export type StopTarget = typeof StopTarget.Type
 export const CommentTarget = Schema.Union([LineTarget, StopTarget])
 export type CommentTarget = typeof CommentTarget.Type
 
+/** The code a line comment points at, from the stored diff; display evidence, not a patch. */
+export const Quote = Schema.Struct({
+  text: Schema.String.check(Schema.makeFilter(value => new TextEncoder().encode(value).byteLength <= REVIEW_LIMITS.quoteBytes
+    ? undefined
+    : `Expected at most ${REVIEW_LIMITS.quoteBytes} bytes`)),
+  truncated: Schema.Boolean,
+})
+export type Quote = typeof Quote.Type
+
 export const StopVerdict = Schema.Literals(['looks-good', 'needs-changes', 'question'])
 export type StopVerdict = typeof StopVerdict.Type
 export const STOP_VERDICTS: readonly StopVerdict[] = StopVerdict.literals
@@ -48,49 +77,97 @@ export type ReviewVerdict = typeof ReviewVerdict.Type
 export const REVIEW_VERDICTS: readonly ReviewVerdict[] = ReviewVerdict.literals
 export const isReviewVerdict = Schema.is(ReviewVerdict)
 
-const envelope = <T extends string>(type: T) => ({
-  v: Schema.Literal(EVENT_VERSION),
-  type: Schema.Literal(type),
-  id: EventId,
-  at: Timestamp,
-})
-
-export const StopViewed = Schema.Struct({ ...envelope('stop.viewed'), stopId: GuideId })
-
-export const CommentAdded = Schema.Struct({
-  ...envelope('comment.added'),
-  commentId: EventId,
-  /** The stop the comment was written in. */
-  stopId: GuideId,
-  target: CommentTarget,
-  body: Body,
-})
-
-export const CommentEdited = Schema.Struct({ ...envelope('comment.edited'), commentId: EventId, body: Body })
-
-export const CommentDeleted = Schema.Struct({ ...envelope('comment.deleted'), commentId: EventId })
-
+// Each type's own fields, shared by the request and the committed form.
+const commentAdded = { type: Schema.Literal('comment.added'), commentId: EventId, stopId: GuideId, target: CommentTarget, body: Body }
+const commentEdited = { type: Schema.Literal('comment.edited'), commentId: EventId, body: Body }
+const commentDeleted = { type: Schema.Literal('comment.deleted'), commentId: EventId }
 /** The latest answer replaces earlier ones; an empty body clears it. */
-export const AnswerSet = Schema.Struct({ ...envelope('answer.set'), stopId: GuideId, questionId: GuideId, body: OptionalBody })
-
+const answerSet = { type: Schema.Literal('answer.set'), stopId: GuideId, questionId: GuideId, body: OptionalBody }
 /** Null clears the stop's verdict. */
-export const VerdictSet = Schema.Struct({ ...envelope('verdict.set'), stopId: GuideId, verdict: Schema.NullOr(StopVerdict) })
+const verdictSet = { type: Schema.Literal('verdict.set'), stopId: GuideId, verdict: Schema.NullOr(StopVerdict) }
+/** Final: nothing changes after it. A second round is a new version. */
+const reviewFinished = { type: Schema.Literal('review.finished'), verdict: ReviewVerdict, summary: OptionalBody }
 
-export const ReviewFinished = Schema.Struct({ ...envelope('review.finished'), verdict: ReviewVerdict, summary: OptionalBody })
+const requestEnvelope = { v: Schema.Literal(EVENT_VERSION), id: EventId, name: Schema.optionalKey(DisplayName) }
+const committedEnvelope = { ...requestEnvelope, at: Timestamp }
 
-/** The review is open for changes again after review.finished. */
-export const ReviewReopened = Schema.Struct({ ...envelope('review.reopened') })
+/** What the page sends: no time and no quote, which the server supplies. */
+export const ReviewEventRequest = Schema.Union([
+  Schema.Struct({ ...requestEnvelope, ...commentAdded }),
+  Schema.Struct({ ...requestEnvelope, ...commentEdited }),
+  Schema.Struct({ ...requestEnvelope, ...commentDeleted }),
+  Schema.Struct({ ...requestEnvelope, ...answerSet }),
+  Schema.Struct({ ...requestEnvelope, ...verdictSet }),
+  Schema.Struct({ ...requestEnvelope, ...reviewFinished }),
+])
+export type ReviewEventRequest = typeof ReviewEventRequest.Type
 
+/** A line comment as committed carries its quote; a stop comment never does. */
+export const CommentAdded = Schema.Struct({ ...committedEnvelope, ...commentAdded, quote: Schema.optionalKey(Quote) })
+  .check(Schema.makeFilter(event => (event.target.kind === 'line') === (event.quote !== undefined)
+    ? undefined
+    : { path: ['quote'], issue: 'Expected a quote on a line comment, and only there' }))
+
+/** An event as the server committed it. */
 export const ReviewEvent = Schema.Union([
-  StopViewed, CommentAdded, CommentEdited, CommentDeleted, AnswerSet, VerdictSet, ReviewFinished, ReviewReopened,
+  CommentAdded,
+  Schema.Struct({ ...committedEnvelope, ...commentEdited }),
+  Schema.Struct({ ...committedEnvelope, ...commentDeleted }),
+  Schema.Struct({ ...committedEnvelope, ...answerSet }),
+  Schema.Struct({ ...committedEnvelope, ...verdictSet }),
+  Schema.Struct({ ...committedEnvelope, ...reviewFinished }),
 ])
 export type ReviewEvent = typeof ReviewEvent.Type
 export type ReviewEventType = ReviewEvent['type']
 
-/** Decodes untrusted stored or received events; unknown keys are refused. */
-export const decodeReviewEvents = Schema.decodeUnknownResult(Schema.Array(ReviewEvent), { onExcessProperty: 'error' })
+/** Decodes an untrusted committed event; unknown keys are refused. */
+export const decodeReviewEvent = Schema.decodeUnknownResult(ReviewEvent, { onExcessProperty: 'error' })
 
-/** One line of the agent's stream. */
+/** A committed event with its place in the round. */
+export const CommittedEvent = Schema.Struct({ seq: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: REVIEW_LIMITS.roundEvents })), event: ReviewEvent })
+export type CommittedEvent = typeof CommittedEvent.Type
+
+// --- the round's current state, as POST /__redrop/review/state returns it ---
+
+export const ProjectedComment = Schema.Struct({
+  commentId: EventId,
+  stopId: GuideId,
+  target: CommentTarget,
+  quote: Schema.optionalKey(Quote),
+  body: Body,
+  name: Schema.optionalKey(DisplayName),
+  createdAt: Timestamp,
+  editedAt: Schema.NullOr(Timestamp),
+})
+export const ProjectedAnswer = Schema.Struct({ stopId: GuideId, questionId: GuideId, body: Body, name: Schema.optionalKey(DisplayName), at: Timestamp })
+export const ProjectedVerdict = Schema.Struct({ stopId: GuideId, verdict: StopVerdict, name: Schema.optionalKey(DisplayName), at: Timestamp })
+export const ProjectedFinish = Schema.Struct({ verdict: ReviewVerdict, summary: OptionalBody, name: Schema.optionalKey(DisplayName), at: Timestamp })
+
+/** Live comments, latest answers and verdicts, and the finish: no deleted or replaced text. */
+export const ReviewProjection = Schema.Struct({
+  comments: Schema.Array(ProjectedComment),
+  answers: Schema.Array(ProjectedAnswer),
+  verdicts: Schema.Array(ProjectedVerdict),
+  finished: Schema.NullOr(ProjectedFinish),
+})
+export type ReviewProjection = typeof ReviewProjection.Type
+
+/** open: takes responses; finished: final; superseded: a newer version replaced this round. */
+export const RoundState = Schema.Literals(['open', 'finished', 'superseded'])
+export type RoundState = typeof RoundState.Type
+
+export const StateResponse = Schema.Struct({
+  version: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  state: RoundState,
+  lastSeq: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: REVIEW_LIMITS.roundEvents })),
+  review: ReviewProjection,
+})
+export type StateResponse = typeof StateResponse.Type
+
+export const decodeStateResponse = Schema.decodeUnknownResult(StateResponse, { onExcessProperty: 'error' })
+export const decodeCommittedEvent = Schema.decodeUnknownResult(CommittedEvent, { onExcessProperty: 'error' })
+
+/** One line of the agent's stream (the response field of `redrop review wait --json`). */
 export function eventLine(event: ReviewEvent): string {
   return JSON.stringify(event)
 }

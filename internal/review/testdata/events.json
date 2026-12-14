@@ -1,0 +1,356 @@
+{
+ "description": "Shared review event fixtures: committed events as the server stores and returns them (cases, decoded by Go's DecodeCommitted and the page's decoder), and line comment quotes derived from tiny.diff (quotes; null where the selection is not real lines of one side). Go and TypeScript tests both run them.",
+ "cases": [
+  {
+   "name": "a line comment",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "comment.added",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
+    "stopId": "default-name",
+    "target": {
+     "kind": "line",
+     "path": "greet.go",
+     "side": "new",
+     "start": 5,
+     "end": 7
+    },
+    "quote": {
+     "text": "\tif name == \"\" {\n\t\tname = \"world\"\n\t}",
+     "truncated": false
+    },
+    "body": "Is the extra check needed?"
+   }
+  },
+  {
+   "name": "a stop comment with a name",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "comment.added",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "name": "Sam",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
+    "stopId": "docs",
+    "target": {
+     "kind": "stop"
+    },
+    "body": "Looks fine."
+   }
+  },
+  {
+   "name": "an edit",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "comment.edited",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
+    "body": "Better."
+   }
+  },
+  {
+   "name": "a deletion",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "comment.deleted",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC"
+   }
+  },
+  {
+   "name": "an answer",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "answer.set",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "stopId": "default-name",
+    "questionId": "spaces",
+    "body": "Yes."
+   }
+  },
+  {
+   "name": "a cleared answer",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "answer.set",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "stopId": "default-name",
+    "questionId": "spaces",
+    "body": ""
+   }
+  },
+  {
+   "name": "a cleared verdict",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "verdict.set",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "stopId": "docs",
+    "verdict": null
+   }
+  },
+  {
+   "name": "a finish",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "review.finished",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "verdict": "request-changes",
+    "summary": ""
+   }
+  },
+  {
+   "name": "stop.viewed is not on the wire",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "stop.viewed",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "stopId": "docs"
+   }
+  },
+  {
+   "name": "review.reopened is not on the wire",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "review.reopened",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z"
+   }
+  },
+  {
+   "name": "an unknown version",
+   "ok": false,
+   "event": {
+    "v": 2,
+    "type": "comment.deleted",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC"
+   }
+  },
+  {
+   "name": "a short id",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "comment.deleted",
+    "id": "abc",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC"
+   }
+  },
+  {
+   "name": "an unknown member",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "comment.deleted",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
+    "extra": 1
+   }
+  },
+  {
+   "name": "a line comment without its quote",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "comment.added",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
+    "stopId": "default-name",
+    "target": {
+     "kind": "line",
+     "path": "greet.go",
+     "side": "new",
+     "start": 5,
+     "end": 7
+    },
+    "body": "x"
+   }
+  },
+  {
+   "name": "a stop comment with a quote",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "comment.added",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
+    "stopId": "docs",
+    "target": {
+     "kind": "stop"
+    },
+    "quote": {
+     "text": "x",
+     "truncated": false
+    },
+    "body": "x"
+   }
+  },
+  {
+   "name": "an empty comment",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "comment.added",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
+    "stopId": "docs",
+    "target": {
+     "kind": "stop"
+    },
+    "body": ""
+   }
+  },
+  {
+   "name": "a range of 401 lines",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "comment.added",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
+    "stopId": "docs",
+    "target": {
+     "kind": "line",
+     "path": "greet.go",
+     "side": "new",
+     "start": 1,
+     "end": 401
+    },
+    "quote": {
+     "text": "",
+     "truncated": false
+    },
+    "body": "x"
+   }
+  },
+  {
+   "name": "an unknown stop verdict",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "verdict.set",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "stopId": "docs",
+    "verdict": "lgtm"
+   }
+  },
+  {
+   "name": "a finish without a verdict",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "review.finished",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "verdict": null,
+    "summary": ""
+   }
+  },
+  {
+   "name": "a committed event without its time",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "comment.deleted",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC"
+   }
+  },
+  {
+   "name": "a body that cleans to nothing",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "comment.edited",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
+    "body": "\u202e\u200b"
+   }
+  }
+ ],
+ "quotes": [
+  {
+   "target": {
+    "path": "greet.go",
+    "side": "new",
+    "start": 5,
+    "end": 7
+   },
+   "quote": {
+    "text": "\tif name == \"\" {\n\t\tname = \"world\"\n\t}",
+    "truncated": false
+   }
+  },
+  {
+   "target": {
+    "path": "greet.go",
+    "side": "old",
+    "start": 2,
+    "end": 3
+   },
+   "quote": {
+    "text": "\nfunc Greet(name string) string {",
+    "truncated": false
+   }
+  },
+  {
+   "target": {
+    "path": "new name.txt",
+    "side": "new",
+    "start": 2,
+    "end": 2
+   },
+   "quote": {
+    "text": "second line",
+    "truncated": false
+   }
+  },
+  {
+   "target": {
+    "path": "greet.go",
+    "side": "new",
+    "start": 9,
+    "end": 10
+   },
+   "quote": null
+  },
+  {
+   "target": {
+    "path": "logo.png",
+    "side": "new",
+    "start": 1,
+    "end": 1
+   },
+   "quote": null
+  }
+ ]
+}

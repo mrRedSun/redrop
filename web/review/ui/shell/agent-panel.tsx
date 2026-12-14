@@ -1,24 +1,24 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Trash2Icon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { eventLine } from '../../contract/events.ts'
+import type { CommittedEvent } from '../../contract/events.ts'
 import { unsavedCount } from '../../responses/session.ts'
 import { useReviewEnvironment, useSessionSnapshot } from '../../hooks/review-context.ts'
 
 /**
- * Demo only: the stream the publishing agent would read, one JSON event per line as each is
- * saved, so the format can be judged before phase 2 builds it.
+ * Demo only: the stream the publishing agent reads, one committed event per line with its sequence
+ * number, as `redrop review wait --json` prints it (its response field), so the format can be judged.
  */
 export function AgentPanel({ onClose }: { readonly onClose: () => void }) {
   const { demo } = useReviewEnvironment()
   const snapshot = useSessionSnapshot()
   const log = useRef<HTMLPreElement>(null)
-  const saved = snapshot.events.slice(0, snapshot.saved)
+  const saved: readonly CommittedEvent[] = demo ? demo.history() : []
   const waiting = unsavedCount(snapshot)
 
   useLayoutEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight })
-  }, [saved.length])
+  }, [saved.length, snapshot.lastSeq])
 
   if (!demo) return null
   return (
@@ -27,7 +27,7 @@ export function AgentPanel({ onClose }: { readonly onClose: () => void }) {
         <div className="min-w-0 flex-1">
           <h2 id="agent-view-title" className="text-sm font-semibold">Agent view <span className="font-normal text-muted-foreground">(demo)</span></h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            What <code className="font-mono">redrop review wait --json</code> would print: one event per line, as each one is saved.
+            What <code className="font-mono">redrop review wait --json</code> would print: one committed event per line, with the server's sequence number, time and quotes.
             {waiting > 0 && ` ${waiting} waiting to be saved.`}
           </p>
         </div>
@@ -39,7 +39,7 @@ export function AgentPanel({ onClose }: { readonly onClose: () => void }) {
         aria-label="Saved events"
         className="rd-focus max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-[0.6875rem] leading-5"
       >
-        {saved.length === 0 ? <span className="text-muted-foreground">No events yet.</span> : saved.map(eventLine).join('\n')}
+        {saved.length === 0 ? <span className="text-muted-foreground">No events yet.</span> : saved.map(entry => JSON.stringify(entry)).join('\n')}
       </pre>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>{demo.persistent ? 'Responses are kept in this browser.' : 'This browser blocks storage: responses last until reload.'}</span>

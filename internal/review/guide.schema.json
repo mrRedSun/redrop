@@ -1,0 +1,406 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://redrop.example.com/schemas/review-guide-1.json",
+  "title": "redrop review guide, version 1",
+  "description": "guide.json of a redrop review guide (docs/DESIGN.md \"Review guides\"). This schema checks structure only: `redrop review check` also checks that diffSha256 matches change.diff and that every excerpt, note and file lands in it, and refuses tag characters. Character limits count Unicode code points.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "title",
+    "tldr",
+    "overview",
+    "base",
+    "head",
+    "generatedAt",
+    "diffSha256",
+    "stops"
+  ],
+  "properties": {
+    "format": {
+      "const": "redrop.review-guide"
+    },
+    "version": {
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "allOf": [
+        {
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+        },
+        {
+          "pattern": "\\S"
+        }
+      ]
+    },
+    "tldr": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "allOf": [
+        {
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+        },
+        {
+          "pattern": "\\S"
+        }
+      ],
+      "description": "Plain text, one line: the whole change in a sentence. The page shows it first."
+    },
+    "overview": {
+      "type": "string",
+      "maxLength": 3000,
+      "minLength": 1,
+      "allOf": [
+        {
+          "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+        },
+        {
+          "pattern": "\\S"
+        }
+      ],
+      "description": "Markdown: at most three sentences on behavior before and after, who is affected, and the biggest open decision."
+    },
+    "repository": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "allOf": [
+        {
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+        },
+        {
+          "pattern": "\\S"
+        }
+      ],
+      "description": "Unverified display label."
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "allOf": [
+        {
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+        },
+        {
+          "pattern": "\\S"
+        }
+      ],
+      "description": "Unverified display label."
+    },
+    "base": {
+      "$ref": "#/$defs/ref"
+    },
+    "head": {
+      "$ref": "#/$defs/ref"
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "diffSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of change.diff's exact bytes, lowercase hex."
+    },
+    "stops": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "$ref": "#/$defs/stop"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^[^/\\\\\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff](?:[^\\\\\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*[^/\\\\\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff])?$",
+      "not": {
+        "pattern": "(?:^|/)\\.{1,2}(?:/|$)|//"
+      },
+      "description": "Repository-relative path: the file's new path or, for a deleted file, its old path; no a/ or b/ prefix."
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000
+    },
+    "ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1,
+          "allOf": [
+            {
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+            },
+            {
+              "pattern": "\\S"
+            }
+          ]
+        },
+        "sha": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+          "description": "Full commit ID; leave out for a label only."
+        }
+      },
+      "required": [
+        "label"
+      ]
+    },
+    "stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1,
+          "allOf": [
+            {
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+            },
+            {
+              "pattern": "\\S"
+            }
+          ]
+        },
+        "headline": {
+          "type": "string",
+          "maxLength": 160,
+          "minLength": 1,
+          "allOf": [
+            {
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+            },
+            {
+              "pattern": "\\S"
+            }
+          ],
+          "description": "Plain text, one line: the one thing to notice in this stop, what changed and why it matters."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1500,
+          "minLength": 1,
+          "allOf": [
+            {
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+            },
+            {
+              "pattern": "\\S"
+            }
+          ],
+          "description": "Markdown, about 50 words: preferably two to four short bullets."
+        },
+        "attention": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "tradeoff",
+                    "contract",
+                    "product",
+                    "risk",
+                    "accessibility"
+                  ]
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 400,
+                  "minLength": 1,
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+                    },
+                    {
+                      "pattern": "\\S"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "note"
+              ]
+            }
+          ]
+        },
+        "excerpts": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "side": {
+                "enum": [
+                  "old",
+                  "new"
+                ]
+              },
+              "start": {
+                "$ref": "#/$defs/line"
+              },
+              "end": {
+                "$ref": "#/$defs/line"
+              },
+              "caption": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+              }
+            },
+            "required": [
+              "path",
+              "side",
+              "start",
+              "end"
+            ],
+            "description": "Lines start..end (at most 400) of one side of a file the stop lists."
+          }
+        },
+        "files": {
+          "type": "array",
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        "notes": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "side": {
+                "enum": [
+                  "old",
+                  "new"
+                ]
+              },
+              "line": {
+                "$ref": "#/$defs/line"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1,
+                "allOf": [
+                  {
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+                  },
+                  {
+                    "pattern": "\\S"
+                  }
+                ]
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 1000,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+              }
+            },
+            "required": [
+              "path",
+              "side",
+              "line",
+              "title",
+              "body"
+            ]
+          }
+        },
+        "questions": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 400,
+                "minLength": 1,
+                "allOf": [
+                  {
+                    "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+                  },
+                  {
+                    "pattern": "\\S"
+                  }
+                ],
+                "description": "One sentence, with the default answer."
+              }
+            },
+            "required": [
+              "id",
+              "text"
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "headline",
+        "summary",
+        "attention",
+        "excerpts",
+        "files",
+        "notes",
+        "questions"
+      ]
+    }
+  }
+}

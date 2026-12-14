@@ -2,16 +2,19 @@
   "format": "redrop.review-guide",
   "version": 1,
   "title": "Fix the v0.1.0 security review findings",
+  "tldr": "Closes the v0.1.0 security review findings: requests are re-checked after slow bodies, and passwords, tokens and limits hold under races.",
   "overview": "This change closes the findings from the v0.1.0 security review. Most of it is about **requests that outlive the state they were authenticated against**: a JSON body that arrives long after its headers, a profile write that saves a stale account row, a password change racing a reset. The rest tightens edges the review found: cross-site GETs that spent sign-in limits, subdirectory listings that named unlinked files, a CLI that trusted the server's word that an artifact is plaintext, a proxy header that could be split, and same-site deployments.\n\nThe tour goes from the core mechanism (checking the caller again after the body) outwards. Tests come with every stop; the guide points at them rather than walking through each one.\n\nWhat only you can decide: whether revoking every API token on a password change is the product you want, whether the 30-second body bound is right for slow links, and whether the new startup refusal needs a migration note.",
   "repository": "mrRedSun/redrop",
-  "base": { "label": "main", "sha": "dcdbb9c" },
-  "head": { "label": "fix/security-review-v0.1.0", "sha": "213b02c" },
+  "base": { "label": "main", "sha": "31ab7be4467c617b17a99ec22f609df82c00c651" },
+  "head": { "label": "fix/security-review-v0.1.0", "sha": "213b02c90dcfc2a96b1b8b5b78b898e03dd6d166" },
   "generatedAt": "2026-12-14T09:30:00Z",
+  "diffSha256": "98ec1f76133e94f96c802bd83ce5611898399fc8e618fbb127e78ef346e1cd88",
   "author": "review agent",
   "stops": [
     {
       "id": "late-bodies",
       "title": "Authenticated JSON bodies are checked again after they arrive",
+      "headline": "The caller is checked again once a slow JSON body arrives, so a revoked token cannot finish a write.",
       "summary": "`requireAuth` used to put the bare `*Principal` in the context. It now stores an `authState` that also knows how to check the caller again: `withCaller` closes over the route's access level, and `recheckCaller` runs `Service.Recheck` and then `authorize` with the reloaded account.\n\nHandlers that take a body call `authedBody(c)` instead of `c.Body()`. It decodes first and checks second, so a session revoked, an account suspended or a role removed **while the body was uploading** stops the request before it acts.\n\n`Recheck` looks the token up by ID (new `TokenByID`) or the session by hash, then reloads the user and replaces `p.user`, so anything read from the principal afterwards is current.",
       "attention": {
         "kind": "contract",
@@ -45,6 +48,7 @@
     {
       "id": "body-deadline",
       "title": "JSON bodies must arrive within 30 seconds",
+      "headline": "A JSON body now has 30 seconds to arrive once admitted; upload chunks keep no deadline.",
       "summary": "The server has no read timeout, so slow uploads work. That also let a client hold a JSON request open forever after authentication. `jsonBody` now sets a per-request read deadline of `jsonReadTimeout` (30 s) once it admits a body. Upload chunks are raw bodies and do not pass through `jsonBody`, so they are not bound by it.\n\nnet/http clears the deadline itself once the body has been read to EOF, so a handler that works longer is not cut off.",
       "attention": {
         "kind": "risk",
@@ -69,6 +73,7 @@
     {
       "id": "account-writes",
       "title": "Account writes change only their own fields",
+      "headline": "Profile and admin writes update only the fields they change, so a stale row cannot undo a newer change.",
       "summary": "`UpdateUser` wrote the whole account row back, including fields read at authentication. A display-name change that started before a suspension could therefore **unsuspend** the account. It is replaced by two narrow writes:\n\n- `SetDisplayName` updates one column.\n- `ChangeUser` takes a `UserChange` of pointers and updates only the non-nil fields with `coalesce`, returning the row as stored.\n\nThe admin path builds a `UserChange` from the patch instead of mutating `u`.",
       "attention": {
         "kind": "risk",
@@ -96,6 +101,7 @@
     {
       "id": "password-change",
       "title": "Password changes and resets revoke every API token",
+      "headline": "Changing or resetting a password now revokes every API token of the account.",
       "summary": "`Store.ChangePassword` is now one transaction that:\n\n1. checks the caller's session still exists,\n2. updates the hash **only if it is still the hash the caller verified against** (`AND password_hash = ?`),\n3. ends every other session, and\n4. deletes every API token, returning their IDs.\n\nEither condition failing returns `ErrStale`, which the service maps to \"sign in again\". `RedeemReset` gains the same token deletion. The service calls `tokenDeleted` for each ID so tunnels connected with those tokens end too.",
       "attention": {
         "kind": "product",
@@ -126,6 +132,7 @@
     {
       "id": "cross-site-gets",
       "title": "Other sites can no longer spend sign-in limits",
+      "headline": "Other sites can no longer make a browser spend this server's sign-in limits.",
       "summary": "Any page can make a browser request a URL. Three GET routes spend a per-network limit: the single sign-on start and the invite and reset link lookups. A hostile page could embed them as images and lock a whole office network out of password sign-in.\n\n- `sameSiteOrNavigation` refuses a request whose `Sec-Fetch-Site` is neither `same-origin` nor `none` unless it is a navigation. Following a link from anywhere still works.\n- Single sign-on starts get their own limiter (30 per network per 15 minutes) instead of spending password attempts, and it is charged only after provider discovery succeeds.",
       "attention": {
         "kind": "tradeoff",
@@ -154,6 +161,7 @@
     {
       "id": "closed-listings",
       "title": "Closed snapshots no longer list their subdirectories",
+      "headline": "With file browsing off, a subdirectory without an index page is a miss, not a listing.",
       "summary": "With file browsing off, the code browser was closed, but the artifact's own directory listing still answered for any subdirectory without an index page. That listing named files no page links to.\n\n`ResolvePath` now takes the artifact and lists a directory only while `BrowseOpen` says its file names are open; otherwise the path is the uniform miss. `HasDir` replaces `DirFiles`: an `EXISTS` over a path range instead of a `LIKE`, so matching is exact and case-sensitive. Listings stop at 5,000 entries and say so.",
       "attention": {
         "kind": "risk",
@@ -185,6 +193,7 @@
     {
       "id": "e2e-held-key",
       "title": "The CLI trusts its own key over the server",
+      "headline": "When this machine holds an artifact's key, the CLI never sends plaintext, whatever the server says.",
       "summary": "`redrop update` and `redrop watch` asked the server whether an artifact is end-to-end encrypted. A misconfigured or hostile server could answer \"no\" and receive plaintext. Now, when this machine holds a key for the artifact (in the link given or in the key store), the encrypted path is the only one:\n\n- `heldKey` says whether a key is held and where.\n- `update` takes the encrypted path whenever a key is held, whatever the flags.\n- `versionKey` refuses with nothing sent when the server says plaintext but a key is held.",
       "attention": {
         "kind": "contract",
@@ -211,6 +220,7 @@
     {
       "id": "deployment-edges",
       "title": "Startup refuses same-site domains; every proxy header line counts",
+      "headline": "The server refuses same-site app and content domains, and reads every proxy header line.",
       "summary": "Two deployment-level fixes:\n\n- `config.Load` now refuses to start when `REDROP_PUBLIC_URL` and `REDROP_CONTENT_URL` share a registrable domain by the Public Suffix List. IP addresses and single-label hosts such as `localhost` are their own site, so local and LAN setups still start.\n- Behind a trusted proxy, `ClientResolver.IP` joins every `X-Forwarded-For` header line in order. A proxy that adds its own line, instead of appending to the client's, could leave the client's spoofed line to be read first.",
       "attention": {
         "kind": "contract",
@@ -240,6 +250,7 @@
     {
       "id": "dashboard-copy",
       "title": "What people are told",
+      "headline": "The dashboard and docs now say that a password change revokes API tokens.",
       "summary": "The dashboard and docs now say what a password change costs: the password card's description, the reset page and the success message mention revoked API tokens, and the token list refreshes after a change (`invalidates: ['tokens']`). `docs/DESIGN.md` documents late bodies, cross-site GETs and the revocation; the CHANGELOG gains a Security section.",
       "attention": {
         "kind": "accessibility",

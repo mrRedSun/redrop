@@ -1,83 +1,132 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ReviewSession, unsavedCount } from './session.ts'
-import { fixedEnvironment, flush, manualTransport, tinyReview } from './test-support.ts'
-import type { ReviewEvent } from '../contract/events.ts'
+import { emptyRound, fixedEnvironment, flush, manualTransport, tinyReview } from './test-support.ts'
+import type { StateResponse } from '../contract/events.ts'
 
 const review = tinyReview()
 
-async function readySession(initial: readonly ReviewEvent[] = []) {
+async function readySession(initial: StateResponse = emptyRound) {
   const manual = manualTransport(initial)
   const session = new ReviewSession(review, manual.transport, fixedEnvironment())
   await session.start()
   return { session, ...manual }
 }
 
-await test('a session loads recorded events and refuses commands until it is ready', async () => {
+await test('a session loads the round and refuses commands until it is ready', async () => {
   const manual = manualTransport()
   const session = new ReviewSession(review, manual.transport, fixedEnvironment())
-  assert.deepEqual(session.dispatch({ type: 'view-stop', stopId: 'readme' }), { ok: false, error: 'not-ready' })
-  const recorded: ReviewEvent = { v: 1, type: 'stop.viewed', id: 'recorded-1', at: '2026-12-14T09:00:00Z', stopId: 'readme' }
-  const loaded = await readySession([recorded])
+  assert.deepEqual(session.dispatch({ type: 'set-verdict', stopId: 'docs', verdict: 'looks-good' }), { ok: false, error: 'not-ready' })
+  const loaded = await readySession({
+    ...emptyRound, lastSeq: 3,
+    review: { ...emptyRound.review, verdicts: [{ stopId: 'docs', verdict: 'looks-good', at: '2026-12-14T09:00:00Z' }] },
+  })
   const snapshot = loaded.session.getSnapshot()
-  assert.deepEqual([snapshot.load.status, snapshot.saved, snapshot.save], ['ready', 1, 'saved'])
-  assert.ok(snapshot.state.viewed.has('readme'))
+  assert.deepEqual([snapshot.load.status, snapshot.lastSeq, snapshot.round], ['ready', 3, 'open'])
+  assert.equal(snapshot.state.verdicts.get('docs'), 'looks-good')
 })
 
-await test('events apply at once and are sent one at a time, in order', async () => {
-  const { session, pending, recorded } = await readySession()
-  let notified = 0
-  session.subscribe(() => notified++)
-  session.dispatch({ type: 'view-stop', stopId: 'default-name' })
+await test('seen stops stay in the tab and are never sent', async () => {
+  const { session, pending } = await readySession()
+  session.markViewed('docs')
+  session.markViewed('nope')
+  await flush()
+  assert.deepEqual([...session.getSnapshot().state.viewed], ['docs'])
+  assert.equal(pending.length, 0)
+})
+
+await test('events show at once and are sent one at a time, each with the sequence it was decided on', async () => {
+  const { session, pending, committed } = await readySession()
   session.dispatch({ type: 'set-verdict', stopId: 'default-name', verdict: 'looks-good' })
+  session.dispatch({ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'Yes' })
   assert.equal(session.getSnapshot().state.verdicts.get('default-name'), 'looks-good')
-  assert.equal(session.getSnapshot().save, 'saving')
+  assert.equal(session.getSnapshot().confirmed.verdicts.size, 0, 'not confirmed before the server says so')
   assert.equal(unsavedCount(session.getSnapshot()), 2)
   await flush()
   assert.equal(pending.length, 1, 'only the first event is in flight')
+  assert.equal(pending[0]!.request.expectedSeq, 0)
   pending[0]!.resolve()
   await flush()
-  assert.equal(pending.length, 2)
+  assert.equal(pending[1]!.request.expectedSeq, 1)
   pending[1]!.resolve()
   await flush()
-  assert.deepEqual(recorded.map(event => event.type), ['stop.viewed', 'verdict.set'])
-  assert.equal(session.getSnapshot().save, 'saved')
-  assert.ok(notified >= 4)
+  assert.deepEqual(committed.map(entry => entry.event.type), ['verdict.set', 'answer.set'])
+  const snapshot = session.getSnapshot()
+  assert.deepEqual([snapshot.save, snapshot.lastSeq, snapshot.pending.length, snapshot.acknowledged.length], ['saved', 2, 0, 2])
+  assert.equal(snapshot.confirmed.answers.get('spaces')!.at, '2026-12-14T10:30:00Z', 'the server time replaces the local one')
 })
 
 await test('a failed send stops the outbox until retry, and later events keep their place', async () => {
-  const { session, pending, recorded } = await readySession()
-  session.dispatch({ type: 'view-stop', stopId: 'default-name' })
+  const { session, pending, committed } = await readySession()
+  session.dispatch({ type: 'set-verdict', stopId: 'docs', verdict: 'question' })
   await flush()
   pending[0]!.reject('Offline')
   await flush()
   assert.deepEqual([session.getSnapshot().save, session.getSnapshot().saveError], ['failed', 'Offline'])
-  session.dispatch({ type: 'view-stop', stopId: 'readme' })
+  session.dispatch({ type: 'set-verdict', stopId: 'default-name', verdict: 'needs-changes' })
   await flush()
   assert.equal(pending.length, 1, 'nothing is sent while failed')
-  assert.equal(session.getSnapshot().save, 'failed')
   session.retry()
   await flush()
-  assert.equal(pending[1]!.event, session.getSnapshot().events[0], 'the failed event is sent first')
+  assert.equal(pending[1]!.request.event.id, pending[0]!.request.event.id, 'a retry sends the same event, with the same id')
   pending[1]!.resolve()
   await flush()
   pending[2]!.resolve()
   await flush()
-  assert.deepEqual(recorded.map(event => event.type === 'stop.viewed' && event.stopId), ['default-name', 'readme'])
+  assert.deepEqual(committed.map(entry => entry.event.type === 'verdict.set' && entry.event.stopId), ['docs', 'default-name'])
   assert.deepEqual([session.getSnapshot().save, session.getSnapshot().saveError], ['saved', null])
+})
+
+await test('a stale round reloads the record and keeps unsent events for the reviewer to send again', async () => {
+  const { session, pending, setRound } = await readySession()
+  session.dispatch({ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'Mine' })
+  await flush()
+  setRound({ ...emptyRound, lastSeq: 1, review: { ...emptyRound.review, answers: [{ stopId: 'default-name', questionId: 'spaces', body: 'Theirs', at: '2026-12-14T09:59:00Z' }] } })
+  pending[0]!.reject('changed', 'stale')
+  await flush()
+  const snapshot = session.getSnapshot()
+  assert.deepEqual([snapshot.save, snapshot.lastSeq, snapshot.pending.length], ['failed', 1, 1])
+  assert.equal(snapshot.confirmed.answers.get('spaces')!.body, 'Theirs')
+  assert.match(snapshot.saveError!, /changed this review first/)
+  session.retry()
+  await flush()
+  assert.equal(pending[1]!.request.expectedSeq, 1, 'sent again against the new sequence')
+})
+
+await test('a finish shows only once acknowledged, and the round closes', async () => {
+  const { session, pending } = await readySession()
+  session.dispatch({ type: 'finish', verdict: 'approve', summary: 'Ship it' })
+  assert.equal(session.getSnapshot().state.finished, null)
+  assert.equal(session.getSnapshot().finishing, true)
+  assert.deepEqual(session.dispatch({ type: 'set-verdict', stopId: 'docs', verdict: 'question' }), { ok: false, error: 'finished' })
+  await flush()
+  pending[0]!.reject('Offline')
+  await flush()
+  assert.equal(session.getSnapshot().state.finished, null, 'a network error never shows a finished review')
+  session.retry()
+  await flush()
+  pending[1]!.resolve()
+  await flush()
+  assert.equal(session.getSnapshot().state.finished?.verdict, 'approve')
+  assert.equal(session.getSnapshot().round, 'finished')
 })
 
 await test('refused commands change nothing, and a disposed session stops sending', async () => {
   const { session, pending } = await readySession()
   const before = session.getSnapshot()
-  assert.deepEqual(session.dispatch({ type: 'add-comment', stopId: 'readme', target: { kind: 'stop' }, body: ' ' }), { ok: false, error: 'empty' })
+  assert.deepEqual(session.dispatch({ type: 'add-comment', stopId: 'docs', target: { kind: 'stop' }, body: ' ' }), { ok: false, error: 'empty' })
   assert.equal(session.getSnapshot(), before)
-  session.dispatch({ type: 'view-stop', stopId: 'readme' })
+  session.dispatch({ type: 'set-verdict', stopId: 'docs', verdict: 'looks-good' })
   await flush()
   session.dispose()
   pending[0]!.resolve()
   await flush()
-  assert.equal(session.getSnapshot().saved, 0)
+  assert.equal(session.getSnapshot().lastSeq, 0)
+})
+
+await test('a closed round takes no commands', async () => {
+  const { session } = await readySession({ ...emptyRound, state: 'superseded' })
+  assert.deepEqual(session.dispatch({ type: 'set-verdict', stopId: 'docs', verdict: 'looks-good' }), { ok: false, error: 'finished' })
 })
 
 await test('a failed load is reported and can be retried', async () => {
@@ -85,9 +134,9 @@ await test('a failed load is reported and can be retried', async () => {
   const session = new ReviewSession(review, {
     load: async () => {
       if (++attempts === 1) throw new Error('boom')
-      return []
+      return emptyRound
     },
-    append: async () => {},
+    append: async () => { throw new Error('unused') },
   }, fixedEnvironment())
   await session.start()
   assert.deepEqual(session.getSnapshot().load, { status: 'failed', message: 'Something went wrong while saving.' })

@@ -1,4 +1,4 @@
-// The parsed form of a unified git diff: what a review guide's excerpts,
+// The parsed form of a git diff: what a review guide's excerpts,
 // notes and line comments point into. Line numbers are 1-based, as in the
 // hunk headers and in every editor.
 
@@ -54,16 +54,21 @@ export interface ParsedDiff {
   readonly deletions: number
 }
 
+/** The same codes as internal/review's DiffError. */
 export type DiffParseFailure =
-  | 'too-large'
-  | 'too-many-files'
-  | 'invalid-header'
-  | 'invalid-path'
-  | 'invalid-hunk-header'
-  | 'invalid-hunk-line'
-  | 'truncated-hunk'
-  | 'unexpected-line'
-  | 'duplicate-file'
+  | 'too_large'
+  | 'empty_diff'
+  | 'header'
+  | 'path'
+  | 'hunk_header'
+  | 'hunk_line'
+  | 'truncated_hunk'
+  | 'hunk_order'
+  | 'unexpected_line'
+  | 'duplicate_file'
+  | 'binary_patch'
+  | 'combined_diff'
+  | 'encoding'
 
 export interface DiffParseError {
   readonly reason: DiffParseFailure

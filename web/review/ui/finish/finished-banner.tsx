@@ -1,14 +1,10 @@
-import { CircleCheckBigIcon, RotateCcwIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { CircleCheckBigIcon } from 'lucide-react'
 import { REVIEW_VERDICT_LABELS, formatTimestamp } from '../../guide/labels.ts'
-import { useCommand } from '../../hooks/use-command.ts'
-import { useReviewEnvironment, useSessionSnapshot } from '../../hooks/review-context.ts'
+import { useSessionSnapshot } from '../../hooks/review-context.ts'
 
-/** Shown once the review is finished: the page is read-only from here. */
+/** Shown once the server has the finish: the page is read-only from here, for good. */
 export function FinishedBanner() {
-  const { demo } = useReviewEnvironment()
   const { finished } = useSessionSnapshot().state
-  const run = useCommand()
   if (!finished) return null
   return (
     <section aria-labelledby="finished-title" className="grid gap-2 rounded-lg border bg-card p-4 shadow-xs">
@@ -22,12 +18,7 @@ export function FinishedBanner() {
       ) : (
         <p className="text-sm text-muted-foreground">No summary.</p>
       )}
-      <p className="text-xs text-muted-foreground">Comments and answers can no longer change.</p>
-      {demo && (
-        <Button variant="outline" size="sm" className="justify-self-start" onClick={() => run({ type: 'reopen' })}>
-          <RotateCcwIcon aria-hidden /> Reopen (demo)
-        </Button>
-      )}
+      <p className="text-xs text-muted-foreground">Delivered to the publisher. This version of the review is final; another round is a new version.</p>
     </section>
   )
 }

@@ -1,10 +1,11 @@
 // The tour's current view: kept in the URL fragment, moved by J/K and the
-// previous/next buttons, and recorded as viewed when a stop opens.
+// previous/next buttons, and marked as seen in this tab when a stop opens
+// (never sent: navigation is private).
 import { useCallback, useEffect, useState } from 'react'
 import {
   hashForView, nextView, previousView, sameView, tourKey, viewFromHash, type TourView,
 } from '../navigation/navigation.ts'
-import { useDispatch, useReviewModel } from './review-context.ts'
+import { useReviewEnvironment, useReviewModel } from './review-context.ts'
 
 export interface Tour {
   readonly view: TourView
@@ -15,7 +16,7 @@ export interface Tour {
 
 export function useTour(): Tour {
   const review = useReviewModel()
-  const dispatch = useDispatch()
+  const { session } = useReviewEnvironment()
   const [view, setView] = useState<TourView>(() => viewFromHash(window.location.hash, review))
 
   const goTo = useCallback((target: TourView) => {
@@ -50,9 +51,9 @@ export function useTour(): Tour {
   }, [next, previous, goTo])
 
   useEffect(() => {
-    if (view.kind === 'stop') dispatch({ type: 'view-stop', stopId: review.stops[view.index]!.stop.id })
+    if (view.kind === 'stop') session.markViewed(review.stops[view.index]!.stop.id)
     window.scrollTo({ top: 0 })
-  }, [view, review, dispatch])
+  }, [view, review, session])
 
   return { view, goTo, next, previous }
 }

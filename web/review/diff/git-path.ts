@@ -1,6 +1,7 @@
 // Paths as git writes them in diff headers. A path with a control character,
-// a double quote, a backslash or (by default) a non-ASCII byte is written as
-// a C-style quoted string whose escapes are bytes; the bytes are UTF-8.
+// a double quote, a backslash or (with core.quotePath) a non-ASCII byte is
+// written as a C-style quoted string whose escapes are bytes; the bytes are
+// UTF-8. The same rules as internal/review/gitpath.go.
 
 const SIMPLE_ESCAPES: ReadonlyMap<string, number> = new Map([
   ['a', 0x07], ['b', 0x08], ['t', 0x09], ['n', 0x0a], ['v', 0x0b], ['f', 0x0c], ['r', 0x0d],
@@ -31,8 +32,10 @@ export function readQuoted(input: string, start: number): QuotedToken | null {
       }
     }
     if (character !== '\\') {
-      bytes.push(...encoder.encode(character))
-      index++
+      const code = input.codePointAt(index)!
+      const width = code > 0xffff ? 2 : 1
+      bytes.push(...encoder.encode(input.slice(index, index + width)))
+      index += width
       continue
     }
     const next = input[index + 1]
@@ -51,46 +54,51 @@ export function readQuoted(input: string, start: number): QuotedToken | null {
   return null
 }
 
-/** A whole header path: quoted, or plain up to an optional tab (where non-git diffs put a timestamp). */
+/** A whole header path: quoted, or plain. Git writes no timestamps, so a tab is never part of one. */
 export function parseHeaderPath(raw: string): string | null {
   if (raw.startsWith('"')) {
     const token = readQuoted(raw, 0)
-    return token && (token.end === raw.length || raw[token.end] === '\t') ? token.value : null
+    return token && token.end === raw.length ? token.value : null
   }
-  const path = raw.split('\t', 1)[0]!
-  return path === '' ? null : path
+  return raw === '' || raw.includes('\t') ? null : raw
 }
 
-/** Remove git's `a/` or `b/` prefix when it is there. */
-export function stripPrefix(path: string, prefix: 'a/' | 'b/'): string {
-  return path.startsWith(prefix) ? path.slice(prefix.length) : path
+/** The path without git's `a/` or `b/` prefix, or null when it lacks it. */
+export function stripPrefix(path: string, prefix: 'a/' | 'b/'): string | null {
+  return path.startsWith(prefix) ? path.slice(prefix.length) : null
 }
 
 /**
- * The two paths of a `diff --git <old> <new>` line, prefixes included. Unquoted paths may hold
- * spaces, which makes the line ambiguous; git writes the same path twice unless the file was
- * renamed (and then also writes `rename from`/`rename to`), so the symmetric split is tried first.
+ * The two paths of a `diff --git <old> <new>` line, without their prefixes. Unquoted paths may
+ * hold spaces, which makes the line ambiguous; git writes the same path twice unless the file was
+ * renamed or copied (and then also writes `rename from`/`rename to`), so the symmetric split is
+ * tried first, then a single " b/" separator.
  */
 export function splitGitHeaderPaths(rest: string): readonly [string, string] | null {
+  const strip = (a: string, b: string): readonly [string, string] | null => {
+    const old = stripPrefix(a, 'a/')
+    const next = stripPrefix(b, 'b/')
+    return old === null || next === null ? null : [old, next]
+  }
   if (rest.startsWith('"')) {
     const first = readQuoted(rest, 0)
     if (!first || rest[first.end] !== ' ') return null
-    const second = rest.slice(first.end + 1)
-    const path = parseHeaderPath(second)
-    return path === null ? null : [first.value, path]
+    const second = parseHeaderPath(rest.slice(first.end + 1))
+    return second === null ? null : strip(first.value, second)
   }
   const quotedSecond = rest.indexOf(' "')
   if (quotedSecond > 0) {
     const second = readQuoted(rest, quotedSecond + 1)
-    if (second && second.end === rest.length) return [rest.slice(0, quotedSecond), second.value]
+    if (second && second.end === rest.length) return strip(rest.slice(0, quotedSecond), second.value)
   }
   if (rest.length % 2 === 1) {
     const half = (rest.length - 1) / 2
-    const first = rest.slice(0, half)
-    const second = rest.slice(half + 1)
-    if (rest[half] === ' ' && stripPrefix(first, 'a/') === stripPrefix(second, 'b/')) return [first, second]
+    if (rest[half] === ' ') {
+      const pair = strip(rest.slice(0, half), rest.slice(half + 1))
+      if (pair && pair[0] === pair[1]) return pair
+    }
   }
-  const split = rest.indexOf(' b/')
-  if (split > 0) return [rest.slice(0, split), rest.slice(split + 1)]
+  const separator = rest.indexOf(' b/')
+  if (separator > 0 && rest.indexOf(' b/', separator + 1) < 0) return strip(rest.slice(0, separator), rest.slice(separator + 1))
   return null
 }

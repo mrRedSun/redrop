@@ -107,21 +107,11 @@ await test('renames and copies keep both paths and their similarity', () => {
   ])
 })
 
-await test('binary files are marked and their patch data is skipped', () => {
+await test('binary files are marked, and binary patch data is refused', () => {
   const diff = parsed(lines(
     'diff --git a/logo.png b/logo.png',
     'index 1111111..2222222 100644',
     'Binary files a/logo.png and b/logo.png differ',
-    'diff --git a/icon.png b/icon.png',
-    'new file mode 100644',
-    'index 0000000..2222222',
-    'GIT binary patch',
-    'literal 5',
-    'McmZQzWMXCj00C0}',
-    '',
-    'literal 0',
-    'HcmV?d00001',
-    '',
     'diff --git a/x.txt b/x.txt',
     '--- a/x.txt',
     '+++ b/x.txt',
@@ -131,9 +121,10 @@ await test('binary files are marked and their patch data is skipped', () => {
   ))
   assert.deepEqual(diff.files.map(file => [file.path, file.binary, file.status, file.hunks.length]), [
     ['logo.png', true, 'modified', 0],
-    ['icon.png', true, 'added', 0],
     ['x.txt', false, 'modified', 1],
   ])
+  const patch = failure(parseUnifiedDiff(lines('diff --git a/icon.png b/icon.png', 'new file mode 100644', 'index 0000000..2222222', 'GIT binary patch', 'literal 0')))
+  assert.deepEqual([patch.reason, patch.line], ['binary_patch', 4])
 })
 
 await test('"No newline at end of file" marks the line before it, on either side', () => {
@@ -161,12 +152,10 @@ await test('quoted paths decode C escapes as UTF-8 bytes', () => {
     '@@ -1 +1 @@',
     '-a',
     '+b',
-    'diff --git a/tab\\there b/tab\\there',
-    'old mode 100644',
-    'new mode 100755',
   ))
   assert.equal(diff.files[0]!.path, 'caf\u00e9 "menu".txt')
-  assert.deepEqual([diff.files[1]!.path, diff.files[1]!.oldMode, diff.files[1]!.newMode], ['tab\\there', '100644', '100755'])
+  const unsafe = failure(parseUnifiedDiff(lines('diff --git "a/tab\\there" "b/tab\\there"', 'old mode 100644', 'new mode 100755')))
+  assert.equal(unsafe.reason, 'path', 'a control character in a path is refused')
 })
 
 await test('unquoted paths with spaces split symmetrically, and mode-only changes have no hunks', () => {
@@ -178,19 +167,12 @@ await test('unquoted paths with spaces split symmetrically, and mode-only change
   assert.deepEqual([diff.files[0]!.path, diff.files[0]!.hunks.length], ['my dir/b c.txt', 0])
 })
 
-await test('plain unified diffs without git headers parse, timestamps ignored', () => {
-  const diff = parsed(lines(
-    '--- a/one.txt\t2026-01-01 10:00:00.000000000 +0000',
-    '+++ b/one.txt\t2026-01-02 10:00:00.000000000 +0000',
-    '@@ -1 +1 @@',
-    '-1',
-    '+one',
-    '--- /dev/null',
-    '+++ b/two.txt',
-    '@@ -0,0 +1 @@',
-    '+two',
-  ))
-  assert.deepEqual(diff.files.map(file => [file.path, file.status]), [['one.txt', 'modified'], ['two.txt', 'added']])
+await test('plain unified diffs without git headers, preambles and empty diffs are refused', () => {
+  assert.deepEqual(failure(parseUnifiedDiff(lines('--- a/one.txt', '+++ b/one.txt', '@@ -1 +1 @@', '-1', '+one'))).reason, 'unexpected_line')
+  const preamble = failure(parseUnifiedDiff(lines('commit 0123456', '', 'diff --git a/x b/x', '--- a/x', '+++ b/x', '@@ -1 +1 @@', '-1', '+2')))
+  assert.deepEqual([preamble.reason, preamble.line], ['unexpected_line', 1])
+  assert.equal(failure(parseUnifiedDiff('')).reason, 'empty_diff')
+  assert.equal(failure(parseUnifiedDiff(lines('diff --cc x'))).reason, 'combined_diff')
 })
 
 await test('hunk lines that look like headers are content, counted by the hunk header', () => {
@@ -215,29 +197,24 @@ await test('CRLF line breaks are not part of the code, and empty context lines a
   ])
 })
 
-await test('a preamble before the first file is ignored, and an empty diff has no files', () => {
-  const diff = parsed(lines('commit 0123456', 'Author: someone', '', '    message', '', 'diff --git a/x b/x', '--- a/x', '+++ b/x', '@@ -1 +1 @@', '-1', '+2'))
-  assert.equal(diff.files.length, 1)
-  assert.deepEqual(parsed(''), { files: [], additions: 0, deletions: 0 })
-})
-
 await test('malformed diffs stop with a reason and the line', () => {
   const header = ['diff --git a/x b/x', '--- a/x', '+++ b/x']
-  assert.deepEqual(failure(parseUnifiedDiff(lines(...header, '@@ -1,2 +1,2 @@', ' a'))).reason, 'truncated-hunk')
+  assert.deepEqual(failure(parseUnifiedDiff(lines(...header, '@@ -1,2 +1,2 @@', ' a'))).reason, 'truncated_hunk')
   const mismatch = failure(parseUnifiedDiff(lines(...header, '@@ -1 +1 @@', '+a', '+b')))
-  assert.deepEqual([mismatch.reason, mismatch.line], ['invalid-hunk-line', 6])
-  assert.equal(failure(parseUnifiedDiff(lines(...header, '@@ -a +1 @@', '+a'))).reason, 'invalid-hunk-header')
-  assert.equal(failure(parseUnifiedDiff(lines('diff --git nonsense'))).reason, 'invalid-header')
-  assert.equal(failure(parseUnifiedDiff(lines('diff --git a/x b/x', 'surprise'))).reason, 'unexpected-line')
-  assert.equal(failure(parseUnifiedDiff(lines(...header, '@@ -1 +1 @@', '-a', '+b', 'trailing junk'))).reason, 'unexpected-line')
+  assert.deepEqual([mismatch.reason, mismatch.line], ['truncated_hunk', 6])
+  assert.equal(failure(parseUnifiedDiff(lines(...header, '@@ -a +1 @@', '+a'))).reason, 'hunk_header')
+  assert.equal(failure(parseUnifiedDiff(lines('diff --git nonsense'))).reason, 'header')
+  assert.equal(failure(parseUnifiedDiff(lines('diff --git a/x b/x', 'surprise'))).reason, 'unexpected_line')
+  assert.equal(failure(parseUnifiedDiff(lines(...header, '@@ -1 +1 @@', '-a', '+b', 'trailing junk'))).reason, 'unexpected_line')
   assert.equal(failure(parseUnifiedDiff(lines('@@ -1 +1 @@', '-a', '+b'))).line, 1)
-  assert.equal(failure(parseUnifiedDiff(lines(...header, '@@ -1 +1 @@', '-a', '+b', ...header, '@@ -1 +1 @@', '-a', '+b'))).reason, 'duplicate-file')
-  assert.equal(failure(parseUnifiedDiff(lines('diff --git "a/bad\\x" b/x'))).reason, 'invalid-header')
-  assert.equal(failure(parseUnifiedDiff(lines('diff --git a/x b/x', '--- "a/\\377"', '+++ b/x'))).reason, 'invalid-path')
-  assert.equal(failure(parseUnifiedDiff(lines(...header, '@@ -1 +1 @@', '\\ No newline at end of file'))).reason, 'invalid-hunk-line')
+  assert.equal(failure(parseUnifiedDiff(lines(...header, '@@ -1 +1 @@', '-a', '+b', ...header, '@@ -1 +1 @@', '-a', '+b'))).reason, 'duplicate_file')
+  assert.equal(failure(parseUnifiedDiff(lines('diff --git "a/bad\\x" b/x'))).reason, 'header')
+  assert.equal(failure(parseUnifiedDiff(lines('diff --git a/x b/x', '--- "a/\\377"', '+++ b/x'))).reason, 'header')
+  assert.equal(failure(parseUnifiedDiff(lines(...header, '@@ -1 +1 @@', '\\ No newline at end of file'))).reason, 'hunk_line')
+  assert.equal(failure(parseUnifiedDiff(lines(...header, '@@ -1,2 +1,2 @@', '-a', '+b', ' c', '@@ -2 +2 @@', '-c', '+d'))).reason, 'hunk_order')
 })
 
 await test('oversized diffs are refused before parsing', () => {
   const result = parseUnifiedDiff('x'.repeat(8 * 1024 * 1024 + 1))
-  assert.equal(failure(result).reason, 'too-large')
+  assert.equal(failure(result).reason, 'too_large')
 })
