@@ -38,7 +38,7 @@ export const MESSAGES = Object.freeze({
   stale: 'Another person or tab changed this review.',
   finished: 'This review is finished or has a newer version. Reload the page to see it.',
   access: 'Your access to this review has ended: the link was revoked or expired, or its password changed. Your drafts stay on this page.',
-  gone: 'This review link no longer exists. Your drafts stay on this page.',
+  gone: 'This review link was revoked, expired or deleted. Your drafts stay on this page.',
   refused: 'The server refused this response.',
   invalid: 'The server sent an answer this page does not understand. Reload the page.',
 })
