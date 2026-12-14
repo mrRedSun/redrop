@@ -6,10 +6,27 @@ import (
 	"errors"
 	"io"
 	"os/exec"
+	"slices"
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/review"
 )
+
+// gitDiffRecipe is the git diff invocation change.diff is made with (redrop
+// guide prints it), before the two commit IDs. Everything that changes the
+// bytes is pinned on the command line, so a user's or repository's git
+// config can't cause a false mismatch: the algorithm, indent heuristic,
+// hunk merging, file order (diff.orderFile), relative paths, rename
+// detection and limit, prefixes, quoting, blank context lines
+// (diff.suppressBlankEmpty) and the user's attributes file (funcname
+// patterns change hunk headers). The repository's own .gitattributes still
+// apply; they are part of the commits.
+var gitDiffRecipe = []string{
+	"-c", "core.quotePath=true", "-c", "core.attributesFile=/dev/null", "-c", "diff.suppressBlankEmpty=false",
+	"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers", "--indent-heuristic",
+	"--inter-hunk-context=0", "-O/dev/null", "--no-relative", "--src-prefix=a/", "--dst-prefix=b/",
+	"--find-renames", "-l1000", "-U3",
+}
 
 // verifyGit checks that diff is byte for byte what this repository's git
 // diff gives for the guide's base and head commits, with the recipe redrop
@@ -22,8 +39,7 @@ func verifyGit(ctx context.Context, g *review.Guide, diff []byte) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-c", "core.quotePath=true", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
-		"--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "-U3", g.Base.SHA, g.Head.SHA, "--")
+	cmd := exec.CommandContext(ctx, "git", append(slices.Clone(gitDiffRecipe), g.Base.SHA, g.Head.SHA, "--")...)
 	var out limitedBuffer
 	out.limit = review.DiffBytes + 1
 	var stderr bytes.Buffer

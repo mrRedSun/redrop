@@ -93,10 +93,15 @@ func TestReviewLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.ReviewBurst != 10 || c.ReviewPerMinute != 30 || c.ReviewMaxWaits != 64 {
-		t.Fatalf("defaults: burst=%d perMinute=%d waits=%d", c.ReviewBurst, c.ReviewPerMinute, c.ReviewMaxWaits)
+	if c.ReviewBurst != 10 || c.ReviewPerMinute != 30 || c.ReviewMaxWaits != 64 || c.ReviewMaxWaitsPerUser != 4 || c.ReviewMaxWaitsPerArtifact != 4 {
+		t.Fatalf("defaults: burst=%d perMinute=%d waits=%d per user=%d per artifact=%d", c.ReviewBurst, c.ReviewPerMinute, c.ReviewMaxWaits, c.ReviewMaxWaitsPerUser, c.ReviewMaxWaitsPerArtifact)
 	}
-	for _, key := range []string{"REDROP_REVIEW_BURST", "REDROP_REVIEW_PER_MINUTE", "REDROP_REVIEW_MAX_WAITS"} {
+	t.Setenv("REDROP_REVIEW_MAX_WAITS_PER_USER", "2")
+	t.Setenv("REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT", "3")
+	if c, err = Load(); err != nil || c.ReviewMaxWaitsPerUser != 2 || c.ReviewMaxWaitsPerArtifact != 3 {
+		t.Fatalf("overrides: %+v %v", c, err)
+	}
+	for _, key := range []string{"REDROP_REVIEW_BURST", "REDROP_REVIEW_PER_MINUTE", "REDROP_REVIEW_MAX_WAITS", "REDROP_REVIEW_MAX_WAITS_PER_USER", "REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT"} {
 		t.Run(key, func(t *testing.T) {
 			for _, v := range []string{"0", "-1", "lots"} {
 				t.Setenv(key, v)

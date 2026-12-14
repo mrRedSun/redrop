@@ -22,13 +22,13 @@ func Invisible(r rune) bool {
 	return (r >= 0xE0000 && r <= 0xE007F) || r == '\u200B' || (r >= '\u2060' && r <= '\u2064') || r == '\uFEFF' || r == '\u180E'
 }
 
-// Bidi reports the bidirectional embedding, override and isolate controls:
-// text that keeps them can render in a misleading order (a file name that
-// reads one way here and another elsewhere). Unsafe also refuses the
-// implicit marks (unicode.Bidi_Control).
-func Bidi(r rune) bool {
-	return (r >= '\u202A' && r <= '\u202E') || (r >= '\u2066' && r <= '\u2069')
-}
+// Bidi reports the bidirectional controls (unicode.Bidi_Control): the
+// embedding, override and isolate controls and the implicit marks (LEFT-TO-
+// RIGHT MARK, RIGHT-TO-LEFT MARK, ARABIC LETTER MARK). Text that keeps them
+// can render in a misleading order (a file name that reads one way here and
+// another elsewhere), and the review page refuses them, so they are removed
+// everywhere.
+func Bidi(r rune) bool { return unicode.Is(unicode.Bidi_Control, r) }
 
 // Clean makes s valid UTF-8 without control characters (C0, DEL, C1),
 // invisible characters or bidirectional controls. Multiline text keeps tabs,
@@ -57,5 +57,5 @@ func Clean(s string, multiline bool) string {
 // bidirectional control. Identifiers and paths that must be shown exactly
 // as stored are refused when they hold one, rather than cleaned.
 func Unsafe(r rune) bool {
-	return unicode.IsControl(r) || LineBreak(r) || Invisible(r) || Bidi(r) || unicode.Is(unicode.Bidi_Control, r)
+	return unicode.IsControl(r) || LineBreak(r) || Invisible(r) || Bidi(r)
 }

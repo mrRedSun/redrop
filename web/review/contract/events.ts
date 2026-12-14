@@ -6,10 +6,10 @@
 // finishing is final (there is no review.reopened). internal/review (Go) is
 // the other side of this contract; internal/review/testdata/events.json is
 // decoded by both.
-import { Schema } from 'effect'
+import { Schema, SchemaGetter } from 'effect'
 import { REVIEW_LIMITS } from './limits.ts'
 import { GuideId, Line, Path, Side, Timestamp } from './guide.ts'
-import { codePoints, isBlank, isEventId, isMultiline, isSingleLine } from './text.ts'
+import { codePoints, isBlank, isEventId, isMultiline, isSingleLine, storedText } from './text.ts'
 
 export const EVENT_VERSION = 1 as const
 
@@ -18,22 +18,37 @@ export const EventId = Schema.String.check(Schema.makeFilter(value => isEventId(
   ? undefined
   : 'Expected an id of 22 letters, digits, dashes or underscores'))
 
-const response = (min: number) => Schema.String.check(Schema.makeFilter(value => {
+const responseFilter = (min: number) => Schema.makeFilter((value: string) => {
   const length = codePoints(value)
   if (length < min || isBlank(value) !== (length === 0)) return min > 0 ? 'Expected text' : 'Expected no surrounding whitespace'
   if (length > REVIEW_LIMITS.responseChars) return `Expected at most ${REVIEW_LIMITS.responseChars} characters`
   return isMultiline(value) ? undefined : 'Expected no control, invisible or bidirectional characters'
-}))
-const Body = response(1)
-const OptionalBody = response(0)
-
-/** The reviewer's optional display name: unverified, chosen by whoever types it. */
-export const DisplayName = Schema.String.check(Schema.makeFilter(value => {
+})
+const nameFilter = Schema.makeFilter((value: string) => {
   const length = codePoints(value)
   return length >= 1 && length <= REVIEW_LIMITS.nameChars && isSingleLine(value) && !isBlank(value)
     ? undefined
     : `Expected a name of 1 to ${REVIEW_LIMITS.nameChars} characters on one line`
+})
+
+/**
+ * Text the server committed, cleaned on the way in as internal/review reads a stored event
+ * (storedText): a character the page refuses in what it sends shows sanitised in what it
+ * receives, instead of refusing the whole event or round.
+ */
+const stored = (multiline: boolean) => Schema.String.pipe(Schema.decode({
+  decode: SchemaGetter.transform((value: string) => storedText(value, multiline)),
+  encode: SchemaGetter.transform((value: string) => value),
 }))
+
+const Body = Schema.String.check(responseFilter(1))
+const OptionalBody = Schema.String.check(responseFilter(0))
+const StoredBody = stored(true).check(responseFilter(1))
+const StoredOptionalBody = stored(true).check(responseFilter(0))
+
+/** The reviewer's optional display name: unverified, chosen by whoever types it. */
+export const DisplayName = Schema.String.check(nameFilter)
+const StoredDisplayName = stored(false).check(nameFilter)
 
 /** Lines of one side of one file. A single line has start equal to end. */
 export const LineTarget = Schema.Struct({
@@ -77,7 +92,8 @@ export type ReviewVerdict = typeof ReviewVerdict.Type
 export const REVIEW_VERDICTS: readonly ReviewVerdict[] = ReviewVerdict.literals
 export const isReviewVerdict = Schema.is(ReviewVerdict)
 
-// Each type's own fields, shared by the request and the committed form.
+// Each type's own fields, shared by the request and the committed form. The request checks
+// its text strictly; the committed form reads it as stored text.
 const commentAdded = { type: Schema.Literal('comment.added'), commentId: EventId, stopId: GuideId, target: CommentTarget, body: Body }
 const commentEdited = { type: Schema.Literal('comment.edited'), commentId: EventId, body: Body }
 const commentDeleted = { type: Schema.Literal('comment.deleted'), commentId: EventId }
@@ -89,7 +105,7 @@ const verdictSet = { type: Schema.Literal('verdict.set'), stopId: GuideId, verdi
 const reviewFinished = { type: Schema.Literal('review.finished'), verdict: ReviewVerdict, summary: OptionalBody }
 
 const requestEnvelope = { v: Schema.Literal(EVENT_VERSION), id: EventId, name: Schema.optionalKey(DisplayName) }
-const committedEnvelope = { ...requestEnvelope, at: Timestamp }
+const committedEnvelope = { v: Schema.Literal(EVENT_VERSION), id: EventId, name: Schema.optionalKey(StoredDisplayName), at: Timestamp }
 
 /** What the page sends: no time and no quote, which the server supplies. */
 export const ReviewEventRequest = Schema.Union([
@@ -103,7 +119,7 @@ export const ReviewEventRequest = Schema.Union([
 export type ReviewEventRequest = typeof ReviewEventRequest.Type
 
 /** A line comment as committed carries its quote; a stop comment never does. */
-export const CommentAdded = Schema.Struct({ ...committedEnvelope, ...commentAdded, quote: Schema.optionalKey(Quote) })
+export const CommentAdded = Schema.Struct({ ...committedEnvelope, ...commentAdded, body: StoredBody, quote: Schema.optionalKey(Quote) })
   .check(Schema.makeFilter(event => (event.target.kind === 'line') === (event.quote !== undefined)
     ? undefined
     : { path: ['quote'], issue: 'Expected a quote on a line comment, and only there' }))
@@ -111,11 +127,11 @@ export const CommentAdded = Schema.Struct({ ...committedEnvelope, ...commentAdde
 /** An event as the server committed it. */
 export const ReviewEvent = Schema.Union([
   CommentAdded,
-  Schema.Struct({ ...committedEnvelope, ...commentEdited }),
+  Schema.Struct({ ...committedEnvelope, ...commentEdited, body: StoredBody }),
   Schema.Struct({ ...committedEnvelope, ...commentDeleted }),
-  Schema.Struct({ ...committedEnvelope, ...answerSet }),
+  Schema.Struct({ ...committedEnvelope, ...answerSet, body: StoredOptionalBody }),
   Schema.Struct({ ...committedEnvelope, ...verdictSet }),
-  Schema.Struct({ ...committedEnvelope, ...reviewFinished }),
+  Schema.Struct({ ...committedEnvelope, ...reviewFinished, summary: StoredOptionalBody }),
 ])
 export type ReviewEvent = typeof ReviewEvent.Type
 export type ReviewEventType = ReviewEvent['type']
@@ -134,14 +150,14 @@ export const ProjectedComment = Schema.Struct({
   stopId: GuideId,
   target: CommentTarget,
   quote: Schema.optionalKey(Quote),
-  body: Body,
-  name: Schema.optionalKey(DisplayName),
+  body: StoredBody,
+  name: Schema.optionalKey(StoredDisplayName),
   createdAt: Timestamp,
   editedAt: Schema.NullOr(Timestamp),
 })
-export const ProjectedAnswer = Schema.Struct({ stopId: GuideId, questionId: GuideId, optionId: Schema.NullOr(GuideId), body: OptionalBody, name: Schema.optionalKey(DisplayName), at: Timestamp })
-export const ProjectedVerdict = Schema.Struct({ stopId: GuideId, verdict: StopVerdict, name: Schema.optionalKey(DisplayName), at: Timestamp })
-export const ProjectedFinish = Schema.Struct({ verdict: ReviewVerdict, summary: OptionalBody, name: Schema.optionalKey(DisplayName), at: Timestamp })
+export const ProjectedAnswer = Schema.Struct({ stopId: GuideId, questionId: GuideId, optionId: Schema.NullOr(GuideId), body: StoredOptionalBody, name: Schema.optionalKey(StoredDisplayName), at: Timestamp })
+export const ProjectedVerdict = Schema.Struct({ stopId: GuideId, verdict: StopVerdict, name: Schema.optionalKey(StoredDisplayName), at: Timestamp })
+export const ProjectedFinish = Schema.Struct({ verdict: ReviewVerdict, summary: StoredOptionalBody, name: Schema.optionalKey(StoredDisplayName), at: Timestamp })
 
 /** Live comments, latest answers and verdicts, and the finish: no deleted or replaced text. */
 export const ReviewProjection = Schema.Struct({

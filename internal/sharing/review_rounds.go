@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
@@ -56,7 +57,9 @@ type reviewRound struct {
 	state   *review.State
 }
 
-// loadRound reads a retained version's round. Every event is read and
+// loadRound reads a retained version's round. The fold comes from the
+// cache (reviewFolds) when it is of the round row just read; an older one is
+// extended with the events after it; otherwise every event is read and
 // folded: a round holds at most review.RoundEvents events and
 // review.RoundBytes bytes.
 func (s *Service) loadRound(ctx context.Context, artifactID string, version int) (*reviewRound, error) {
@@ -71,19 +74,32 @@ func (s *Service) loadRound(ctx context.Context, artifactID string, version int)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.ReviewEvents(ctx, artifactID, version, 0, review.RoundEvents+1)
+	cached := s.reviewFolds.get(row)
+	if cached != nil && cached.state.LastSeq == row.LastSeq {
+		return &reviewRound{row: row, checked: checked, events: cached.events, state: cached.state}, nil
+	}
+	after, state, events := 0, review.NewState(), []store.ReviewEvent(nil)
+	if cached != nil {
+		// Extend a copy: the cached state is shared with other readers.
+		after, state, events = cached.state.LastSeq, cached.state.Clone(), cached.events[:len(cached.events):len(cached.events)]
+	}
+	rows, err := s.db.ReviewEvents(ctx, artifactID, version, after, review.RoundEvents+1)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	events := make([]review.Event, 0, len(rows))
-	for _, r := range rows {
+	for i, r := range rows {
+		if r.Seq != after+i+1 {
+			return nil, apperr.Internal(fmt.Errorf("review round %s/%d: event %d follows %d", artifactID, version, r.Seq, after+i))
+		}
 		e, err := review.DecodeCommitted(r.Payload)
 		if err != nil {
 			return nil, apperr.Internal(err)
 		}
-		events = append(events, e)
+		state.Apply(e)
 	}
-	return &reviewRound{row: row, checked: checked, events: rows, state: review.Fold(events)}, nil
+	events = append(events, rows...)
+	s.reviewFolds.put(&reviewFold{key: roundKey{artifactID, version}, created: row.CreatedAt, events: events, state: state})
+	return &reviewRound{row: row, checked: checked, events: events, state: state}, nil
 }
 
 // reviewGuide returns a version's checked guide from the cache, reading the

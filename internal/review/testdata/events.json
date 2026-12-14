@@ -1,5 +1,5 @@
 {
- "description": "Shared review event fixtures: committed events as the server stores and returns them (cases, decoded by Go's DecodeCommitted and the page's decoder), and line comment quotes derived from tiny.diff (quotes; null where the selection is not real lines of one side). Go and TypeScript tests both run them.",
+ "description": "Shared review event fixtures: committed events as the server stores and returns them (cases, decoded by Go's DecodeCommitted and the page's decoder), and line comment quotes derived from tiny.diff (quotes; null where the selection is not real lines of one side). Go and TypeScript tests both run them; want, when present, is the text a decoder reads (a stored event's text is cleaned as it is read, so one field never stops a round from loading).",
  "cases": [
   {
    "name": "a line comment",
@@ -287,8 +287,8 @@
    }
   },
   {
-   "name": "a body that cleans to nothing",
-   "ok": false,
+   "name": "a stored body that cleans to nothing reads as U+FFFD",
+   "ok": true,
    "event": {
     "v": 1,
     "type": "comment.edited",
@@ -296,6 +296,9 @@
     "at": "2026-12-14T11:57:19.882Z",
     "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
     "body": "\u202e\u200b"
+   },
+   "want": {
+    "body": "\ufffd"
    }
   },
   {
@@ -337,6 +340,77 @@
     "questionId": "spaces",
     "optionId": "Not An Id",
     "body": ""
+   }
+  },
+  {
+   "name": "implicit bidirectional marks in a comment and a name are removed",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "comment.added",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "name": "Sam\u200e",
+    "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
+    "stopId": "docs",
+    "target": {
+     "kind": "stop"
+    },
+    "body": "looks fine\u200f \u061cok"
+   },
+   "want": {
+    "name": "Sam",
+    "body": "looks fine ok"
+   }
+  },
+  {
+   "name": "implicit bidirectional marks in an answer are removed",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "answer.set",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "name": "\u200fSam",
+    "stopId": "default-name",
+    "questionId": "spaces",
+    "optionId": null,
+    "body": "\u200eYes.\u200f"
+   },
+   "want": {
+    "name": "Sam",
+    "body": "Yes."
+   }
+  },
+  {
+   "name": "implicit bidirectional marks in a finish are removed",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "review.finished",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "verdict": "approve",
+    "summary": "\u061cShip it\u200e"
+   },
+   "want": {
+    "summary": "Ship it"
+   }
+  },
+  {
+   "name": "a stored name of only a mark reads as U+FFFD",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "verdict.set",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "name": "\u200f",
+    "stopId": "docs",
+    "verdict": "looks-good"
+   },
+   "want": {
+    "name": "\ufffd"
    }
   }
  ],

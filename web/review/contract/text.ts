@@ -37,6 +37,36 @@ export function isMultiline(text: string): boolean {
   return !UNSAFE_MULTILINE.test(text) && !LONE_SURROGATE.test(text)
 }
 
+// The characters internal/textsafe.Clean removes besides line breaks and tabs: controls,
+// invisible characters, tag characters and every bidirectional control (unicode.Bidi_Control).
+// eslint-disable-next-line no-control-regex -- matching controls is the point
+const REMOVED = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u0084\u0086-\u009f\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu
+const LINE_BREAK = /\r\n|[\n\r\u2028\u2029\u0085]/g
+const LONE_SURROGATES = new RegExp(LONE_SURROGATE.source, 'g')
+
+/**
+ * internal/textsafe.Clean: well-formed text without controls, invisible or bidirectional
+ * characters. Multiline text keeps tabs and turns every line break into \n; single-line text
+ * has none.
+ */
+export function cleanText(text: string, multiline: boolean): string {
+  return text
+    .replace(LONE_SURROGATES, '\ufffd')
+    .replace(LINE_BREAK, multiline ? '\n' : '')
+    .replace(REMOVED, '')
+    .replace(/\t/g, multiline ? '\t' : '')
+}
+
+/**
+ * Committed text as the page shows it, the way internal/review reads a stored event: cleaned
+ * and trimmed. Text the server accepted under an older rule that now cleans to nothing reads as
+ * one U+FFFD, so one field never stops a round from loading.
+ */
+export function storedText(text: string, multiline: boolean): string {
+  const clean = cleanText(text, multiline).trim()
+  return clean === '' && text !== '' ? '\ufffd' : clean
+}
+
 export function isBlank(text: string): boolean {
   return text.trim() === ''
 }

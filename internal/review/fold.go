@@ -62,6 +62,44 @@ func Fold(events []Event) *State {
 	return st
 }
 
+// Clone is a deep copy that Apply can extend without changing st, which
+// other readers may hold.
+func (st *State) Clone() *State {
+	c := &State{LastSeq: st.LastSeq, Events: st.Events, Bytes: st.Bytes, liveCount: st.liveCount,
+		Answers: make(map[string]*Answer, len(st.Answers)), Verdicts: make(map[string]*Verdict, len(st.Verdicts)),
+		comments: make(map[string]*Comment, len(st.comments)), eventIDs: make(map[string]bool, len(st.eventIDs))}
+	if st.Finished != nil {
+		f := *st.Finished
+		c.Finished = &f
+	}
+	for k, v := range st.Answers {
+		a := *v
+		c.Answers[k] = &a
+	}
+	for k, v := range st.Verdicts {
+		vv := *v
+		c.Verdicts[k] = &vv
+	}
+	for k := range st.eventIDs {
+		c.eventIDs[k] = true
+	}
+	// Comments lists the live and deleted comments in creation order; the
+	// map holds the same ones.
+	c.Comments = make([]*Comment, 0, len(st.Comments))
+	for _, cm := range st.Comments {
+		cc := *cm
+		c.Comments = append(c.Comments, &cc)
+		c.comments[cc.ID] = &cc
+	}
+	for k, cm := range st.comments {
+		if c.comments[k] == nil {
+			cc := *cm
+			c.comments[k] = &cc
+		}
+	}
+	return c
+}
+
 // LiveComments counts comments that are not deleted.
 func (st *State) LiveComments() int { return st.liveCount }
 

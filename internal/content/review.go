@@ -221,7 +221,7 @@ func (h *Handler) sendReviewMember(w http.ResponseWriter, r *http.Request, f *st
 	hd := w.Header()
 	hd.Set("Content-Type", f.ContentType)
 	hd.Set("ETag", blobETag(f))
-	hd.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	hd.Set("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'none'")
 	hd.Set("Cross-Origin-Resource-Policy", "same-origin")
 	hd.Set("Cache-Control", "private, no-store")
 	disposition := "inline"

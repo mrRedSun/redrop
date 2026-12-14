@@ -186,7 +186,10 @@ has never read the code and, for a discrete choice, 2 to 4 options with
 their consequences and a recommendation.
 `check` validates both files together, offline: the schema, the diff's exact
 SHA-256 and every anchor. `--verify-git` also compares the diff with what
-`git diff` gives for the guide's commits in the current repository.
+`git diff` gives for the guide's commits in the current repository, with
+every output-changing setting pinned on the command line, so your git config
+(`diff.algorithm`, `diff.orderFile` and the like) can't cause a false
+mismatch.
 
 `publish` makes an artifact of kind `review`: redrop's review page and two
 downloads, `guide.json` and `change.diff`. Anyone who can open the link (after

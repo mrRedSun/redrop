@@ -54,11 +54,14 @@ export function readQuoted(input: string, start: number): QuotedToken | null {
   return null
 }
 
-/** A whole header path: quoted, or plain. Git writes no timestamps, so a tab is never part of one. */
+/**
+ * A whole header path: quoted, or plain. Git writes no timestamps, so a tab is never part of one,
+ * and no empty paths, so neither form may be empty.
+ */
 export function parseHeaderPath(raw: string): string | null {
   if (raw.startsWith('"')) {
     const token = readQuoted(raw, 0)
-    return token && token.end === raw.length ? token.value : null
+    return token && token.end === raw.length && token.value !== '' ? token.value : null
   }
   return raw === '' || raw.includes('\t') ? null : raw
 }
@@ -72,13 +75,13 @@ export function stripPrefix(path: string, prefix: 'a/' | 'b/'): string | null {
  * The two paths of a `diff --git <old> <new>` line, without their prefixes. Unquoted paths may
  * hold spaces, which makes the line ambiguous; git writes the same path twice unless the file was
  * renamed or copied (and then also writes `rename from`/`rename to`), so the symmetric split is
- * tried first, then a single " b/" separator.
+ * tried first, then a single " b/" separator. A side empty without its prefix is no path.
  */
 export function splitGitHeaderPaths(rest: string): readonly [string, string] | null {
   const strip = (a: string, b: string): readonly [string, string] | null => {
     const old = stripPrefix(a, 'a/')
     const next = stripPrefix(b, 'b/')
-    return old === null || next === null ? null : [old, next]
+    return old === null || next === null || old === '' || next === '' ? null : [old, next]
   }
   if (rest.startsWith('"')) {
     const first = readQuoted(rest, 0)

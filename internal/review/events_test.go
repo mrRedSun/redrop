@@ -20,9 +20,10 @@ func tinyChecked(t testing.TB) *Checked {
 
 type eventFixtures struct {
 	Cases []struct {
-		Name  string          `json:"name"`
-		OK    bool            `json:"ok"`
-		Event json.RawMessage `json:"event"`
+		Name  string            `json:"name"`
+		OK    bool              `json:"ok"`
+		Event json.RawMessage   `json:"event"`
+		Want  map[string]string `json:"want"`
 	} `json:"cases"`
 	Quotes []struct {
 		Target Target `json:"target"`
@@ -48,6 +49,12 @@ func TestSharedEventFixtures(t *testing.T) {
 			}
 			if err != nil {
 				return
+			}
+			read := map[string]string{"name": e.Name, "body": e.Body, "summary": e.Summary}
+			for k, want := range c.Want {
+				if read[k] != want {
+					t.Errorf("%s = %q, want %q", k, read[k], want)
+				}
 			}
 			// The canonical form round-trips.
 			again, err := DecodeCommitted(e.Canonical())

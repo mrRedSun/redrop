@@ -164,7 +164,7 @@ func (p *jsonParser) object(depth int) (*jsonValue, error) {
 			return nil, err
 		}
 		if seen[key] {
-			return nil, &jsonSyntaxError{offset: at, code: CodeDuplicateKey, msg: fmt.Sprintf("member %q appears twice", key)}
+			return nil, &jsonSyntaxError{offset: at, code: CodeDuplicateKey, msg: fmt.Sprintf("member %q appears twice", truncateRunes(textsafe.Clean(key, false), 64))}
 		}
 		seen[key] = true
 		p.space()

@@ -248,7 +248,7 @@ func decodeEvent(v *jsonValue, committed bool) (Event, error) {
 		if err != nil {
 			return Event{}, err
 		}
-		if e.Name, err = cleanField(raw, false, NameChars, "name"); err == nil && e.Name == "" {
+		if e.Name, err = cleanField(raw, false, NameChars, "name", committed); err == nil && e.Name == "" {
 			err = invalid("a name, when sent, must not be empty")
 		}
 		if err != nil {
@@ -258,7 +258,7 @@ func decodeEvent(v *jsonValue, committed bool) (Event, error) {
 	switch e.Type {
 	case TypeCommentAdded:
 		e.CommentID, e.StopID = str("commentId"), str("stopId")
-		if e.Body, err = cleanBody(str("body"), err, false); err != nil {
+		if e.Body, err = cleanBody(str("body"), err, false, committed); err != nil {
 			return Event{}, err
 		}
 		if e.Target, err = decodeTarget(members["target"]); err != nil {
@@ -273,7 +273,7 @@ func decodeEvent(v *jsonValue, committed bool) (Event, error) {
 		}
 	case TypeCommentEdited:
 		e.CommentID = str("commentId")
-		e.Body, err = cleanBody(str("body"), err, false)
+		e.Body, err = cleanBody(str("body"), err, false, committed)
 	case TypeCommentDeleted:
 		e.CommentID = str("commentId")
 	case TypeAnswerSet:
@@ -285,13 +285,13 @@ func decodeEvent(v *jsonValue, committed bool) (Event, error) {
 			}
 			e.OptionID = &id
 		}
-		e.Body, err = cleanBody(str("body"), err, true)
+		e.Body, err = cleanBody(str("body"), err, true, committed)
 	case TypeVerdictSet:
 		e.StopID = str("stopId")
 		e.Verdict, err = decodeVerdict(members["verdict"], StopVerdicts, true)
 	case TypeReviewFinished:
 		if e.Verdict, err = decodeVerdict(members["verdict"], ReviewVerdicts, false); err == nil {
-			e.Summary, err = cleanBody(str("summary"), err, true)
+			e.Summary, err = cleanBody(str("summary"), err, true, committed)
 		}
 	}
 	if err != nil {
@@ -307,23 +307,30 @@ func decodeEvent(v *jsonValue, committed bool) (Event, error) {
 	return e, nil
 }
 
-// cleanField cleans and bounds one text member.
-func cleanField(raw string, multi bool, max int, what string) (string, error) {
+// cleanField cleans and bounds one text member. A request whose text
+// cleans to nothing is refused. A committed event is text the server
+// already accepted, possibly under an older cleaning rule; refusing it
+// would break the whole round for every reader, so text that now cleans to
+// nothing reads as one U+FFFD REPLACEMENT CHARACTER instead.
+func cleanField(raw string, multi bool, max int, what string, committed bool) (string, error) {
 	s := strings.TrimSpace(textsafe.Clean(raw, multi))
 	if utf8.RuneCountInString(s) > max {
 		return "", invalid("the %s can have up to %d characters", what, max)
 	}
 	if s == "" && raw != "" {
+		if committed {
+			return string(utf8.RuneError), nil
+		}
 		return "", invalid("the %s has no visible text; send an empty value to clear it", what)
 	}
 	return s, nil
 }
 
-func cleanBody(raw string, prior error, allowEmpty bool) (string, error) {
+func cleanBody(raw string, prior error, allowEmpty, committed bool) (string, error) {
 	if prior != nil {
 		return "", prior
 	}
-	s, err := cleanField(raw, true, ResponseChars, "text")
+	s, err := cleanField(raw, true, ResponseChars, "text", committed)
 	if err == nil && s == "" && !allowEmpty {
 		err = invalid("write something first")
 	}

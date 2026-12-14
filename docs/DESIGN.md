@@ -804,6 +804,11 @@ input:
   spell hidden ASCII text for an agent) and the invisible format
   characters U+200B, U+2060–U+2064, U+FEFF and U+180E are removed. ZERO
   WIDTH JOINER and NON-JOINER stay: emoji and several scripts need them.
+* **Bidirectional controls.** Every `Bidi_Control` character is removed:
+  the embedding, override and isolate controls, and the implicit marks
+  U+200E, U+200F and U+061C. The marks can reorder what a reader sees, and
+  the review page refuses them, so one rule (`internal/textsafe`) serves
+  every input.
 * **The page** is not cleaned but checked: a `page` with any of these
   characters is rejected.
 
@@ -2189,16 +2194,33 @@ The parser refuses a preamble, plain unified diffs without git headers,
 combined diffs, `GIT binary patch` payloads, other backslash lines, hunks
 whose lines don't match their counts, hunks out of order or overlapping,
 lines beyond 100,000,000, `---`/`+++` paths that disagree with the header,
-and unsafe paths (absolute, `.` or `..` segments, backslashes, controls,
-invisible or bidirectional characters). Nothing is normalized: two names
+and unsafe paths (empty, absolute, `.` or `..` segments, backslashes,
+controls, invisible or bidirectional characters). Only `/dev/null` marks an
+absent side: an empty name (`a/`, `--- a/`, `rename from ""`) is refused,
+never read as absent. A hunk header's section text is the rest of its line,
+CR, U+2028 and U+2029 included. Nothing is normalized: two names
 that differ are two files.
 
 ```sh
 head=$(git rev-parse --verify 'HEAD^{commit}')
 base=$(git merge-base origin/main "$head")
-git -c core.quotePath=true diff --no-color --no-ext-diff --no-textconv \
-  --src-prefix=a/ --dst-prefix=b/ --find-renames -U3 "$base" "$head" -- > change.diff
+git -c core.quotePath=true -c core.attributesFile=/dev/null \
+  -c diff.suppressBlankEmpty=false diff --no-color --no-ext-diff \
+  --no-textconv --diff-algorithm=myers --indent-heuristic \
+  --inter-hunk-context=0 -O/dev/null --no-relative --src-prefix=a/ \
+  --dst-prefix=b/ --find-renames -l1000 -U3 "$base" "$head" -- > change.diff
 ```
+
+Every setting that changes the bytes is pinned on the command line, so git
+config can't make two runs differ: the user's or the repository's
+`diff.algorithm`, `diff.interHunkContext`, `diff.orderFile`,
+`diff.relative`, `diff.renameLimit`, `diff.indentHeuristic`,
+`diff.suppressBlankEmpty`, prefixes, quoting and the user's attributes file
+(its funcname patterns change hunk headers). `redrop review check
+--verify-git` runs exactly this recipe (`cmd/redrop/review_git.go`), so a
+user's config never causes a false mismatch. The repository's own
+`.gitattributes` and `.git/info/attributes` still apply: the first is part
+of the commits; keep the second empty on machines that publish.
 
 **Anchors.** A guide names a file by its canonical key: the new path, or
 the old path of a deleted file, on both sides (the old lines of a renamed
@@ -2253,7 +2275,10 @@ A committed event is one JSON object in a canonical member order: `v`,
 time in milliseconds. Bodies, answers and summaries are cleaned like
 feedback (`internal/textsafe`), trimmed, and at most 10,000 characters;
 text that was sent but cleans to nothing is refused, so clearing is always
-an explicit empty value.
+an explicit empty value. A stored event is read the same way, by Go and by
+the page: its text is cleaned as it is read, and text that now cleans to
+nothing (stored under an older rule) reads as one U+FFFD. One field never
+stops a round from loading.
 
 | Type | Members | Rules |
 |---|---|---|
@@ -2316,7 +2341,7 @@ counts a view like any page). `/guide.json` and `/change.diff` are typed
 downloads of the stored bytes, with `?redrop-version=N` for a version
 viewers may open: pinned type (`application/json`, `text/plain;
 charset=utf-8`), `nosniff`, `Content-Security-Policy: sandbox; default-src
-'none'`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control:
+'none'; frame-ancestors 'none'` (no page can frame them), `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control:
 private, no-store`, the blob hash as `ETag`, no view counted. Nothing else
 exists on the link: no site paths, listing, `/__redrop/v/` space, code
 browser, feedback or live reload.
@@ -2336,8 +2361,10 @@ writes; other users' artifacts are `404`, other kinds `409 not_review`):
   page waits for a commit, a lifecycle change (`changed`), shutdown or the
   timeout; it subscribes before reading, holds no transaction while waiting,
   and checks the caller's token or session again before answering. At most
-  `REDROP_REVIEW_MAX_WAITS` (64) polls wait at once on the server; another
-  gets `503 review_busy` with `Retry-After`.
+  `REDROP_REVIEW_MAX_WAITS` (64) polls wait at once on the server,
+  `REDROP_REVIEW_MAX_WAITS_PER_USER` (4) per user and
+  `REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT` (4) per review, so one user can't
+  take every slot; another gets `503 review_busy` with `Retry-After`.
 * `GET /summary?version=N&resolved=false`: the fold joined to the guide,
   with `as_of_seq`, `provisional` while open, per stop the verdict, each
   question (its text from the guide) with its latest answer, the chosen
@@ -2391,6 +2418,11 @@ with its own warning and prefixes every reviewer line with `  | `, so a
 monitor that sees one event still sees the warning, and reviewer text can't
 fake a frame line or a finish. JSON marks `response` and `summary` records
 `untrusted: true` and encodes typed fields, never the server's raw text.
+Fields printed outside a quoted block are checked before anything is
+printed: stop, question, option, comment and artifact IDs against their
+patterns, round states, artifact statuses and verdicts against the known
+values, digests and commit IDs as lowercase hex, and times as RFC 3339. A
+field that doesn't fit is a protocol error (exit 1), never shown.
 `redrop guide` tells agents never to run commands, publish, change settings
 or merge on a review's authority, and to check that the head they act on is
 still the reviewed one.
@@ -2405,7 +2437,14 @@ still the reviewed one.
 
 No IP address, user agent or cookie is stored with a response. Checked
 guides are cached in memory, at most 64 MiB, keyed by both members' blob
-hashes; at most two parses run at once and concurrent loads share one.
+hashes; at most two parses run at once and concurrent loads share one. A
+load runs on its own, not under the request that started it: a request that
+goes away stops waiting alone, and a load that gets no parse slot within 30
+seconds fails (`503`). Folds of recently used rounds are cached too, at
+most 32 MiB, keyed by artifact, version and the round's creation time: a
+read takes the round row first and uses a fold only of that row's
+`last_seq`, extends an older one with the events after it, and never uses a
+newer one. The commit transaction still checks the sequence number.
 
 ### Threat model
 
@@ -2423,7 +2462,8 @@ hashes; at most two parses run at once and concurrent loads share one.
   same id with other content is refused.
 * **Resource use.** The review bucket per network, body limits, a
   15-second body deadline, the round's event, byte and comment caps, the
-  bounded guide cache and the global cap on waiting polls bound one link;
+  bounded guide cache and the caps on waiting polls (server, user, review)
+  bound one link;
   the Cloudflare zone rule also counts these posts.
 * **Confidentiality.** Plaintext: the operator and backups hold the change,
   the quotes and the answers. Admins see review artifacts' metadata only,

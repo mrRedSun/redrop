@@ -1382,6 +1382,78 @@
      "value": "exact"
     }
    ]
+  },
+  {
+   "name": "a hunk section with a line or paragraph separator",
+   "ok": true,
+   "diff": [
+    [
+     "@@ -1,7 +1,9 @@",
+     "@@ -1,7 +1,9 @@ func f() {\u2028\u2029}"
+    ]
+   ]
+  },
+  {
+   "name": "a hunk section with a carriage return inside",
+   "ok": true,
+   "diff": [
+    [
+     "@@ -1 +1 @@\n-old",
+     "@@ -1 +1 @@ a\rb\n-old"
+    ]
+   ]
+  },
+  {
+   "name": "an empty path after the a/ prefix of a new file's --- line",
+   "ok": false,
+   "file": "change.diff",
+   "code": "header",
+   "diff": [
+    [
+     "--- /dev/null\n+++ b/README.md",
+     "--- a/\n+++ b/README.md"
+    ]
+   ]
+  },
+  {
+   "name": "an empty path after the b/ prefix of a deleted file's +++ line",
+   "ok": false,
+   "file": "change.diff",
+   "code": "header",
+   "diff": [
+    [
+     "--- a/legacy.go\n+++ /dev/null",
+     "--- a/legacy.go\n+++ b/"
+    ]
+   ]
+  },
+  {
+   "name": "an empty quoted rename from path with no old side",
+   "ok": false,
+   "file": "change.diff",
+   "code": "header",
+   "diff": [
+    [
+     "rename from old name.txt",
+     "rename from \"\""
+    ],
+    [
+     "--- a/old name.txt",
+     "--- /dev/null"
+    ]
+   ]
+  },
+  {
+   "name": "an empty path in the diff --git line",
+   "ok": false,
+   "file": "change.diff",
+   "code": "header",
+   "diff": [
+    [
+     "diff --git a/run.sh b/run.sh",
+     "diff --git a/ b/run.sh"
+    ]
+   ]
   }
  ]
 }

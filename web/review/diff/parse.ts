@@ -13,7 +13,9 @@ import type {
   DiffFile, DiffHunk, DiffLine, DiffParseError, DiffParseFailure, DiffParseResult, FileStatus, ParsedDiff,
 } from './types.ts'
 
-const HUNK_HEADER = /^@@ -(\d{1,9})(?:,(\d{1,9}))? \+(\d{1,9})(?:,(\d{1,9}))? @@(?: (.*))?$/
+// The section text is the rest of the line, any character but \n (Go's .): git copies the
+// function line, which may hold a CR, U+2028 or U+2029, which JavaScript's . doesn't match.
+const HUNK_HEADER = /^@@ -(\d{1,9})(?:,(\d{1,9}))? \+(\d{1,9})(?:,(\d{1,9}))? @@(?: ([^\n]*))?$/
 const NO_NEWLINE = '\\ No newline at end of file'
 const MODE = /^[0-7]{6}$/
 const INDEX = /^[0-9a-f]{7,64}\.\.[0-9a-f]{7,64}(?: [0-7]{6})?$/
@@ -183,6 +185,8 @@ class Parser {
       if (path === '/dev/null') return null
       const stripped = stripPrefix(path, prefix)
       if (stripped === null) fail('header', at, `Paths must have git's ${prefix} prefix`)
+      // Absent is /dev/null (null); a path empty without its prefix is refused.
+      if (stripped === '') fail('header', at, 'An empty path')
       return stripped
     }
     const oldPath = side(this.#lines[this.#pos]!.slice(4), 'a/', lineNumber)

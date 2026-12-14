@@ -4,7 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -165,6 +169,87 @@ func TestReviewLongPoll(t *testing.T) {
 	var e *client.Error
 	if !errors.As(err, &e) || e.Status != http.StatusServiceUnavailable || e.RetryAfter <= 0 || e.Title != api.CodeReviewBusy {
 		t.Fatalf("busy: %#v", err)
+	}
+}
+
+// One user holding their share of the long polls, or of one review's, never
+// blocks another user's wait (security review: the cap used to be global
+// only).
+func TestReviewLongPollCapsPerUserAndArtifact(t *testing.T) {
+	t.Setenv("REDROP_REVIEW_BURST", "100")
+	h := newHarness(t)
+	victim := client.New(h.srv.URL, h.setupAdmin())
+	greedy := client.New(h.srv.URL, h.secondUser("greedy"))
+	mine := h.publishReview(greedy, client.ReviewOptions{})
+	other := h.publishReview(greedy, client.ReviewOptions{})
+	theirs := h.publishReview(victim, client.ReviewOptions{})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var wg sync.WaitGroup
+	var refused atomic.Int32
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := greedy.ReviewEvents(ctx, mine.ID, 1, 0, 20); client.ErrorCode(err) == api.CodeReviewBusy {
+				refused.Add(1)
+			}
+		}()
+	}
+	waitUntil(t, func() bool { return refused.Load() == 4 })
+	if _, err := greedy.ReviewEvents(context.Background(), other.ID, 1, 0, 1); client.ErrorCode(err) != api.CodeReviewBusy {
+		t.Fatalf("a fifth wait of one user: %v", err)
+	}
+	// greedy holds 4 waits on mine (the per-artifact and per-user caps); the
+	// victim's own wait still goes through and times out normally.
+	start := time.Now()
+	page, err := victim.ReviewEvents(context.Background(), theirs.ID, 1, 0, 1)
+	if err != nil || len(page.Events) != 0 || time.Since(start) < 900*time.Millisecond {
+		t.Fatalf("the other user's wait: %+v %v after %s", page, err, time.Since(start))
+	}
+	cancel()
+	wg.Wait()
+}
+
+// A long poll the client abandons (it closes the connection or its own
+// deadline passes) ends quietly: it is not an internal error, and nothing is
+// logged at ERROR.
+func TestReviewLongPollAbandonedQuietly(t *testing.T) {
+	t.Setenv("REDROP_REVIEW_BURST", "100")
+	t.Setenv("REDROP_REVIEW_MAX_WAITS_PER_USER", "1")
+	var logs syncBuffer
+	h := newHarnessWith(t, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Options{})
+	c := client.New(h.srv.URL, h.setupAdmin())
+	a := h.publishReview(c, client.ReviewOptions{})
+	for _, end := range []string{"cancel", "deadline"} {
+		ctx, cancel := context.WithCancel(context.Background())
+		if end == "deadline" {
+			ctx, cancel = context.WithTimeout(context.Background(), 300*time.Millisecond)
+		}
+		errc := make(chan error, 1)
+		go func() {
+			_, err := c.ReviewEvents(ctx, a.ID, 1, 0, 20)
+			errc <- err
+		}()
+		if end == "cancel" {
+			time.Sleep(300 * time.Millisecond)
+			cancel()
+		}
+		if err := <-errc; err == nil {
+			t.Fatalf("%s: the poll answered", end)
+		}
+		cancel()
+	}
+	// The server notices the closed connection and gives the only slot back
+	// (one wait per user here); the handler has then answered and logged.
+	waitUntil(t, func() bool {
+		_, err := c.ReviewEvents(context.Background(), a.ID, 1, 0, 1)
+		return err == nil
+	})
+	time.Sleep(200 * time.Millisecond)
+	if out := logs.String(); strings.Contains(out, "level=ERROR") {
+		t.Fatalf("an abandoned poll was logged as an error:\n%s", out)
 	}
 }
 

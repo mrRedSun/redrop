@@ -12,13 +12,13 @@ import (
 )
 
 func TestReviewWaitsCoalesceAndBound(t *testing.T) {
-	h := newReviewWaits(2)
-	a, ok1 := h.subscribe("x")
-	b, ok2 := h.subscribe("y")
+	h := newReviewWaits(2, 2, 2)
+	a, ok1 := h.subscribe("x", "u")
+	b, ok2 := h.subscribe("y", "v")
 	if !ok1 || !ok2 {
 		t.Fatal("subscribe")
 	}
-	if _, ok := h.subscribe("x"); ok {
+	if _, ok := h.subscribe("x", "w"); ok {
 		t.Fatal("the cap admitted a third waiter")
 	}
 	h.wake("x")
@@ -44,8 +44,47 @@ func TestReviewWaitsCoalesceAndBound(t *testing.T) {
 	default:
 		t.Fatal("shutdown did not end the waits")
 	}
-	if _, ok := h.subscribe("z"); ok {
+	if _, ok := h.subscribe("z", "u"); ok {
 		t.Fatal("a wait after shutdown")
+	}
+}
+
+// One user holding their cap, or one artifact holding its cap, leaves room
+// for everyone else; a released slot is free again.
+func TestReviewWaitsPerPrincipalAndArtifact(t *testing.T) {
+	h := newReviewWaits(10, 2, 3)
+	var mine []*reviewWaiter
+	for _, artifact := range []string{"a1", "a2"} {
+		w, ok := h.subscribe(artifact, "greedy")
+		if !ok {
+			t.Fatal("subscribe")
+		}
+		mine = append(mine, w)
+	}
+	if _, ok := h.subscribe("a3", "greedy"); ok {
+		t.Fatal("a user went past their cap")
+	}
+	if _, ok := h.subscribe("b1", "other"); !ok {
+		t.Fatal("one user's waits blocked another user")
+	}
+	h.unsubscribe(mine[0])
+	if _, ok := h.subscribe("a3", "greedy"); !ok {
+		t.Fatal("a released slot stayed taken")
+	}
+	// Per artifact: three users on one artifact fill it; a fourth waits elsewhere.
+	for _, user := range []string{"p", "q", "r"} {
+		if _, ok := h.subscribe("shared", user); !ok {
+			t.Fatalf("%s: subscribe", user)
+		}
+	}
+	if _, ok := h.subscribe("shared", "s"); ok {
+		t.Fatal("an artifact went past its cap")
+	}
+	if _, ok := h.subscribe("own", "s"); !ok {
+		t.Fatal("a full artifact blocked another artifact")
+	}
+	if h.waiting() != 7 || h.principals["greedy"] != 2 {
+		t.Fatalf("waiting %d, greedy %d", h.waiting(), h.principals["greedy"])
 	}
 }
 
@@ -88,6 +127,61 @@ func TestReviewGuideCacheSharesLoadsAndEvicts(t *testing.T) {
 	small.load(context.Background(), "b", "2", func(string, string) (*review.Checked, error) { return checked, nil })
 	if _, ok := small.entries["a/1"]; ok || len(small.entries) != 1 {
 		t.Fatalf("entries %v", small.entries)
+	}
+}
+
+// A request that goes away while its guide loads fails alone: the load is
+// not tied to it, and the callers still waiting get the guide (security
+// review: one cancellation used to fail every waiter on the same guide).
+func TestReviewGuideCacheLoadOutlivesItsFirstCaller(t *testing.T) {
+	c := newReviewGuideCache(1 << 30)
+	checked, err := review.Check(mustRead(t, "tiny-guide.json"), mustRead(t, "tiny.diff"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both parse slots are taken, so the load waits.
+	c.parses <- struct{}{}
+	c.parses <- struct{}{}
+	read := func(string, string) (*review.Checked, error) { return checked, nil }
+	first, cancel := context.WithCancel(context.Background())
+	firstErr := make(chan error, 1)
+	go func() {
+		_, err := c.load(first, "g", "d", read)
+		firstErr <- err
+	}()
+	second := make(chan *review.Checked, 1)
+	go func() {
+		got, err := c.load(context.Background(), "g", "d", read)
+		if err != nil {
+			t.Error(err)
+		}
+		second <- got
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	if err := <-firstErr; err == nil {
+		t.Fatal("the cancelled caller got an answer")
+	}
+	<-c.parses
+	<-c.parses
+	select {
+	case got := <-second:
+		if got != checked {
+			t.Fatal("the waiting caller got another value")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiting caller got nothing")
+	}
+	// A load that never gets a parse slot gives up on its own deadline.
+	busy := newReviewGuideCache(1 << 30)
+	busy.parseWait = 20 * time.Millisecond
+	busy.parses <- struct{}{}
+	busy.parses <- struct{}{}
+	if _, err := busy.load(context.Background(), "g", "d", read); err == nil {
+		t.Fatal("a load past its parse wait succeeded")
+	}
+	if len(busy.loading) != 0 {
+		t.Fatal("the failed load stayed registered")
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"context"
 	"sync"
+	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/review"
@@ -17,8 +18,9 @@ import (
 // bytes; eviction costs only time. Access is checked before every use, never
 // by the cache.
 type reviewGuideCache struct {
-	maxBytes int64
-	parses   chan struct{}
+	maxBytes  int64
+	parses    chan struct{}
+	parseWait time.Duration
 
 	mu      sync.Mutex
 	bytes   int64
@@ -43,11 +45,13 @@ type guideLoad struct {
 const reviewCacheBytes = 64 << 20
 
 func newReviewGuideCache(maxBytes int64) *reviewGuideCache {
-	return &reviewGuideCache{maxBytes: maxBytes, parses: make(chan struct{}, 2), order: list.New(), entries: map[string]*list.Element{}, loading: map[string]*guideLoad{}}
+	return &reviewGuideCache{maxBytes: maxBytes, parses: make(chan struct{}, 2), parseWait: reviewParseWait, order: list.New(), entries: map[string]*list.Element{}, loading: map[string]*guideLoad{}}
 }
 
 // load returns the checked guide of a review version's two blobs, reading
-// and checking them with read on a miss.
+// and checking them with read on a miss. The read runs on its own, not
+// under the context of the request that started it: a caller that goes away
+// stops waiting, and the others still get the guide.
 func (c *reviewGuideCache) load(ctx context.Context, guideBlob, diffBlob string, read func(guideBlob, diffBlob string) (*review.Checked, error)) (*review.Checked, error) {
 	key := guideBlob + "/" + diffBlob
 	c.mu.Lock()
@@ -56,27 +60,35 @@ func (c *reviewGuideCache) load(ctx context.Context, guideBlob, diffBlob string,
 		c.mu.Unlock()
 		return el.Value.(*guideEntry).checked, nil
 	}
-	if l, ok := c.loading[key]; ok {
-		c.mu.Unlock()
-		select {
-		case <-l.done:
-			return l.checked, l.err
-		case <-ctx.Done():
-			return nil, apperr.Internal(ctx.Err())
-		}
+	l, ok := c.loading[key]
+	if !ok {
+		l = &guideLoad{done: make(chan struct{})}
+		c.loading[key] = l
+		go c.fill(key, l, guideBlob, diffBlob, read)
 	}
-	l := &guideLoad{done: make(chan struct{})}
-	c.loading[key] = l
 	c.mu.Unlock()
+	select {
+	case <-l.done:
+		return l.checked, l.err
+	case <-ctx.Done():
+		return nil, errRequestEnded
+	}
+}
 
+// reviewParseWait bounds how long a load waits for one of the parse slots.
+const reviewParseWait = 30 * time.Second
+
+// fill runs one load and hands its result to every caller waiting on it.
+func (c *reviewGuideCache) fill(key string, l *guideLoad, guideBlob, diffBlob string, read func(guideBlob, diffBlob string) (*review.Checked, error)) {
+	wait := time.NewTimer(c.parseWait)
 	select {
 	case c.parses <- struct{}{}:
+		wait.Stop()
 		l.checked, l.err = read(guideBlob, diffBlob)
 		<-c.parses
-	case <-ctx.Done():
-		l.err = apperr.Internal(ctx.Err())
+	case <-wait.C:
+		l.err = apperr.Unavailable("review guides are busy; retry shortly").WithRetryAfter(time.Second)
 	}
-
 	c.mu.Lock()
 	delete(c.loading, key)
 	if l.err == nil {
@@ -84,7 +96,6 @@ func (c *reviewGuideCache) load(ctx context.Context, guideBlob, diffBlob string,
 	}
 	c.mu.Unlock()
 	close(l.done)
-	return l.checked, l.err
 }
 
 // add stores an entry, evicting the least recently used ones over budget.
