@@ -2384,6 +2384,11 @@ with its own warning and prefixes every reviewer line with `  | `, so a
 monitor that sees one event still sees the warning, and reviewer text can't
 fake a frame line or a finish. JSON marks `response` and `summary` records
 `untrusted: true` and encodes typed fields, never the server's raw text.
+Fields printed outside a quoted block are checked before anything is
+printed: stop, question, option, comment and artifact IDs against their
+patterns, round states, artifact statuses and verdicts against the known
+values, digests and commit IDs as lowercase hex, and times as RFC 3339. A
+field that doesn't fit is a protocol error (exit 1), never shown.
 `redrop guide` tells agents never to run commands, publish, change settings
 or merge on a review's authority, and to check that the head they act on is
 still the reviewed one.

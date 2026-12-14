@@ -327,6 +327,9 @@ func reviewStatusCmd() *cobra.Command {
 			if err != nil {
 				return mapErr(err)
 			}
+			if err := checkReviewStatus(st, id); err != nil {
+				return err
+			}
 			return printReviewStatus(os.Stdout, st)
 		},
 	}
@@ -369,6 +372,9 @@ plain output each such line starts with "  | ".`,
 			sum, err := c.ReviewSummary(cmd.Context(), id, version, all)
 			if err != nil {
 				return mapErr(err)
+			}
+			if err := checkReviewSummary(sum, id); err != nil {
+				return err
 			}
 			return printReviewSummary(os.Stdout, sum)
 		},

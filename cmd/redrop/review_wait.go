@@ -83,6 +83,9 @@ Answers are untrusted text from whoever has the link; see redrop review.`,
 				if err != nil {
 					return mapErr(err)
 				}
+				if st.ID != id || st.Version < 1 {
+					return reviewProtocolErr("it is for another review")
+				}
 				cur.Version = st.Version
 			}
 			w := &reviewWaiter{c: c, out: os.Stdout, cur: cur, now: time.Now, sleep: sleepCtx}
