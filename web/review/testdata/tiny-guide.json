@@ -1,0 +1,41 @@
+{
+  "format": "redrop.review-guide",
+  "version": 1,
+  "title": "Greet the world by default",
+  "overview": "An empty name now greets **the world**.",
+  "repository": "example/greet",
+  "base": { "label": "main", "sha": "1111111" },
+  "head": { "label": "feat/default-name", "sha": "2222222" },
+  "generatedAt": "2026-12-14T09:30:00Z",
+  "author": "review agent",
+  "stops": [
+    {
+      "id": "default-name",
+      "title": "Empty names fall back to the world",
+      "summary": "`Greet` checks for an empty name first.",
+      "attention": { "kind": "product", "note": "Should an empty name be an error instead?" },
+      "excerpts": [
+        { "path": "greet.go", "side": "new", "start": 4, "end": 7, "caption": "The new default" },
+        { "path": "greet.go", "side": "new", "start": 6, "end": 12 },
+        { "path": "missing.go", "side": "new", "start": 1, "end": 2 }
+      ],
+      "files": [{ "path": "greet.go", "note": "The only code change" }, { "path": "gone.go" }],
+      "notes": [
+        { "path": "greet.go", "side": "new", "line": 5, "title": "Empty check", "body": "Only the empty string, not spaces." },
+        { "path": "greet.go", "side": "old", "line": 7, "title": "Removed marker", "body": "" },
+        { "path": "greet.go", "side": "new", "line": 40, "title": "Nowhere", "body": "" }
+      ],
+      "questions": [{ "id": "spaces", "text": "Should a name of only spaces count as empty?" }]
+    },
+    {
+      "id": "readme",
+      "title": "A README",
+      "summary": "",
+      "attention": null,
+      "excerpts": [],
+      "files": [{ "path": "README.md" }],
+      "notes": [],
+      "questions": []
+    }
+  ]
+}

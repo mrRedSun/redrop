@@ -1,0 +1,26 @@
+diff --git a/greet.go b/greet.go
+index 1111111..2222222 100644
+--- a/greet.go
++++ b/greet.go
+@@ -1,7 +1,9 @@
+ package greet
+ 
+-func Greet(name string) string {
+-	return "Hello, " + name
++// Greet greets name, or the world when name is empty.
++func Greet(name string) string {
++	if name == "" {
++		name = "world"
++	}
++	return "Hello, " + name
+ }
+-
+-// end
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,2 @@
++# greet
++Says hello.
