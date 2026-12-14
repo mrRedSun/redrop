@@ -16,6 +16,7 @@ export interface ReviewComment {
 export interface ReviewAnswer {
   readonly stopId: string
   readonly questionId: string
+  readonly optionId: string | null
   readonly body: string
   readonly at: string
 }
@@ -74,7 +75,8 @@ export function applyEvent(state: ReviewState, event: ReviewEvent): ReviewState 
     case 'comment.deleted':
       return state.comments.has(event.commentId) ? { ...state, comments: withEntry(state.comments, event.commentId, null) } : state
     case 'answer.set': {
-      const answer = event.body === '' ? null : { stopId: event.stopId, questionId: event.questionId, body: event.body, at: event.at }
+      const { stopId, questionId, optionId, body, at } = event
+      const answer = optionId === null && body === '' ? null : { stopId, questionId, optionId, body, at }
       return { ...state, answers: withEntry(state.answers, event.questionId, answer) }
     }
     case 'verdict.set':

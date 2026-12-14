@@ -2072,16 +2072,28 @@ A guide is two files, both untrusted input:
 * `guide.json`, decoded with Effect Schema (`web/review/contract/guide.ts`),
   excess keys refused, every problem reported with its JSON path:
   * `format: "redrop.review-guide"`, `version: 1`, `title`, `tldr` (one line, 1–200
-    code points), `overview` (Markdown, max 3,000), optional `repository` and `author` labels, `base` and `head`
+    code points), `overview` (Markdown, max 3,000; start with one sentence in its own paragraph
+    explaining what the change does for users), optional `repository` and `author` labels, `base` and `head`
     (`{label, sha?}`), `generatedAt` (RFC 3339).
   * `stops`: 1 to 12 of `{id, title, headline, summary, attention, excerpts,
     files, notes, questions}`. `headline` is one line of plain text (1–160
-    code points), `summary` is Markdown (max 1,500).
+    code points). The page shows `summary` (Markdown, max 1,500) as “What you
+    need to know”. Use 2–5 short bullets to explain before and after for a
+    newcomer. Define each project term on first use.
   * `attention` is null or `{kind, note}` with `kind` one of `tradeoff`,
     `contract`, `product`, `risk`, `accessibility`.
   * `excerpts`: `{path, side: "new"|"old", start, end, caption?}`, at most
     400 lines each. `files`: `{path, note?}`. `notes`: `{path, side, line,
-    title, body (Markdown)}`. `questions`: `{id, text}`.
+    title, body (Markdown)}`.
+  * `questions`: up to three `{id, text, context, options, recommended}` per stop.
+    Write `text` as one standalone question in plain language (1–300 code
+    points, one line). `context` is required Markdown (1–800). Explain what
+    happens today, what changes and why the answer matters.
+  * `options`: zero to four `{id, label, consequence}`. Use plain text for
+    the choice (`label`, 1–80 code points) and what follows from choosing it
+    (`consequence`, 1–300). Option ids follow the guide id pattern and are
+    unique within the question. `recommended` is one of those ids or null.
+    For a free-text question, use `options: []` and `recommended: null`.
   * Stop and question ids are stable (`[a-z0-9][a-z0-9-]{0,63}`, unique in
     the guide), so responses can name them.
 * `change.diff`: the change as `git diff` writes it, parsed by a strict
@@ -2092,7 +2104,7 @@ A guide is two files, both untrusted input:
 
 Limits (`web/review/contract/limits.ts`): 1 MiB of guide, 8 MiB and 2,000
 files of diff. Each stop has at most four excerpts and three questions.
-Attention notes and questions allow 400 code points each, excerpt captions
+Attention notes allow 400 code points each, excerpt captions
 200, note titles 120, note bodies 1,000 and file notes 300. Excerpts, notes and
 files resolve against the parsed diff. One that does not land (a file the
 change does not touch, lines the diff does not show) is shown as such in
@@ -2117,10 +2129,14 @@ the agent's stream:
 | `comment.added` | `commentId`, `stopId`, `target` (`{kind:"line", path, side, start, end}` or `{kind:"stop"}`), `body` |
 | `comment.edited` | `commentId`, `body` |
 | `comment.deleted` | `commentId` |
-| `answer.set` | `stopId`, `questionId`, `body` (empty clears it) |
+| `answer.set` | `stopId`, `questionId`, `optionId` (one of that question’s option ids or null), `body` (free-text note) |
 | `verdict.set` | `stopId`, `verdict`: `looks-good`, `needs-changes`, `question` or null |
 | `review.finished` | `verdict`: `approve`, `request-changes` or `comment`; `summary` |
 | `review.reopened` | (none) |
+
+Each `answer.set` replaces the previous answer. Choosing an option sends it
+immediately, even with `body: ""`. A nonempty body with `optionId: null` is
+an answer on its own. Only `optionId: null` with `body: ""` clears it.
 
 Every event carries `v`, `type`, a unique `id` and `at`. The page's state
 is a pure fold over the stream (`web/review/responses/state.ts`), so any

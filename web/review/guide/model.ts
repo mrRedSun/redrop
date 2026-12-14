@@ -43,7 +43,8 @@ export interface ReviewModel {
 // Reading estimate: 200 prose words or 20 diff lines a minute, plus time to answer.
 // Count the rendered runs (including intervening deletions), not the requested range.
 function readingMinutes(stop: Stop, excerpts: readonly ResolvedExcerpt[]): number {
-  const prose = [stop.headline, stop.summary, stop.attention?.note, ...stop.questions.map(q => q.text),
+  const prose = [stop.headline, stop.summary, stop.attention?.note,
+    ...stop.questions.flatMap(q => [q.text, q.context, ...q.options.flatMap(o => [o.label, o.consequence])]),
     ...stop.excerpts.map(e => e.caption), ...stop.notes.map(note => note.body)]
   const words = prose.join(' ').trim().split(/\s+/u).length
   const lines = excerpts.flatMap(e => e.chunks).reduce((sum, run) => sum + run.length, 0)

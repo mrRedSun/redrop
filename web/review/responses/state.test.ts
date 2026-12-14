@@ -4,7 +4,7 @@ import { Result } from 'effect'
 import { decodeReviewEvents, eventLine, type ReviewEvent } from '../contract/events.ts'
 import { anchorKey } from '../guide/anchors.ts'
 import { commandToEvent, type ReviewCommand } from './commands.ts'
-import { lineThreads, openItems, reviewTally, stopComments, stopProgress } from './selectors.ts'
+import { lineThreads, openItems, optionLabel, reviewTally, stopComments, stopProgress } from './selectors.ts'
 import { applyEvent, emptyReviewState, foldEvents, type ReviewState } from './state.ts'
 import { fixedEnvironment, tinyReview } from './test-support.ts'
 
@@ -48,9 +48,9 @@ await test('comments are added, edited and deleted, and threads sit under their 
 
 await test('answers and verdicts replace earlier ones, and unchanged values emit nothing', () => {
   const { state, events } = run([
-    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'Yes' },
-    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'Yes ' },
-    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'No, keep them' },
+    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'Yes' },
+    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'Yes ' },
+    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'No, keep them' },
     { type: 'set-verdict', stopId: 'default-name', verdict: 'question' },
     { type: 'set-verdict', stopId: 'default-name', verdict: 'question' },
     { type: 'set-verdict', stopId: 'readme', verdict: 'looks-good' },
@@ -60,8 +60,22 @@ await test('answers and verdicts replace earlier ones, and unchanged values emit
   assert.equal(state.answers.get('spaces')!.body, 'No, keep them')
   assert.equal(state.verdicts.get('default-name'), 'question')
   assert.equal(state.verdicts.has('readme'), false)
-  const cleared = run([{ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: '' }], state)
+  const cleared = run([{ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: '' }], state)
   assert.equal(cleared.state.answers.has('spaces'), false)
+})
+
+await test('an option counts without a note and can change or clear independently', () => {
+  const pick = { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: 'trim', body: '' } as const
+  const { state, events } = run([pick, pick, { ...pick, optionId: 'keep' }])
+  assert.equal(events.length, 2)
+  assert.equal(openItems(review, state).unanswered.length, 0)
+  assert.equal(optionLabel(review.stops[0]!.stop.questions[0]!, state.answers.get('spaces')!.optionId), 'Keep spaces')
+  assert.deepEqual(foldEvents(events), state)
+  assert.ok(Result.isSuccess(decodeReviewEvents(events)))
+  assert.ok(Result.isFailure(decodeReviewEvents([{ ...events[0], optionId: undefined }])))
+  const noted = run([{ ...pick, body: ' Good default ' }], state).state
+  assert.equal(noted.answers.get('spaces')!.body, 'Good default')
+  assert.equal(run([{ ...pick, optionId: null }], noted).state.answers.size, 0)
 })
 
 await test('stops are viewed once, and progress counts what the reviewer did', () => {
@@ -69,7 +83,7 @@ await test('stops are viewed once, and progress counts what the reviewer did', (
     { type: 'view-stop', stopId: 'default-name' },
     { type: 'view-stop', stopId: 'default-name' },
     { type: 'add-comment', stopId: 'default-name', target: line, body: 'a' },
-    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'b' },
+    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'b' },
   ])
   assert.equal(events.filter(event => event.type === 'stop.viewed').length, 1)
   assert.deepEqual(stopProgress(state, review.stops[0]!), { viewed: true, verdict: null, comments: 1, answered: 1, questions: 1 })
@@ -92,7 +106,7 @@ await test('finishing freezes everything but viewing, until the review is reopen
     { type: 'add-comment', stopId: 'default-name', target: line, body: 'late' },
     { type: 'edit-comment', commentId, body: 'late' },
     { type: 'delete-comment', commentId },
-    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'late' },
+    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'late' },
     { type: 'set-verdict', stopId: 'readme', verdict: 'looks-good' },
     { type: 'finish', verdict: 'approve', summary: '' },
   ] satisfies ReviewCommand[]) {
@@ -115,7 +129,8 @@ await test('commands are checked against the guide and the limits', () => {
   assert.equal(refused({ type: 'add-comment', stopId: 'readme', target: line, body: 'x'.repeat(10001) }), 'too-long')
   assert.equal(refused({ type: 'add-comment', stopId: 'readme', target: { ...line, start: 7, end: 6 }, body: 'x' }), 'invalid-lines')
   assert.equal(refused({ type: 'add-comment', stopId: 'readme', target: { ...line, start: 1, end: 401 }, body: 'x' }), 'invalid-lines')
-  assert.equal(refused({ type: 'set-answer', stopId: 'readme', questionId: 'spaces', body: 'x' }), 'unknown-question')
+  assert.equal(refused({ type: 'set-answer', stopId: 'readme', questionId: 'spaces', optionId: null, body: 'x' }), 'unknown-question')
+  assert.equal(refused({ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: 'other', body: '' }), 'unknown-option')
   assert.equal(refused({ type: 'edit-comment', commentId: 'missing-1', body: 'x' }), 'unknown-comment')
   assert.equal(refused({ type: 'view-stop', stopId: 'nope' }), 'unknown-stop')
 })

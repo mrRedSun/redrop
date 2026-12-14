@@ -10,6 +10,8 @@ function problemsOf(value: unknown) {
   return result.failure
 }
 
+const textQuestion = { id: 'spaces', text: 'Keep spaces?', context: 'Names may be blank.', options: [], recommended: null }
+
 await test('the tiny guide decodes with its stable ids', () => {
   const result = decodeGuide(tinyGuideText)
   assert.ok(Result.isSuccess(result))
@@ -42,17 +44,48 @@ await test('the tour bounds prose, excerpts and decisions separately', () => {
   stop.files = [{ path: 'a', note: over(300) }]
   stop.excerpts = [{ path: 'a', side: 'new', start: 1, end: 1, caption: over(200) }]
   stop.notes = [{ path: 'a', side: 'new', line: 1, title: over(120), body: over(1000) }]
-  stop.questions = [{ id: 'q', text: over(400) }]
+  stop.questions = [{ ...textQuestion, text: over(300) }]
   assert.deepEqual(problemsOf(guide).map(issue => issue.at), ['overview', 'stops[0].summary',
     'stops[0].attention.note', 'stops[0].excerpts[0].caption', 'stops[0].files[0].note',
     'stops[0].notes[0].title', 'stops[0].notes[0].body', 'stops[0].questions[0].text'])
   const large = tinyGuideValue()
   const sample = large.stops[0]!
-  sample.questions = Array.from({ length: 4 }, (_, i) => ({ id: `q${i}`, text: '?' }))
+  sample.questions = Array.from({ length: 4 }, (_, i) => ({ ...textQuestion, id: `q${i}` }))
   sample.excerpts = Array(5).fill({ path: 'a', side: 'new', start: 1, end: 1 })
   assert.deepEqual(problemsOf(large).map(issue => issue.at), ['stops[0].excerpts', 'stops[0].questions'])
   large.stops = Array.from({ length: 13 }, (_, i) => ({ ...large.stops[1], id: `s${i}` }))
   assert.equal(problemsOf(large)[0]!.at, 'stops')
+})
+
+await test('recommendations and option ids are local to a question', () => {
+  const guide = tinyGuideValue()
+  const option = { id: 'trim', label: 'Trim', consequence: 'Blank names get the default.' }
+  const choice = { ...textQuestion, id: 'other', options: [option], recommended: 'trim' }
+  guide.stops[1]!.questions = [choice, { ...textQuestion, id: 'free' }]
+  assert.ok(Result.isSuccess(decodeGuide(JSON.stringify(guide))))
+  for (const [patch, path] of [
+    [{ recommended: 'missing' }, 'recommended'], [{ options: [] }, 'recommended'],
+    [{ options: [option, option] }, 'options'], [{ options: Array(5).fill(option) }, 'options'],
+    [{ options: [{ ...option, id: '!' }] }, 'options[0].id'],
+  ] as const) {
+    guide.stops[1]!.questions = [{ ...choice, ...patch }]
+    assert.equal(problemsOf(guide)[0]!.at, `stops[1].questions[0].${path}`)
+  }
+})
+
+await test('question prose is required and counts Unicode code points', () => {
+  const guide = tinyGuideValue()
+  const prose = (length: number) => '💧'.repeat(length)
+  const option = { id: 'trim', label: prose(80), consequence: prose(300) }
+  const q = { ...textQuestion, text: prose(300), context: prose(800), options: [option] }
+  guide.stops[0]!.questions = [q]
+  assert.ok(Result.isSuccess(decodeGuide(JSON.stringify(guide))))
+  for (const invalid of [(s: string) => s + '!', () => ' ']) {
+    guide.stops[0]!.questions = [{ ...q, text: invalid(q.text), context: invalid(q.context),
+      options: [{ ...option, label: invalid(option.label), consequence: invalid(option.consequence) }] }]
+    assert.deepEqual(problemsOf(guide).map(issue => issue.at), ['text', 'context', 'options[0].label', 'options[0].consequence']
+      .map(path => `stops[0].questions[0].${path}`))
+  }
 })
 
 await test('invalid JSON and oversized guides are refused before decoding', () => {
@@ -83,7 +116,7 @@ await test('every problem is reported with its JSON path', () => {
 await test('ids must be unique, stops non-empty and excerpts bounded', () => {
   const guide = tinyGuideValue()
   guide.stops[1]!.id = 'default-name'
-  guide.stops[1]!.questions = [{ id: 'spaces', text: 'Again?' }]
+  guide.stops[1]!.questions = [textQuestion]
   const messages = problemsOf(guide).map(problem => problem.message)
   assert.ok(messages.includes('Stop id "default-name" is used twice'))
   assert.ok(messages.includes('Question id "spaces" is used twice'))

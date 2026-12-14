@@ -70,8 +70,8 @@ export const CommentEdited = Schema.Struct({ ...envelope('comment.edited'), comm
 
 export const CommentDeleted = Schema.Struct({ ...envelope('comment.deleted'), commentId: EventId })
 
-/** The latest answer replaces earlier ones; an empty body clears it. */
-export const AnswerSet = Schema.Struct({ ...envelope('answer.set'), stopId: GuideId, questionId: GuideId, body: OptionalBody })
+/** The latest answer replaces earlier ones; only a null option with an empty body clears it. */
+export const AnswerSet = Schema.Struct({ ...envelope('answer.set'), stopId: GuideId, questionId: GuideId, optionId: Schema.NullOr(GuideId), body: OptionalBody })
 
 /** Null clears the stop's verdict. */
 export const VerdictSet = Schema.Struct({ ...envelope('verdict.set'), stopId: GuideId, verdict: Schema.NullOr(StopVerdict) })

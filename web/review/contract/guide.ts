@@ -76,10 +76,29 @@ export const Note = Schema.Struct({
 })
 export type Note = typeof Note.Type
 
+export const QuestionOption = Schema.Struct({
+  id: GuideId,
+  label: prose(REVIEW_LIMITS.optionLabelChars, true),
+  consequence: prose(REVIEW_LIMITS.consequenceChars, true),
+})
+
 export const Question = Schema.Struct({
   id: GuideId,
-  text: prose(REVIEW_LIMITS.questionChars, true),
-})
+  text: prose(REVIEW_LIMITS.questionChars, true, true),
+  context: prose(REVIEW_LIMITS.contextChars, true),
+  options: Schema.Array(QuestionOption).check(Schema.isMaxLength(REVIEW_LIMITS.optionsPerQuestion)),
+  recommended: Schema.NullOr(GuideId),
+}).check(Schema.makeFilter(question => {
+  const ids = question.options.map(option => option.id)
+  const issues: Schema.FilterIssue[] = []
+  for (const id of duplicates(ids)) {
+    issues.push({ path: ['options'], issue: `Option id "${id}" is used twice` })
+  }
+  if (question.recommended !== null && !ids.includes(question.recommended)) {
+    issues.push({ path: ['recommended'], issue: 'Expected an option id from this question or null' })
+  }
+  return issues
+}))
 export type Question = typeof Question.Type
 
 export const Stop = Schema.Struct({

@@ -27,7 +27,16 @@
         { "path": "greet.go", "side": "old", "line": 7, "title": "Removed marker", "body": "" },
         { "path": "greet.go", "side": "new", "line": 40, "title": "Nowhere", "body": "" }
       ],
-      "questions": [{ "id": "spaces", "text": "Should a name of only spaces count as empty?" }]
+      "questions": [{
+        "id": "spaces",
+        "text": "Should a name of only spaces count as empty?",
+        "context": "The new greeting uses **world** for an empty name. Spaces still produce a blank greeting.",
+        "options": [
+          { "id": "trim", "label": "Trim spaces", "consequence": "Blank names get the default greeting." },
+          { "id": "keep", "label": "Keep spaces", "consequence": "The greeting preserves exactly what the user typed." }
+        ],
+        "recommended": "trim"
+      }]
     },
     {
       "id": "readme",

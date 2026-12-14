@@ -14,7 +14,7 @@ function QuestionItem({ question, stopId }: { readonly question: Question; reado
   const key = `answer:${question.id}`
   const { draft } = useDraft(key)
   const [editing, setEditing] = useState(Boolean(answer && draft))
-  const command = (body: string) => ({ type: 'set-answer' as const, stopId, questionId: question.id, body })
+  const command = (body: string) => ({ type: 'set-answer' as const, stopId, questionId: question.id, optionId: null, body })
   return (
     <li className="grid gap-2">
       <h3 id={`question-${question.id}`} tabIndex={-1} className="font-semibold text-pretty">

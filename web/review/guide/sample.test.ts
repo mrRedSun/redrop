@@ -21,10 +21,12 @@ await test('the sample guide decodes against its diff with every anchor resolved
   assert.deepEqual([review.diff.additions, review.diff.deletions], [1418, 144])
   assert.equal(review.guide.base.sha, '31ab7be')
   assert.equal(review.guide.head.sha, '213b02c')
-  assert.ok(review.stops.length >= 4 && review.stops.length <= 6)
+  assert.equal(review.stops.length, 5)
   for (const { stop, minutes } of review.stops) {
     assert.ok(stop.summary.split(/\s+/u).length <= 50)
-    assert.ok(stop.questions.length <= 2)
+    assert.ok(/^(?:- [^\n]+\n){1,4}- [^\n]+$/.test(stop.summary))
+    assert.equal(stop.questions.length, 1)
+    assert.ok(stop.questions[0]!.options.length >= 2)
     assert.ok(minutes >= 1)
   }
   assert.deepEqual(new Set(review.attention.map(entry => entry.kind)), new Set(['tradeoff', 'contract', 'product', 'risk', 'accessibility']))
