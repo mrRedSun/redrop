@@ -559,7 +559,15 @@ REDROP_GITHUB_API points the release lookup at another HTTPS API root.`,
 			if err != nil {
 				return mapErr(err)
 			}
-			return reportSelfUpdate(cmd.ErrOrStderr(), res)
+			if err := reportSelfUpdate(cmd.ErrOrStderr(), res); err != nil {
+				return err
+			}
+			if res.Updated {
+				// The new binary carries the new skill; let it refresh the
+				// managed installs. This never fails the update.
+				refreshSkillAfterSelfUpdate(cmd.Context(), res.Replacement, cmd.ErrOrStderr())
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&versionFlag, "version", "", "install this release instead of the latest (vX.Y.Z)")

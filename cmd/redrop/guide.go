@@ -34,6 +34,7 @@ If the CLI is already installed:
 
     redrop login --url https://SERVER --token rdp_...   # or --token-stdin
     redrop whoami                                       # verify
+    redrop logout                                       # forget the saved token
 
 Or, without saving anything: export REDROP_URL=https://SERVER REDROP_TOKEN=rdp_...
 Flags --url/--token override the environment, which overrides the saved login.
@@ -498,6 +499,60 @@ catches corruption, not a replaced release; authenticity rests on HTTPS to
 GitHub. Non-HTTPS requests and redirects are refused. For an independent
 check, run: gh attestation verify <binary> --repo mrRedSun/redrop
 REDROP_GITHUB_API points self-update at another API root (HTTPS only).
+After replacing the binary, self-update runs the new one's "skill update"
+(see Agent skill) and prints on stderr what it changed. A skill problem
+prints a warning and never fails the update.
+
+## Agent skill
+
+    redrop skill install [--scope user|project] [--no-claude-link]
+                         [--dir PATH] [--force] [--json]
+    redrop skill status [--json]      # each location, and whether it is current
+    redrop skill update [--json]      # refresh every managed install
+    redrop skill uninstall [--scope user|project] [--dir PATH] [--yes]
+    redrop skill show [FILE]          # print SKILL.md (or FILE); writes nothing
+
+The CLI carries an Agent Skills directory that teaches coding agents to
+publish with redrop: SKILL.md with name and description front matter,
+templates/doc-page.html, agents/openai.yaml, and references/cli-guide.md,
+which is this guide as printed by the installing CLI.
+
+The files exist once, in the cross-agent directory: ~/.agents/skills/redrop
+(--scope user, the default) or ./.agents/skills/redrop (--scope project).
+Claude Code reads only .claude/skills, so when its directory for the scope
+exists (~/.claude, or $CLAUDE_CONFIG_DIR when set; ./.claude for a project),
+install makes .claude/skills/redrop a symlink to the skill:
+../../.agents/skills/redrop, or the absolute path when a relative link
+would not resolve (CLAUDE_CONFIG_DIR elsewhere, or a .claude that is itself
+a symlink). --no-claude-link skips it. On Windows, or when a symlink cannot
+be created, install prints a warning with the command that makes the link
+by hand; the files are never copied twice. --dir PATH installs into exactly
+PATH, with no link. CLAUDE_CONFIG_DIR must be absolute (exit 8 otherwise).
+
+An install is managed: .redrop-skill.json in it records the CLI version, a
+hash of the whole skill, and the SHA-256 of each file. A Claude Code link
+is redrop's when it points at the skill directory. install and update
+replace only managed, unmodified content. install refuses with exit 2, and
+writes nothing, when the skill directory exists but is not managed, is a
+symlink, or has files changed, added or removed locally, or when
+.claude/skills/redrop is not redrop's link (a directory, or a link to
+somewhere else). An unmodified copy that redrop installed there is
+replaced by the link. --force moves a directory aside to PATH.bak-<UTC
+time> (an agent may load that copy as a second skill until you delete it)
+and replaces a symlink without touching its target. The skill is built in
+a temporary directory beside the target and renamed into place
+(directories 0755, files 0644); symlinks inside a skill directory are
+never followed.
+
+status shows both scopes, with the project relative to the current
+directory. update refreshes the managed skill directories there (links
+need no update) and leaves unmanaged ones alone; it refuses (exit 2) a
+locally changed install while still updating the others. For a --dir
+install, run install --dir again. uninstall asks first (without a terminal
+it requires --yes), removes redrop's link, and removes only files whose
+content matches the manifest; changed or added files stay and are listed.
+whoami prints a one-line hint on stderr when a managed install is older
+than the CLI. None of the skill commands contacts the server.
 
 ## Exit codes
 

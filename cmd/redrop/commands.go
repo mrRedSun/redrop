@@ -1210,6 +1210,7 @@ func whoamiCmd() *cobra.Command {
 			}
 			fmt.Printf("server:   %s\nuser:     %s (%s)\ntoken:    %s\nstorage:  %s of %s, %d artifact%s\n",
 				c.BaseURL, me.User.Username, me.User.Role, me.TokenName, human(me.User.UsedBytes), quota, me.User.Artifacts, plural(me.User.Artifacts))
+			skillHint(cmd.ErrOrStderr())
 			return nil
 		},
 	}
