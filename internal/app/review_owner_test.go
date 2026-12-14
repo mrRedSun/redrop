@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -208,6 +210,47 @@ func TestReviewLongPollCapsPerUserAndArtifact(t *testing.T) {
 	}
 	cancel()
 	wg.Wait()
+}
+
+// A long poll the client abandons (it closes the connection or its own
+// deadline passes) ends quietly: it is not an internal error, and nothing is
+// logged at ERROR.
+func TestReviewLongPollAbandonedQuietly(t *testing.T) {
+	t.Setenv("REDROP_REVIEW_BURST", "100")
+	t.Setenv("REDROP_REVIEW_MAX_WAITS_PER_USER", "1")
+	var logs syncBuffer
+	h := newHarnessWith(t, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Options{})
+	c := client.New(h.srv.URL, h.setupAdmin())
+	a := h.publishReview(c, client.ReviewOptions{})
+	for _, end := range []string{"cancel", "deadline"} {
+		ctx, cancel := context.WithCancel(context.Background())
+		if end == "deadline" {
+			ctx, cancel = context.WithTimeout(context.Background(), 300*time.Millisecond)
+		}
+		errc := make(chan error, 1)
+		go func() {
+			_, err := c.ReviewEvents(ctx, a.ID, 1, 0, 20)
+			errc <- err
+		}()
+		if end == "cancel" {
+			time.Sleep(300 * time.Millisecond)
+			cancel()
+		}
+		if err := <-errc; err == nil {
+			t.Fatalf("%s: the poll answered", end)
+		}
+		cancel()
+	}
+	// The server notices the closed connection and gives the only slot back
+	// (one wait per user here); the handler has then answered and logged.
+	waitUntil(t, func() bool {
+		_, err := c.ReviewEvents(context.Background(), a.ID, 1, 0, 1)
+		return err == nil
+	})
+	time.Sleep(200 * time.Millisecond)
+	if out := logs.String(); strings.Contains(out, "level=ERROR") {
+		t.Fatalf("an abandoned poll was logged as an error:\n%s", out)
+	}
 }
 
 // A token revoked while its poll waits gets nothing it waited for.

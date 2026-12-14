@@ -137,7 +137,12 @@ func (s *Service) ReviewStatus(ctx context.Context, actor Actor, id string, vers
 // waits up to that long (at most ReviewMaxWait) for a new event, a finish
 // or a lifecycle change; stillAuthorized checks the caller again before a
 // waited page is sent, so a revoked token gets nothing it waited for.
-func (s *Service) ReviewEvents(ctx context.Context, actor Actor, id string, q ReviewEventsQuery, stillAuthorized func(context.Context) error) (ReviewEventPage, error) {
+func (s *Service) ReviewEvents(ctx context.Context, actor Actor, id string, q ReviewEventsQuery, stillAuthorized func(context.Context) error) (_ ReviewEventPage, err error) {
+	defer func() {
+		if err != nil && ctx.Err() != nil {
+			err = errRequestEnded
+		}
+	}()
 	if q.After < 0 || q.Wait < 0 || q.Wait > ReviewMaxWait {
 		return ReviewEventPage{}, apperr.Invalid("after must be 0 or more, and wait between 0 and %d seconds", int(ReviewMaxWait/time.Second))
 	}
@@ -172,7 +177,7 @@ func (s *Service) ReviewEvents(ctx context.Context, actor Actor, id string, q Re
 		case <-s.reviewWaits.quit:
 			w = nil
 		case <-ctx.Done():
-			return ReviewEventPage{}, apperr.Internal(ctx.Err())
+			return ReviewEventPage{}, errRequestEnded
 		}
 		if err := stillAuthorized(ctx); err != nil {
 			return ReviewEventPage{}, err
@@ -182,6 +187,11 @@ func (s *Service) ReviewEvents(ctx context.Context, actor Actor, id string, q Re
 		}
 	}
 }
+
+// errRequestEnded answers a long poll whose caller went away: the client
+// closed the connection or its deadline passed. Nobody reads the answer, and
+// it is not an internal error, so nothing logs it.
+var errRequestEnded = apperr.Unavailable("the request ended before an answer").WithCode("request_ended")
 
 // readEventPage reads one consistent page: the round row first, then the
 // events after the cursor, which can only be more recent.
