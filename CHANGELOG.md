@@ -11,6 +11,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Added
 
+- `redrop skill install`, `update`, `status`, `uninstall` and `show` install the agent skill for using redrop from the CLI itself, in `.agents/skills/redrop` with a Claude Code link, and keep it in step with the CLI; `self-update` refreshes it and `whoami` says when it is out of date (#75).
 - Review guides: `redrop review` publishes a git diff with a short tour
   (`guide.json`) as an artifact of kind `review`, checked against the exact
   diff bytes; anyone who can open the link answers through the review

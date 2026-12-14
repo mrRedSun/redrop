@@ -42,6 +42,7 @@ The Dockerfile and release workflow show the version-stamping flags.
 | --- | --- |
 | `cmd/redrop-server` | Server entrypoint, invite/reset/mail commands, OpenAPI and asset validation |
 | `cmd/redrop`, `pkg/client`, `pkg/api` | CLI, Go client and JSON wire types |
+| `internal/agentskill` | The agent skill embedded in the CLI (`skill/`) and its installer |
 | `internal/accounts`, `internal/sharing` | Account and artifact business rules |
 | `internal/httpapi`, `internal/content` | API and artifact HTTP transports |
 | `internal/store`, `internal/blob` | SQLite persistence and content-addressed blobs |
