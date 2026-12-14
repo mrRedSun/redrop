@@ -134,7 +134,7 @@ func TestBrowseFilesMigration(t *testing.T) {
 	}
 	defer db.Close()
 	var v int
-	if err := db.DB.QueryRow("PRAGMA user_version").Scan(&v); err != nil || v != 11 {
+	if err := db.DB.QueryRow("PRAGMA user_version").Scan(&v); err != nil || v != len(migrations) {
 		t.Fatalf("user_version %d, %v", v, err)
 	}
 	if a, err := db.ArtifactByID(ctx, "a"); err != nil || a.BrowseFiles {

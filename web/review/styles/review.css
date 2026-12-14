@@ -1,0 +1,172 @@
+/* The review guide page. Tailwind scans only this page and the shared
+   shadcn/ui primitives it uses. Colors come from redrop's generated tokens:
+   the shadcn theme (src/theme.gen.css) and shared/tokens.css (syntax, diff
+   and attention colors); review-specific roles derive from them below. */
+@import "tailwindcss" source(none);
+@source "../";
+@source "../../src/components/ui";
+@import "tw-animate-css";
+@import "../../shared/tokens.css";
+@import "../../src/theme.gen.css";
+@import "../../src/theme.css";
+@import "./tour.css";
+@import "./motion.css";
+
+/* Geist and Geist Mono, as on the dashboard (src/theme.css names them), from
+   the share build: the Latin subset of each variable font only, which covers
+   every weight the page sets. The page policy's font-src lists exactly these
+   two files; other text falls back to the system stacks. */
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Geist Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Dark when the reviewer picks it, or when the system does and they have not picked light. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(
+      :root:not([data-theme="light"]),
+      :root:not([data-theme="light"]) *
+    ) {
+      @slot;
+    }
+  }
+}
+
+@theme inline {
+  --color-addition: var(--ink-positive);
+  --color-deletion: var(--ink-negative);
+  --color-link: var(--rd-link);
+  --color-warning: var(--rd-warning);
+  --color-notice: var(--rd-notice);
+  --color-notice-foreground: var(--rd-notice-foreground);
+}
+
+@layer components {
+  /* Rendered guide Markdown: sanitized elements only, no classes from the guide. */
+  .review-prose {
+    @apply max-w-[65ch] text-base leading-7 text-foreground;
+    overflow-wrap: anywhere;
+  }
+  .review-prose > * + * {
+    @apply mt-3;
+  }
+  .review-prose :where(h1, h2, h3, h4, h5, h6) {
+    @apply mt-5 text-base font-semibold;
+  }
+  .review-prose :where(ul) {
+    @apply list-disc pl-5;
+  }
+  .review-prose :where(ol) {
+    @apply list-decimal pl-5;
+  }
+  .review-prose :where(li + li) {
+    @apply mt-1;
+  }
+  .review-prose :where(a) {
+    @apply text-link underline underline-offset-2;
+  }
+  .review-prose :where(code) {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.8125rem];
+  }
+  .review-prose :where(pre) {
+    @apply overflow-x-auto rounded-md border bg-muted/50 p-3;
+  }
+  .review-prose :where(pre code) {
+    @apply bg-transparent p-0;
+  }
+  .review-prose :where(blockquote) {
+    @apply border-l-2 pl-3 text-muted-foreground;
+  }
+  .review-prose :where(table) {
+    @apply block overflow-x-auto;
+  }
+  .review-prose :where(th, td) {
+    @apply border px-2 py-1;
+  }
+
+  /* Diff rows. Backgrounds mix the shared addition and deletion colors. */
+  .diff-row-add {
+    background: color-mix(in oklab, var(--rd-syntax-addition) 12%, transparent);
+  }
+  .diff-row-del {
+    background: color-mix(in oklab, var(--rd-syntax-deletion) 12%, transparent);
+  }
+  .diff-gutter-add {
+    background: color-mix(in oklab, var(--rd-syntax-addition) 20%, transparent);
+  }
+  .diff-gutter-del {
+    background: color-mix(in oklab, var(--rd-syntax-deletion) 20%, transparent);
+  }
+  .diff-row-selected {
+    box-shadow: inset 3px 0 0 var(--rd-link);
+    background: color-mix(in oklab, var(--rd-link) 14%, transparent);
+  }
+
+  .diff-code {
+    tab-size: 4;
+  }
+
+  /* Highlight roles from redrop's highlight worker. */
+  .syntax-keyword {
+    color: var(--rd-syntax-keyword);
+  }
+  .syntax-string {
+    color: var(--ink-positive);
+  }
+  .syntax-number {
+    color: var(--rd-syntax-number);
+  }
+  .syntax-comment {
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+  .syntax-addition {
+    color: var(--ink-positive);
+  }
+  .syntax-deletion {
+    color: var(--ink-negative);
+  }
+}
+
+@layer components {
+  /* The server's fallback without JavaScript: what the review is and its
+     two files (internal/content/templates/review.html). */
+  .review-fallback {
+    @apply mx-auto grid max-w-2xl gap-4 px-4 py-12 leading-7;
+  }
+  .review-fallback h1 {
+    @apply text-3xl font-bold tracking-tight;
+  }
+  .review-fallback-links {
+    @apply flex flex-wrap gap-3;
+  }
+  .review-fallback-links a {
+    @apply rounded-md border px-3 py-1.5 font-mono text-sm text-link underline-offset-2 hover:underline;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply font-sans;
+    overflow-wrap: anywhere;
+  }
+}

@@ -39,11 +39,17 @@ const (
 	exitNetwork  = 6
 	exitGone     = 7
 	exitConfig   = 8
+	// exitTimeout: redrop review wait reached its --timeout before the
+	// review was finished.
+	exitTimeout = 9
 )
 
 type exitError struct {
 	code int
 	err  error
+	// fields are added to the --json error object (for example a
+	// machine-readable "code" and the last "cursor"), never to plain output.
+	fields map[string]any
 }
 
 func (e *exitError) Error() string { return e.err.Error() }
@@ -172,36 +178,36 @@ func mapErr(err error) error {
 	var skillRefused *agentskill.RefusedError
 	var skillUsage *agentskill.UsageError
 	if errors.As(err, &skillRefused) || errors.As(err, &skillUsage) {
-		return &exitError{exitUsage, err}
+		return &exitError{code: exitUsage, err: err}
 	}
 	var skillConfig *agentskill.ConfigError
 	if errors.As(err, &skillConfig) {
-		return &exitError{exitConfig, err}
+		return &exitError{code: exitConfig, err: err}
 	}
 	if errors.Is(err, client.ErrEmptyDirectory) {
-		return &exitError{exitUsage, err} // as when the server rejected it
+		return &exitError{code: exitUsage, err: err} // as when the server rejected it
 	}
 	var usage *client.UsageError
 	if errors.As(err, &usage) {
-		return &exitError{exitUsage, err}
+		return &exitError{code: exitUsage, err: err}
 	}
 	var ne *client.NetworkError
 	if errors.As(err, &ne) {
-		return &exitError{exitNetwork, err}
+		return &exitError{code: exitNetwork, err: err}
 	}
 	switch s := client.StatusOf(err); {
 	case s == 401 || s == 403:
-		return &exitError{exitAuth, err}
+		return &exitError{code: exitAuth, err: err}
 	case s == 404:
-		return &exitError{exitNotFound, err}
+		return &exitError{code: exitNotFound, err: err}
 	case s == 413:
-		return &exitError{exitTooLarge, err}
+		return &exitError{code: exitTooLarge, err: err}
 	case s == 409 || s == 410:
-		return &exitError{exitGone, err}
+		return &exitError{code: exitGone, err: err}
 	case s == 400 || s == 422:
-		return &exitError{exitUsage, err}
+		return &exitError{code: exitUsage, err: err}
 	}
-	return &exitError{exitGeneral, err}
+	return &exitError{code: exitGeneral, err: err}
 }
 
 func printJSON(v any) error {
@@ -230,13 +236,20 @@ func main() {
 	}
 	code := exitGeneral
 	var ee *exitError
+	fields := map[string]any{}
 	if errors.As(err, &ee) {
 		code = ee.code
+		for k, v := range ee.fields {
+			fields[k] = v
+		}
 	} else if strings.Contains(err.Error(), "unknown command") || strings.Contains(err.Error(), "flag") || strings.Contains(err.Error(), "arg(s)") {
 		code = exitUsage
 	}
 	if g.json {
-		json.NewEncoder(os.Stderr).Encode(map[string]any{"error": err.Error(), "exit_code": code})
+		fields["error"], fields["exit_code"] = err.Error(), code
+		enc := json.NewEncoder(os.Stderr)
+		enc.SetEscapeHTML(false)
+		enc.Encode(fields)
 	} else {
 		fmt.Fprintln(os.Stderr, "redrop: "+err.Error())
 	}
@@ -281,7 +294,7 @@ machine-readable output, and check exit codes (listed in the guide).`,
 	})
 
 	root.AddGroup(&cobra.Group{ID: "share", Title: "Sharing:"}, &cobra.Group{ID: "manage", Title: "Managing artifacts:"}, &cobra.Group{ID: "setup", Title: "Setup:"})
-	for _, c := range []*cobra.Command{shareCmd(), updateCmd(), watchCmd(), tunnelCmd()} {
+	for _, c := range []*cobra.Command{shareCmd(), updateCmd(), watchCmd(), tunnelCmd(), reviewCmd()} {
 		c.GroupID = "share"
 		root.AddCommand(c)
 	}

@@ -86,6 +86,8 @@ type NewVersion struct {
 	// End-to-end encrypted content is bound to its number, so it can't take
 	// another (ErrVersionTaken).
 	Expect int
+	// Review guards a new version of a review artifact (Kind review only).
+	Review *ReviewPublish
 }
 
 func (v *NewVersion) size() int64 {
@@ -277,7 +279,13 @@ func (s *Store) CreateArtifact(ctx context.Context, na *NewArtifact, v *NewVersi
 			}
 			return err
 		}
-		return insertVersion(ctx, tx, id, 1, v)
+		if err := insertVersion(ctx, tx, id, 1, v); err != nil {
+			return err
+		}
+		if v.Kind == api.KindReview {
+			return insertReviewRound(ctx, tx, id, 1)
+		}
+		return nil
 	})
 	return id, err
 }
@@ -299,8 +307,21 @@ func (s *Store) AddVersion(ctx context.Context, artifactID, userID string, v *Ne
 		if v.Expect != 0 && v.Expect != number {
 			return ErrVersionTaken
 		}
+		if err := checkReviewClass(ctx, tx, artifactID, v.Kind); err != nil {
+			return err
+		}
+		if v.Kind == api.KindReview {
+			if err := prepareReviewVersion(ctx, tx, artifactID, v.Review); err != nil {
+				return err
+			}
+		}
 		if err := insertVersion(ctx, tx, artifactID, number, v); err != nil {
 			return err
+		}
+		if v.Kind == api.KindReview {
+			if err := insertReviewRound(ctx, tx, artifactID, number); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE artifacts SET current_version = ?, last_version = ?, updated_at = ? WHERE id = ?`, number, number, now(), artifactID); err != nil {
 			return err
@@ -315,16 +336,28 @@ func (s *Store) AddVersion(ctx context.Context, artifactID, userID string, v *Ne
 	return number, err
 }
 
+// SetCurrentVersion makes a retained version current. It refuses to leave
+// an open review round (ErrReviewOpen): only a new version replaces one.
 func (s *Store) SetCurrentVersion(ctx context.Context, artifactID string, number int) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE artifacts SET current_version = ?, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM versions WHERE artifact_id = ? AND number = ?)`,
-		number, now(), artifactID, artifactID, number)
-	if err != nil {
+	return s.Tx(ctx, func(tx *sql.Tx) error {
+		var current int
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT current_version, EXISTS (SELECT 1 FROM versions WHERE artifact_id = ? AND number = ?) FROM artifacts WHERE id = ?`,
+			artifactID, number, artifactID).Scan(&current, &exists); err != nil {
+			return notFound(err)
+		}
+		switch {
+		case !exists:
+			return ErrNotFound
+		case number == current:
+			return nil
+		}
+		if err := checkRollback(ctx, tx, artifactID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE artifacts SET current_version = ?, updated_at = ? WHERE id = ?`, number, now(), artifactID)
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	})
 }
 
 // ArtifactUpdate applies non-nil fields.

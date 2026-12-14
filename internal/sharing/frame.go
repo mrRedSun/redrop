@@ -25,11 +25,16 @@ const (
 	// the decrypting viewer page, whatever the kind and the info button;
 	// everything else is ciphertext (DESIGN.md "End-to-end encrypted links").
 	ModeEncrypted
+	// ModeReview: a review guide. Its link is redrop's review page and two
+	// typed downloads, never the members as a site (DESIGN.md "Review guides").
+	ModeReview
 )
 
 // modeFor is the only place that decides which kinds get the frame.
 func modeFor(kind string, infoOn, encrypted bool) Mode {
 	switch {
+	case kind == api.KindReview:
+		return ModeReview
 	case encrypted && kind != api.KindTunnel:
 		return ModeEncrypted
 	case kind == api.KindFile:

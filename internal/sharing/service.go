@@ -21,6 +21,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/tunnel"
+	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // Actor is who performs an owner operation.
@@ -74,6 +75,11 @@ type Service struct {
 	tunnels    *tunnel.Registry // live tunnel connections (SetTunnels); nil = none
 	tunnelSync sync.Mutex       // orders syncTunnel's read-then-apply (see there)
 	live       *liveHub         // live reload leases and open streams (live.go)
+
+	reviewGuides *reviewGuideCache // checked guides of active review versions
+	reviewFolds  *reviewFolds      // folds of recently used review rounds
+	reviewWaits  *reviewWaits      // owner long polls on review rounds
+	now          func() time.Time  // review event times; tests replace it
 }
 
 // scanJob is one committed publication waiting for its upload checks. The
@@ -115,6 +121,10 @@ func New(db *store.Store, blobs *blob.Store, cfg *config.Config, secret []byte, 
 		notifier:          notify.Discard{},
 		checkPassword:     security.CheckPassword,
 		live:              newLiveHub(cfg.LiveMaxStreams, cfg.LiveMaxStreamsPerArtifact, time.Now),
+		reviewGuides:      newReviewGuideCache(reviewCacheBytes),
+		reviewFolds:       newReviewFolds(reviewFoldBytes),
+		reviewWaits:       newReviewWaits(max(cfg.ReviewMaxWaits, 1), max(cfg.ReviewMaxWaitsPerUser, 1), max(cfg.ReviewMaxWaitsPerArtifact, 1)),
+		now:               time.Now,
 	}
 	if err := os.MkdirAll(s.uploadDir, 0o700); err != nil {
 		s.Close()
@@ -192,6 +202,14 @@ func mapStore(err error) error {
 		return apperr.Conflict("the reserved artifact ID is already in use; publish again")
 	case errors.Is(err, store.ErrVersionTaken):
 		return apperr.Conflict("another version took this version number first; encrypt for the next number and publish again").WithCode(codeVersionConflict)
+	case errors.Is(err, store.ErrReviewKind):
+		return apperr.Conflict("an artifact's versions are all review guides or none").WithCode(api.CodeNotReview)
+	case errors.Is(err, store.ErrReviewOpen):
+		return apperr.Conflict("the current review round is still open: supersede it explicitly, or wait for the reviewer to finish").WithCode(api.CodeReviewOpen)
+	case errors.Is(err, store.ErrReviewFinished):
+		return apperr.Conflict("the reviewer finished the current round: read their review, then publish without supersede").WithCode(api.CodeReviewFinished)
+	case errors.Is(err, store.ErrStaleVersion):
+		return apperr.Conflict("the current version is not the one you expected; read the artifact again").WithCode(api.CodeStaleVersion)
 	}
 	return apperr.Internal(err)
 }

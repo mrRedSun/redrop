@@ -1,0 +1,1459 @@
+{
+ "description": "Shared review guide fixtures. Each case starts from tiny-guide.json and tiny.diff, applies its changes (guide: set/remove ops on the JSON value; guideStops: repeat the last stop, with fresh ids, to that many stops; diff: [old, new] replacements of the first occurrence; *Text replaces a file; *Prefix/*Suffix add text), sets diffSha256 to the changed diff's SHA-256 unless keepSha, and expects ok, or the first problem's file and code. internal/review (Go) and web/review (TypeScript) both run every case.",
+ "cases": [
+  {
+   "name": "the tiny guide is valid",
+   "ok": true,
+   "stops": 2,
+   "files": 7,
+   "additions": 10,
+   "deletions": 8
+  },
+  {
+   "name": "labels only are accepted with a warning",
+   "ok": true,
+   "guide": [
+    {
+     "op": "remove",
+     "path": [
+      "base",
+      "sha"
+     ]
+    },
+    {
+     "op": "remove",
+     "path": [
+      "head",
+      "sha"
+     ]
+    }
+   ],
+   "warnings": [
+    "unverified_ref",
+    "unverified_ref"
+   ]
+  },
+  {
+   "name": "a file no stop lists is a warning",
+   "ok": true,
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "files"
+     ],
+     "value": [
+      {
+       "path": "README.md"
+      },
+      {
+       "path": "new name.txt"
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "excerpts"
+     ],
+     "value": [
+      {
+       "path": "README.md",
+       "side": "new",
+       "start": 1,
+       "end": 2
+      }
+     ]
+    }
+   ],
+   "warnings": [
+    "uncovered_file",
+    "uncovered_file",
+    "uncovered_file"
+   ]
+  },
+  {
+   "name": "200 astral characters fit a title",
+   "ok": true,
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "title"
+     ],
+     "value": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+    }
+   ]
+  },
+  {
+   "name": "201 astral characters do not",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "title"
+     ],
+     "value": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+    }
+   ]
+  },
+  {
+   "name": "stale bytes with valid line numbers",
+   "ok": false,
+   "file": "guide.json",
+   "code": "diff_sha256",
+   "keepSha": true,
+   "diff": [
+    [
+     "+Says hello.",
+     "+Says hi."
+    ]
+   ]
+  },
+  {
+   "name": "a short commit id",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "head",
+      "sha"
+     ],
+     "value": "213b02c"
+    }
+   ]
+  },
+  {
+   "name": "an uppercase commit id",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "head",
+      "sha"
+     ],
+     "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+   ]
+  },
+  {
+   "name": "February 30",
+   "ok": false,
+   "file": "guide.json",
+   "code": "date",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "generatedAt"
+     ],
+     "value": "2026-02-30T09:30:00Z"
+    }
+   ]
+  },
+  {
+   "name": "a time without an offset",
+   "ok": false,
+   "file": "guide.json",
+   "code": "date",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "generatedAt"
+     ],
+     "value": "2026-12-14T09:30:00"
+    }
+   ]
+  },
+  {
+   "name": "hour 24",
+   "ok": false,
+   "file": "guide.json",
+   "code": "date",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "generatedAt"
+     ],
+     "value": "2026-12-14T24:00:00+01:00"
+    }
+   ]
+  },
+  {
+   "name": "an offset date with fractions",
+   "ok": true,
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "generatedAt"
+     ],
+     "value": "2024-02-29T23:59:59.123456789-07:30"
+    }
+   ]
+  },
+  {
+   "name": "a duplicate stop id",
+   "ok": false,
+   "file": "guide.json",
+   "code": "duplicate_id",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "id"
+     ],
+     "value": "default-name"
+    }
+   ]
+  },
+  {
+   "name": "a question id used in two stops",
+   "ok": false,
+   "file": "guide.json",
+   "code": "duplicate_id",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "questions",
+      0,
+      "id"
+     ],
+     "value": "spaces"
+    }
+   ]
+  },
+  {
+   "name": "a duplicate JSON key",
+   "ok": false,
+   "file": "guide.json",
+   "code": "duplicate_key",
+   "guideText": "{\"format\":\"redrop.review-guide\",\"format\":\"redrop.review-guide\"}"
+  },
+  {
+   "name": "a lone surrogate escape",
+   "ok": false,
+   "file": "guide.json",
+   "code": "encoding",
+   "guideText": "{\"title\":\"\\ud800\"}"
+  },
+  {
+   "name": "trailing data after the guide",
+   "ok": false,
+   "file": "guide.json",
+   "code": "json",
+   "guideSuffix": "\n{}"
+  },
+  {
+   "name": "a member in the wrong case",
+   "ok": false,
+   "file": "guide.json",
+   "code": "unknown_field",
+   "guide": [
+    {
+     "op": "remove",
+     "path": [
+      "title"
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "Title"
+     ],
+     "value": "Greet"
+    }
+   ]
+  },
+  {
+   "name": "an unknown member",
+   "ok": false,
+   "file": "guide.json",
+   "code": "unknown_field",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "extra"
+     ],
+     "value": true
+    }
+   ]
+  },
+  {
+   "name": "nesting deeper than 16",
+   "ok": false,
+   "file": "guide.json",
+   "code": "json",
+   "guideText": "[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]"
+  },
+  {
+   "name": "a missing required member",
+   "ok": false,
+   "file": "guide.json",
+   "code": "missing_field",
+   "guide": [
+    {
+     "op": "remove",
+     "path": [
+      "stops",
+      0,
+      "notes"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a traversal path in the guide",
+   "ok": false,
+   "file": "guide.json",
+   "code": "path",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "files",
+      0,
+      "path"
+     ],
+     "value": "../greet.go"
+    }
+   ]
+  },
+  {
+   "name": "a guide path with the b/ prefix",
+   "ok": false,
+   "file": "guide.json",
+   "code": "unknown_file",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "files",
+      0,
+      "path"
+     ],
+     "value": "b/greet.go"
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "excerpts",
+      0,
+      "path"
+     ],
+     "value": "b/greet.go"
+    }
+   ]
+  },
+  {
+   "name": "a bidi control in a path",
+   "ok": false,
+   "file": "guide.json",
+   "code": "path",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "files",
+      0,
+      "path"
+     ],
+     "value": "READ\u202eME.md"
+    }
+   ]
+  },
+  {
+   "name": "an absolute path in the diff",
+   "ok": false,
+   "file": "change.diff",
+   "code": "path",
+   "diff": [
+    [
+     "diff --git a/run.sh b/run.sh",
+     "diff --git a//run.sh b//run.sh"
+    ]
+   ]
+  },
+  {
+   "name": "a rename without its to line",
+   "ok": false,
+   "file": "change.diff",
+   "code": "header",
+   "diff": [
+    [
+     "rename to new name.txt\n",
+     ""
+    ]
+   ]
+  },
+  {
+   "name": "a copy keeps both paths",
+   "ok": true,
+   "diff": [
+    [
+     "rename from old name.txt\nrename to new name.txt",
+     "copy from old name.txt\ncopy to new name.txt"
+    ]
+   ]
+  },
+  {
+   "name": "a hunk count that overflows its lines",
+   "ok": false,
+   "file": "change.diff",
+   "code": "truncated_hunk",
+   "diff": [
+    [
+     "@@ -1,7 +1,9 @@",
+     "@@ -1,7 +1,10 @@"
+    ]
+   ]
+  },
+  {
+   "name": "a hunk past line 100,000,000",
+   "ok": false,
+   "file": "change.diff",
+   "code": "hunk_header",
+   "diff": [
+    [
+     "@@ -1 +1 @@\n-old",
+     "@@ -1 +100000001 @@\n-old"
+    ]
+   ]
+  },
+  {
+   "name": "a binary patch payload",
+   "ok": false,
+   "file": "change.diff",
+   "code": "binary_patch",
+   "diff": [
+    [
+     "Binary files /dev/null and b/logo.png differ",
+     "GIT binary patch\nliteral 0"
+    ]
+   ]
+  },
+  {
+   "name": "an excerpt on a binary file",
+   "ok": false,
+   "file": "guide.json",
+   "code": "binary_target",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "excerpts",
+      0
+     ],
+     "value": {
+      "path": "logo.png",
+      "side": "new",
+      "start": 1,
+      "end": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "an excerpt across a gap",
+   "ok": false,
+   "file": "guide.json",
+   "code": "gap",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "excerpts",
+      0,
+      "end"
+     ],
+     "value": 12
+    }
+   ]
+  },
+  {
+   "name": "a note on a line the diff does not show",
+   "ok": false,
+   "file": "guide.json",
+   "code": "missing_line",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "notes",
+      0,
+      "line"
+     ],
+     "value": 40
+    }
+   ]
+  },
+  {
+   "name": "an excerpt of 400 lines passes the span rule",
+   "ok": false,
+   "file": "guide.json",
+   "code": "gap",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "excerpts",
+      0,
+      "end"
+     ],
+     "value": 402
+    }
+   ]
+  },
+  {
+   "name": "an excerpt of 401 lines does not",
+   "ok": false,
+   "file": "guide.json",
+   "code": "range",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "excerpts",
+      0,
+      "end"
+     ],
+     "value": 403
+    }
+   ]
+  },
+  {
+   "name": "an excerpt of a file the stop does not list",
+   "ok": false,
+   "file": "guide.json",
+   "code": "file_not_listed",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "files"
+     ],
+     "value": [
+      {
+       "path": "legacy.go"
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "notes"
+     ],
+     "value": []
+    }
+   ]
+  },
+  {
+   "name": "a file the change does not touch",
+   "ok": false,
+   "file": "guide.json",
+   "code": "unknown_file",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "files",
+      4,
+      "path"
+     ],
+     "value": "missing.go"
+    }
+   ]
+  },
+  {
+   "name": "a preamble before the first file",
+   "ok": false,
+   "file": "change.diff",
+   "code": "unexpected_line",
+   "diffPrefix": "commit 1111111\n\n"
+  },
+  {
+   "name": "a plain unified diff without git headers",
+   "ok": false,
+   "file": "change.diff",
+   "code": "unexpected_line",
+   "diffText": "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n"
+  },
+  {
+   "name": "an empty diff",
+   "ok": false,
+   "file": "change.diff",
+   "code": "empty_diff",
+   "diffText": ""
+  },
+  {
+   "name": "a combined diff",
+   "ok": false,
+   "file": "change.diff",
+   "code": "combined_diff",
+   "diffText": "diff --cc x\n"
+  },
+  {
+   "name": "an arbitrary backslash line",
+   "ok": false,
+   "file": "change.diff",
+   "code": "hunk_line",
+   "diff": [
+    [
+     "-second\n\\ No newline at end of file",
+     "-second\n\\ something else"
+    ]
+   ]
+  },
+  {
+   "name": "the same file twice",
+   "ok": false,
+   "file": "change.diff",
+   "code": "duplicate_file",
+   "diffSuffix": "diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n"
+  },
+  {
+   "name": "overlapping hunks",
+   "ok": false,
+   "file": "change.diff",
+   "code": "hunk_order",
+   "diffSuffix": "diff --git a/two.go b/two.go\nindex 1111111..2222222 100644\n--- a/two.go\n+++ b/two.go\n@@ -1,2 +1,2 @@\n-a\n+b\n c\n@@ -2 +2 @@\n-c\n+d\n"
+  },
+  {
+   "name": "invalid UTF-8 in the diff",
+   "ok": false,
+   "file": "change.diff",
+   "code": "encoding",
+   "diffHex": true,
+   "diffText": "2b2b2bff0a"
+  },
+  {
+   "name": "no stops",
+   "ok": false,
+   "file": "guide.json",
+   "code": "count",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops"
+     ],
+     "value": []
+    }
+   ]
+  },
+  {
+   "name": "a blank stop summary",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "summary"
+     ],
+     "value": "  \n "
+    }
+   ]
+  },
+  {
+   "name": "a control character in a title",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "title"
+     ],
+     "value": "Empty\u0007names"
+    }
+   ]
+  },
+  {
+   "name": "a wrong format marker",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "format"
+     ],
+     "value": "redrop.review"
+    }
+   ]
+  },
+  {
+   "name": "a guide without its tldr",
+   "ok": false,
+   "file": "guide.json",
+   "code": "missing_field",
+   "guide": [
+    {
+     "op": "remove",
+     "path": [
+      "tldr"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a tldr on two lines",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "tldr"
+     ],
+     "value": "one\ntwo"
+    }
+   ]
+  },
+  {
+   "name": "a tldr of 201 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "tldr"
+     ],
+     "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ]
+  },
+  {
+   "name": "a stop without its headline",
+   "ok": false,
+   "file": "guide.json",
+   "code": "missing_field",
+   "guide": [
+    {
+     "op": "remove",
+     "path": [
+      "stops",
+      1,
+      "headline"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a headline of 160 characters fits",
+   "ok": true,
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "headline"
+     ],
+     "value": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ]
+  },
+  {
+   "name": "a headline of 161 characters does not",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "headline"
+     ],
+     "value": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ]
+  },
+  {
+   "name": "a summary of 1,501 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "summary"
+     ],
+     "value": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+    }
+   ]
+  },
+  {
+   "name": "an overview of 3,001 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "overview"
+     ],
+     "value": "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    }
+   ]
+  },
+  {
+   "name": "four questions in a stop",
+   "ok": false,
+   "file": "guide.json",
+   "code": "count",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "questions"
+     ],
+     "value": [
+      {
+       "id": "q0",
+       "text": "Q?",
+       "context": "Some context.",
+       "options": [],
+       "recommended": null
+      },
+      {
+       "id": "q1",
+       "text": "Q?",
+       "context": "Some context.",
+       "options": [],
+       "recommended": null
+      },
+      {
+       "id": "q2",
+       "text": "Q?",
+       "context": "Some context.",
+       "options": [],
+       "recommended": null
+      },
+      {
+       "id": "q3",
+       "text": "Q?",
+       "context": "Some context.",
+       "options": [],
+       "recommended": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "five excerpts in a stop",
+   "ok": false,
+   "file": "guide.json",
+   "code": "count",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "excerpts"
+     ],
+     "value": [
+      {
+       "path": "greet.go",
+       "side": "new",
+       "start": 3,
+       "end": 3
+      },
+      {
+       "path": "greet.go",
+       "side": "new",
+       "start": 3,
+       "end": 3
+      },
+      {
+       "path": "greet.go",
+       "side": "new",
+       "start": 3,
+       "end": 3
+      },
+      {
+       "path": "greet.go",
+       "side": "new",
+       "start": 3,
+       "end": 3
+      },
+      {
+       "path": "greet.go",
+       "side": "new",
+       "start": 3,
+       "end": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "thirteen stops",
+   "ok": false,
+   "file": "guide.json",
+   "code": "count",
+   "guideStops": 13
+  },
+  {
+   "name": "an attention note of 401 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "attention",
+      "note"
+     ],
+     "value": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    }
+   ]
+  },
+  {
+   "name": "a caption of 201 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "excerpts",
+      0,
+      "caption"
+     ],
+     "value": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+   ]
+  },
+  {
+   "name": "a note title of 121 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "notes",
+      0,
+      "title"
+     ],
+     "value": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+    }
+   ]
+  },
+  {
+   "name": "a note body of 1,001 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "notes",
+      0,
+      "body"
+     ],
+     "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+   ]
+  },
+  {
+   "name": "a file note of 301 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "files",
+      0,
+      "note"
+     ],
+     "value": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+   ]
+  },
+  {
+   "name": "a question of 301 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "text"
+     ],
+     "value": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+    }
+   ]
+  },
+  {
+   "name": "a question without its context",
+   "ok": false,
+   "file": "guide.json",
+   "code": "missing_field",
+   "guide": [
+    {
+     "op": "remove",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "context"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a question of 300 characters fits",
+   "ok": true,
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "text"
+     ],
+     "value": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+    }
+   ]
+  },
+  {
+   "name": "a question on two lines",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "text"
+     ],
+     "value": "One?\nTwo?"
+    }
+   ]
+  },
+  {
+   "name": "a context of 801 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "context"
+     ],
+     "value": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+   ]
+  },
+  {
+   "name": "five options",
+   "ok": false,
+   "file": "guide.json",
+   "code": "count",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "options"
+     ],
+     "value": [
+      {
+       "id": "o0",
+       "label": "Label",
+       "consequence": "What happens."
+      },
+      {
+       "id": "o1",
+       "label": "Label",
+       "consequence": "What happens."
+      },
+      {
+       "id": "o2",
+       "label": "Label",
+       "consequence": "What happens."
+      },
+      {
+       "id": "o3",
+       "label": "Label",
+       "consequence": "What happens."
+      },
+      {
+       "id": "o4",
+       "label": "Label",
+       "consequence": "What happens."
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": null
+    }
+   ]
+  },
+  {
+   "name": "an option id used twice in a question",
+   "ok": false,
+   "file": "guide.json",
+   "code": "duplicate_id",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "options"
+     ],
+     "value": [
+      {
+       "id": "o1",
+       "label": "Label",
+       "consequence": "What happens."
+      },
+      {
+       "id": "o1",
+       "label": "Label",
+       "consequence": "What happens."
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": "o1"
+    }
+   ]
+  },
+  {
+   "name": "an option label of 81 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "options",
+      0,
+      "label"
+     ],
+     "value": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+    }
+   ]
+  },
+  {
+   "name": "a consequence of 301 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "options",
+      0,
+      "consequence"
+     ],
+     "value": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+   ]
+  },
+  {
+   "name": "a recommendation that is not an option",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": "maybe"
+    }
+   ]
+  },
+  {
+   "name": "a recommendation without options",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": "yes"
+    }
+   ]
+  },
+  {
+   "name": "the same option id in two questions",
+   "ok": true,
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "questions",
+      0,
+      "options"
+     ],
+     "value": [
+      {
+       "id": "o1",
+       "label": "Ship it",
+       "consequence": "The logo goes out as is."
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": "o1"
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "options",
+      0,
+      "id"
+     ],
+     "value": "o1"
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": "exact"
+    }
+   ]
+  },
+  {
+   "name": "a hunk section with a line or paragraph separator",
+   "ok": true,
+   "diff": [
+    [
+     "@@ -1,7 +1,9 @@",
+     "@@ -1,7 +1,9 @@ func f() {\u2028\u2029}"
+    ]
+   ]
+  },
+  {
+   "name": "a hunk section with a carriage return inside",
+   "ok": true,
+   "diff": [
+    [
+     "@@ -1 +1 @@\n-old",
+     "@@ -1 +1 @@ a\rb\n-old"
+    ]
+   ]
+  },
+  {
+   "name": "an empty path after the a/ prefix of a new file's --- line",
+   "ok": false,
+   "file": "change.diff",
+   "code": "header",
+   "diff": [
+    [
+     "--- /dev/null\n+++ b/README.md",
+     "--- a/\n+++ b/README.md"
+    ]
+   ]
+  },
+  {
+   "name": "an empty path after the b/ prefix of a deleted file's +++ line",
+   "ok": false,
+   "file": "change.diff",
+   "code": "header",
+   "diff": [
+    [
+     "--- a/legacy.go\n+++ /dev/null",
+     "--- a/legacy.go\n+++ b/"
+    ]
+   ]
+  },
+  {
+   "name": "an empty quoted rename from path with no old side",
+   "ok": false,
+   "file": "change.diff",
+   "code": "header",
+   "diff": [
+    [
+     "rename from old name.txt",
+     "rename from \"\""
+    ],
+    [
+     "--- a/old name.txt",
+     "--- /dev/null"
+    ]
+   ]
+  },
+  {
+   "name": "an empty path in the diff --git line",
+   "ok": false,
+   "file": "change.diff",
+   "code": "header",
+   "diff": [
+    [
+     "diff --git a/run.sh b/run.sh",
+     "diff --git a/ b/run.sh"
+    ]
+   ]
+  }
+ ]
+}

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/review"
 	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
@@ -155,6 +156,31 @@ func encryptedBrowsePolicy(origin string, e ui.Entry) string {
 		add("img-src", srcSelf).
 		add("worker-src", exact(origin, e.Workers)...).
 		add("connect-src", origin+webcontract.VersionsPath).
+		add("form-action", srcNone).
+		add("base-uri", srcNone).
+		add("frame-ancestors", srcNone).String()
+}
+
+// reviewPolicy is a review guide's page: the review entry with its lazy
+// chunks, the review stylesheet, worker-src naming exactly the preview
+// workers and their static imports, font-src naming exactly the fonts its
+// stylesheet names, and connect-src naming the two members and, on the
+// current round's page only, the two review endpoints. Members are exact
+// paths: a source expression has no query, so the page's ?redrop-version
+// pin is not part of it. Its only images are redrop's icons
+// (img-src names exactly the three the layout links); it has no frame or
+// form, and it is never framed.
+func reviewPolicy(origin string, e ui.Entry, writable bool) string {
+	connect := []string{origin + "/" + review.DiffMember, origin + "/" + review.GuideMember}
+	if writable {
+		connect = append(connect, origin+webcontract.ReviewEventsPath, origin+webcontract.ReviewStatePath)
+	}
+	icons := []string{serverIcons + "apple-touch-icon.png", serverIcons + "favicon.ico", serverIcons + "favicon.svg"}
+	return newCSP().entry(origin, e).
+		add("font-src", exact(origin, e.Fonts)...).
+		add("img-src", exact(origin, icons)...).
+		add("worker-src", exact(origin, e.Workers)...).
+		add("connect-src", connect...).
 		add("form-action", srcNone).
 		add("base-uri", srcNone).
 		add("frame-ancestors", srcNone).String()

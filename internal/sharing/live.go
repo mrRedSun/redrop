@@ -58,6 +58,8 @@ func (s *Service) HoldLive(ctx context.Context, actor Actor, id, session string)
 		return LiveLease{}, apperr.Conflict("live reload needs the info button: with it off, pages are served directly, without redrop's viewer page")
 	case ModeFilePage:
 		return LiveLease{}, apperr.Conflict("live reload needs redrop's viewer frame; file artifacts are shown on a file page without one")
+	case ModeReview:
+		return LiveLease{}, apperr.Conflict("live reload is not available for review guides; publish a new round with redrop review publish")
 	}
 	exp, err := s.live.hold(a.ID, a.UserID, session, s.cfg.LiveLease)
 	if err != nil {
@@ -94,9 +96,12 @@ func (s *Service) OpenLiveStream(a *store.Artifact, client string) (*LiveStream,
 // calls it when it starts shutting down, so streams don't hold it up.
 func (s *Service) EndLiveStreams() { s.live.shutdown() }
 
-// changed tells a's open streams to read it again: its current version,
-// settings or access may have changed.
-func (s *Service) changed(id string) { s.live.poke(id) }
+// changed tells a's open streams and review waits to read it again: its
+// current version, settings or access may have changed.
+func (s *Service) changed(id string) {
+	s.live.poke(id)
+	s.reviewWaits.wake(id)
+}
 
 // LiveStream is one viewer's open stream.
 type LiveStream struct {

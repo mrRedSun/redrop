@@ -21,6 +21,9 @@ const (
 	KindGone
 	KindTooLarge
 	KindRateLimited
+	// KindUnavailable: the server can't take the request now (a capacity
+	// limit); retry after RetryAfter.
+	KindUnavailable
 )
 
 // Error is a user-safe error with a kind, a message, and an optional
@@ -54,6 +57,7 @@ func Conflict(format string, a ...any) *Error     { return newf(KindConflict, fo
 func Gone(format string, a ...any) *Error         { return newf(KindGone, format, a...) }
 func TooLarge(format string, a ...any) *Error     { return newf(KindTooLarge, format, a...) }
 func RateLimited(format string, a ...any) *Error  { return newf(KindRateLimited, format, a...) }
+func Unavailable(format string, a ...any) *Error  { return newf(KindUnavailable, format, a...) }
 
 // WithCode attaches a machine-readable code.
 func (e *Error) WithCode(code string) *Error { e.Code = code; return e }

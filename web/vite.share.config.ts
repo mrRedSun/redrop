@@ -1,14 +1,19 @@
 import path from 'node:path'
 import { rmSync } from 'node:fs'
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import type { Plugin, Rollup } from 'vite'
 import { ENTRIES, WORKERS } from './share/contract.gen.ts'
-import { assertShareModules } from './scripts/share-graph.ts'
+import { assertShareGraph } from './scripts/share-graph.ts'
+import { fontsOf } from './scripts/share-rules.ts'
 import type { AssetRecord, AssetType, Manifest } from './scripts/share-rules.ts'
 
 // The share build: a separate module graph and output from the dashboard,
-// with no dashboard plugins, aliases, public files or CSS reset. Go embeds
-// the output and validates manifest.json at startup (internal/content/ui).
+// with no public files. Go embeds the output and validates manifest.json at
+// startup (internal/content/ui). Only the review entry is a React page: it
+// alone may reach React, Effect Schema, the shared shadcn/ui primitives
+// (through the "@" alias) and Tailwind's reset (scripts/share-graph.ts).
 const root = import.meta.dirname
 const outDir = path.resolve(root, '../internal/content/ui/dist')
 
@@ -26,6 +31,8 @@ const entries: Record<(typeof ENTRIES)[number], string> = {
   // The end-to-end encrypted code browser: the browse modules over a version
   // decrypted in the page, behind the same guard chunk as the viewer.
   'encrypted-browse': path.resolve(root, 'share/entries/encrypted-browse.ts'),
+  // A review guide's page: the React tour over the two review endpoints.
+  review: path.resolve(root, 'review/entry.tsx'),
 }
 
 // Dedicated module workers, built as separate inputs so their imports are
@@ -36,7 +43,11 @@ const workers: Record<(typeof WORKERS)[number], string> = {
   markdown: path.resolve(root, 'share/markdown/markdown-worker.ts'),
 }
 // The entries whose pages may start each worker: their worker-src.
-const workerUsers: Record<string, (keyof typeof workers)[]> = { browse: ['highlight', 'markdown'], 'encrypted-browse': ['highlight', 'markdown'] }
+// The page passes each worker's URL from Go (data attributes), never
+// new URL(..., import.meta.url), so Vite emits no worker asset of its own.
+const workerUsers: Record<string, (keyof typeof workers)[]> = {
+  browse: ['highlight', 'markdown'], 'encrypted-browse': ['highlight', 'markdown'], review: ['highlight', 'markdown'],
+}
 const workerInput = (name: string) => `${name}-worker`
 
 function chunkRecord(chunk: Rollup.OutputChunk, type: AssetType): AssetRecord {
@@ -46,14 +57,17 @@ function chunkRecord(chunk: Rollup.OutputChunk, type: AssetType): AssetRecord {
     dynamicImports: chunk.dynamicImports,
     css: [...(chunk.viteMetadata?.importedCss ?? [])],
     workers: [],
+    fonts: [],
   }
 }
 
-const styleRecord = (): AssetRecord => ({ type: 'style', imports: [], dynamicImports: [], css: [], workers: [] })
+const styleRecord = (fonts: string[]): AssetRecord => ({ type: 'style', imports: [], dynamicImports: [], css: [], workers: [], fonts })
+const fontRecord = (): AssetRecord => ({ type: 'font', imports: [], dynamicImports: [], css: [], workers: [], fonts: [] })
 
 // shareManifest writes manifest.json: entry names to entry chunks, and each
-// emitted file to its type and direct dependencies. It also rejects any
-// resolved module outside web/share and web/shared.
+// emitted file to its type and direct dependencies, a stylesheet's fonts
+// included. It also rejects any resolved module outside web/share and
+// web/shared, and any url() in a stylesheet that names no built font.
 function shareManifest(): Plugin {
   return {
     name: 'share-manifest',
@@ -66,7 +80,7 @@ function shareManifest(): Plugin {
     // (such as the card stylesheet shared by the page and gate entries) and
     // move that CSS onto their importers.
     generateBundle: { order: 'post', handler(_options, bundle) {
-      assertShareModules([...this.getModuleIds()], root)
+      assertShareGraph(Object.values(bundle).filter(item => item.type === 'chunk'), root)
       const manifestEntries: Record<string, string> = {}
       const manifestWorkers: Record<string, string> = {}
       const assets: Record<string, AssetRecord> = {}
@@ -79,7 +93,12 @@ function shareManifest(): Plugin {
           assets[file] = chunkRecord(item, worker ? 'worker' : 'script')
           if (worker && assets[file].css.length) this.error(`Worker ${worker} imports CSS`)
         } else if (file.endsWith('.css')) {
-          assets[file] = styleRecord()
+          const fonts = fontsOf(file, String(item.source))
+          const missing = fonts.filter(font => bundle[font]?.type !== 'asset')
+          if (missing.length) this.error(`${file} names files the build did not emit: ${missing.join(', ')}`)
+          assets[file] = styleRecord(fonts)
+        } else if (file.endsWith('.woff2')) {
+          assets[file] = fontRecord()
         } else {
           this.error(`Unexpected share asset: ${file}`)
         }
@@ -87,7 +106,7 @@ function shareManifest(): Plugin {
       for (const [entry, names] of Object.entries(workerUsers)) {
         assets[manifestEntries[entry]!]!.workers = names.map(name => manifestWorkers[name]!)
       }
-      const manifest: Manifest = { version: 2, entries: manifestEntries, workers: manifestWorkers, assets }
+      const manifest: Manifest = { version: 3, entries: manifestEntries, workers: manifestWorkers, assets }
       const source = JSON.stringify(manifest, null, 2) + '\n'
       this.emitFile({ type: 'asset', fileName: 'manifest.json', source })
     } },
@@ -97,7 +116,10 @@ function shareManifest(): Plugin {
 export default defineConfig({
   base: './', // relative chunk imports
   publicDir: false,
-  plugins: [shareManifest()],
+  plugins: [react(), tailwindcss(), shareManifest()],
+  resolve: {
+    alias: { '@': path.resolve(root, 'src') },
+  },
   build: {
     outDir,
     emptyOutDir: false, // keep the tracked embed placeholder
@@ -105,6 +127,10 @@ export default defineConfig({
     // Go emits the tags, so no JS preloads. This does not stop Vite's preload
     // helper injecting a lazy chunk's CSS; check-share forbids lazy CSS.
     modulePreload: false,
+    // Fonts, icons and images are never data: URLs; the manifest admits
+    // only scripts, stylesheets and woff2 fonts, so any other asset fails
+    // the build.
+    assetsInlineLimit: 0,
     rollupOptions: {
       input: { ...entries, ...Object.fromEntries(Object.entries(workers).map(([name, file]) => [workerInput(name), file])) },
       output: {

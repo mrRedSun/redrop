@@ -110,6 +110,18 @@ func (p *pages) message(w http.ResponseWriter, origin string, status int, headin
 	p.render(w, status, "message.html", page, neutralPolicy(origin, styles, p.embedders))
 }
 
+// review renders a review artifact's page on its origin self: the review
+// entry, the preview workers' URLs it starts, and its own policy. Only the
+// current round's page may reach the review endpoints.
+func (p *pages) review(w http.ResponseWriter, self string, d reviewPageData) {
+	e := p.entry(ui.ReviewEntry)
+	if p.assets != nil {
+		d.HighlightWorker, d.MarkdownWorker = p.assets.Worker(ui.HighlightWorker), p.assets.Worker(ui.MarkdownWorker)
+	}
+	page := pageData{layout{Title: d.Title, IconBase: serverIcons}.loads(e), d}
+	p.render(w, http.StatusOK, "review.html", page, reviewPolicy(self, e, d.Current))
+}
+
 func (p *pages) notFound(w http.ResponseWriter, origin string) {
 	p.message(w, origin, http.StatusNotFound, "Not found", "This link doesn't exist, or it has expired.")
 }

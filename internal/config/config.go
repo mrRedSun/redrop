@@ -68,6 +68,16 @@ type Config struct {
 	FeedbackPerMinute      int
 	FeedbackMaxPerArtifact int
 
+	// Review guides (DESIGN.md "Review guides"): reviewer requests a client
+	// network may make to the review endpoints (a burst, then a refill per
+	// minute), and the most owner long polls waiting at once: on the
+	// server, per user and per artifact.
+	ReviewBurst               int
+	ReviewPerMinute           int
+	ReviewMaxWaits            int
+	ReviewMaxWaitsPerUser     int
+	ReviewMaxWaitsPerArtifact int
+
 	// Abuse handling (DESIGN.md "Abuse handling"). AbuseContact is the
 	// security.txt contact as a URI (mailto: or https:), "" when unset.
 	AbuseContact string
@@ -327,6 +337,21 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	if c.FeedbackMaxPerArtifact, err = envPositiveInt("REDROP_FEEDBACK_MAX_PER_ARTIFACT", "500"); err != nil {
+		return nil, err
+	}
+	if c.ReviewBurst, err = envPositiveInt("REDROP_REVIEW_BURST", "10"); err != nil {
+		return nil, err
+	}
+	if c.ReviewPerMinute, err = envPositiveInt("REDROP_REVIEW_PER_MINUTE", "30"); err != nil {
+		return nil, err
+	}
+	if c.ReviewMaxWaits, err = envPositiveInt("REDROP_REVIEW_MAX_WAITS", "64"); err != nil {
+		return nil, err
+	}
+	if c.ReviewMaxWaitsPerUser, err = envPositiveInt("REDROP_REVIEW_MAX_WAITS_PER_USER", "4"); err != nil {
+		return nil, err
+	}
+	if c.ReviewMaxWaitsPerArtifact, err = envPositiveInt("REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT", "4"); err != nil {
 		return nil, err
 	}
 	if c.LiveLease, err = envDurationIn("REDROP_LIVE_LEASE", "60s", 15*time.Second, 10*time.Minute); err != nil {

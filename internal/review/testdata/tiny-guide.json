@@ -1,0 +1,139 @@
+{
+  "format": "redrop.review-guide",
+  "version": 1,
+  "title": "Greet the world by default",
+  "tldr": "Greet() with an empty name now says \"Hello, world\".",
+  "overview": "An empty name now greets **the world**.",
+  "repository": "example/greet",
+  "base": {
+    "label": "main",
+    "sha": "1111111111111111111111111111111111111111"
+  },
+  "head": {
+    "label": "feat/default-name",
+    "sha": "2222222222222222222222222222222222222222"
+  },
+  "generatedAt": "2026-12-14T09:30:00Z",
+  "diffSha256": "24c9a04018d8816b035be180492130c21bf01acc617d79daacbe49a7904c5dca",
+  "author": "review agent",
+  "stops": [
+    {
+      "id": "default-name",
+      "title": "Empty names fall back to the world",
+      "headline": "An empty name now falls back to \"world\" instead of an empty greeting.",
+      "summary": "`Greet` checks for an empty name first.",
+      "attention": {
+        "kind": "product",
+        "note": "Should an empty name be an error instead?"
+      },
+      "excerpts": [
+        {
+          "path": "greet.go",
+          "side": "new",
+          "start": 3,
+          "end": 8,
+          "caption": "The new default"
+        },
+        {
+          "path": "greet.go",
+          "side": "old",
+          "start": 3,
+          "end": 4
+        }
+      ],
+      "files": [
+        {
+          "path": "greet.go",
+          "note": "The only code change"
+        },
+        {
+          "path": "legacy.go"
+        }
+      ],
+      "notes": [
+        {
+          "path": "greet.go",
+          "side": "new",
+          "line": 5,
+          "title": "Empty check",
+          "body": "Only the empty string, not spaces."
+        },
+        {
+          "path": "legacy.go",
+          "side": "old",
+          "line": 2,
+          "title": "Removed",
+          "body": ""
+        }
+      ],
+      "questions": [
+        {
+          "id": "spaces",
+          "text": "Should a name made only of spaces get the default greeting too?",
+          "context": "Today `Greet(\"\")` returns \"Hello, \" with nothing after it. This change makes an empty name greet \"world\". A name of only spaces still prints \"Hello,    \".",
+          "options": [
+            {
+              "id": "trim",
+              "label": "Yes, trim first",
+              "consequence": "\"   \" greets the world; names with leading spaces lose them."
+            },
+            {
+              "id": "exact",
+              "label": "No, only an exact empty name",
+              "consequence": "Spaces print as typed; callers trim if they want to."
+            }
+          ],
+          "recommended": "exact"
+        }
+      ]
+    },
+    {
+      "id": "docs",
+      "title": "Docs and assets",
+      "headline": "Docs, a logo, a rename and a mode change: nothing that runs.",
+      "summary": "A README, a logo, a rename and a mode change.",
+      "attention": null,
+      "excerpts": [
+        {
+          "path": "README.md",
+          "side": "new",
+          "start": 1,
+          "end": 2
+        },
+        {
+          "path": "new name.txt",
+          "side": "old",
+          "start": 1,
+          "end": 2
+        }
+      ],
+      "files": [
+        {
+          "path": "README.md"
+        },
+        {
+          "path": "logo.png"
+        },
+        {
+          "path": "new name.txt"
+        },
+        {
+          "path": "café.txt"
+        },
+        {
+          "path": "run.sh"
+        }
+      ],
+      "notes": [],
+      "questions": [
+        {
+          "id": "logo",
+          "text": "Is the logo final?",
+          "context": "The README adds a logo file; nothing in the code uses it yet.",
+          "options": [],
+          "recommended": null
+        }
+      ]
+    }
+  ]
+}

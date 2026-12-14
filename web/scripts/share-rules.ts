@@ -3,7 +3,7 @@
 // browser gates and their unit tests. Nothing here reads the build. Go
 // validates the same schema at startup (internal/content/ui/manifest.go).
 
-export type AssetType = 'script' | 'style' | 'worker'
+export type AssetType = 'script' | 'style' | 'worker' | 'font'
 
 export interface AssetRecord {
   type: AssetType
@@ -11,10 +11,12 @@ export interface AssetRecord {
   dynamicImports: string[]
   css: string[]
   workers: string[]
+  /** A stylesheet's woff2 files: what its url()s name. */
+  fonts: string[]
 }
 
 export interface Manifest {
-  version: 2
+  version: 3
   /** Entry names (design/share-contract.json "entries") to entry chunks. */
   entries: Record<string, string>
   /** Worker names (share-contract.json "workers") to worker chunks. */
@@ -26,19 +28,34 @@ export interface Manifest {
 // reference (in url(), image-set() or anywhere else), an import, or a map.
 export const FORBIDDEN_STYLE = /https?:|\/\/|@import|sourceMappingURL/i
 
+// fontsOf is the manifest files a built stylesheet's url()s name. The build
+// emits fonts beside the stylesheet, so each url() is a bare woff2 filename;
+// any other reference (another directory, a scheme, a query) throws.
+export function fontsOf(file: string, css: string): string[] {
+  const dir = file.slice(0, file.lastIndexOf('/') + 1)
+  const fonts = new Set<string>()
+  for (const [, ref] of css.matchAll(/url\(\s*["']?([^"')]*)["']?\s*\)/gi)) {
+    const name = ref!.replace(/^\.\//, '')
+    if (!/^[A-Za-z0-9_-]+\.woff2$/.test(name)) throw new Error(`${file}: url(${ref}) is not a font beside it`)
+    fonts.add(dir + name)
+  }
+  return [...fonts].sort()
+}
+
 // Module syntax a classic script cannot run: an import or export statement,
 // a dynamic import or import.meta.
 export const CLASSIC_FORBIDDEN = /(^|[;}\s])(import|export)\b|\bimport\s*\(|import\.meta/
 
 // walk is the set of manifest files reachable from start: static imports,
-// stylesheets when styles is set, and dynamic imports when lazy is.
+// stylesheets and their fonts when styles is set, and dynamic imports when
+// lazy is.
 function walk(manifest: Manifest, start: string, lazy: boolean, styles: boolean): Set<string> {
   const seen = new Set<string>()
   const visit = (file: string) => {
     if (seen.has(file)) return
     seen.add(file)
     const r = manifest.assets[file]!
-    for (const dep of [...r.imports, ...(styles ? r.css : []), ...(lazy ? r.dynamicImports : [])]) visit(dep)
+    for (const dep of [...r.imports, ...(styles ? [...r.css, ...r.fonts] : []), ...(lazy ? r.dynamicImports : [])]) visit(dep)
   }
   visit(start)
   return seen

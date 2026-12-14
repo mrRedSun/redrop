@@ -1,0 +1,209 @@
+{
+  "format": "redrop.review-guide",
+  "version": 1,
+  "title": "PR #68 · Security fixes",
+  "overview": "When you reset your redrop password, even programs with their own access keys will need your permission to upload again.",
+  "repository": "redrop",
+  "base": { "label": "main", "sha": "31ab7be4467c617b17a99ec22f609df82c00c651" },
+  "head": { "label": "fix/security-review-v0.1.0", "sha": "213b02c90dcfc2a96b1b8b5b78b898e03dd6d166" },
+  "generatedAt": "2026-12-14T13:36:00Z",
+  "author": "review agent",
+  "tldr": "Stop old logins from changing shared files.",
+  "diffSha256": "98ec1f76133e94f96c802bd83ce5611898399fc8e618fbb127e78ef346e1cd88",
+  "stops": [
+    {
+      "id": "late-bodies",
+      "title": "Permission checks",
+      "headline": "Check permissions again before saving.",
+      "summary": "- Today, redrop checks access when a profile edit starts. A slow edit can undo a suspension that happens while it’s in progress.\n- The fix checks again when the data arrives and saves only the fields you edited.",
+      "attention": { "kind": "contract", "note": "A new form could skip the check without any warning to the developer." },
+      "excerpts": [
+        { "path": "internal/httpapi/middleware.go", "side": "new", "start": 67, "end": 73, "caption": "Decode first, then check the caller" },
+        { "path": "internal/httpapi/middleware.go", "side": "new", "start": 43, "end": 50, "caption": "Check the route against the current role" },
+        { "path": "internal/httpapi/middleware.go", "side": "new", "start": 234, "end": 236, "caption": "Set a deadline for nonempty bodies" },
+        { "path": "internal/store/users.go", "side": "new", "start": 175, "end": 178, "caption": "Keep fields the patch leaves out" }
+      ],
+      "files": [
+        { "path": "internal/httpapi/middleware.go" },
+        { "path": "internal/accounts/service.go", "note": "Recheck" },
+        { "path": "internal/httpapi/handlers_account.go" },
+        { "path": "internal/httpapi/handlers_admin.go" },
+        { "path": "internal/httpapi/handlers_artifacts.go" },
+        { "path": "internal/httpapi/handlers_reports.go" },
+        { "path": "internal/httpapi/handlers_tunnels.go" },
+        { "path": "internal/accounts/recheck_test.go", "note": "Deleted session, deleted token, suspended account" },
+        { "path": "internal/app/held_request_test.go", "note": "End to end: a held request after a suspension" },
+        { "path": "internal/httpapi/body_deadline_test.go", "note": "A trickled body is cut off; a slow handler is not" },
+        { "path": "internal/store/users.go" },
+        { "path": "internal/accounts/admin.go" },
+        { "path": "internal/accounts/profile.go" },
+        { "path": "internal/store/user_writes_test.go", "note": "A stale write keeps a concurrent suspension" }
+      ],
+      "notes": [
+        { "path": "internal/httpapi/middleware.go", "side": "new", "line": 48, "title": "What if an admin loses access?", "body": "`authorize` checks the new role against the original route." },
+        { "path": "internal/httpapi/middleware.go", "side": "new", "line": 235, "title": "Unsupported deadlines", "body": "The handler ignores errors from `SetReadDeadline`, so the timeout isn’t guaranteed." },
+        { "path": "internal/store/users.go", "side": "new", "line": 176, "title": "Why coalesce?", "body": "A nil pointer becomes SQL `NULL`. The query keeps the value already in the row." }
+      ],
+      "questions": [
+        {
+          "id": "enforce-authed-body",
+          "text": "How should we catch forms that save changes after someone loses access?",
+          "context": "Imagine someone submits a rename just before an administrator suspends their account. The old code accepts it. The new code refuses it, but only if the developer uses the new function to read the form.",
+          "options": [
+            { "id": "test", "label": "Require an automated test", "consequence": "A missing check blocks the release. Developers must test each new form with a suspension in progress." },
+            { "id": "review", "label": "Use a review checklist", "consequence": "No extra test to maintain, but a reviewer must check how every new form reads its data." }
+          ],
+          "recommended": "test"
+        }
+      ]
+    },
+    {
+      "id": "password-change",
+      "title": "API tokens",
+      "headline": "Changing a password now stops automated jobs.",
+      "summary": "- An **API token** is a secret that lets a program use your account without your password.\n- Today, tokens survive password changes and resets. The fix cancels them all and closes any live connections that use them.",
+      "attention": { "kind": "product", "note": "A stolen token and a backup job’s token look the same to redrop." },
+      "excerpts": [
+        { "path": "internal/store/users.go", "side": "new", "start": 97, "end": 111, "caption": "Revoke access in the same transaction" },
+        { "path": "internal/accounts/links.go", "side": "new", "start": 176, "end": 183, "caption": "Disconnect tunnels after a reset" }
+      ],
+      "files": [
+        { "path": "internal/store/users.go" },
+        { "path": "internal/accounts/profile.go" },
+        { "path": "internal/accounts/links.go" },
+        { "path": "internal/store/onetime.go" },
+        { "path": "internal/accounts/held_request_test.go", "note": "A change sent before a reset cannot apply after it" }
+      ],
+      "notes": [
+        { "path": "internal/store/users.go", "side": "new", "line": 97, "title": "Why check the hash twice?", "body": "A reset can win the race. If it does, the older request updates zero rows and must start over." }
+      ],
+      "questions": [
+        {
+          "id": "keep-tokens-on-change",
+          "text": "When should changing a password cut off programs that use the account?",
+          "context": "You can change a password while signed in or reset it with a recovery link. Someone who knew the old password may have created a token. Under the proposal, either action cancels that token, but you also have to give your own programs new ones.",
+          "options": [
+            { "id": "always", "label": "On every change or reset", "consequence": "Either action cuts off a stolen token. Even a routine password change interrupts scheduled jobs." },
+            { "id": "reset", "label": "Only on a reset", "consequence": "Routine changes leave jobs running. A stolen token keeps working until a reset or manual removal." }
+          ],
+          "recommended": "always"
+        }
+      ]
+    },
+    {
+      "id": "dashboard-copy",
+      "title": "Revocation notice",
+      "headline": "Make it clear why jobs stopped.",
+      "summary": "- An **API token** lets a program act on your behalf. Today, changing your password leaves those tokens working.\n- The change cancels all tokens. The account page warns you before you submit and briefly confirms it afterward.",
+      "attention": { "kind": "accessibility", "note": "A brief message can disappear before someone sees it or hears a screen reader announce it." },
+      "excerpts": [
+        { "path": "web/src/features/account/atoms.ts", "side": "new", "start": 22, "end": 26, "caption": "The success message" },
+        { "path": "web/src/features/account/components/password-card.tsx", "side": "new", "start": 19, "end": 19, "caption": "The warning before submission" }
+      ],
+      "files": [
+        { "path": "web/src/features/account/atoms.ts" },
+        { "path": "web/src/features/account/components/password-card.tsx" },
+        { "path": "web/src/features/onboarding/pages/reset-page.tsx" },
+        { "path": "CHANGELOG.md" },
+        { "path": "docs/DESIGN.md" }
+      ],
+      "notes": [],
+      "questions": [
+        {
+          "id": "persistent-notice",
+          "text": "How long should the password page warn that connected programs need new access keys?",
+          "context": "The page briefly confirms a password change. The new message also says the access keys, called API tokens, no longer work. A scheduled upload might not fail until hours later, when the person who changed the password has left the page.",
+          "options": [
+            { "id": "notice", "label": "Keep a notice until dismissed", "consequence": "People can return to the reminder and find where to create replacements. The notice takes up space until they close it." },
+            { "id": "brief", "label": "Keep the brief message", "consequence": "The page stays clear, but anyone who misses the message has to work out why uploads stopped." }
+          ],
+          "recommended": "notice"
+        }
+      ]
+    },
+    {
+      "id": "e2e-held-key",
+      "title": "File privacy",
+      "headline": "Block uploads that could expose private files.",
+      "summary": "- The redrop command-line tool can update shared files automatically. A **key** lets it encrypt a file so the server cannot read it.\n- Today, the tool trusts the server about encryption. The fix stops an unencrypted upload if the tool has a key.",
+      "attention": { "kind": "tradeoff", "note": "Both choices protect the file. Only one lets a script tell when to stop retrying without reading the error message." },
+      "excerpts": [
+        { "path": "cmd/redrop/e2e.go", "side": "new", "start": 267, "end": 273, "caption": "Stop before sending any bytes" },
+        { "path": "cmd/redrop/e2e.go", "side": "new", "start": 244, "end": 251, "caption": "Look in the link and the local key store" },
+        { "path": "internal/sharing/access.go", "side": "new", "start": 354, "end": 354, "caption": "Check browsing permission before listing files" },
+        { "path": "internal/sharing/access.go", "side": "new", "start": 423, "end": 427, "caption": "Limit the directory listing" }
+      ],
+      "files": [
+        { "path": "cmd/redrop/e2e.go" },
+        { "path": "cmd/redrop/commands.go" },
+        { "path": "cmd/redrop/e2e_downgrade_test.go", "note": "A server that denies encryption gets no bytes" },
+        { "path": "docs/CLI.md" },
+        { "path": "internal/sharing/access.go" },
+        { "path": "internal/store/artifacts.go" },
+        { "path": "internal/content/handler.go" },
+        { "path": "internal/content/pages.go" },
+        { "path": "internal/content/viewer.go" },
+        { "path": "internal/content/templates/listing.html", "note": "\"Showing the first N items\"" },
+        { "path": "internal/content/listing_rule_test.go" },
+        { "path": "internal/content/browse_rule_test.go", "note": "The closed subdirectory is now the uniform miss" }
+      ],
+      "notes": [
+        { "path": "internal/sharing/access.go", "side": "new", "line": 424, "title": "Empty or unavailable?", "body": "The ignored query error makes a failed lookup look like an empty directory." }
+      ],
+      "questions": [
+        {
+          "id": "downgrade-exit-code",
+          "text": "How should automated uploads report a conflict over whether a file needs encryption?",
+          "context": "Today the tool sends the file even when it has an encryption key and the server says it doesn’t need one. The fix stops the upload with **exit code 1**, a number that also signals other failures. Retrying may fix a dropped connection, but a person needs to check the key.",
+          "options": [
+            { "id": "distinct", "label": "Give the conflict its own code", "consequence": "Scripts can stop retrying and notify a person. We need to document the code and keep its meaning stable." },
+            { "id": "general", "label": "Keep the general failure code", "consequence": "Scripts that expect 1 keep working. To single out this problem, they have to read an error message that may change." }
+          ],
+          "recommended": "distinct"
+        }
+      ]
+    },
+    {
+      "id": "deployment-edges",
+      "title": "Upgrade instructions",
+      "headline": "Some servers won’t restart after the upgrade.",
+      "summary": "- The **dashboard** manages accounts. Shared files open on a separate website because they can contain untrusted code.\n- Today, both sites can use addresses under the same domain. The new server refuses to start with that setup.",
+      "attention": { "kind": "risk", "note": "People running their own server may discover the problem only after taking the old version offline." },
+      "excerpts": [
+        { "path": "internal/config/config.go", "side": "new", "start": 263, "end": 266, "caption": "Reject a shared site" },
+        { "path": "internal/config/config.go", "side": "new", "start": 236, "end": 244, "caption": "Find the registrable domain" },
+        { "path": "internal/netutil/client.go", "side": "new", "start": 54, "end": 60, "caption": "Preserve the order of proxy headers" },
+        { "path": "internal/httpapi/middleware.go", "side": "new", "start": 258, "end": 265, "caption": "Allow navigation from another site" }
+      ],
+      "files": [
+        { "path": "internal/config/config.go" },
+        { "path": "internal/config/config_test.go" },
+        { "path": "internal/netutil/client.go" },
+        { "path": "internal/netutil/client_test.go" },
+        { "path": "README.md" },
+        { "path": "cmd/redrop-server/mail_test.go", "note": "Fixture domains moved to separate sites" },
+        { "path": "internal/app/app_test.go" },
+        { "path": "internal/httpapi/middleware.go" },
+        { "path": "internal/httpapi/routes.go" },
+        { "path": "internal/accounts/sso.go" },
+        { "path": "internal/accounts/service.go", "note": "The new ssoLimiter" }
+      ],
+      "notes": [
+        { "path": "internal/config/config.go", "side": "new", "line": 243, "title": "When lookup fails", "body": "The host itself counts as the site." },
+        { "path": "internal/httpapi/middleware.go", "side": "new", "line": 261, "title": "Sibling domains", "body": "A same-site request is still cross-origin. The dashboard sends same-origin requests." }
+      ],
+      "questions": [
+        {
+          "id": "upgrade-note",
+          "text": "How should we help people move their file sharing site to a second domain before upgrading?",
+          "context": "Today, redrop accepts `app.example.org` and `files.example.org`. Browsers treat them as one site for some security rules, so the new check rejects this setup. The release notes mention the rule, but they don’t explain how to move one site or check existing links.",
+          "options": [
+            { "id": "guide", "label": "Include a migration guide", "consequence": "Operators can check their setup and plan the move before upgrading. We need to test the steps before release." },
+            { "id": "notes", "label": "Use the release notes alone", "consequence": "The fix can ship sooner. Operators must work out the move themselves and may face downtime." }
+          ],
+          "recommended": "guide"
+        }
+      ]
+    }
+  ]
+}

@@ -4,8 +4,10 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
+	"reflect"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-fuego/fuego"
@@ -64,6 +66,7 @@ func New(acc *accounts.Service, sh *sharing.Service, cfg *config.Config, clients
 		}),
 		fuego.WithEngineOptions(
 			fuego.WithErrorHandler(func(ctx context.Context, err error) error { return toProblem(ctx, err) }),
+			fuego.WithOpenAPIGeneratorSchemaCustomizer(rawJSONSchema),
 			fuego.WithOpenAPIConfig(fuego.OpenAPIConfig{
 				DisableLocalSave:     true,
 				DisableMessages:      true,
@@ -119,4 +122,14 @@ func (a *API) Handler() http.Handler {
 // OpenAPI returns the generated OpenAPI document.
 func (a *API) OpenAPI() ([]byte, error) {
 	return a.server.OutputOpenAPISpec().MarshalJSON()
+}
+
+// rawJSONSchema documents a json.RawMessage field (a review event, passed
+// through as its canonical JSON) as the object it always is.
+func rawJSONSchema(_ string, t reflect.Type, _ reflect.StructTag, schema *openapi3.Schema) error {
+	if t == reflect.TypeFor[json.RawMessage]() {
+		schema.Type = &openapi3.Types{openapi3.TypeObject}
+		schema.Nullable = false
+	}
+	return nil
 }

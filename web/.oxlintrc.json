@@ -39,25 +39,67 @@
   },
   "overrides": [
     {
-      "files": ["share/**", "shared/**"],
+      "files": [
+        "share/**",
+        "shared/**"
+      ],
       "rules": {
-        "no-restricted-imports": ["error", {
-          "patterns": [{
-            "group": ["@/**", "**/src/**", "react", "react-dom", "react-dom/**", "react-router", "effect", "effect/**", "@effect/**"],
-            "message": "Share and shared modules cannot import dashboard or application runtimes. The build also checks resolved transitive imports."
-          }]
-        }]
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "**/src/**",
+                  "react",
+                  "react-dom",
+                  "react-dom/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**"
+                ],
+                "message": "Share and shared modules cannot import dashboard or application runtimes. The build also checks resolved transitive imports."
+              }
+            ]
+          }
+        ]
       }
     },
     {
-      "files": ["share/security-core/**"],
+      "files": [
+        "share/security-core/**"
+      ],
       "rules": {
-        "no-restricted-imports": ["error", {
-          "patterns": [{
-            "group": ["../*", "../**", "@/**", "**/src/**", "react", "react-dom", "react-dom/**", "react-router", "effect", "effect/**", "@effect/**", "markdown-it", "markdown-it/**", "dompurify", "highlight.js", "highlight.js/**"],
-            "message": "security-core imports only its own modules: no UI, Markdown, highlighting, media, analytics or dashboard code. This list repeats the share/** list on purpose, as defence in depth: an override replaces the rule, so security-core restates every runtime ban. The security build also checks resolved modules."
-          }]
-        }]
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../*",
+                  "../**",
+                  "@/**",
+                  "**/src/**",
+                  "react",
+                  "react-dom",
+                  "react-dom/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**",
+                  "markdown-it",
+                  "markdown-it/**",
+                  "dompurify",
+                  "highlight.js",
+                  "highlight.js/**"
+                ],
+                "message": "security-core imports only its own modules: no UI, Markdown, highlighting, media, analytics or dashboard code. This list repeats the share/** list on purpose, as defence in depth: an override replaces the rule, so security-core restates every runtime ban. The security build also checks resolved modules."
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -145,6 +187,85 @@
       "rules": {
         "react/purity": "off",
         "react/set-state-in-effect": "off"
+      }
+    },
+    {
+      "files": [
+        "review/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/*",
+                  "@/features/**",
+                  "@/api/**",
+                  "@/app/**",
+                  "@/runtime/**",
+                  "effect/http",
+                  "effect/http/*",
+                  "@effect/platform-browser",
+                  "@effect/platform-browser/*"
+                ],
+                "message": "Review guide modules use the shared shadcn/ui primitives (@/components/ui, @/lib/utils), share/ and shared/ modules, and their own; not dashboard features, API clients or runtimes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "review/ui/**",
+        "review/hooks/**"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          "fetch",
+          "XMLHttpRequest",
+          "localStorage",
+          "sessionStorage"
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/*",
+                  "@/features/**",
+                  "@/api/**",
+                  "@/app/**",
+                  "@/runtime/**",
+                  "effect/http",
+                  "effect/http/*",
+                  "@effect/platform-browser",
+                  "@effect/platform-browser/*",
+                  "**/demo/**",
+                  "../demo/*",
+                  "../../demo/*",
+                  "**/transport",
+                  "**/transport.ts"
+                ],
+                "message": "Review UI renders and calls hooks: no dashboard features, no demo or transport implementations, no network or storage access."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "review/**/*.test.ts",
+        "review/**/test-support.ts",
+        "review/testdata/**"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
       }
     }
   ]

@@ -1,0 +1,14 @@
+{{/* A review guide's page (a reviewPageData). The review entry mounts the
+React page in #review from its data attributes and removes the fallback;
+without JavaScript, or when the attributes don't decode, the fallback stays:
+what the review is and its two files. */}}
+{{- template "document-start" .}}{{with .Data}}<main class="review-fallback" data-review-fallback>
+<h1>{{.Title}}</h1>
+<p>{{.TLDR}}</p>
+<p>Review guide, version {{.Version}}{{if not .Current}} (read-only: version {{.CurrentVersion}} is the current round){{end}}. Compares {{.Base}} with {{.Head}}.</p>
+<p>The review page needs JavaScript. Without it, you can read the guide and the change it describes:</p>
+<p class="review-fallback-links"><a href="{{.Guide}}">guide.json</a> <a href="{{.Diff}}">change.diff</a></p>
+<p>Sent responses go to the publisher right away. The server operator can read this review.</p>
+</main>
+<div id="review" hidden data-version="{{.Version}}" data-current="{{.CurrentVersion}}" data-guide-etag="{{.GuideETag}}" data-diff-etag="{{.DiffETag}}" data-state="{{.StatePath}}" data-events="{{.EventsPath}}" data-highlight-worker="{{.HighlightWorker}}" data-markdown-worker="{{.MarkdownWorker}}"></div>
+{{end}}{{template "document-end"}}

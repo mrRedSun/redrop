@@ -8,6 +8,8 @@
     "source": { "value": "/__redrop/source/", "go": "SourcePath", "doc": "A text file's source, pinned to one version." },
     "versions": { "value": "/__redrop/v/", "go": "VersionsPath", "doc": "Version N's files, at /__redrop/v/N/<path>." },
     "feedback": { "value": "/__redrop/feedback", "go": "FeedbackPath", "doc": "Posts a visitor comment." },
+    "reviewState": { "value": "/__redrop/review/state", "go": "ReviewStatePath", "doc": "Posts {version}: a review round's current state, for its review page." },
+    "reviewEvents": { "value": "/__redrop/review/events", "go": "ReviewEventsPath", "doc": "Posts one reviewer event to the current review round." },
     "live": { "value": "/__redrop/live", "go": "LivePath", "doc": "The live-reload event stream." },
     "open": { "value": "/__redrop/open", "go": "OpenPath", "doc": "The gate's Open form action." },
     "e2eWorker": { "value": "/__redrop/e2e-sw.js", "go": "E2EWorkerPath", "doc": "The decrypting service worker of an end-to-end encrypted artifact." },
@@ -25,7 +27,7 @@
   "formats": {
     "tree": { "value": "tree", "go": "FormatTree", "doc": "The redrop-format value of the folder column's JSON listing." }
   },
-  "entries": ["page", "gate", "frame", "file", "encrypted", "browse", "encrypted-browse"],
+  "entries": ["page", "gate", "frame", "file", "encrypted", "browse", "encrypted-browse", "review"],
   "workers": ["highlight", "markdown"],
   "securityScripts": {
     "worker": { "value": "e2e-sw.js", "go": "SecurityWorkerScript", "doc": "The decrypting worker, served at e2eWorker." },

@@ -78,7 +78,7 @@ export function SettingsForm({ artifact, spa }: { artifact: Artifact; spa: boole
                 description={infoButton ? 'The info panel links each kept version. Off: viewers see the list only.' : 'Needs the info button.'}
               />
             )}
-            <SwitchField
+            {artifact.kind !== 'review' && <SwitchField
               control={form.control}
               name="feedback"
               label="Viewer feedback"
@@ -86,7 +86,7 @@ export function SettingsForm({ artifact, spa }: { artifact: Artifact; spa: boole
               description={infoButton
                 ? 'The info panel gets a comment form; viewers can quote selected text. Only you read comments (Feedback tab, or redrop feedback). Off keeps existing comments.'
                 : 'Needs the info button.'}
-            />
+            />}
             {/* Single files and HTML artifacts always show their files, so the switch has no effect there. */}
             {artifact.kind === 'bundle' && (
               <SwitchField

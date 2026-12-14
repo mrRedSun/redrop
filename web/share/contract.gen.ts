@@ -17,6 +17,10 @@ export const PATHS = Object.freeze({
   versions: '/__redrop/v/',
   /** Posts a visitor comment. */
   feedback: '/__redrop/feedback',
+  /** Posts {version}: a review round's current state, for its review page. */
+  reviewState: '/__redrop/review/state',
+  /** Posts one reviewer event to the current review round. */
+  reviewEvents: '/__redrop/review/events',
   /** The live-reload event stream. */
   live: '/__redrop/live',
   /** The gate's Open form action. */
@@ -52,7 +56,7 @@ export const FORMATS = Object.freeze({
 } as const)
 
 /** Share build entries; Go selects one by name for each page kind. */
-export const ENTRIES = Object.freeze(['page', 'gate', 'frame', 'file', 'encrypted', 'browse', 'encrypted-browse'] as const)
+export const ENTRIES = Object.freeze(['page', 'gate', 'frame', 'file', 'encrypted', 'browse', 'encrypted-browse', 'review'] as const)
 
 /** Share build module workers. */
 export const WORKERS = Object.freeze(['highlight', 'markdown'] as const)

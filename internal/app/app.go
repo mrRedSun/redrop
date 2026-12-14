@@ -241,6 +241,7 @@ func (a *App) Run(ctx context.Context) error {
 	// Live reload streams never end on their own: end them when shutdown
 	// starts, or Shutdown would wait for them until its timeout.
 	srv.RegisterOnShutdown(a.Sharing.EndLiveStreams)
+	srv.RegisterOnShutdown(a.Sharing.EndReviewWaits)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	a.log.Info("redrop listening", "addr", a.cfg.Listen, "public_url", a.cfg.PublicOrigin(), "content_url", a.cfg.ContentURL.String(), "version", httpapi.Version)
