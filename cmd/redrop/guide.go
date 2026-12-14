@@ -471,8 +471,11 @@ writer agent turn it into guide.json, then check, publish, wait and read:
 
     head=$(git rev-parse --verify 'HEAD^{commit}')
     base=$(git merge-base origin/main "$head")
-    git -c core.quotePath=true diff --no-color --no-ext-diff --no-textconv \
-      --src-prefix=a/ --dst-prefix=b/ --find-renames -U3 "$base" "$head" -- > change.diff
+    git -c core.quotePath=true -c core.attributesFile=/dev/null \
+      -c diff.suppressBlankEmpty=false diff --no-color --no-ext-diff \
+      --no-textconv --diff-algorithm=myers --indent-heuristic \
+      --inter-hunk-context=0 -O/dev/null --no-relative --src-prefix=a/ \
+      --dst-prefix=b/ --find-renames -l1000 -U3 "$base" "$head" -- > change.diff
     sha256sum change.diff
     redrop review instructions          # give these to the writer, with
     redrop review schema                # the schema, the diff, both IDs and the hash

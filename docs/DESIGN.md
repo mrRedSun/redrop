@@ -2184,9 +2184,23 @@ that differ are two files.
 ```sh
 head=$(git rev-parse --verify 'HEAD^{commit}')
 base=$(git merge-base origin/main "$head")
-git -c core.quotePath=true diff --no-color --no-ext-diff --no-textconv \
-  --src-prefix=a/ --dst-prefix=b/ --find-renames -U3 "$base" "$head" -- > change.diff
+git -c core.quotePath=true -c core.attributesFile=/dev/null \
+  -c diff.suppressBlankEmpty=false diff --no-color --no-ext-diff \
+  --no-textconv --diff-algorithm=myers --indent-heuristic \
+  --inter-hunk-context=0 -O/dev/null --no-relative --src-prefix=a/ \
+  --dst-prefix=b/ --find-renames -l1000 -U3 "$base" "$head" -- > change.diff
 ```
+
+Every setting that changes the bytes is pinned on the command line, so git
+config can't make two runs differ: the user's or the repository's
+`diff.algorithm`, `diff.interHunkContext`, `diff.orderFile`,
+`diff.relative`, `diff.renameLimit`, `diff.indentHeuristic`,
+`diff.suppressBlankEmpty`, prefixes, quoting and the user's attributes file
+(its funcname patterns change hunk headers). `redrop review check
+--verify-git` runs exactly this recipe (`cmd/redrop/review_git.go`), so a
+user's config never causes a false mismatch. The repository's own
+`.gitattributes` and `.git/info/attributes` still apply: the first is part
+of the commits; keep the second empty on machines that publish.
 
 **Anchors.** A guide names a file by its canonical key: the new path, or
 the old path of a deleted file, on both sides (the old lines of a renamed
