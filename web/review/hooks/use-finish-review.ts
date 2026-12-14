@@ -5,7 +5,7 @@ import { useDraft, useDrafts } from './use-drafts.ts'
 import { useReviewModel, useSessionSnapshot } from './review-context.ts'
 import type { Tour } from './use-tour.ts'
 import { OVERVIEW } from '../navigation/navigation.ts'
-import { openItems } from '../responses/selectors.ts'
+import { openItems, optionLabel } from '../responses/selectors.ts'
 import { unsavedCount } from '../responses/session.ts'
 
 export interface FinishDialogProps {
@@ -31,6 +31,11 @@ export function useFinishReview({ open, onOpenChange, tour }: FinishDialogProps)
   const [verdict, setVerdict] = useState<ReviewVerdict | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { unanswered, withoutVerdict } = openItems(review, state)
+  const choices = review.stops.flatMap(({ stop, index }) => stop.questions.flatMap(question => {
+    const optionId = state.answers.get(question.id)?.optionId
+    const label = optionId && optionLabel(question, optionId)
+    return label ? [{ index, title: stop.questions.length === 1 ? stop.title : question.text, id: question.id, label }] : []
+  }))
   const flags = review.stops.filter(({ stop }) => {
     const choice = state.verdicts.get(stop.id)
     return choice === 'needs-changes' || choice === 'question'
@@ -72,6 +77,7 @@ export function useFinishReview({ open, onOpenChange, tour }: FinishDialogProps)
     discard: (key: string) => set(key, null),
     remaining,
     flags,
+    choices,
     unanswered,
     withoutVerdict,
     jump,

@@ -1,58 +1,82 @@
-import { useState } from 'react'
-import { CheckIcon } from 'lucide-react'
+import { CheckIcon, MessageSquareIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { Question } from '../../contract/guide.ts'
-import { useCommand } from '../../hooks/use-command.ts'
-import { useDraft } from '../../hooks/use-drafts.ts'
-import { useReadOnly, useSessionSnapshot } from '../../hooks/review-context.ts'
+import { useAnswer } from '../../hooks/use-answer.ts'
 import { CommentComposer } from '../comments/comment-composer.tsx'
+import { MarkdownBlock } from '../markdown-block.tsx'
 
 function QuestionItem({ question, stopId }: { readonly question: Question; readonly stopId: string }) {
-  const run = useCommand()
-  const readOnly = useReadOnly()
-  const answer = useSessionSnapshot().state.answers.get(question.id)
-  const key = `answer:${question.id}`
-  const { draft } = useDraft(key)
-  const [editing, setEditing] = useState(Boolean(answer && draft))
-  const command = (body: string) => ({ type: 'set-answer' as const, stopId, questionId: question.id, optionId: null, body })
+  const { answer, optionId, choose, hasOptions, readOnly, composer, edit, editLabel, clear, removeNote, error } =
+    useAnswer(stopId, question)
+  const heading = `question-${question.id}`
   return (
-    <li className="grid gap-2">
-      <h3 id={`question-${question.id}`} tabIndex={-1} className="font-semibold text-pretty">
+    <li className="grid min-w-0 gap-3">
+      <h3 id={heading} tabIndex={-1} className="text-xl font-bold tracking-tight text-pretty">
         {question.text}
       </h3>
-      {answer && (!editing || readOnly) ? (
-        <div className="appear grid gap-1">
-          <p className="flex items-center gap-1.5 text-sm font-medium text-addition">
-            <CheckIcon aria-hidden className="check size-4" /> Your answer
-          </p>
-          <p className="whitespace-pre-wrap">{answer.body}</p>
+      <div className="min-w-0">
+        <h4 className="text-sm font-semibold">Context</h4>
+        <MarkdownBlock source={question.context} className="mt-1 text-[0.9375rem] leading-6 text-muted-foreground" />
+      </div>
+      {hasOptions && (
+        <fieldset aria-labelledby={heading} className="grid min-w-0 gap-3 sm:grid-cols-2">
+          {question.options.map((option) => (
+            <label key={option.id} className="option-card only:col-span-full">
+              <input
+                type="radio"
+                name={heading}
+                value={option.id}
+                disabled={readOnly}
+                checked={optionId === option.id}
+                onChange={() => choose(option.id)}
+              />
+              <span className="grid min-w-0 gap-1.5">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <strong>{option.label}</strong>
+                  {question.recommended === option.id && <span className="recommendation">Recommended</span>}
+                </span>
+                <span className="text-[0.9375rem] leading-snug text-muted-foreground">{option.consequence}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {composer ? (
+        <CommentComposer compact {...composer} />
+      ) : (
+        <div className="grid gap-1">
+          {answer?.body && (
+            <div className="appear grid gap-1">
+              <p className="flex items-center gap-1.5 text-sm font-medium text-addition">
+                <CheckIcon aria-hidden className="check size-4" /> {hasOptions ? 'Your note' : 'Your answer'}
+              </p>
+              <p className="whitespace-pre-wrap">{answer.body}</p>
+            </div>
+          )}
+          {readOnly && !answer && <p className="text-muted-foreground">Not answered</p>}
           {!readOnly && (
-            <div className="flex flex-wrap gap-4">
-              <Button variant="link" className="px-0" onClick={() => setEditing(true)}>
-                {draft ? 'Resume edit' : 'Edit answer'}
+            <div className="flex flex-wrap items-center gap-x-4">
+              <Button variant="link" className="px-0" onClick={edit}>
+                <MessageSquareIcon aria-hidden /> {editLabel}
               </Button>
-              {!draft && (
-                <Button variant="link" className="px-0" onClick={() => run(command(''))}>
+              {removeNote && (
+                <Button variant="link" className="px-0" onClick={removeNote}>
+                  Remove note
+                </Button>
+              )}
+              {clear && (
+                <Button variant="link" className="ml-auto px-0 text-muted-foreground" onClick={clear}>
                   Clear answer
                 </Button>
               )}
             </div>
           )}
         </div>
-      ) : readOnly ? (
-        <p className="text-muted-foreground">Not answered</p>
-      ) : (
-        <CommentComposer
-          compact
-          draftKey={key}
-          label={`Answer: ${question.text}`}
-          placeholder="Your answer…"
-          initial={answer?.body}
-          submitLabel="Save answer"
-          command={command}
-          autoFocus={editing}
-          onDone={answer ? () => setEditing(false) : undefined}
-        />
+      )}
+      {error && (
+        <p role="alert" className="text-deletion">
+          {error}
+        </p>
       )}
     </li>
   )
@@ -61,7 +85,7 @@ function QuestionItem({ question, stopId }: { readonly question: Question; reado
 export function Questions({ questions, stopId }: { readonly questions: readonly Question[]; readonly stopId: string }) {
   if (!questions.length) return null
   return (
-    <ol aria-label="Decisions" className="grid gap-5">
+    <ol aria-label="Decisions" className="grid min-w-0 gap-6 divide-y [&>li:not(:last-child)]:pb-6">
       {questions.map((question) => (
         <QuestionItem key={question.id} question={question} stopId={stopId} />
       ))}

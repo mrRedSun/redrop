@@ -1,5 +1,5 @@
 import type { useGutter } from '../../hooks/use-line-selection.ts'
-import { PlusIcon } from 'lucide-react'
+import { MessageSquareIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { isSelected, type LineSelection } from '../../diff/selection.ts'
 import { lineAnchor, lineNumberOn, type DiffFile, type DiffLine } from '../../diff/types.ts'
@@ -53,7 +53,7 @@ export function DiffLineRow({ file, line, spans, selection, readOnly, gutter }: 
             onClick={(event) => gutter.onPick(event.currentTarget, event.shiftKey, event.detail === 0)}
           >
             {numbers}
-            <PlusIcon aria-hidden className="size-4" />
+            <MessageSquareIcon aria-hidden className="size-4" />
           </button>
         )}
       </td>

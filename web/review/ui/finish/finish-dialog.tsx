@@ -18,6 +18,7 @@ export function FinishDialog(props: FinishDialogProps) {
     discard,
     remaining,
     flags,
+    choices,
     unanswered,
     withoutVerdict,
     jump,
@@ -61,6 +62,29 @@ export function FinishDialog(props: FinishDialogProps) {
                 </div>
               </div>
             ))}
+          </section>
+        )}
+        {choices.length > 0 && (
+          <section>
+            <h3 className="mb-1 font-semibold">Your choices</h3>
+            <div className="grid max-h-56 overflow-y-auto">
+              {choices.map(({ id, index, title, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="flex items-center justify-between gap-2 border-t py-2.5 text-left text-sm hover:text-link focus-visible:-outline-offset-2"
+                  onClick={() => jump(index, `question-${id}`)}
+                >
+                  <span className="grid gap-x-3 sm:grid-cols-[10rem_1fr]">
+                    <span className="text-muted-foreground">
+                      {index + 1}. {title}
+                    </span>
+                    <strong className="font-semibold">{label}</strong>
+                  </span>
+                  <ArrowUpRightIcon aria-hidden className="size-4 shrink-0" />
+                </button>
+              ))}
+            </div>
           </section>
         )}
         {remaining + flags.length > 0 ? (

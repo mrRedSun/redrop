@@ -58,17 +58,17 @@ export function StopView({ resolved, tour, onFinish }: StopViewProps) {
             {stop.headline}
           </h1>
         </header>
+        {stop.summary && (
+          <section className="grid min-w-0 gap-1.5">
+            <h2 className="font-bold">What you need to know</h2>
+            <MarkdownBlock source={stop.summary} className="leading-6" />
+          </section>
+        )}
         {stop.attention && <AttentionCallout attention={stop.attention} />}
-        <div className="grid gap-3">
+        <div className="grid min-w-0 gap-3">
           <Questions questions={stop.questions} stopId={stop.id} />
           <StopResponse stopId={stop.id} />
         </div>
-        {stop.summary && (
-          <details>
-            <summary>More context</summary>
-            <MarkdownBlock source={stop.summary} />
-          </details>
-        )}
         {resolved.excerpts.length > 0 && (
           <section aria-label="Excerpts" className="grid min-w-0 gap-4">
             {resolved.excerpts.map((excerpt, position) => (

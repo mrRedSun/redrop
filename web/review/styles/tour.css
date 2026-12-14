@@ -104,7 +104,7 @@ label:has(input[type='radio']) {
   align-items: flex-start;
   gap: 1rem;
   width: 100%;
-  padding: 1.15rem 0.5rem;
+  padding: 0.9rem 0.5rem;
   text-align: left;
   border-radius: 0.65rem;
   transition:
@@ -210,6 +210,48 @@ kbd {
 }
 .callout h2 {
   color: var(--rd-warning);
+}
+.option-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--edge);
+  transition:
+    background 180ms,
+    border-color 180ms,
+    box-shadow 180ms;
+}
+.option-card input {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.18rem;
+  accent-color: var(--rd-link);
+}
+.option-card:has(:disabled) {
+  cursor: default;
+}
+.option-card:has(:enabled):hover,
+.option-card:has(:focus-visible) {
+  border-color: var(--rd-link);
+}
+.option-card:has(:checked) {
+  background: var(--wash);
+  border-color: var(--rd-link);
+  box-shadow: inset 0 0 0 1px var(--rd-link);
+}
+.option-card:has(:checked) strong {
+  color: var(--rd-link);
+}
+.recommendation {
+  padding: 0.15rem 0.5rem;
+  border-radius: 1rem;
+  color: var(--ink-positive);
+  background: color-mix(in oklab, var(--ink-positive) 10%, var(--background));
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 summary {
   display: flex;
@@ -427,9 +469,13 @@ dialog::backdrop {
     padding-inline: 0.6rem;
   }
   .gutter {
-    min-height: 40px;
     gap: 0.3rem;
     padding-inline: 0.35rem;
+  }
+}
+@media (width < 52rem), (any-pointer: coarse) {
+  .gutter {
+    min-height: 40px;
   }
   .gutter svg {
     visibility: visible;

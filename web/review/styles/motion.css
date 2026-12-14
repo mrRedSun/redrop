@@ -33,6 +33,7 @@
   animation: arrive 160ms var(--ease);
 }
 .check,
+.option-card input:checked,
 .progress strong,
 .meter [data-filled='true'],
 .verdict-options [aria-pressed='true'] svg {

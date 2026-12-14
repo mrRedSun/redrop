@@ -13,6 +13,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
   const { review, demo } = useReviewEnvironment()
   const { state } = useSessionSnapshot()
   const { guide, diff, stops } = review
+  const [purpose, ...details] = guide.overview.trim().split(/\r?\n\s*\r?\n/u)
   const outside = filesOutsideStops(review)
   const next = stops.find(
     ({ stop }) => !state.verdicts.has(stop.id) || stop.questions.some((q) => !state.answers.has(q.id)),
@@ -33,6 +34,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
             <h1 id="tour-heading" tabIndex={-1} className="headline">
               {guide.tldr}
             </h1>
+            {purpose && <MarkdownBlock source={purpose} className="text-lg leading-7 text-muted-foreground" />}
           </>
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
@@ -71,7 +73,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
           <summary>
             About this change{outside.length > 0 && ` · ${plural(outside.length, 'file')} outside the tour`}
           </summary>
-          <MarkdownBlock source={guide.overview} />
+          <MarkdownBlock source={state.finished ? guide.overview : details.join('\n\n')} />
           <div className="mt-3 text-sm text-muted-foreground">
             <p>
               {guide.repository} · {guide.author ?? 'Unknown author'} (unverified) ·{' '}

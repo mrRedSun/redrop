@@ -10,7 +10,7 @@ import { STOP_VERDICT_LABELS } from '../../guide/labels.ts'
 import { useReviewModel, useSessionSnapshot } from '../../hooks/review-context.ts'
 import type { Tour } from '../../hooks/use-tour.ts'
 import { OVERVIEW } from '../../navigation/navigation.ts'
-import { stopProgress } from '../../responses/selectors.ts'
+import { optionLabel, stopProgress } from '../../responses/selectors.ts'
 
 const marks = { 'looks-good': CheckIcon, 'needs-changes': CircleXIcon, question: CircleHelpIcon }
 
@@ -67,11 +67,20 @@ export function StopList({ tour }: { readonly tour: Tour }) {
                   </span>
                   {!compact &&
                     (questions ? (
-                      stop.questions.map((q) => (
-                        <span key={q.id} className="decision-text">
-                          {q.text}
-                        </span>
-                      ))
+                      stop.questions.map((q) => {
+                        const answer = state.answers.get(q.id)
+                        const label = optionLabel(q, answer ? answer.optionId : q.recommended)
+                        return (
+                          <span key={q.id} className="decision-text">
+                            {q.text}
+                            {label && (
+                              <span className="mt-1 block text-sm font-medium text-link">
+                                {answer ? 'Your choice' : 'Suggested'}: {label}
+                              </span>
+                            )}
+                          </span>
+                        )
+                      })
                     ) : (
                       <span className="decision-text">{stop.headline}</span>
                     ))}
