@@ -53,10 +53,12 @@ func octal(c byte) bool { return c >= '0' && c <= '7' }
 
 // parseHeaderPath reads a whole `---`/`+++`/`rename from` path: quoted, or
 // plain. Git writes no timestamp, so a tab is part of no valid path here.
+// Git never writes an empty path, so neither form may be empty: in a
+// DiffFile, "" means the side is absent and must never also be a name.
 func parseHeaderPath(raw string) (string, bool) {
 	if strings.HasPrefix(raw, "\"") {
 		v, end, ok := readQuoted(raw, 0)
-		return v, ok && end == len(raw)
+		return v, ok && end == len(raw) && v != ""
 	}
 	return raw, raw != "" && !strings.ContainsRune(raw, '\t')
 }
@@ -69,12 +71,13 @@ func stripPrefix(p, prefix string) (string, bool) {
 // their a/ and b/ prefixes. Unquoted paths may hold spaces, which makes the
 // line ambiguous: git writes the same path twice unless the file was renamed
 // or copied (and then says so in `rename from`/`copy from` lines, which win),
-// so the symmetric split is tried first.
+// so the symmetric split is tried first. A side that is empty without its
+// prefix (`a/`) is no path: the line is then unreadable.
 func splitGitHeader(rest string) (string, string, bool) {
 	strip := func(a, b string) (string, string, bool) {
 		oa, ok1 := stripPrefix(a, "a/")
 		ob, ok2 := stripPrefix(b, "b/")
-		return oa, ob, ok1 && ok2
+		return oa, ob, ok1 && ok2 && oa != "" && ob != ""
 	}
 	if strings.HasPrefix(rest, "\"") {
 		first, end, ok := readQuoted(rest, 0)

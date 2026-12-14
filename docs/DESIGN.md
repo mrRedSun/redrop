@@ -2174,8 +2174,11 @@ The parser refuses a preamble, plain unified diffs without git headers,
 combined diffs, `GIT binary patch` payloads, other backslash lines, hunks
 whose lines don't match their counts, hunks out of order or overlapping,
 lines beyond 100,000,000, `---`/`+++` paths that disagree with the header,
-and unsafe paths (absolute, `.` or `..` segments, backslashes, controls,
-invisible or bidirectional characters). Nothing is normalized: two names
+and unsafe paths (empty, absolute, `.` or `..` segments, backslashes,
+controls, invisible or bidirectional characters). Only `/dev/null` marks an
+absent side: an empty name (`a/`, `--- a/`, `rename from ""`) is refused,
+never read as absent. A hunk header's section text is the rest of its line,
+CR, U+2028 and U+2029 included. Nothing is normalized: two names
 that differ are two files.
 
 ```sh

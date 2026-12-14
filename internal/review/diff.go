@@ -114,7 +114,10 @@ type Diff struct {
 func (d *Diff) File(path string) *DiffFile { return d.byPath[path] }
 
 var (
-	hunkHeaderRE = regexp.MustCompile(`^@@ -(\d{1,9})(?:,(\d{1,9}))? \+(\d{1,9})(?:,(\d{1,9}))? @@(?: .*)?$`)
+	// The section text after the second @@ is the rest of the line, any
+	// character but \n (TypeScript: [^\n]*): git copies the function line,
+	// which may hold a CR, U+2028 or U+2029.
+	hunkHeaderRE = regexp.MustCompile(`^@@ -(\d{1,9})(?:,(\d{1,9}))? \+(\d{1,9})(?:,(\d{1,9}))? @@(?: [^\n]*)?$`)
 	modeRE       = regexp.MustCompile(`^[0-7]{6}$`)
 	indexRE      = regexp.MustCompile(`^[0-9a-f]{7,64}\.\.[0-9a-f]{7,64}(?: [0-7]{6})?$`)
 	percentRE    = regexp.MustCompile(`^(\d{1,3})%$`)
@@ -328,6 +331,8 @@ func (p *diffParser) pathLines(f *DiffFile) error {
 	if p.pos+1 >= len(p.lines) || !strings.HasPrefix(p.lines[p.pos+1], "+++ ") {
 		return p.fail(n, CodeHeader, "a --- line must be followed by a +++ line")
 	}
+	// An absent side is /dev/null and reads as ""; a path that is empty
+	// without its prefix (`--- a/`) is refused, never taken for absent.
 	side := func(raw, prefix string, line int) (string, error) {
 		path, ok := parseHeaderPath(raw)
 		if !ok {
@@ -339,6 +344,9 @@ func (p *diffParser) pathLines(f *DiffFile) error {
 		stripped, ok := stripPrefix(path, prefix)
 		if !ok {
 			return "", p.fail(line, CodeHeader, "paths must have git's %s prefix", prefix)
+		}
+		if stripped == "" {
+			return "", p.fail(line, CodeHeader, "an empty path")
 		}
 		return stripped, nil
 	}
