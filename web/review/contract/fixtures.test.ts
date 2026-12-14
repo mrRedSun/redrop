@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { Result } from 'effect'
-import { decodeReviewEvent } from './events.ts'
+import { decodeReviewEvent, decodeStateResponse } from './events.ts'
 import { REVIEW_LIMITS } from './limits.ts'
 import { findFile, quoteLines } from '../guide/anchors.ts'
 import { loadReview, loadReviewText } from '../guide/decode.ts'
@@ -73,16 +73,42 @@ for (const c of cases) {
 }
 
 interface EventFixtures {
-  readonly cases: readonly { readonly name: string; readonly ok: boolean; readonly event: unknown }[]
+  readonly cases: readonly { readonly name: string; readonly ok: boolean; readonly event: unknown; readonly want?: Readonly<Record<string, string>> }[]
   readonly quotes: readonly { readonly target: { path: string; side: 'old' | 'new'; start: number; end: number }; readonly quote: unknown }[]
 }
 const events = JSON.parse(readShared('events.json')) as EventFixtures
 
 for (const c of events.cases) {
   await test(`shared event fixture: ${c.name}`, () => {
-    assert.equal(Result.isSuccess(decodeReviewEvent(c.event)), c.ok)
+    const decoded = decodeReviewEvent(c.event)
+    assert.equal(Result.isSuccess(decoded), c.ok)
+    if (!Result.isSuccess(decoded)) return
+    for (const [key, want] of Object.entries(c.want ?? {})) assert.equal((decoded.success as Record<string, unknown>)[key], want, key)
   })
 }
+
+// state-bidi.json is the state the server returned after a reviewer posted LRM, RLM and ALM
+// (internal/app TestReviewBidiMarksAreRemoved): the server removes them, and the page loads it.
+await test('the server state after bidirectional marks loads', () => {
+  const state = decodeStateResponse(JSON.parse(readShared('state-bidi.json')))
+  assert.ok(Result.isSuccess(state), String(Result.isFailure(state) && state.failure))
+  assert.equal(state.success.review.comments[0]!.body, 'looks fine ok')
+  assert.equal(state.success.review.answers[0]!.name, 'Sam')
+})
+
+// A state stored before the server removed the marks still loads, its text sanitised.
+await test('a state with bidirectional marks in its text loads sanitised', () => {
+  const marked = readShared('state-bidi.json')
+    .replace('"looks fine ok"', '"looks fine\\u200f ok"')
+    .replace('"name":"Sam"', '"name":"Sam\\u200e"')
+    .replace('"body":"Yes."', '"body":"\\u061c"')
+  assert.notEqual(marked, readShared('state-bidi.json'))
+  const state = decodeStateResponse(JSON.parse(marked))
+  assert.ok(Result.isSuccess(state), String(Result.isFailure(state) && state.failure))
+  assert.equal(state.success.review.comments[0]!.body, 'looks fine ok')
+  assert.equal(state.success.review.comments[0]!.name, 'Sam')
+  assert.equal(state.success.review.answers[0]!.body, '\ufffd')
+})
 
 await test('shared quote fixtures derive the same quotes as the server', () => {
   const loaded = loadReviewText(tinyGuideText, tinyDiffText)

@@ -6,11 +6,13 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -499,5 +501,50 @@ func TestReviewConcurrentAppends(t *testing.T) {
 	}
 	if st, _ := c.ReviewStatus(context.Background(), b.ID, 1); st.LastSeq != 1 {
 		t.Fatalf("one id committed %d times", st.LastSeq)
+	}
+}
+
+var updateReviewState = flag.Bool("update-review-state", false, "rewrite internal/review/testdata/state-bidi.json")
+
+// TestReviewBidiMarksAreRemoved posts a comment and a name holding the
+// implicit bidirectional marks the page refuses (LRM, RLM, ALM) and checks
+// that the state the server returns has none. The state is kept as
+// internal/review/testdata/state-bidi.json, which the page's decoder loads
+// (web/review/contract/fixtures.test.ts): one stored field must never stop
+// the round from loading for every reviewer. Regenerate it with
+//
+//	go test ./internal/app -run TestReviewBidiMarksAreRemoved -update-review-state
+func TestReviewBidiMarksAreRemoved(t *testing.T) {
+	t.Setenv("REDROP_REVIEW_BURST", "100")
+	h := newHarness(t)
+	c := client.New(h.srv.URL, h.setupAdmin())
+	a := h.publishReview(c, client.ReviewOptions{})
+	ev := map[string]any{"v": 1, "type": "comment.added", "id": eventID("e", 1), "name": "Sam\u200E", "commentId": eventID("c", 1), "stopId": "docs", "target": map[string]any{"kind": "stop"}, "body": "looks fine\u200F \u061Cok"}
+	r, b := h.reviewPost(a.URL, "/__redrop/review/events", appendBody(1, 0, ev))
+	expectStatus(t, r, http.StatusCreated, "comment")
+	if strings.ContainsAny(b, "\u061C\u200E\u200F") {
+		t.Fatalf("acknowledgment keeps a mark: %q", b)
+	}
+	answer := map[string]any{"v": 1, "type": "answer.set", "id": eventID("e", 2), "name": "\u200FSam", "stopId": "default-name", "questionId": "spaces", "optionId": nil, "body": "\u200EYes."}
+	r, _ = h.reviewPost(a.URL, "/__redrop/review/events", appendBody(1, 1, answer))
+	expectStatus(t, r, http.StatusCreated, "answer")
+	only := map[string]any{"v": 1, "type": "comment.edited", "id": eventID("e", 3), "commentId": eventID("c", 1), "body": "\u200F"}
+	r, b = h.reviewPost(a.URL, "/__redrop/review/events", appendBody(1, 2, only))
+	expectStatus(t, r, http.StatusBadRequest, "a body of only a mark")
+	r, b = h.reviewPost(a.URL, "/__redrop/review/state", map[string]any{"version": 1})
+	expectStatus(t, r, http.StatusOK, "state")
+	if strings.ContainsAny(b, "\u061C\u200E\u200F") || !strings.Contains(b, `"body":"looks fine ok","name":"Sam"`) || !strings.Contains(b, `"body":"Yes.","name":"Sam"`) {
+		t.Fatalf("state %q", b)
+	}
+	// Server times differ per run; the fixture holds fixed ones.
+	golden := regexp.MustCompile(`"(createdAt|at)":"[^"]+"`).ReplaceAllString(b, `"$1":"2026-12-14T11:57:19.882Z"`)
+	path := filepath.Join("..", "review", "testdata", "state-bidi.json")
+	if *updateReviewState {
+		if err := os.WriteFile(path, []byte(golden), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want, err := os.ReadFile(path); err != nil || string(want) != golden {
+		t.Fatalf("%s is out of date (%v); regenerate with -update-review-state:\n%s", path, err, golden)
 	}
 }

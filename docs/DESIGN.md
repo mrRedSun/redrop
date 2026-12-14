@@ -783,6 +783,11 @@ input:
   spell hidden ASCII text for an agent) and the invisible format
   characters U+200B, U+2060–U+2064, U+FEFF and U+180E are removed. ZERO
   WIDTH JOINER and NON-JOINER stay: emoji and several scripts need them.
+* **Bidirectional controls.** Every `Bidi_Control` character is removed:
+  the embedding, override and isolate controls, and the implicit marks
+  U+200E, U+200F and U+061C. The marks can reorder what a reader sees, and
+  the review page refuses them, so one rule (`internal/textsafe`) serves
+  every input.
 * **The page** is not cleaned but checked: a `page` with any of these
   characters is rejected.
 
@@ -2233,7 +2238,10 @@ A committed event is one JSON object in a canonical member order: `v`,
 time in milliseconds. Bodies, answers and summaries are cleaned like
 feedback (`internal/textsafe`), trimmed, and at most 10,000 characters;
 text that was sent but cleans to nothing is refused, so clearing is always
-an explicit empty value.
+an explicit empty value. A stored event is read the same way, by Go and by
+the page: its text is cleaned as it is read, and text that now cleans to
+nothing (stored under an older rule) reads as one U+FFFD. One field never
+stops a round from loading.
 
 | Type | Members | Rules |
 |---|---|---|
