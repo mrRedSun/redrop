@@ -20,7 +20,7 @@ release notes, generated from pull-request titles, are the uncurated list.
   owner API reads status, events, a folded summary and resolves comments.
   Reviews are plaintext. The link is an interactive review page: a short
   tour with questions, line comments, verdicts and a finish, under its own
-  strict content security policy.
+  strict content security policy. (#76)
 
 ### Changed
 
