@@ -9,6 +9,10 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ## [Unreleased]
 
+### Added
+
+- `redrop skill install`, `update`, `status`, `uninstall` and `show` install the agent skill for using redrop from the CLI itself, in `.agents/skills/redrop` with a Claude Code link, and keep it in step with the CLI; `self-update` refreshes it and `whoami` says when it is out of date (#75).
+
 ### Changed
 
 - The README now points to published releases and pins the Docker Compose example to the v0.1.1 multi-platform image digest. (#74)

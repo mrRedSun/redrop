@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mrRedSun/redrop/internal/agentskill"
 	"github.com/mrRedSun/redrop/pkg/client"
 )
 
@@ -159,7 +160,7 @@ func firstNonEmpty(v ...string) string {
 	return ""
 }
 
-// mapErr converts API errors into exit codes.
+// mapErr converts API and skill errors into exit codes.
 func mapErr(err error) error {
 	if err == nil {
 		return nil
@@ -167,6 +168,15 @@ func mapErr(err error) error {
 	var ee *exitError
 	if errors.As(err, &ee) {
 		return err
+	}
+	var skillRefused *agentskill.RefusedError
+	var skillUsage *agentskill.UsageError
+	if errors.As(err, &skillRefused) || errors.As(err, &skillUsage) {
+		return &exitError{exitUsage, err}
+	}
+	var skillConfig *agentskill.ConfigError
+	if errors.As(err, &skillConfig) {
+		return &exitError{exitConfig, err}
 	}
 	if errors.Is(err, client.ErrEmptyDirectory) {
 		return &exitError{exitUsage, err} // as when the server rejected it
@@ -279,7 +289,7 @@ machine-readable output, and check exit codes (listed in the guide).`,
 		c.GroupID = "manage"
 		root.AddCommand(c)
 	}
-	for _, c := range []*cobra.Command{loginCmd(), logoutCmd(), whoamiCmd(), guideCmd(), versionCmd(), selfUpdateCmd()} {
+	for _, c := range []*cobra.Command{loginCmd(), logoutCmd(), whoamiCmd(), guideCmd(), skillCmd(), versionCmd(), selfUpdateCmd()} {
 		c.GroupID = "setup"
 		root.AddCommand(c)
 	}
