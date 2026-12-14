@@ -130,6 +130,61 @@ func TestReviewGuideCacheSharesLoadsAndEvicts(t *testing.T) {
 	}
 }
 
+// A request that goes away while its guide loads fails alone: the load is
+// not tied to it, and the callers still waiting get the guide (security
+// review: one cancellation used to fail every waiter on the same guide).
+func TestReviewGuideCacheLoadOutlivesItsFirstCaller(t *testing.T) {
+	c := newReviewGuideCache(1 << 30)
+	checked, err := review.Check(mustRead(t, "tiny-guide.json"), mustRead(t, "tiny.diff"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both parse slots are taken, so the load waits.
+	c.parses <- struct{}{}
+	c.parses <- struct{}{}
+	read := func(string, string) (*review.Checked, error) { return checked, nil }
+	first, cancel := context.WithCancel(context.Background())
+	firstErr := make(chan error, 1)
+	go func() {
+		_, err := c.load(first, "g", "d", read)
+		firstErr <- err
+	}()
+	second := make(chan *review.Checked, 1)
+	go func() {
+		got, err := c.load(context.Background(), "g", "d", read)
+		if err != nil {
+			t.Error(err)
+		}
+		second <- got
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	if err := <-firstErr; err == nil {
+		t.Fatal("the cancelled caller got an answer")
+	}
+	<-c.parses
+	<-c.parses
+	select {
+	case got := <-second:
+		if got != checked {
+			t.Fatal("the waiting caller got another value")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiting caller got nothing")
+	}
+	// A load that never gets a parse slot gives up on its own deadline.
+	busy := newReviewGuideCache(1 << 30)
+	busy.parseWait = 20 * time.Millisecond
+	busy.parses <- struct{}{}
+	busy.parses <- struct{}{}
+	if _, err := busy.load(context.Background(), "g", "d", read); err == nil {
+		t.Fatal("a load past its parse wait succeeded")
+	}
+	if len(busy.loading) != 0 {
+		t.Fatal("the failed load stayed registered")
+	}
+}
+
 func mustRead(t *testing.T, name string) []byte {
 	t.Helper()
 	b, err := os.ReadFile("../review/testdata/" + name)

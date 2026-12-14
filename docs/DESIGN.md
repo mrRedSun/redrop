@@ -2403,7 +2403,10 @@ still the reviewed one.
 
 No IP address, user agent or cookie is stored with a response. Checked
 guides are cached in memory, at most 64 MiB, keyed by both members' blob
-hashes; at most two parses run at once and concurrent loads share one.
+hashes; at most two parses run at once and concurrent loads share one. A
+load runs on its own, not under the request that started it: a request that
+goes away stops waiting alone, and a load that gets no parse slot within 30
+seconds fails (`503`).
 
 ### Threat model
 
