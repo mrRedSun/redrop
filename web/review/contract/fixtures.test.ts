@@ -7,6 +7,8 @@ import { test } from 'node:test'
 import { Result } from 'effect'
 import { decodeReviewEvent, decodeStateResponse } from './events.ts'
 import { REVIEW_LIMITS } from './limits.ts'
+import { parseStrictJson } from './strict-json.ts'
+import { isSingleLine } from './text.ts'
 import { findFile, quoteLines } from '../guide/anchors.ts'
 import { loadReview, loadReviewText } from '../guide/decode.ts'
 import { readShared, tinyDiffText, tinyGuideText } from '../testdata/fixtures.ts'
@@ -108,6 +110,15 @@ await test('a state with bidirectional marks in its text loads sanitised', () =>
   assert.equal(state.success.review.comments[0]!.body, 'looks fine ok')
   assert.equal(state.success.review.comments[0]!.name, 'Sam')
   assert.equal(state.success.review.answers[0]!.body, '\ufffd')
+})
+
+// A duplicate member name is quoted cleaned and at most 64 characters long, as Go quotes it.
+await test('a duplicate member name is quoted cleaned and bounded', () => {
+  const name = JSON.stringify('a\u001b[2J\u202e\u200f' + 'x'.repeat(200))
+  assert.throws(() => parseStrictJson(`{${name}:1,${name}:2}`, 16), (error: Error) => {
+    const quoted = /member "([^"]*)" appears twice/.exec(error.message)
+    return quoted !== null && isSingleLine(quoted[1]!) && quoted[1] === 'a[2J' + 'x'.repeat(60)
+  })
 })
 
 await test('shared quote fixtures derive the same quotes as the server', () => {

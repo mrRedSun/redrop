@@ -2,6 +2,7 @@
 // no duplicate member names, no lone surrogate escapes, no nesting deeper
 // than a bound and nothing after the value. JSON.parse would keep the last
 // of two equal names and let a lone surrogate through.
+import { cleanText } from './text.ts'
 
 export type StrictJsonCode = 'json' | 'encoding' | 'duplicate_key'
 
@@ -112,7 +113,7 @@ export function parseStrictJson(text: string, maxDepth: number): unknown {
       if (text[pos] !== '"') fail('expected a member name')
       const at = pos
       const key = string()
-      if (Object.hasOwn(out, key)) fail(`member "${key.slice(0, 64)}" appears twice`, 'duplicate_key', at)
+      if (Object.hasOwn(out, key)) fail(`member "${Array.from(cleanText(key, false)).slice(0, 64).join('')}" appears twice`, 'duplicate_key', at)
       space()
       if (text[pos] !== ':') fail("expected ':'")
       pos++
