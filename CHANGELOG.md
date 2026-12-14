@@ -9,6 +9,8 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
 
 - `redrop skill install`, `update`, `status`, `uninstall` and `show` install the agent skill for using redrop from the CLI itself, in `.agents/skills/redrop` with a Claude Code link, and keep it in step with the CLI; `self-update` refreshes it and `whoami` says when it is out of date (#75).
@@ -157,6 +159,7 @@ release notes, generated from pull-request titles, are the uncurated list.
   weekly rescan of the published image, and private vulnerability reporting
   in SECURITY.md. (#28)
 
-[Unreleased]: https://github.com/mrRedSun/redrop/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/mrRedSun/redrop/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mrRedSun/redrop/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/mrRedSun/redrop/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mrRedSun/redrop/releases/tag/v0.1.0
