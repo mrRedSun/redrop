@@ -2051,6 +2051,112 @@ permalink; code blocks get copy buttons with clipboard fallback and honest failu
 feedback. Light/dark modes use `prefers-color-scheme`; tables and code scroll
 inside their containers on narrow screens. The document is readable without JS.
 
+## Review guides (draft)
+
+**Status: phase 1, the page only.** The format below is a draft for review.
+Nothing on the server, the API or the CLI knows about review guides yet.
+
+A review guide is a guided code review for a person. An agent reads a change
+(a git diff) and writes a tour of it: **stops** in reading order, each
+pointing at the code that matters and naming the calls only a human
+maintainer can make. The reviewer walks the tour in redrop's own page and
+leaves responses; the agent that published the guide reads them as they
+arrive. The guide is uploaded bytes like any artifact (see "Principles"),
+and the review page is redrop's own page, like the code browser: nothing is
+injected into the guide.
+
+### Guide format (version 1)
+
+A guide is two files, both untrusted input:
+
+* `guide.json`, decoded with Effect Schema (`web/review/contract/guide.ts`),
+  excess keys refused, every problem reported with its JSON path:
+  * `format: "redrop.review-guide"`, `version: 1`, `title`, `overview`
+    (Markdown), optional `repository` and `author` labels, `base` and `head`
+    (`{label, sha?}`), `generatedAt` (RFC 3339).
+  * `stops`: 1 to 50 of `{id, title, summary (Markdown), attention, excerpts,
+    files, notes, questions}`.
+  * `attention` is null or `{kind, note}` with `kind` one of `tradeoff`,
+    `contract`, `product`, `risk`, `accessibility`.
+  * `excerpts`: `{path, side: "new"|"old", start, end, caption?}`, at most
+    400 lines each. `files`: `{path, note?}`. `notes`: `{path, side, line,
+    title, body (Markdown)}`. `questions`: `{id, text}`.
+  * Stop and question ids are stable (`[a-z0-9][a-z0-9-]{0,63}`, unique in
+    the guide), so responses can name them.
+* `change.diff`: the change as `git diff` writes it, parsed by a strict
+  parser in the page (`web/review/diff/parse.ts`): renames, copies, mode
+  changes, binary files, quoted paths, hunks numbered on both sides, and
+  "No newline at end of file" markers. Anything unexpected stops the parse
+  at its line.
+
+Limits (`web/review/contract/limits.ts`): 1 MiB of guide, 8 MiB and 2,000
+files of diff, 20,000 characters per Markdown field. Excerpts, notes and
+files resolve against the parsed diff. One that does not land (a file the
+change does not touch, lines the diff does not show) is shown as such in
+its stop and counted on the overview, rather than failing the guide.
+Markdown goes through the share build's Markdown worker and sanitizer; only
+web and mail links stay links, and images become their alt text. Code is
+highlighted in the share build's highlight worker.
+
+### Responses
+
+What the reviewer produces is an append-only stream of events
+(`web/review/contract/events.ts`). Each is one JSON object, one line in
+the agent's stream:
+
+```json
+{"v":1,"type":"comment.added","id":"Dg-2qc0v-CBU5M7QOvEH35","at":"2026-12-14T11:57:19.882Z","commentId":"tSYNqmDf9Ef9OVoH56XiGC","stopId":"late-bodies","target":{"kind":"line","path":"internal/httpapi/middleware.go","side":"new","start":45,"end":45},"body":"Is the extra lookup measurable?"}
+```
+
+| Type | Fields |
+|---|---|
+| `stop.viewed` | `stopId` |
+| `comment.added` | `commentId`, `stopId`, `target` (`{kind:"line", path, side, start, end}` or `{kind:"stop"}`), `body` |
+| `comment.edited` | `commentId`, `body` |
+| `comment.deleted` | `commentId` |
+| `answer.set` | `stopId`, `questionId`, `body` (empty clears it) |
+| `verdict.set` | `stopId`, `verdict`: `looks-good`, `needs-changes`, `question` or null |
+| `review.finished` | `verdict`: `approve`, `request-changes` or `comment`; `summary` |
+| `review.reopened` | (none) |
+
+Every event carries `v`, `type`, a unique `id` and `at`. The page's state
+is a pure fold over the stream (`web/review/responses/state.ts`), so any
+stored stream replays to the same state. Rules live in the commands that
+make events (`responses/commands.ts`): comments are non-empty and at most
+10,000 characters, and nothing but `stop.viewed` changes after
+`review.finished` until `review.reopened`. Events apply in the page at once
+and go to a `ReviewTransport` one at a time, in order. A failed append
+stops the queue until the reviewer retries, so the stream never reorders.
+Appending an id that is already recorded succeeds without recording it
+again, which makes retries safe.
+
+### Phase 1: the page and a demo
+
+`web/review/` holds the contract, the diff parser, the response model and
+the React page (shadcn/ui primitives from `web/src/components/ui`, redrop's
+generated tokens, Geist). `npm run build:review-demo` builds a standalone
+demo (`web/vite.review.config.ts`) into `web/dist/review-demo` with a
+sample guide for PR #68 and a demo transport that keeps events in
+`localStorage`, with simulated latency and failures, plus an "Agent view"
+panel that shows the stream. The dashboard and share builds are unchanged.
+The demo build has no inline scripts, remote fonts or `eval`, and no
+`data:` URLs, so it can move under the share build's CSP.
+
+### Phase 2 (planned)
+
+* A guide artifact kind (or a bundle convention) holding `guide.json` and
+  `change.diff`, validated on upload with the same limits.
+* Storage for the event stream per guide and an append endpoint on the
+  content origin, idempotent by event id, rate-limited, behind the
+  artifact's gates.
+* `redrop review` commands: publish a guide, and `redrop review wait ID
+  --json`, which prints each event as one line and exits after
+  `review.finished`, for an agent's monitor.
+* The page as a share-build entry. The share build allows no React or
+  Effect today (`scripts/share-graph.ts`), so the review entry needs its own
+  graph rule, CSP and manifest entry.
+* Tests across the boundary, and a release.
+
 ## Auth details
 
 * Sessions: random 32-byte token in a `__Host-` cookie (Secure, HttpOnly,

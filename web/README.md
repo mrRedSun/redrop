@@ -46,6 +46,10 @@ BASE=http://127.0.0.1:8080 npm run check:contract
 
 This check creates/revokes a token and an invite, round-trips artifact settings, and logs in/out. Do not point it at production. `E2E_USER` and `E2E_PASSWORD` override the development fixture credentials. Do not put real credentials in source files or command history.
 
+## Review guide page (phase 1)
+
+`review/` is the review guide page (docs/DESIGN.md "Review guides"): its contract, diff parser, response model and React UI. `npm run dev:review` serves the demo with the sample guide in `review/demo/public`; `npm run build:review-demo` builds it into `dist/review-demo` for publishing as a static bundle. `npm test` runs its unit tests (`scripts/review.test.ts`). It reuses the dashboard's shadcn/ui primitives and theme (`src/theme.css`) and the share build's Markdown and highlight workers; the dashboard's Tailwind sources exclude it.
+
 ## API and feature conventions
 
 Use Effect v4, `@effect/platform-browser`'s `BrowserHttpClient.layerFetch`, and `@effect/atom-react`. Feature modules contain:
