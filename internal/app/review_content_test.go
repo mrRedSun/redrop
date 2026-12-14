@@ -85,7 +85,7 @@ func TestReviewPublishAndServe(t *testing.T) {
 	for name, want := range map[string][]byte{"/guide.json": files.Guide, "/change.diff": files.Diff} {
 		r, got := h.send("GET", a.URL, name, nil, map[string]string{"Sec-Fetch-Dest": "empty"})
 		expectStatus(t, r, http.StatusOK, name)
-		if got != string(want) || r.Header.Get("Content-Security-Policy") != "sandbox; default-src 'none'" ||
+		if got != string(want) || r.Header.Get("Content-Security-Policy") != "sandbox; default-src 'none'; frame-ancestors 'none'" ||
 			r.Header.Get("Cross-Origin-Resource-Policy") != "same-origin" || r.Header.Get("Cache-Control") != "private, no-store" ||
 			r.Header.Get("X-Content-Type-Options") != "nosniff" || r.Header.Get("ETag") == "" {
 			t.Fatalf("%s: %d bytes, headers %v", name, len(got), r.Header)

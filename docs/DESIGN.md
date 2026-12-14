@@ -2307,7 +2307,7 @@ counts a view like any page). `/guide.json` and `/change.diff` are typed
 downloads of the stored bytes, with `?redrop-version=N` for a version
 viewers may open: pinned type (`application/json`, `text/plain;
 charset=utf-8`), `nosniff`, `Content-Security-Policy: sandbox; default-src
-'none'`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control:
+'none'; frame-ancestors 'none'` (no page can frame them), `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control:
 private, no-store`, the blob hash as `ETag`, no view counted. Nothing else
 exists on the link: no site paths, listing, `/__redrop/v/` space, code
 browser, feedback or live reload.
