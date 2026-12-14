@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { ReviewSession, unsavedCount } from './session.ts'
 import { emptyRound, fixedEnvironment, flush, manualTransport, tinyReview } from './test-support.ts'
 import type { StateResponse } from '../contract/events.ts'
+import { TransportError } from './transport.ts'
 
 const review = tinyReview()
 
@@ -87,7 +88,7 @@ await test('a stale round reloads the record and keeps unsent events for the rev
   const snapshot = session.getSnapshot()
   assert.deepEqual([snapshot.save, snapshot.lastSeq, snapshot.pending.length], ['failed', 1, 1])
   assert.equal(snapshot.confirmed.answers.get('spaces')!.body, 'Theirs')
-  assert.match(snapshot.saveError!, /changed this review first/)
+  assert.match(snapshot.saveError!, /Another person or tab changed this review/)
   session.retry()
   await flush()
   assert.equal(pending[1]!.request.expectedSeq, 1, 'sent again against the new sequence')
@@ -127,6 +128,58 @@ await test('refused commands change nothing, and a disposed session stops sendin
 await test('a closed round takes no commands', async () => {
   const { session } = await readySession({ ...emptyRound, state: 'superseded' })
   assert.deepEqual(session.dispatch({ type: 'set-verdict', stopId: 'docs', verdict: 'looks-good' }), { ok: false, error: 'finished' })
+})
+
+await test('a round that closes under the tab drops unsent events but keeps the page', async () => {
+  const { session, pending, setRound } = await readySession()
+  session.dispatch({ type: 'set-verdict', stopId: 'docs', verdict: 'looks-good' })
+  session.dispatch({ type: 'set-verdict', stopId: 'default-name', verdict: 'question' })
+  await flush()
+  setRound({ ...emptyRound, state: 'finished', lastSeq: 4 })
+  pending[0]!.reject('This review is finished or has a newer version.', 'closed')
+  await flush()
+  const snapshot = session.getSnapshot()
+  assert.deepEqual([snapshot.load.status, snapshot.round, snapshot.lastSeq, snapshot.pending.length, snapshot.save], ['ready', 'finished', 4, 0, 'idle'])
+  assert.equal(snapshot.closed, 'This review is finished or has a newer version.')
+  assert.deepEqual(session.dispatch({ type: 'set-verdict', stopId: 'docs', verdict: null }), { ok: false, error: 'finished' })
+  session.retry()
+  await flush()
+  assert.equal(pending.length, 1, 'nothing is retried once closed')
+})
+
+await test('a closed link keeps the loaded page when the reload is refused too', async () => {
+  let refuse = false
+  let appended = 0
+  const session = new ReviewSession(review, {
+    load: async () => {
+      if (refuse) throw new TransportError('Your access to this page has ended.', 'closed')
+      return emptyRound
+    },
+    append: async () => {
+      appended++
+      refuse = true
+      throw new TransportError('changed', 'stale')
+    },
+  }, fixedEnvironment())
+  await session.start()
+  session.dispatch({ type: 'set-verdict', stopId: 'docs', verdict: 'looks-good' })
+  await flush()
+  const snapshot = session.getSnapshot()
+  assert.equal(appended, 1)
+  assert.deepEqual([snapshot.load.status, snapshot.closed, snapshot.pending.length], ['ready', 'Your access to this page has ended.', 0])
+})
+
+await test('a display name goes with every later event, and can be cleared', async () => {
+  const { session, pending } = await readySession()
+  session.setName('Sam')
+  session.dispatch({ type: 'set-verdict', stopId: 'docs', verdict: 'looks-good' })
+  session.setName('')
+  session.dispatch({ type: 'set-verdict', stopId: 'default-name', verdict: 'question' })
+  await flush()
+  pending[0]!.resolve()
+  await flush()
+  assert.deepEqual(pending.map(entry => entry.request.event.name), ['Sam', undefined])
+  assert.equal(session.getSnapshot().name, null)
 })
 
 await test('a failed load is reported and can be retried', async () => {

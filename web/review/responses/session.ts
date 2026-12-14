@@ -5,7 +5,9 @@
 // folded on top, except a finish: the review shows as finished only once
 // the server has acknowledged it. A failed send stops the outbox (later
 // events keep waiting, so the stream stays in order) until the reviewer
-// retries. Framework-free: React reads it through useSyncExternalStore.
+// retries. A round that closes under the tab (finished elsewhere, a newer
+// version, a revoked link) stops the session but keeps the page and its
+// drafts. Framework-free: React reads it through useSyncExternalStore.
 import type { CommittedEvent, ReviewEventRequest, RoundState } from '../contract/events.ts'
 import type { ReviewModel } from '../guide/model.ts'
 import { commandToEvent, type CommandError, type EventEnvironment, type ReviewCommand } from './commands.ts'
@@ -42,11 +44,15 @@ export interface SessionSnapshot {
   readonly saveError: string | null
   /** A review.finished is waiting for the server. */
   readonly finishing: boolean
+  /** Why this tab can send nothing more: the round or the link closed after the page loaded. */
+  readonly closed: string | null
+  /** The reviewer's optional display name, sent with every event: unverified. */
+  readonly name: string | null
 }
 
 export type DispatchResult = { readonly ok: true } | { readonly ok: false; readonly error: CommandError | 'not-ready' }
 
-const STALE_MESSAGE = 'Another tab or person changed this review first. Your unsent responses are kept: check them, then send again.'
+const STALE_MESSAGE = 'Another person or tab changed this review. It has been reloaded, and your drafts and unsent responses are kept: check them, then retry.'
 
 export class ReviewSession {
   readonly #review: ReviewModel
@@ -56,7 +62,7 @@ export class ReviewSession {
   readonly #abort = new AbortController()
   #snapshot: SessionSnapshot = {
     load: { status: 'loading' }, state: emptyReviewState, confirmed: emptyReviewState, lastSeq: 0, round: null,
-    pending: [], acknowledged: [], save: 'idle', saveError: null, finishing: false,
+    pending: [], acknowledged: [], save: 'idle', saveError: null, finishing: false, closed: null, name: null,
   }
   #sending = false
 
@@ -84,20 +90,29 @@ export class ReviewSession {
   /** Load the round's state. Safe to call again after a failed load. */
   async start(): Promise<void> {
     this.#set({ load: { status: 'loading' } })
-    if (await this.#reload()) this.#set({ load: { status: 'ready' }, save: this.#snapshot.save })
+    const error = await this.#reload()
+    if (this.#abort.signal.aborted) return
+    this.#set({ load: error === null ? { status: 'ready' } : { status: 'failed', message: transportMessage(error) } })
   }
 
-  /** Read the confirmed state again, keeping the tab's own navigation. */
-  async #reload(): Promise<boolean> {
+  /**
+   * Read the confirmed state again, keeping the tab's own navigation. Returns why it failed, or null.
+   * A failure leaves the state the page shows as it was.
+   */
+  async #reload(): Promise<unknown> {
     try {
       const loaded = await this.#transport.load(this.#abort.signal)
-      if (this.#abort.signal.aborted) return false
+      if (this.#abort.signal.aborted) return null
       this.#set({ confirmed: stateFromProjection(loaded.review, this.#snapshot.confirmed.viewed), lastSeq: loaded.lastSeq, round: loaded.state })
-      return true
+      return null
     } catch (error) {
-      if (!this.#abort.signal.aborted) this.#set({ load: { status: 'failed', message: transportMessage(error) } })
-      return false
+      return error
     }
+  }
+
+  /** Set or clear the display name later events carry. It is unverified: anyone can type any name. */
+  setName(name: string | null): void {
+    this.#set({ name: name === '' ? null : name })
   }
 
   /** Record that this tab opened a stop. It is never sent. */
@@ -109,12 +124,14 @@ export class ReviewSession {
 
   dispatch(command: ReviewCommand): DispatchResult {
     if (this.#snapshot.load.status !== 'ready') return { ok: false, error: 'not-ready' }
-    if (this.#snapshot.finishing || this.#snapshot.round !== 'open') return { ok: false, error: 'finished' }
+    const { finishing, round, closed, name } = this.#snapshot
+    if (finishing || round !== 'open' || closed !== null) return { ok: false, error: 'finished' }
     const result = commandToEvent(this.#review, this.#snapshot.state, command, this.#env)
     if (!result.ok) return result
     if (result.event) {
+      const event = name === null ? result.event : { ...result.event, name }
       const failed = this.#snapshot.save === 'failed'
-      this.#set({ pending: [...this.#snapshot.pending, { event: result.event, at: this.#env.now() }], save: failed ? 'failed' : 'saving' })
+      this.#set({ pending: [...this.#snapshot.pending, { event, at: this.#env.now() }], save: failed ? 'failed' : 'saving' })
       void this.#pump()
     }
     return { ok: true }
@@ -122,7 +139,7 @@ export class ReviewSession {
 
   /** Send the waiting events again after a failure. */
   retry(): void {
-    if (this.#snapshot.save !== 'failed') return
+    if (this.#snapshot.save !== 'failed' || this.#snapshot.closed !== null) return
     this.#set({ save: 'saving', saveError: null })
     void this.#pump()
   }
@@ -179,19 +196,25 @@ export class ReviewSession {
       case 'retry':
         this.#fail(message)
         return
-      case 'stale':
-        await this.#reload()
-        this.#fail(STALE_MESSAGE)
+      case 'stale': {
+        const reloadError = await this.#reload()
+        if (reloadError !== null && transportFailure(reloadError) === 'closed') this.#close(transportMessage(reloadError))
+        else this.#fail(STALE_MESSAGE)
         return
+      }
       case 'refused':
         this.#set({ pending: this.#snapshot.pending.slice(1) })
         this.#fail(message)
         return
       case 'closed':
         await this.#reload()
-        this.#set({ pending: [] })
-        this.#fail(message)
+        this.#close(message)
     }
+  }
+
+  /** The round or the link closed: unsent events can never be sent. Drafts stay in the page. */
+  #close(message: string): void {
+    this.#set({ closed: message, pending: [], save: 'idle', saveError: null })
   }
 }
 
