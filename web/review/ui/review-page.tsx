@@ -1,16 +1,21 @@
-import { useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import { useReviewModel } from '../hooks/review-context.ts'
 import { createDrafts, DraftContext } from '../hooks/use-drafts.ts'
 import { useTour } from '../hooks/use-tour.ts'
 import { useUnsavedWarning } from '../hooks/use-unsaved-warning.ts'
 import { OVERVIEW } from '../navigation/navigation.ts'
-import { FinishDialog } from './finish/finish-dialog.tsx'
+import { LazyPart } from './lazy-part.tsx'
 import { AgentPanel } from './shell/agent-panel.tsx'
 import { ReviewHeader } from './shell/review-header.tsx'
 import { StopView } from './stop/stop-view.tsx'
 import { Overview } from './tour/overview.tsx'
 import { Progress } from './tour/progress.tsx'
 import { StopList } from './tour/stop-list.tsx'
+
+// The finish dialog and its recap are a chunk of their own, fetched once the
+// tour has rendered, so they are ready before the reviewer reaches the end.
+const loadFinishDialog = () => import('./finish/finish-dialog.tsx')
+const FinishDialog = lazy(() => loadFinishDialog().then(module => ({ default: module.FinishDialog })))
 
 function UnloadWarning() {
   useUnsavedWarning()
@@ -22,9 +27,16 @@ export function ReviewPage() {
   const tour = useTour()
   const [drafts] = useState(createDrafts)
   const [finishing, setFinishing] = useState(false)
+  const [finishOpened, setFinishOpened] = useState(false)
   const [agentOpen, setAgentOpen] = useState(false)
   const current = tour.view.kind === 'stop' ? review.stops[tour.view.index]! : null
-  const finish = () => setFinishing(true)
+  const finish = () => {
+    setFinishOpened(true)
+    setFinishing(true)
+  }
+  useEffect(() => {
+    void loadFinishDialog().catch(() => {})
+  }, [])
   return (
     <DraftContext.Provider value={drafts}>
       <UnloadWarning />
@@ -72,7 +84,11 @@ export function ReviewPage() {
           </main>
         </div>
       </div>
-      <FinishDialog open={finishing} onOpenChange={setFinishing} tour={tour} />
+      {finishOpened && (
+        <LazyPart>
+          <FinishDialog open={finishing} onOpenChange={setFinishing} tour={tour} />
+        </LazyPart>
+      )}
     </DraftContext.Provider>
   )
 }
