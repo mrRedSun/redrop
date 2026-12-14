@@ -39,7 +39,8 @@ try {
   await fits()
   await page.getByText('Suggested: Require an automated test').waitFor()
   await click('Start review')
-  await page.getByText('Saved', { exact: true }).waitFor({ state: 'attached' })
+  // Opening a stop is navigation, which is never sent: nothing saves yet.
+  assert.equal(await page.getByText('Saved', { exact: true }).count(), 0)
   await fits()
   assert.equal(await dirty(), false)
   await page.getByRole('heading', { name: 'What you need to know' }).waitFor()
@@ -76,7 +77,8 @@ try {
   const log = await page.getByLabel('Saved events').innerText()
   const answers = log
     .split('\n')
-    .map((line) => JSON.parse(line))
+    // Each line is a committed event with its sequence number, as `redrop review wait` reads them.
+    .map((line) => JSON.parse(line).event)
     .filter((event) => event.type === 'answer.set')
   assert.deepEqual(
     answers.map((event) => [event.optionId, event.body]),
@@ -135,7 +137,9 @@ try {
   await dialog.getByRole('button', { name: 'Submit review', disabled: false }).waitFor()
   await page.evaluate(() => document.documentElement.setAttribute('data-fail-append', ''))
   await click('Submit review')
-  await page.getByText('Review not saved').waitFor()
+  // The finish waits for the server: a failed send says so, and the review is not shown finished.
+  await page.getByRole('banner').getByText('Couldn’t save.').waitFor()
+  assert.equal(await page.getByText('Review complete').count(), 0)
   await page.evaluate(() => document.documentElement.removeAttribute('data-fail-append'))
   await click('Retry')
   await page.getByText('Review complete').waitFor()
