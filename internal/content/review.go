@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -155,6 +156,11 @@ func (h *Handler) reviewError(w http.ResponseWriter, err error) {
 		reviewAnswer(w, http.StatusForbidden, sharing.ReviewCodeAccess, e.Msg)
 	case apperr.KindNotFound:
 		reviewAnswer(w, http.StatusConflict, sharing.ReviewCodeStaleVersion, "This review has a newer version. Reload the page to see it.")
+	case apperr.KindUnavailable:
+		// Guide parsing is busy, or the caller already went away: neither
+		// is a fault, and the page retries a 503 after Retry-After.
+		setRetryAfter(w, e)
+		reviewAnswer(w, http.StatusServiceUnavailable, "busy", "The server is busy. Please try again.")
 	default:
 		h.log.Error("review request", "error", err)
 		reviewAnswer(w, http.StatusInternalServerError, "internal", "Something went wrong. Please try again.")
@@ -257,6 +263,11 @@ func (h *Handler) reviewPage(w http.ResponseWriter, r *http.Request, a *store.Ar
 	checked, err := h.sharing.ReviewGuide(r.Context(), snap)
 	guide := h.sharing.ReviewMember(r.Context(), snap, review.GuideMember)
 	diff := h.sharing.ReviewMember(r.Context(), snap, review.DiffMember)
+	if e := apperr.As(err); err != nil && e.Kind == apperr.KindUnavailable {
+		setRetryAfter(w, e)
+		h.message(w, r, http.StatusServiceUnavailable, "Review busy", "This review could not be read just now. Please try again in a moment.")
+		return
+	}
 	if err != nil || guide == nil || diff == nil {
 		h.log.Error("review page", "id", a.ID, "version", snap.Version, "error", err)
 		h.message(w, r, http.StatusInternalServerError, "Review unavailable", "This review could not be read. Please try again later.")
@@ -281,4 +292,11 @@ func refLabel(r review.Ref) string {
 		return r.Label + " (no commit ID)"
 	}
 	return r.Label + " @ " + r.SHA[:12]
+}
+
+// setRetryAfter sends e's retry delay in whole seconds, rounded up.
+func setRetryAfter(w http.ResponseWriter, e *apperr.Error) {
+	if e.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(e.RetryAfter.Seconds()))))
+	}
 }
