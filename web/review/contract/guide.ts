@@ -48,6 +48,13 @@ export const Path = Schema.String.check(Schema.makeFilter(value => isRepositoryP
 export const AttentionKind = Schema.Literals(['tradeoff', 'contract', 'product', 'risk', 'accessibility'])
 export type AttentionKind = typeof AttentionKind.Type
 
+const list = <S extends Schema.Top>(item: S, max: number) => Schema.Array(item).check(Schema.isMaxLength(max))
+
+function duplicates(values: readonly string[]): string[] {
+  const seen = new Set<string>()
+  return values.filter(value => (seen.has(value) ? true : (seen.add(value), false)))
+}
+
 /** A call only a human maintainer can make. */
 export const Attention = Schema.Struct({ kind: AttentionKind, note: prose(REVIEW_LIMITS.attentionChars, true) })
 export type Attention = typeof Attention.Type
@@ -75,11 +82,34 @@ export type StopFile = typeof StopFile.Type
 export const Note = Schema.Struct({ path: Path, side: Side, line: Line, title: line(REVIEW_LIMITS.noteTitleChars), body: prose(REVIEW_LIMITS.noteBodyChars, false) })
 export type Note = typeof Note.Type
 
-/** One sentence, with the default answer. */
-export const Question = Schema.Struct({ id: GuideId, text: prose(REVIEW_LIMITS.questionChars, true) })
-export type Question = typeof Question.Type
+/** One answer a question offers, and what choosing it means. */
+export const QuestionOption = Schema.Struct({
+  id: GuideId,
+  label: line(REVIEW_LIMITS.optionLabelChars),
+  consequence: line(REVIEW_LIMITS.optionConsequenceChars),
+})
+export type QuestionOption = typeof QuestionOption.Type
 
-const list = <S extends Schema.Top>(item: S, max: number) => Schema.Array(item).check(Schema.isMaxLength(max))
+/**
+ * A call for a reviewer who has never read this code: one self-contained sentence, the context a
+ * newcomer needs (Markdown), and for a discrete choice up to four options with the recommended one.
+ */
+export const Question = Schema.Struct({
+  id: GuideId,
+  text: line(REVIEW_LIMITS.questionChars),
+  context: prose(REVIEW_LIMITS.contextChars, true),
+  options: list(QuestionOption, REVIEW_LIMITS.optionsPerQuestion),
+  recommended: Schema.NullOr(GuideId),
+}).check(Schema.makeFilter(question => {
+  const issues: Schema.FilterIssue[] = []
+  for (const id of duplicates(question.options.map(option => option.id))) issues.push({ path: ['options'], issue: `Option id "${id}" is used twice in this question` })
+  if (question.recommended !== null && question.options.length === 0) issues.push({ path: ['recommended'], issue: 'Expected null when the question offers no options' })
+  else if (question.recommended !== null && !question.options.some(option => option.id === question.recommended)) {
+    issues.push({ path: ['recommended'], issue: "Expected the id of one of this question's options, or null" })
+  }
+  return issues
+}))
+export type Question = typeof Question.Type
 
 export const Stop = Schema.Struct({
   id: GuideId,
@@ -115,10 +145,6 @@ export const Timestamp = Schema.String.check(Schema.makeFilter(value => isTimest
 
 export const DiffSha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/, { message: "Expected the SHA-256 of change.diff's exact bytes, 64 lowercase hex digits" }))
 
-function duplicates(values: readonly string[]): string[] {
-  const seen = new Set<string>()
-  return values.filter(value => (seen.has(value) ? true : (seen.add(value), false)))
-}
 
 export const Guide = Schema.Struct({
   format: Schema.Literal(GUIDE_FORMAT),

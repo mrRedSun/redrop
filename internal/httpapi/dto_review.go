@@ -57,7 +57,7 @@ func reviewSummaryDTO(s sharing.ReviewSummary) api.ReviewSummary {
 		return api.ReviewSummaryStop{
 			ID: st.ID, Title: st.Title, Verdict: optional(st.Verdict),
 			Answers: mapItems(st.Answers, func(a review.SummaryAnswer) api.ReviewSummaryAnswer {
-				return api.ReviewSummaryAnswer{ID: a.QuestionID, Question: a.Question, Body: a.Body, Name: a.Name}
+				return api.ReviewSummaryAnswer{ID: a.QuestionID, Question: a.Question, OptionID: optional(a.OptionID), OptionLabel: optional(a.OptionLabel), Body: a.Body, Name: a.Name}
 			}),
 			Comments: mapItems(st.Comments, func(c review.SummaryComment) api.ReviewSummaryComment {
 				out := api.ReviewSummaryComment{ID: c.ID, Target: reviewTargetDTO(c.Target), OldPath: c.OldPath, Body: c.Body, Name: c.Name,

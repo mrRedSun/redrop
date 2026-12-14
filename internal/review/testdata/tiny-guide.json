@@ -69,7 +69,21 @@
       "questions": [
         {
           "id": "spaces",
-          "text": "Should a name of only spaces count as empty?"
+          "text": "Should a name made only of spaces get the default greeting too?",
+          "context": "Today `Greet(\"\")` returns \"Hello, \" with nothing after it. This change makes an empty name greet \"world\". A name of only spaces still prints \"Hello,    \".",
+          "options": [
+            {
+              "id": "trim",
+              "label": "Yes, trim first",
+              "consequence": "\"   \" greets the world; names with leading spaces lose them."
+            },
+            {
+              "id": "exact",
+              "label": "No, only an exact empty name",
+              "consequence": "Spaces print as typed; callers trim if they want to."
+            }
+          ],
+          "recommended": "exact"
         }
       ]
     },
@@ -114,7 +128,10 @@
       "questions": [
         {
           "id": "logo",
-          "text": "Is the logo final?"
+          "text": "Is the logo final?",
+          "context": "The README adds a logo file; nothing in the code uses it yet.",
+          "options": [],
+          "recommended": null
         }
       ]
     }

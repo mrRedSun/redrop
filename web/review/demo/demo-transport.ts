@@ -63,7 +63,7 @@ export function projectionOf(review: ReviewModel, log: readonly CommittedEvent[]
       body: comment.body, createdAt: comment.createdAt, editedAt: comment.editedAt,
     })),
     answers: [...state.answers.values()].sort((a, b) => order.indexOf(a.questionId) - order.indexOf(b.questionId))
-      .map(answer => ({ stopId: answer.stopId, questionId: answer.questionId, body: answer.body, at: answer.at })),
+      .map(answer => ({ stopId: answer.stopId, questionId: answer.questionId, optionId: answer.optionId, body: answer.body, at: answer.at })),
     verdicts: [...state.verdicts].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
       .map(([stopId, verdict]) => ({ stopId, verdict, at: at.get(`v:${stopId}`) ?? '' })),
     finished: state.finished,

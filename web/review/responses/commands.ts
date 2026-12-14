@@ -15,7 +15,7 @@ export type ReviewCommand =
   | { readonly type: 'add-comment'; readonly stopId: string; readonly target: CommentTarget; readonly body: string }
   | { readonly type: 'edit-comment'; readonly commentId: string; readonly body: string }
   | { readonly type: 'delete-comment'; readonly commentId: string }
-  | { readonly type: 'set-answer'; readonly stopId: string; readonly questionId: string; readonly body: string }
+  | { readonly type: 'set-answer'; readonly stopId: string; readonly questionId: string; readonly optionId: string | null; readonly body: string }
   | { readonly type: 'set-verdict'; readonly stopId: string; readonly verdict: StopVerdict | null }
   | { readonly type: 'finish'; readonly verdict: ReviewVerdict; readonly summary: string }
 
@@ -25,6 +25,7 @@ export type CommandError =
   | 'too-long'
   | 'unknown-stop'
   | 'unknown-question'
+  | 'unknown-option'
   | 'unknown-comment'
   | 'invalid-lines'
   | 'review-full'
@@ -35,6 +36,7 @@ export const COMMAND_ERROR_MESSAGES: Readonly<Record<CommandError, string>> = {
   'too-long': `Keep it under ${REVIEW_LIMITS.responseChars.toLocaleString('en-US')} characters.`,
   'unknown-stop': 'That stop is not in this guide.',
   'unknown-question': 'That question is not in this stop.',
+  'unknown-option': 'That option is not one of this question\'s.',
   'unknown-comment': 'That comment no longer exists.',
   'invalid-lines': `Choose between 1 and ${REVIEW_LIMITS.commentLines} lines.`,
   'review-full': `This review has ${REVIEW_LIMITS.liveComments} comments, the most it takes; edit or delete one.`,
@@ -92,12 +94,15 @@ export function commandToEvent(review: ReviewModel, state: ReviewState, command:
     case 'set-answer': {
       const stop = stopById(review, command.stopId)
       if (!stop) return refuse('unknown-stop')
-      if (!stop.stop.questions.some(question => question.id === command.questionId)) return refuse('unknown-question')
+      const question = stop.stop.questions.find(candidate => candidate.id === command.questionId)
+      if (!question) return refuse('unknown-question')
+      if (command.optionId !== null && !question.options.some(option => option.id === command.optionId)) return refuse('unknown-option')
       const body = command.body.trim()
       const problem = checkBody(body, true)
       if (problem) return refuse(problem)
-      const current = state.answers.get(command.questionId)?.body ?? ''
-      return emit(body === current ? null : { ...head, type: 'answer.set', stopId: command.stopId, questionId: command.questionId, body })
+      const current = state.answers.get(command.questionId)
+      const unchanged = body === (current?.body ?? '') && command.optionId === (current?.optionId ?? null)
+      return emit(unchanged ? null : { ...head, type: 'answer.set', stopId: command.stopId, questionId: command.questionId, optionId: command.optionId, body })
     }
     case 'set-verdict': {
       if (!stopById(review, command.stopId)) return refuse('unknown-stop')

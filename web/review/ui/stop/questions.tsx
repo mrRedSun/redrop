@@ -43,7 +43,7 @@ function QuestionItem({ question, stopId, number }: { readonly question: Questio
             keepText
             onCancel={answer ? () => setEditing(false) : undefined}
             onSubmit={body => {
-              const problem = run({ type: 'set-answer', stopId, questionId: question.id, body })
+              const problem = run({ type: 'set-answer', stopId, questionId: question.id, optionId: answer?.optionId ?? null, body })
               if (!problem) setEditing(false)
               return problem
             }}

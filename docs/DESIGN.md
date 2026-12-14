@@ -2133,14 +2133,25 @@ share build there (see [Phase 2b](#phase-2b-the-page)).
 Each stop has every member, empty arrays included: `id`
 (`[a-z0-9][a-z0-9-]{0,63}`, unique), `title` (one line, 200), `headline`
 (plain text, one line, 1 to 160: the one thing to notice), `summary`
-(Markdown, 1 to 1,500), `attention` (null, or `{kind, note}` with `kind` one
+(Markdown, 1 to 1,500: "what you need to know" for someone new to the
+codebase), `attention` (null, or `{kind, note}` with `kind` one
 of `tradeoff`, `contract`, `product`, `risk`, `accessibility` and `note` up
 to 400), `excerpts` (at most 4 of `{path, side, start, end, caption?}`, at
 most 400 lines each, caption up to 200), `files` (at most 200 distinct
 `{path, note?}`, note up to 300), `notes` (at most 50 of `{path, side, line,
 title, body}`, title one line up to 120, body Markdown up to 1,000) and
-`questions` (at most 3 of `{id, text}`, ids unique across the guide, text
-up to 400). A stop needs an excerpt or a file.
+`questions` (at most 3, ids unique across the guide). A stop needs an
+excerpt or a file.
+
+Questions are written for a reviewer who has never read this code:
+
+| Member | Rule |
+|---|---|
+| `id` | the id pattern above |
+| `text` | plain text, one line, 1 to 300: one self-contained sentence |
+| `context` | Markdown, 1 to 800: what the code does today, what this change does, why the answer matters |
+| `options` | 0 to 4 of `{id, label, consequence}`: ids unique within the question, `label` one line up to 80, `consequence` one line up to 300 (what happens if the reviewer picks it) |
+| `recommended` | an option id, or `null`; always `null` without options |
 
 Strictness, the same in Go (`internal/review`) and TypeScript
 (`web/review/contract`): character limits count Unicode code points; invalid
@@ -2229,7 +2240,7 @@ an explicit empty value.
 | `comment.added` | `commentId`, `stopId`, `target`, `quote` (line targets, server-derived), `body` | target `{kind: "stop"}` or `{kind: "line", path, side, start, end}`: real, contiguous lines of one side of a file the stop lists, at most 400; ids never reused in a round |
 | `comment.edited` | `commentId`, `body` | a live comment; the target never moves |
 | `comment.deleted` | `commentId` | a live comment |
-| `answer.set` | `stopId`, `questionId`, `body` | a question of that stop; empty clears |
+| `answer.set` | `stopId`, `questionId`, `optionId`, `body` | a question of that stop; `optionId` is one of its options or `null`; `body` is the note, possibly empty with an option; `null` and an empty note clear the answer |
 | `verdict.set` | `stopId`, `verdict` | `looks-good`, `needs-changes`, `question`, or `null` to clear |
 | `review.finished` | `verdict`, `summary` | `approve`, `request-changes` or `comment`; final |
 
@@ -2309,7 +2320,8 @@ writes; other users' artifacts are `404`, other kinds `409 not_review`):
   gets `503 review_busy` with `Retry-After`.
 * `GET /summary?version=N&resolved=false`: the fold joined to the guide,
   with `as_of_seq`, `provisional` while open, per stop the verdict, each
-  question with its latest answer and the live comments (target, quote,
+  question (its text from the guide) with its latest answer, the chosen
+  option's id and label and the note, and the live comments (target, quote,
   the old path of a renamed file, body, resolution), then the unanswered
   questions, stops without a verdict and the unresolved count. Reviewer
   names are listed as unverified.

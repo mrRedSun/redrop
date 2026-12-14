@@ -877,19 +877,31 @@
      "value": [
       {
        "id": "q0",
-       "text": "Q?"
+       "text": "Q?",
+       "context": "Some context.",
+       "options": [],
+       "recommended": null
       },
       {
        "id": "q1",
-       "text": "Q?"
+       "text": "Q?",
+       "context": "Some context.",
+       "options": [],
+       "recommended": null
       },
       {
        "id": "q2",
-       "text": "Q?"
+       "text": "Q?",
+       "context": "Some context.",
+       "options": [],
+       "recommended": null
       },
       {
        "id": "q3",
-       "text": "Q?"
+       "text": "Q?",
+       "context": "Some context.",
+       "options": [],
+       "recommended": null
       }
      ]
     }
@@ -1045,7 +1057,7 @@
    ]
   },
   {
-   "name": "a question of 401 characters",
+   "name": "a question of 301 characters",
    "ok": false,
    "file": "guide.json",
    "code": "length",
@@ -1059,7 +1071,315 @@
       0,
       "text"
      ],
-     "value": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+     "value": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+    }
+   ]
+  },
+  {
+   "name": "a question without its context",
+   "ok": false,
+   "file": "guide.json",
+   "code": "missing_field",
+   "guide": [
+    {
+     "op": "remove",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "context"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a question of 300 characters fits",
+   "ok": true,
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "text"
+     ],
+     "value": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+    }
+   ]
+  },
+  {
+   "name": "a question on two lines",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "text"
+     ],
+     "value": "One?\nTwo?"
+    }
+   ]
+  },
+  {
+   "name": "a context of 801 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "context"
+     ],
+     "value": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+   ]
+  },
+  {
+   "name": "five options",
+   "ok": false,
+   "file": "guide.json",
+   "code": "count",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "options"
+     ],
+     "value": [
+      {
+       "id": "o0",
+       "label": "Label",
+       "consequence": "What happens."
+      },
+      {
+       "id": "o1",
+       "label": "Label",
+       "consequence": "What happens."
+      },
+      {
+       "id": "o2",
+       "label": "Label",
+       "consequence": "What happens."
+      },
+      {
+       "id": "o3",
+       "label": "Label",
+       "consequence": "What happens."
+      },
+      {
+       "id": "o4",
+       "label": "Label",
+       "consequence": "What happens."
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": null
+    }
+   ]
+  },
+  {
+   "name": "an option id used twice in a question",
+   "ok": false,
+   "file": "guide.json",
+   "code": "duplicate_id",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "options"
+     ],
+     "value": [
+      {
+       "id": "o1",
+       "label": "Label",
+       "consequence": "What happens."
+      },
+      {
+       "id": "o1",
+       "label": "Label",
+       "consequence": "What happens."
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": "o1"
+    }
+   ]
+  },
+  {
+   "name": "an option label of 81 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "options",
+      0,
+      "label"
+     ],
+     "value": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+    }
+   ]
+  },
+  {
+   "name": "a consequence of 301 characters",
+   "ok": false,
+   "file": "guide.json",
+   "code": "length",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "options",
+      0,
+      "consequence"
+     ],
+     "value": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+   ]
+  },
+  {
+   "name": "a recommendation that is not an option",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": "maybe"
+    }
+   ]
+  },
+  {
+   "name": "a recommendation without options",
+   "ok": false,
+   "file": "guide.json",
+   "code": "value",
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": "yes"
+    }
+   ]
+  },
+  {
+   "name": "the same option id in two questions",
+   "ok": true,
+   "guide": [
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "questions",
+      0,
+      "options"
+     ],
+     "value": [
+      {
+       "id": "o1",
+       "label": "Ship it",
+       "consequence": "The logo goes out as is."
+      }
+     ]
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      1,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": "o1"
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "options",
+      0,
+      "id"
+     ],
+     "value": "o1"
+    },
+    {
+     "op": "set",
+     "path": [
+      "stops",
+      0,
+      "questions",
+      0,
+      "recommended"
+     ],
+     "value": "exact"
     }
    ]
   }

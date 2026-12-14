@@ -180,7 +180,10 @@ A review guide asks a person to review a change. Freeze the comparison as
 `change.diff` (the recipe is in `redrop guide`), give a separate writer agent
 `redrop review instructions`, the schema, the diff, its base and head commit
 IDs and its SHA-256, and get back `guide.json`: a short tour with a one-line
-tldr, 3 to 6 stops with headlines, excerpts and at most two questions each.
+tldr, 3 to 6 stops with headlines and newcomer-friendly summaries,
+excerpts, and at most two questions each, each with context for someone who
+has never read the code and, for a discrete choice, 2 to 4 options with
+their consequences and a recommendation.
 `check` validates both files together, offline: the schema, the diff's exact
 SHA-256 and every anchor. `--verify-git` also compares the diff with what
 `git diff` gives for the guide's commits in the current repository.

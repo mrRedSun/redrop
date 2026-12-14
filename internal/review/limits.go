@@ -50,14 +50,20 @@ const (
 	HeadlineChars  = 160  // a stop's one-line plain-text point
 	SummaryChars   = 1500 // a stop's Markdown
 	AttentionChars = 400  // attention.note
-	QuestionChars  = 400  // questions[].text
-	CaptionChars   = 200  // excerpts[].caption
-	NoteTitleChars = 120  // notes[].title
-	NoteBodyChars  = 1000 // notes[].body, Markdown
-	FileNoteChars  = 300  // files[].note
-	PathChars      = 4096
-	ResponseChars  = 10_000
-	NameChars      = 80
+	QuestionChars  = 300  // questions[].text: one self-contained sentence
+	ContextChars   = 800  // questions[].context, Markdown: what a newcomer needs to answer
+	// Options a question offers (0 to 4), each a short label and what
+	// choosing it means.
+	OptionsPerQuestion     = 4
+	OptionLabelChars       = 80
+	OptionConsequenceChars = 300
+	CaptionChars           = 200  // excerpts[].caption
+	NoteTitleChars         = 120  // notes[].title
+	NoteBodyChars          = 1000 // notes[].body, Markdown
+	FileNoteChars          = 300  // files[].note
+	PathChars              = 4096
+	ResponseChars          = 10_000
+	NameChars              = 80
 
 	// JSONDepth bounds nesting in guide.json and in event requests.
 	JSONDepth = 16

@@ -85,9 +85,33 @@ type Note struct {
 	Body  string `json:"body"`
 }
 
+// Question is a call the guide asks the reviewer to make, written for
+// someone who has never read this code: one self-contained sentence, the
+// context a newcomer needs, and, for a discrete choice, up to four options
+// with their consequences and the one the writer recommends.
 type Question struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
+	ID          string   `json:"id"`
+	Text        string   `json:"text"`
+	Context     string   `json:"context"`
+	Options     []Option `json:"options"`
+	Recommended *string  `json:"recommended"`
+}
+
+// Option is one answer a question offers.
+type Option struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Consequence string `json:"consequence"`
+}
+
+// Option returns the question's option with id, or nil.
+func (q *Question) Option(id string) *Option {
+	for i := range q.Options {
+		if q.Options[i].ID == id {
+			return &q.Options[i]
+		}
+	}
+	return nil
 }
 
 // Stop returns the stop with id, or nil.
@@ -385,17 +409,54 @@ func (gr *guideReader) stop(v *jsonValue, at string) Stop {
 	}
 	questions, _ := gr.array(m["questions"], joinPath(at, "questions"), 0, QuestionsPerStop)
 	for i, item := range questions {
-		qat := indexPath(joinPath(at, "questions"), i)
-		qm := gr.fields(item, qat, []string{"id", "text"}, nil)
-		if qm == nil {
-			continue
-		}
-		s.Questions = append(s.Questions, Question{ID: gr.id(qm, "id", qat), Text: gr.text(qm, "text", qat, QuestionChars, false, true)})
+		s.Questions = append(s.Questions, gr.question(item, indexPath(joinPath(at, "questions"), i)))
 	}
 	if len(excerpts) == 0 && len(files) == 0 && m["excerpts"] != nil && m["files"] != nil {
 		gr.bad(at, CodeEmptyStop, "a stop needs at least one excerpt or changed file")
 	}
 	return s
+}
+
+func (gr *guideReader) question(v *jsonValue, at string) Question {
+	m := gr.fields(v, at, []string{"id", "text", "context", "options", "recommended"}, nil)
+	if m == nil {
+		return Question{}
+	}
+	q := Question{
+		ID:      gr.id(m, "id", at),
+		Text:    gr.text(m, "text", at, QuestionChars, true, true),
+		Context: gr.text(m, "context", at, ContextChars, false, true),
+		Options: []Option{},
+	}
+	options, _ := gr.array(m["options"], joinPath(at, "options"), 0, OptionsPerQuestion)
+	seen := map[string]bool{}
+	for i, item := range options {
+		oat := indexPath(joinPath(at, "options"), i)
+		om := gr.fields(item, oat, []string{"id", "label", "consequence"}, nil)
+		if om == nil {
+			continue
+		}
+		o := Option{ID: gr.id(om, "id", oat), Label: gr.text(om, "label", oat, OptionLabelChars, true, true),
+			Consequence: gr.text(om, "consequence", oat, OptionConsequenceChars, true, true)}
+		if o.ID != "" && seen[o.ID] {
+			gr.bad(joinPath(oat, "id"), CodeDuplicateID, "option id %q is used twice in this question", o.ID)
+		}
+		seen[o.ID] = true
+		q.Options = append(q.Options, o)
+	}
+	if r := m["recommended"]; r != nil && r.kind != jsonNull {
+		rat := joinPath(at, "recommended")
+		if id, ok := gr.str(r, rat, 64); ok {
+			switch {
+			case len(options) == 0:
+				gr.bad(rat, CodeValue, "must be null when the question offers no options")
+			case !seen[id]:
+				gr.bad(rat, CodeValue, "must be the id of one of this question's options, or null")
+			}
+			q.Recommended = &id
+		}
+	}
+	return q
 }
 
 func (gr *guideReader) attention(v *jsonValue, at string) *Attention {

@@ -25,11 +25,12 @@ type ProjectedComment struct {
 }
 
 type ProjectedAnswer struct {
-	StopID     string `json:"stopId"`
-	QuestionID string `json:"questionId"`
-	Body       string `json:"body"`
-	Name       string `json:"name,omitempty"`
-	At         string `json:"at"`
+	StopID     string  `json:"stopId"`
+	QuestionID string  `json:"questionId"`
+	OptionID   *string `json:"optionId"`
+	Body       string  `json:"body"`
+	Name       string  `json:"name,omitempty"`
+	At         string  `json:"at"`
 }
 
 type ProjectedVerdict struct {
@@ -67,7 +68,12 @@ func (st *State) Project(g *Guide) Projection {
 		}
 		for _, q := range s.Questions {
 			if a := st.Answers[q.ID]; a != nil {
-				p.Answers = append(p.Answers, ProjectedAnswer{StopID: s.ID, QuestionID: q.ID, Body: a.Body, Name: a.Name, At: a.At})
+				pa := ProjectedAnswer{StopID: s.ID, QuestionID: q.ID, Body: a.Body, Name: a.Name, At: a.At}
+				if a.OptionID != "" {
+					option := a.OptionID
+					pa.OptionID = &option
+				}
+				p.Answers = append(p.Answers, pa)
 			}
 		}
 	}
@@ -99,8 +105,12 @@ type SummaryStop struct {
 	Comments []SummaryComment
 }
 
+// SummaryAnswer is a question with its latest answer: the chosen option
+// (with its label from the guide) and the note.
 type SummaryAnswer struct {
-	QuestionID, Question, Body, Name string
+	QuestionID, Question  string
+	OptionID, OptionLabel string // "" without a chosen option
+	Body, Name            string
 }
 
 type SummaryComment struct {
@@ -161,7 +171,11 @@ func (st *State) Summarize(c *Checked, resolved map[string]string, withResolved 
 		}
 		for _, q := range s.Questions {
 			if a := st.Answers[q.ID]; a != nil {
-				ss.Answers = append(ss.Answers, SummaryAnswer{QuestionID: q.ID, Question: q.Text, Body: a.Body, Name: a.Name})
+				sa := SummaryAnswer{QuestionID: q.ID, Question: q.Text, OptionID: a.OptionID, Body: a.Body, Name: a.Name}
+				if o := q.Option(a.OptionID); o != nil {
+					sa.OptionLabel = o.Label
+				}
+				ss.Answers = append(ss.Answers, sa)
 				addName(a.Name)
 			} else {
 				sum.Unanswered = append(sum.Unanswered, QuestionRef{StopID: s.ID, QuestionID: q.ID})

@@ -88,10 +88,16 @@ func printResponse(w io.Writer, cur client.ReviewCursor, e review.Event) error {
 	case review.TypeCommentDeleted:
 		fmt.Fprintf(&b, "comment %s was deleted\n", e.CommentID)
 	case review.TypeAnswerSet:
-		if e.Body == "" {
+		switch {
+		case e.OptionID == nil && e.Body == "":
 			fmt.Fprintf(&b, "answer to question %s of stop %s was cleared\n", e.QuestionID, e.StopID)
-		} else {
-			fmt.Fprintf(&b, "answer to question %s of stop %s:\n%s", e.QuestionID, e.StopID, quoted(e.Body))
+		case e.OptionID != nil:
+			fmt.Fprintf(&b, "answer to question %s of stop %s: option %s\n", e.QuestionID, e.StopID, *e.OptionID)
+		default:
+			fmt.Fprintf(&b, "answer to question %s of stop %s: no option\n", e.QuestionID, e.StopID)
+		}
+		if e.Body != "" {
+			fmt.Fprintf(&b, "note:\n%s", quoted(e.Body))
 		}
 	case review.TypeVerdictSet:
 		v := "cleared"
@@ -192,6 +198,10 @@ func cleanSummary(s *api.ReviewSummary) {
 		for j := range st.Answers {
 			a := &st.Answers[j]
 			a.Question, a.Body, a.Name = terminalText(a.Question, true), terminalText(a.Body, true), terminalText(a.Name, false)
+			if a.OptionLabel != nil {
+				label := terminalText(*a.OptionLabel, false)
+				a.OptionLabel = &label
+			}
 		}
 		for j := range st.Comments {
 			c := &st.Comments[j]
@@ -232,7 +242,17 @@ func printReviewSummary(w io.Writer, s *api.ReviewSummary) error {
 		}
 		fmt.Fprintf(&b, "\n--- stop %s (%s)\ntitle:\n%s", st.ID, verdict, quoted(st.Title))
 		for _, a := range st.Answers {
-			fmt.Fprintf(&b, "question %s:\n%sanswer:\n%s", a.ID, quoted(a.Question), quoted(a.Body))
+			fmt.Fprintf(&b, "question %s:\n%s", a.ID, quoted(a.Question))
+			if a.OptionID != nil {
+				label := ""
+				if a.OptionLabel != nil {
+					label = *a.OptionLabel
+				}
+				fmt.Fprintf(&b, "chosen option %s:\n%s", *a.OptionID, quoted(label))
+			}
+			if a.Body != "" {
+				fmt.Fprintf(&b, "note:\n%s", quoted(a.Body))
+			}
 		}
 		for _, c := range st.Comments {
 			resolved := "unresolved"

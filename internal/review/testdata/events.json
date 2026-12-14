@@ -75,6 +75,7 @@
     "at": "2026-12-14T11:57:19.882Z",
     "stopId": "default-name",
     "questionId": "spaces",
+    "optionId": null,
     "body": "Yes."
    }
   },
@@ -88,6 +89,7 @@
     "at": "2026-12-14T11:57:19.882Z",
     "stopId": "default-name",
     "questionId": "spaces",
+    "optionId": null,
     "body": ""
    }
   },
@@ -294,6 +296,47 @@
     "at": "2026-12-14T11:57:19.882Z",
     "commentId": "tSYNqmDf9Ef9OVoH56XiGC",
     "body": "\u202e\u200b"
+   }
+  },
+  {
+   "name": "an answer with an option and no note",
+   "ok": true,
+   "event": {
+    "v": 1,
+    "type": "answer.set",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "stopId": "default-name",
+    "questionId": "spaces",
+    "optionId": "exact",
+    "body": ""
+   }
+  },
+  {
+   "name": "an answer without optionId",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "answer.set",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "stopId": "default-name",
+    "questionId": "spaces",
+    "body": "Yes."
+   }
+  },
+  {
+   "name": "an answer with a malformed option id",
+   "ok": false,
+   "event": {
+    "v": 1,
+    "type": "answer.set",
+    "id": "Dg-2qc0v-CBU5M7QOvEH35",
+    "at": "2026-12-14T11:57:19.882Z",
+    "stopId": "default-name",
+    "questionId": "spaces",
+    "optionId": "Not An Id",
+    "body": ""
    }
   }
  ],

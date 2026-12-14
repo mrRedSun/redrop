@@ -211,7 +211,7 @@
               "pattern": "\\S"
             }
           ],
-          "description": "Markdown, about 50 words: preferably two to four short bullets."
+          "description": "Markdown, \"What you need to know\" for someone new to the codebase: before and after in plain language, 2 to 5 short bullets."
         },
         "attention": {
           "oneOf": [
@@ -370,7 +370,21 @@
               },
               "text": {
                 "type": "string",
-                "maxLength": 400,
+                "maxLength": 300,
+                "minLength": 1,
+                "allOf": [
+                  {
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+                  },
+                  {
+                    "pattern": "\\S"
+                  }
+                ],
+                "description": "Plain text: one self-contained sentence a reviewer who has never read this code can answer."
+              },
+              "context": {
+                "type": "string",
+                "maxLength": 800,
                 "minLength": 1,
                 "allOf": [
                   {
@@ -380,12 +394,70 @@
                     "pattern": "\\S"
                   }
                 ],
-                "description": "One sentence, with the default answer."
+                "description": "Markdown: what the code does today, what this change does, and why the answer matters."
+              },
+              "options": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "allOf": [
+                        {
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+                        },
+                        {
+                          "pattern": "\\S"
+                        }
+                      ],
+                      "description": "Plain text: the answer in a few words."
+                    },
+                    "consequence": {
+                      "type": "string",
+                      "maxLength": 300,
+                      "minLength": 1,
+                      "allOf": [
+                        {
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]*$"
+                        },
+                        {
+                          "pattern": "\\S"
+                        }
+                      ],
+                      "description": "Plain text: what happens if the reviewer picks it."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "consequence"
+                  ]
+                },
+                "description": "0 to 4 discrete choices; option ids are unique within the question."
+              },
+              "recommended": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                "description": "The id of the recommended option, or null; null when there are no options."
               }
             },
             "required": [
               "id",
-              "text"
+              "text",
+              "context",
+              "options",
+              "recommended"
             ]
           }
         }

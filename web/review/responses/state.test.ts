@@ -48,9 +48,9 @@ await test('comments are added, edited and deleted, and threads sit under their 
 
 await test('answers and verdicts replace earlier ones, and unchanged values emit nothing', () => {
   const { state, events } = run([
-    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'Yes' },
-    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'Yes ' },
-    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'No, keep them' },
+    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'Yes' },
+    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'Yes ' },
+    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'No, keep them' },
     { type: 'set-verdict', stopId: 'default-name', verdict: 'question' },
     { type: 'set-verdict', stopId: 'default-name', verdict: 'question' },
     { type: 'set-verdict', stopId: 'docs', verdict: 'looks-good' },
@@ -60,14 +60,27 @@ await test('answers and verdicts replace earlier ones, and unchanged values emit
   assert.equal(state.answers.get('spaces')!.body, 'No, keep them')
   assert.equal(state.verdicts.get('default-name'), 'question')
   assert.equal(state.verdicts.has('docs'), false)
-  const cleared = run([{ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: '' }], state)
+  const cleared = run([{ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: '' }], state)
   assert.equal(cleared.state.answers.has('spaces'), false)
+})
+
+await test('answers choose an option, keep a note, and clear only with neither', () => {
+  const { state } = run([{ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: 'exact', body: '' }])
+  assert.deepEqual([state.answers.get('spaces')!.optionId, state.answers.get('spaces')!.body], ['exact', ''])
+  const noted = run([{ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: 'exact', body: 'Callers trim.' }], state)
+  assert.equal(noted.events.length, 1)
+  const same = run([{ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: 'exact', body: 'Callers trim.' }], noted.state)
+  assert.equal(same.events.length, 0, 'an unchanged answer sends nothing')
+  const cleared = run([{ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: '' }], noted.state)
+  assert.equal(cleared.state.answers.has('spaces'), false)
+  const refused = commandToEvent(review, emptyReviewState, { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: 'maybe', body: '' }, fixedEnvironment())
+  assert.deepEqual(refused, { ok: false, error: 'unknown-option' })
 })
 
 await test('progress counts what the reviewer did; seen stops come from the tab', () => {
   const { state } = run([
     { type: 'add-comment', stopId: 'default-name', target: line, body: 'a' },
-    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'b' },
+    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'b' },
   ])
   const seen = { ...state, viewed: new Set(['default-name']) }
   assert.deepEqual(stopProgress(seen, review.stops[0]!), { viewed: true, verdict: null, comments: 1, answered: 1, questions: 1 })
@@ -90,7 +103,7 @@ await test('finishing is final: nothing changes after it, and there is no reopen
     { type: 'add-comment', stopId: 'default-name', target: line, body: 'late' },
     { type: 'edit-comment', commentId, body: 'late' },
     { type: 'delete-comment', commentId },
-    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'late' },
+    { type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'late' },
     { type: 'set-verdict', stopId: 'docs', verdict: 'looks-good' },
     { type: 'finish', verdict: 'approve', summary: '' },
   ] satisfies ReviewCommand[]) {
@@ -110,7 +123,7 @@ await test('commands are checked against the guide and the limits', () => {
   assert.equal(refused({ type: 'add-comment', stopId: 'docs', target: line, body: '\u{1F600}'.repeat(10000) }), null, 'code points, not UTF-16 units')
   assert.equal(refused({ type: 'add-comment', stopId: 'docs', target: { ...line, start: 7, end: 6 }, body: 'x' }), 'invalid-lines')
   assert.equal(refused({ type: 'add-comment', stopId: 'docs', target: { ...line, start: 1, end: 401 }, body: 'x' }), 'invalid-lines')
-  assert.equal(refused({ type: 'set-answer', stopId: 'docs', questionId: 'spaces', body: 'x' }), 'unknown-question')
+  assert.equal(refused({ type: 'set-answer', stopId: 'docs', questionId: 'spaces', optionId: null, body: 'x' }), 'unknown-question')
   assert.equal(refused({ type: 'edit-comment', commentId: 'missing-1', body: 'x' }), 'unknown-comment')
 })
 
@@ -127,7 +140,7 @@ await test('the fold ignores events that no longer apply, so any log replays', (
 await test('a projection becomes the confirmed state', () => {
   const state = stateFromProjection({
     comments: [{ commentId: 'c00000000000000000001', stopId: 'default-name', target: line, quote: { text: 'q', truncated: false }, body: 'b', createdAt: AT, editedAt: null }],
-    answers: [{ stopId: 'default-name', questionId: 'spaces', body: 'Yes', at: AT }],
+    answers: [{ stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'Yes', at: AT }],
     verdicts: [{ stopId: 'docs', verdict: 'question', at: AT }],
     finished: null,
   })

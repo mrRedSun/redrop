@@ -81,8 +81,8 @@ export const isReviewVerdict = Schema.is(ReviewVerdict)
 const commentAdded = { type: Schema.Literal('comment.added'), commentId: EventId, stopId: GuideId, target: CommentTarget, body: Body }
 const commentEdited = { type: Schema.Literal('comment.edited'), commentId: EventId, body: Body }
 const commentDeleted = { type: Schema.Literal('comment.deleted'), commentId: EventId }
-/** The latest answer replaces earlier ones; an empty body clears it. */
-const answerSet = { type: Schema.Literal('answer.set'), stopId: GuideId, questionId: GuideId, body: OptionalBody }
+/** The latest answer replaces earlier ones: a chosen option (or null) and a note; null and an empty note clear it. */
+const answerSet = { type: Schema.Literal('answer.set'), stopId: GuideId, questionId: GuideId, optionId: Schema.NullOr(GuideId), body: OptionalBody }
 /** Null clears the stop's verdict. */
 const verdictSet = { type: Schema.Literal('verdict.set'), stopId: GuideId, verdict: Schema.NullOr(StopVerdict) }
 /** Final: nothing changes after it. A second round is a new version. */
@@ -139,7 +139,7 @@ export const ProjectedComment = Schema.Struct({
   createdAt: Timestamp,
   editedAt: Schema.NullOr(Timestamp),
 })
-export const ProjectedAnswer = Schema.Struct({ stopId: GuideId, questionId: GuideId, body: Body, name: Schema.optionalKey(DisplayName), at: Timestamp })
+export const ProjectedAnswer = Schema.Struct({ stopId: GuideId, questionId: GuideId, optionId: Schema.NullOr(GuideId), body: OptionalBody, name: Schema.optionalKey(DisplayName), at: Timestamp })
 export const ProjectedVerdict = Schema.Struct({ stopId: GuideId, verdict: StopVerdict, name: Schema.optionalKey(DisplayName), at: Timestamp })
 export const ProjectedFinish = Schema.Struct({ verdict: ReviewVerdict, summary: OptionalBody, name: Schema.optionalKey(DisplayName), at: Timestamp })
 

@@ -139,7 +139,7 @@ func TestRequestDecoding(t *testing.T) {
 		`{"version":0,"expectedSeq":0,"event":{"v":1,"type":"comment.deleted","id":"` + evID1 + `","commentId":"` + cmID1 + `"}}`,
 		`{"Version":1,"expectedSeq":0,"event":{"v":1,"type":"comment.deleted","id":"` + evID1 + `","commentId":"` + cmID1 + `"}}`,
 		`{"version":1,"expectedSeq":0,"event":{"v":1,"type":"comment.added","id":"` + evID1 + `","commentId":"` + cmID1 + `","stopId":"docs","target":{"kind":"stop"},"quote":{"text":"x","truncated":false},"body":"x"}}`,
-		`{"version":1,"expectedSeq":0,"event":{"v":1,"type":"answer.set","id":"` + evID1 + `","stopId":"docs","questionId":"logo","body":"x","name":""}}`,
+		`{"version":1,"expectedSeq":0,"event":{"v":1,"type":"answer.set","id":"` + evID1 + `","stopId":"docs","questionId":"logo","optionId":null,"body":"x","name":""}}`,
 	} {
 		if _, err := DecodeAppendRequest([]byte(bad)); err == nil {
 			t.Errorf("accepted %s", bad)
@@ -176,7 +176,8 @@ func TestRulesAndFold(t *testing.T) {
 		{`{"v":1,"type":"comment.added","id":"` + evID2 + `","commentId":"DDDDDDDDDDDDDDDDDDDDD1","stopId":"docs","target":` + line + `,"body":"x"}`, RuleInvalid},
 		{`{"v":1,"type":"comment.added","id":"` + evID2 + `","commentId":"DDDDDDDDDDDDDDDDDDDDD1","stopId":"default-name","target":{"kind":"line","path":"greet.go","side":"new","start":8,"end":10},"body":"x"}`, RuleInvalid},
 		{`{"v":1,"type":"comment.added","id":"` + evID2 + `","commentId":"DDDDDDDDDDDDDDDDDDDDD1","stopId":"nope","target":{"kind":"stop"},"body":"x"}`, RuleInvalid},
-		{`{"v":1,"type":"answer.set","id":"` + evID2 + `","stopId":"docs","questionId":"spaces","body":"x"}`, RuleInvalid},
+		{`{"v":1,"type":"answer.set","id":"` + evID2 + `","stopId":"docs","questionId":"spaces","optionId":null,"body":"x"}`, RuleInvalid},
+		{`{"v":1,"type":"answer.set","id":"` + evID2 + `","stopId":"default-name","questionId":"spaces","optionId":"maybe","body":""}`, RuleInvalid},
 		{`{"v":1,"type":"comment.edited","id":"` + evID2 + `","commentId":"DDDDDDDDDDDDDDDDDDDDD1","body":"x"}`, RuleInvalid},
 	} {
 		if _, err := commit(t, st, c, appendReq(t, 1, st.LastSeq, tc.event)); ruleCode(err) != tc.code {
@@ -185,7 +186,7 @@ func TestRulesAndFold(t *testing.T) {
 	}
 	steps := []string{
 		`{"v":1,"type":"comment.edited","id":"` + evID2 + `","commentId":"` + cmID1 + `","body":"Why this check?"}`,
-		`{"v":1,"type":"answer.set","id":"` + evID3 + `","stopId":"default-name","questionId":"spaces","body":"Yes"}`,
+		`{"v":1,"type":"answer.set","id":"` + evID3 + `","stopId":"default-name","questionId":"spaces","optionId":"exact","body":"Yes"}`,
 		`{"v":1,"type":"verdict.set","id":"` + evID4 + `","stopId":"docs","verdict":"looks-good"}`,
 	}
 	for _, s := range steps {
@@ -206,6 +207,9 @@ func TestRulesAndFold(t *testing.T) {
 		t.Fatalf("a change after finish: %v", err)
 	}
 	sum := st.Summarize(c, map[string]string{}, false)
+	if a := sum.Stops[0].Answers[0]; a.OptionID != "exact" || a.OptionLabel != "No, only an exact empty name" || a.Body != "Yes" {
+		t.Fatalf("answer with an option %+v", a)
+	}
 	if sum.AsOfSeq != 5 || sum.Finished == nil || sum.UnresolvedCount != 1 || len(sum.Unanswered) != 1 || sum.Unanswered[0].QuestionID != "logo" ||
 		strings.Join(sum.WithoutVerdict, ",") != "default-name" || sum.Stops[0].Answers[0].Question == "" || len(sum.Stops[0].Comments) != 1 {
 		t.Fatalf("summary %+v", sum)
@@ -223,6 +227,38 @@ func TestRulesAndFold(t *testing.T) {
 	b, _ := json.Marshal(st.Project(c.Guide))
 	if !bytes.Equal(a, b) || replayed.LastSeq != st.LastSeq {
 		t.Fatalf("replay differs:\n%s\n%s", a, b)
+	}
+}
+
+func TestAnswersChooseOptionsAndClear(t *testing.T) {
+	c := tinyChecked(t)
+	st := &testState{State: NewState()}
+	answer := func(id, option, body string) error {
+		o := "null"
+		if option != "" {
+			o = `"` + option + `"`
+		}
+		_, err := commit(t, st, c, appendReq(t, 1, st.LastSeq, `{"v":1,"type":"answer.set","id":"`+id+`","stopId":"default-name","questionId":"spaces","optionId":`+o+`,"body":"`+body+`"}`))
+		return err
+	}
+	if err := answer(evID1, "trim", ""); err != nil {
+		t.Fatal(err)
+	}
+	if a := st.Answers["spaces"]; a == nil || a.OptionID != "trim" || a.Body != "" {
+		t.Fatalf("an option without a note: %+v", a)
+	}
+	p := st.Project(c.Guide)
+	if len(p.Answers) != 1 || p.Answers[0].OptionID == nil || *p.Answers[0].OptionID != "trim" {
+		t.Fatalf("projection %+v", p.Answers)
+	}
+	if err := answer(evID2, "", "only a note"); err != nil || st.Answers["spaces"].OptionID != "" {
+		t.Fatalf("a note replaces the option: %v %+v", err, st.Answers["spaces"])
+	}
+	if err := answer(evID3, "", ""); err != nil || st.Answers["spaces"] != nil {
+		t.Fatalf("null and empty clear the answer: %v", err)
+	}
+	if err := answer(evID4, "nope", ""); ruleCode(err) != RuleInvalid {
+		t.Fatalf("an unknown option: %v", err)
 	}
 }
 

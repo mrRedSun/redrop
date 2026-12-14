@@ -58,6 +58,7 @@ type Event struct {
 	CommentID  string
 	StopID     string
 	QuestionID string
+	OptionID   *string // answer.set: the chosen option, nil for none
 	Target     *Target
 	Quote      *Quote // committed line comments only
 	Body       string
@@ -107,6 +108,7 @@ func (e Event) MarshalJSON() ([]byte, error) {
 	case TypeAnswerSet:
 		field("stopId", e.StopID)
 		field("questionId", e.QuestionID)
+		field("optionId", e.OptionID)
 		field("body", e.Body)
 	case TypeVerdictSet:
 		field("stopId", e.StopID)
@@ -158,7 +160,7 @@ var eventFields = map[string][]string{
 	TypeCommentAdded:   {"commentId", "stopId", "target", "body"},
 	TypeCommentEdited:  {"commentId", "body"},
 	TypeCommentDeleted: {"commentId"},
-	TypeAnswerSet:      {"stopId", "questionId", "body"},
+	TypeAnswerSet:      {"stopId", "questionId", "optionId", "body"},
 	TypeVerdictSet:     {"stopId", "verdict"},
 	TypeReviewFinished: {"verdict", "summary"},
 }
@@ -276,6 +278,13 @@ func decodeEvent(v *jsonValue, committed bool) (Event, error) {
 		e.CommentID = str("commentId")
 	case TypeAnswerSet:
 		e.StopID, e.QuestionID = str("stopId"), str("questionId")
+		if o := members["optionId"]; o.kind != jsonNull {
+			id := str("optionId")
+			if err == nil && !ValidID(id) {
+				err = invalid("unknown option")
+			}
+			e.OptionID = &id
+		}
 		e.Body, err = cleanBody(str("body"), err, true)
 	case TypeVerdictSet:
 		e.StopID = str("stopId")

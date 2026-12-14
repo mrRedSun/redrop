@@ -50,7 +50,7 @@ await test('every problem is reported with its JSON path', () => {
 await test('ids must be unique, stops non-empty and excerpts bounded', () => {
   const guide = tinyGuideValue()
   guide.stops[1]!.id = 'default-name'
-  guide.stops[1]!.questions = [{ id: 'spaces', text: 'Again?' }]
+  guide.stops[1]!.questions = [{ id: 'spaces', text: 'Again?', context: 'Again.', options: [], recommended: null }]
   const messages = problemsOf(guide).map(problem => problem.message)
   assert.ok(messages.includes('Stop id "default-name" is used twice'))
   assert.ok(messages.includes('Question id "spaces" is used twice'))

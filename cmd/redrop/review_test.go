@@ -208,7 +208,7 @@ func TestReviewLoopAgainstAServer(t *testing.T) {
 	rv := reviewer{t: t, server: s.url, link: pub.URL}
 	line := map[string]any{"kind": "line", "path": "greet.go", "side": "new", "start": 5, "end": 5}
 	rv.send(0, map[string]any{"v": 1, "type": "comment.added", "id": cliEventID("e", 1), "commentId": cliEventID("c", 1), "stopId": "default-name", "target": line, "body": "Why?"})
-	rv.send(1, map[string]any{"v": 1, "type": "answer.set", "id": cliEventID("e", 2), "stopId": "default-name", "questionId": "spaces", "body": "Yes"})
+	rv.send(1, map[string]any{"v": 1, "type": "answer.set", "id": cliEventID("e", 2), "stopId": "default-name", "questionId": "spaces", "optionId": nil, "body": "Yes"})
 	rv.send(2, map[string]any{"v": 1, "type": "review.finished", "id": cliEventID("e", 3), "verdict": "request-changes", "summary": "Add a test."})
 
 	out, _, err = s.run(t, cfg, "", "review", "wait", pub.ID, "--json")

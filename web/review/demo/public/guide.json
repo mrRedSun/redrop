@@ -41,8 +41,8 @@
         { "path": "internal/httpapi/middleware.go", "side": "new", "line": 48, "title": "The route's level is checked again", "body": "An admin demoted mid-request fails here, not only a suspended one." }
       ],
       "questions": [
-        { "id": "enforce-authed-body", "text": "Should a test or lint rule fail when a fuego.ContextWithBody handler calls c.Body() directly, so the recheck can't be forgotten?" },
-        { "id": "token-deleted-mid-request", "text": "A request authenticated with a token now fails if the token is deleted before its body arrives. Is that what agents should see, or only for sessions?" }
+        { "id": "enforce-authed-body", "text": "Should a test or lint rule fail when a fuego.ContextWithBody handler calls c.Body() directly, so the recheck can't be forgotten?", "context": "Every handler with a JSON body must call authedBody instead of c.Body(). Nothing enforces that: a new handler that calls c.Body() compiles, passes its tests and silently skips the recheck.", "options": [], "recommended": null },
+        { "id": "token-deleted-mid-request", "text": "A request authenticated with a token now fails if the token is deleted before its body arrives. Is that what agents should see, or only for sessions?", "context": "Every handler with a JSON body must call authedBody instead of c.Body(). Nothing enforces that: a new handler that calls c.Body() compiles, passes its tests and silently skips the recheck.", "options": [], "recommended": null }
       ]
     },
     {
@@ -67,7 +67,7 @@
         { "path": "internal/httpapi/middleware.go", "side": "new", "line": 234, "title": "Chunked bodies count", "body": "`ContentLength` is -1 for a chunked body, so `!= 0` covers it." }
       ],
       "questions": [
-        { "id": "thirty-seconds", "text": "Is 30 seconds (about 35 KB/s for a full 1 MiB body) generous enough for the CLI on a slow mobile link?" }
+        { "id": "thirty-seconds", "text": "Is 30 seconds (about 35 KB/s for a full 1 MiB body) generous enough for the CLI on a slow mobile link?", "context": "The error from SetReadDeadline is dropped. On a connection that does not support deadlines the call returns ErrNotSupported and the 30-second bound silently does not apply.", "options": [], "recommended": null }
       ]
     },
     {
@@ -95,7 +95,7 @@
         { "path": "internal/store/users.go", "side": "new", "line": 176, "title": "coalesce on NULL", "body": "A nil pointer binds as NULL, so `coalesce` keeps the stored value. No column can be set to NULL through this path, which matches the schema." }
       ],
       "questions": [
-        { "id": "last-admin-race", "text": "Fix the last-admin race in this PR, or track it separately as a pre-existing issue?" }
+        { "id": "last-admin-race", "text": "Fix the last-admin race in this PR, or track it separately as a pre-existing issue?", "context": "The last-admin check in Administration.UpdateUser still reads the account before the write. Two concurrent demotions of the last two admins can each see another admin left, and both succeed. This was already true before the change.", "options": [], "recommended": null }
       ]
     },
     {
@@ -125,8 +125,8 @@
         { "path": "internal/accounts/profile.go", "side": "new", "line": 105, "title": "Fresh read", "body": "The current password is now checked against the account as stored, not the row from authentication." }
       ],
       "questions": [
-        { "id": "keep-tokens-on-change", "text": "Should a routine password change (the current password was given) keep API tokens, and only a reset revoke them?" },
-        { "id": "list-revoked", "text": "Should the dashboard say which tokens were revoked, so people know which agents to set up again?" }
+        { "id": "keep-tokens-on-change", "text": "Should a routine password change (the current password was given) keep API tokens, and only a reset revoke them?", "context": "Changing a password now deletes every API token. Every agent, CI job and tunnel using one stops until someone makes a new token. The PR treats every password change as a possible compromise; a routine change costs the same.", "options": [], "recommended": null },
+        { "id": "list-revoked", "text": "Should the dashboard say which tokens were revoked, so people know which agents to set up again?", "context": "Changing a password now deletes every API token. Every agent, CI job and tunnel using one stops until someone makes a new token. The PR treats every password change as a possible compromise; a routine change costs the same.", "options": [], "recommended": null }
       ]
     },
     {
@@ -154,8 +154,8 @@
         { "path": "internal/accounts/sso.go", "side": "new", "line": 144, "title": "After discovery", "body": "The order is deliberate, per the comment above it." }
       ],
       "questions": [
-        { "id": "discovery-cached", "text": "Is provider discovery cached, so a flood of starts to a configured provider can't make the server contact the provider for each one?" },
-        { "id": "same-site-embedders", "text": "Is anything on a sibling subdomain expected to fetch invite or reset information? It is now refused." }
+        { "id": "discovery-cached", "text": "Is provider discovery cached, so a flood of starts to a configured provider can't make the server contact the provider for each one?", "context": "Charging the limiter after discovery means unknown provider names cost nothing, but every start for a real provider runs discovery before it is limited. That is cheap only if discovery is cached.", "options": [], "recommended": null },
+        { "id": "same-site-embedders", "text": "Is anything on a sibling subdomain expected to fetch invite or reset information? It is now refused.", "context": "Charging the limiter after discovery means unknown provider names cost nothing, but every start for a real provider runs discovery before it is limited. That is cheap only if discovery is cached.", "options": [], "recommended": null }
       ]
     },
     {
@@ -187,7 +187,7 @@
         { "path": "internal/sharing/access.go", "side": "new", "line": 424, "title": "Swallowed error", "body": "`rows, _ :=` turns a failed query into an empty directory. Returning the error and answering 500 would be more honest." }
       ],
       "questions": [
-        { "id": "listing-limit", "text": "Is 5,000 entries the right cap for an artifact's own listing, given the code browser pages through any number?" }
+        { "id": "listing-limit", "text": "Is 5,000 entries the right cap for an artifact's own listing, given the code browser pages through any number?", "context": "ListDir drops DirectoryPage's error. A database error renders an empty listing that says \"0 items\" instead of failing.", "options": [], "recommended": null }
       ]
     },
     {
@@ -214,7 +214,7 @@
         { "path": "cmd/redrop/commands.go", "side": "new", "line": 601, "title": "Checked twice", "body": "`heldKey` runs here and again inside `versionKey`. Harmless (both read local state), but the second call could take the first one's answer." }
       ],
       "questions": [
-        { "id": "downgrade-exit-code", "text": "Should a refused downgrade get its own exit code, so agents can tell it apart from a network error?" }
+        { "id": "downgrade-exit-code", "text": "Should a refused downgrade get its own exit code, so agents can tell it apart from a network error?", "context": "In this case update and watch now exit 1 with nothing uploaded, where they used to upload plaintext. Scripts that branch on exit codes see a new failure, and exit 1 is shared with ordinary errors.", "options": [], "recommended": null }
       ]
     },
     {
@@ -244,7 +244,7 @@
         { "path": "internal/config/config.go", "side": "new", "line": 243, "title": "Fallback is the host", "body": "When the PSL lookup fails (a public suffix itself), the host is its own site. Two different hosts then never match, which errs on the side of starting." }
       ],
       "questions": [
-        { "id": "upgrade-note", "text": "Does the same-site refusal need an UPGRADING note or a release-note callout, not only a CHANGELOG line?" }
+        { "id": "upgrade-note", "text": "Does the same-site refusal need an UPGRADING note or a release-note callout, not only a CHANGELOG line?", "context": "A server whose dashboard and content share a registrable domain refuses to start after upgrading. The CHANGELOG lists it under Security, but there is no upgrade note telling operators what to change first.", "options": [], "recommended": null }
       ]
     },
     {
@@ -272,7 +272,7 @@
         { "path": "web/src/features/account/atoms.ts", "side": "new", "line": 25, "title": "Toast only", "body": "The longer message is still a transient toast. The description on the card says it before the change, which helps." }
       ],
       "questions": [
-        { "id": "persistent-notice", "text": "Show a persistent notice after a password change that lists the revoked tokens, instead of only a toast?" }
+        { "id": "persistent-notice", "text": "Show a persistent notice after a password change that lists the revoked tokens, instead of only a toast?", "context": "The revocation is announced in a toast that disappears on its own. Someone using a screen reader, or who looks away, may miss that their agents just lost access. Should the consequence stay on the page until dismissed?", "options": [], "recommended": null }
       ]
     }
   ]

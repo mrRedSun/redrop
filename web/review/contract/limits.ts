@@ -39,7 +39,13 @@ export const REVIEW_LIMITS = Object.freeze({
   /** A stop's summary, Markdown. */
   summaryChars: 1500,
   attentionChars: 400,
-  questionChars: 400,
+  /** A question: one self-contained sentence. */
+  questionChars: 300,
+  /** A question's context, Markdown: what a newcomer needs to answer it. */
+  contextChars: 800,
+  optionsPerQuestion: 4,
+  optionLabelChars: 80,
+  optionConsequenceChars: 300,
   captionChars: 200,
   noteTitleChars: 120,
   /** A line note's body, Markdown. */

@@ -38,7 +38,7 @@ await test('seen stops stay in the tab and are never sent', async () => {
 await test('events show at once and are sent one at a time, each with the sequence it was decided on', async () => {
   const { session, pending, committed } = await readySession()
   session.dispatch({ type: 'set-verdict', stopId: 'default-name', verdict: 'looks-good' })
-  session.dispatch({ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'Yes' })
+  session.dispatch({ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'Yes' })
   assert.equal(session.getSnapshot().state.verdicts.get('default-name'), 'looks-good')
   assert.equal(session.getSnapshot().confirmed.verdicts.size, 0, 'not confirmed before the server says so')
   assert.equal(unsavedCount(session.getSnapshot()), 2)
@@ -79,9 +79,9 @@ await test('a failed send stops the outbox until retry, and later events keep th
 
 await test('a stale round reloads the record and keeps unsent events for the reviewer to send again', async () => {
   const { session, pending, setRound } = await readySession()
-  session.dispatch({ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', body: 'Mine' })
+  session.dispatch({ type: 'set-answer', stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'Mine' })
   await flush()
-  setRound({ ...emptyRound, lastSeq: 1, review: { ...emptyRound.review, answers: [{ stopId: 'default-name', questionId: 'spaces', body: 'Theirs', at: '2026-12-14T09:59:00Z' }] } })
+  setRound({ ...emptyRound, lastSeq: 1, review: { ...emptyRound.review, answers: [{ stopId: 'default-name', questionId: 'spaces', optionId: null, body: 'Theirs', at: '2026-12-14T09:59:00Z' }] } })
   pending[0]!.reject('changed', 'stale')
   await flush()
   const snapshot = session.getSnapshot()

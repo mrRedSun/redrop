@@ -26,7 +26,7 @@ func TestReviewOwnerReads(t *testing.T) {
 		{"v": 1, "type": "comment.added", "id": eventID("e", 1), "commentId": eventID("c", 1), "stopId": "default-name", "target": line, "body": "Why?"},
 		{"v": 1, "type": "comment.added", "id": eventID("e", 2), "commentId": eventID("c", 2), "stopId": "docs", "target": map[string]any{"kind": "stop"}, "body": "Drop this"},
 		{"v": 1, "type": "comment.deleted", "id": eventID("e", 3), "commentId": eventID("c", 2)},
-		{"v": 1, "type": "answer.set", "id": eventID("e", 4), "name": "Sam", "stopId": "default-name", "questionId": "spaces", "body": "Yes"},
+		{"v": 1, "type": "answer.set", "id": eventID("e", 4), "name": "Sam", "stopId": "default-name", "questionId": "spaces", "optionId": nil, "body": "Yes"},
 		{"v": 1, "type": "verdict.set", "id": eventID("e", 5), "stopId": "docs", "verdict": "looks-good"},
 	}
 	for i, ev := range steps {

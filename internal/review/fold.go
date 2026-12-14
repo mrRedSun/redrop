@@ -32,8 +32,12 @@ type Comment struct {
 	Deleted   bool
 }
 
+// Answer is a question's latest answer: a chosen option, a note, or both.
 type Answer struct {
-	StopID, QuestionID, Body, Name, At string
+	StopID, QuestionID string
+	OptionID           string // "" without a chosen option
+	Body               string // the note; may be empty when an option is chosen
+	Name, At           string
 }
 
 type Verdict struct {
@@ -99,10 +103,14 @@ func (st *State) Apply(e Event) {
 			st.liveCount--
 		}
 	case TypeAnswerSet:
-		if e.Body == "" {
+		if e.OptionID == nil && e.Body == "" {
 			delete(st.Answers, e.QuestionID)
 		} else {
-			st.Answers[e.QuestionID] = &Answer{StopID: e.StopID, QuestionID: e.QuestionID, Body: e.Body, Name: e.Name, At: e.At}
+			a := &Answer{StopID: e.StopID, QuestionID: e.QuestionID, Body: e.Body, Name: e.Name, At: e.At}
+			if e.OptionID != nil {
+				a.OptionID = *e.OptionID
+			}
+			st.Answers[e.QuestionID] = a
 		}
 	case TypeVerdictSet:
 		if e.Verdict == nil {
@@ -163,8 +171,12 @@ func (st *State) Prepare(c *Checked, e Event) (Event, error) {
 		if err != nil {
 			return Event{}, err
 		}
-		if s.Question(e.QuestionID) == nil {
+		q := s.Question(e.QuestionID)
+		if q == nil {
 			return Event{}, invalid("that question is not in this stop")
+		}
+		if e.OptionID != nil && q.Option(*e.OptionID) == nil {
+			return Event{}, invalid("that option is not one of this question's")
 		}
 	case TypeVerdictSet:
 		if _, err := stop(e.StopID); err != nil {

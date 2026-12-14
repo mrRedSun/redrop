@@ -21,6 +21,9 @@ export interface ReviewComment {
 export interface ReviewAnswer {
   readonly stopId: string
   readonly questionId: string
+  /** The chosen option, or null for a note only. */
+  readonly optionId: string | null
+  /** The note; may be empty when an option is chosen. */
   readonly body: string
   readonly at: string
 }
@@ -57,7 +60,7 @@ export function stateFromProjection(projection: ReviewProjection, viewed: Readon
       id: comment.commentId, stopId: comment.stopId, target: comment.target, quote: comment.quote ?? null,
       body: comment.body, createdAt: comment.createdAt, editedAt: comment.editedAt,
     }])),
-    answers: new Map(projection.answers.map(answer => [answer.questionId, { stopId: answer.stopId, questionId: answer.questionId, body: answer.body, at: answer.at }])),
+    answers: new Map(projection.answers.map(answer => [answer.questionId, { stopId: answer.stopId, questionId: answer.questionId, optionId: answer.optionId, body: answer.body, at: answer.at }])),
     verdicts: new Map(projection.verdicts.map(verdict => [verdict.stopId, verdict.verdict])),
     viewed,
     finished: projection.finished && { verdict: projection.finished.verdict, summary: projection.finished.summary, at: projection.finished.at },
@@ -93,7 +96,9 @@ export function applyEvent(state: ReviewState, event: FoldableEvent): ReviewStat
     case 'comment.deleted':
       return state.comments.has(event.commentId) ? { ...state, comments: withEntry(state.comments, event.commentId, null) } : state
     case 'answer.set': {
-      const answer = event.body === '' ? null : { stopId: event.stopId, questionId: event.questionId, body: event.body, at: event.at }
+      const answer = event.optionId === null && event.body === ''
+        ? null
+        : { stopId: event.stopId, questionId: event.questionId, optionId: event.optionId, body: event.body, at: event.at }
       return { ...state, answers: withEntry(state.answers, event.questionId, answer) }
     }
     case 'verdict.set':

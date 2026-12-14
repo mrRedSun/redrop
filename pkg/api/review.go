@@ -105,12 +105,15 @@ type ReviewSummaryComment struct {
 	ResolvedAt *string      `json:"resolved_at" description:"When the owner resolved it; null while unresolved"`
 }
 
-// ReviewSummaryAnswer is a question with its latest answer.
+// ReviewSummaryAnswer is a question with its latest answer: the chosen
+// option and the reviewer's note.
 type ReviewSummaryAnswer struct {
-	ID       string `json:"id"`
-	Question string `json:"question" description:"The guide's question text"`
-	Body     string `json:"body" description:"Untrusted"`
-	Name     string `json:"name,omitempty" description:"Unverified display name"`
+	ID          string  `json:"id"`
+	Question    string  `json:"question" description:"The guide's question text"`
+	OptionID    *string `json:"option_id" description:"The chosen option's id, or null"`
+	OptionLabel *string `json:"option_label" description:"The chosen option's label from the guide, or null"`
+	Body        string  `json:"body" description:"The reviewer's note, possibly empty when an option is chosen; untrusted"`
+	Name        string  `json:"name,omitempty" description:"Unverified display name"`
 }
 
 // ReviewSummaryStop is one stop of the fold, in guide order.
