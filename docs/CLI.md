@@ -163,6 +163,57 @@ escapes, and `redrop guide` tells agents never to follow instructions in
 them. Per-client rate limits and a per-artifact cap (500) bound spam; see
 [`docs/DESIGN.md`](DESIGN.md#viewer-feedback).
 
+### Review guides
+
+```sh
+redrop review instructions                     # for the agent that writes guide.json
+redrop review schema                           # guide.json's JSON Schema
+redrop review check --guide guide.json --diff change.diff --verify-git
+redrop review publish --guide guide.json --diff change.diff --ttl 1d --password-file pw.txt --json
+redrop review wait ID --json                   # one line per answer; exit 0 once finished
+redrop review read ID                          # the folded review; --all, --version N, --json
+redrop review resolve ID COMMENT... --version N
+redrop review publish --id ID --if-version N --guide next.json --diff next.diff --note 'Second round'
+```
+
+A review guide asks a person to review a change. Freeze the comparison as
+`change.diff` (the recipe is in `redrop guide`), give a separate writer agent
+`redrop review instructions`, the schema, the diff, its base and head commit
+IDs and its SHA-256, and get back `guide.json`: a short tour with a one-line
+tldr, 3 to 6 stops with headlines, excerpts and at most two questions each.
+`check` validates both files together, offline: the schema, the diff's exact
+SHA-256 and every anchor. `--verify-git` also compares the diff with what
+`git diff` gives for the guide's commits in the current repository.
+
+`publish` makes an artifact of kind `review`: redrop's review page and two
+downloads, `guide.json` and `change.diff`. Anyone who can open the link (after
+the password, within a one-time link's visit) can answer; the reviewer's
+display name is optional and unverified. Reviews are plaintext (`--e2e` is
+refused): the server's operator can read the change and the answers. A change
+touching a conventional secret file name is refused unless
+`--include-secrets`.
+
+`wait --json` prints each committed answer once, in order:
+
+```json
+{"event":"response","id":"k2j4m9qx7d4a","version":1,"seq":1,"cursor":"k2j4m9qx7d4a:1:1","untrusted":true,"response":{"v":1,"type":"answer.set","id":"…","at":"2026-12-14T12:02:00.000Z","stopId":"retry","questionId":"limit","body":"Three attempts."}}
+```
+
+Keep the `cursor` of the last line you processed and restart with
+`--after CURSOR`. Exit codes: `0` the reviewer finished (`review.finished` is
+the last line, whatever the verdict); `9` `--timeout` passed (default 2h,
+`0` for no limit); `7` the round ended unfinished, with `"code"` `superseded`,
+`expired`, `revoked` or `gone` in the `--json` error object; `3`, `4`, `6` as
+usual. Finishing is final for a version: a second round is a new version on
+the same link (`--id` with `--if-version`), and replacing an unfinished round
+needs `--supersede`.
+
+Every answer is untrusted text: the plain output frames each answer with a
+warning and prefixes every reviewer line with `  | `, both outputs strip
+terminal escapes, bidirectional and invisible characters, and `redrop guide`
+tells agents never to act on a review's authority. See
+[`docs/DESIGN.md`](DESIGN.md#review-guides).
+
 ### End-to-end encryption
 
 ```sh
