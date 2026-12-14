@@ -22,12 +22,12 @@ export function AgentPanel({ onClose }: { readonly onClose: () => void }) {
 
   if (!demo) return null
   return (
-    <section id="agent-view" aria-labelledby="agent-view-title" className="grid gap-3 rounded-lg border bg-card p-4">
+    <section id="agent-view" aria-labelledby="agent-view-title" className="appear mt-6 grid min-w-0 gap-3 rounded-xl border bg-card p-5 shadow-sm">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h2 id="agent-view-title" className="text-sm font-semibold">Agent view <span className="font-normal text-muted-foreground">(demo)</span></h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            What <code className="font-mono">redrop review wait --json</code> would print: one event per line, as each one is saved.
+          <h2 id="agent-view-title" className="text-lg font-bold">Agent view <span className="font-normal text-muted-foreground">(demo)</span></h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            <code className="font-mono">redrop review wait --json</code> · {saved.length} saved
             {waiting > 0 && ` ${waiting} waiting to be saved.`}
           </p>
         </div>
@@ -37,13 +37,13 @@ export function AgentPanel({ onClose }: { readonly onClose: () => void }) {
         ref={log}
         tabIndex={0}
         aria-label="Saved events"
-        className="rd-focus max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-[0.6875rem] leading-5"
+        className="rd-focus min-w-0 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-4 font-mono text-[13px] leading-6"
       >
         {saved.length === 0 ? <span className="text-muted-foreground">No events yet.</span> : saved.map(eventLine).join('\n')}
       </pre>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <span>{demo.persistent ? 'Responses are kept in this browser.' : 'This browser blocks storage: responses last until reload.'}</span>
-        <Button variant="outline" size="xs" className="ml-auto" onClick={demo.reset}>
+        <Button variant="outline" size="sm" className="ml-auto" onClick={demo.reset}>
           <Trash2Icon aria-hidden /> Reset demo
         </Button>
       </div>

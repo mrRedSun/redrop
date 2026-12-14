@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ChevronRightIcon, TriangleAlertIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -29,6 +29,7 @@ export function FileDiff({ file, stopId }: { readonly file: DiffFile; readonly s
 }
 
 function FileRow({ entry, stopId }: { readonly entry: ResolvedStopFile; readonly stopId: string }) {
+  const panelId = useId()
   const [open, setOpen] = useState(false)
   const { file } = entry
   if (!file) {
@@ -42,7 +43,6 @@ function FileRow({ entry, stopId }: { readonly entry: ResolvedStopFile; readonly
       </li>
     )
   }
-  const panelId = `file-${stopId}-${file.path}`.replace(/[^A-Za-z0-9_-]/g, '-')
   return (
     <li>
       <button
@@ -70,7 +70,7 @@ function FileRow({ entry, stopId }: { readonly entry: ResolvedStopFile; readonly
         </span>
       </button>
       {open && (
-        <div id={panelId} className="border-t">
+        <div id={panelId} className="appear border-t">
           <FileDiff file={file} stopId={stopId} />
         </div>
       )}
@@ -82,11 +82,11 @@ function FileRow({ entry, stopId }: { readonly entry: ResolvedStopFile; readonly
 export function StopFiles({ files, stopId }: { readonly files: readonly ResolvedStopFile[]; readonly stopId: string }) {
   if (files.length === 0) return null
   return (
-    <section aria-labelledby={`files-${stopId}`} className="grid gap-2">
-      <h3 id={`files-${stopId}`} className="text-sm font-semibold">Files in this stop</h3>
+    <details>
+      <summary>Full diffs ({files.length})</summary>
       <ul className="divide-y overflow-hidden rounded-lg border bg-card">
         {files.map(entry => <FileRow key={entry.entry.path} entry={entry} stopId={stopId} />)}
       </ul>
-    </section>
+    </details>
   )
 }

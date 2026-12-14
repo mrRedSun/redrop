@@ -1,100 +1,82 @@
-import { CheckIcon, CircleCheckIcon, CircleHelpIcon, CircleXIcon, HomeIcon, MessageSquareIcon } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { ATTENTION_SHORT, STOP_VERDICT_LABELS } from '../../guide/labels.ts'
+import {
+  ArrowUpRightIcon,
+  CheckIcon,
+  CircleHelpIcon,
+  CircleXIcon,
+  LayoutListIcon,
+  MessageSquareIcon,
+} from 'lucide-react'
+import { STOP_VERDICT_LABELS } from '../../guide/labels.ts'
 import { useReviewModel, useSessionSnapshot } from '../../hooks/review-context.ts'
 import type { Tour } from '../../hooks/use-tour.ts'
 import { OVERVIEW } from '../../navigation/navigation.ts'
-import { stopProgress, type StopProgress } from '../../responses/selectors.ts'
-import { ATTENTION_ICONS } from '../stop/attention-icons.ts'
+import { stopProgress } from '../../responses/selectors.ts'
 
-const VERDICT_MARKS = {
-  'looks-good': { Icon: CircleCheckIcon, tone: 'text-addition' },
-  'needs-changes': { Icon: CircleXIcon, tone: 'text-deletion' },
-  'question': { Icon: CircleHelpIcon, tone: 'text-link' },
-} as const
+const marks = { 'looks-good': CheckIcon, 'needs-changes': CircleXIcon, question: CircleHelpIcon }
 
-function ProgressMarks({ progress }: { readonly progress: StopProgress }) {
-  const verdict = progress.verdict ? VERDICT_MARKS[progress.verdict] : null
-  return (
-    <span className="flex items-center gap-2 text-xs text-muted-foreground">
-      {verdict && (
-        <span className={cn('flex items-center gap-1', verdict.tone)}>
-          <verdict.Icon aria-hidden className="size-3.5" />
-          <span className="sr-only">{STOP_VERDICT_LABELS[progress.verdict!]}</span>
-        </span>
-      )}
-      {progress.comments > 0 && (
-        <span className="flex items-center gap-0.5">
-          <MessageSquareIcon aria-hidden className="size-3.5" />
-          {progress.comments}
-          <span className="sr-only">{progress.comments === 1 ? 'comment' : 'comments'}</span>
-        </span>
-      )}
-      {progress.questions > 0 && (
-        <span>
-          {progress.answered}/{progress.questions}
-          <span className="sr-only"> questions answered</span>
-        </span>
-      )}
-    </span>
-  )
-}
-
-/** The tour's stops with what the reviewer has done in each. */
+/** The overview shows the decisions. In a stop, keep the same order but just show titles. */
 export function StopList({ tour }: { readonly tour: Tour }) {
   const review = useReviewModel()
   const { state } = useSessionSnapshot()
   const current = tour.view.kind === 'stop' ? tour.view.index : -1
-
+  const compact = current !== -1
   return (
-    <nav aria-label="Stops">
-      <ol className="grid gap-0.5">
-        <li>
-          <button
-            type="button"
-            aria-current={tour.view.kind === 'overview' ? 'page' : undefined}
-            onClick={() => tour.goTo(OVERVIEW)}
-            className="rd-focus flex w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-accent aria-[current=page]:bg-accent aria-[current=page]:font-medium"
-          >
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-background">
-              <HomeIcon aria-hidden className="size-3.5" />
-            </span>
-            Overview
-          </button>
-        </li>
-        {review.stops.map(resolved => {
-          const progress = stopProgress(state, resolved)
-          const attention = resolved.stop.attention
-          const AttentionIcon = attention ? ATTENTION_ICONS[attention.kind] : null
+    <nav aria-label="Stops" className={compact ? 'rail-list' : 'decision-list'}>
+      {compact && (
+        <button onClick={() => tour.goTo(OVERVIEW)} className="flex items-center gap-2 text-sm font-semibold">
+          <LayoutListIcon aria-hidden className="size-4" />
+          Overview
+        </button>
+      )}
+      <ol>
+        {review.stops.map((resolved) => {
+          const { stop, index } = resolved
+          const { verdict, comments, answered, questions } = stopProgress(state, resolved)
+          const Mark = verdict && marks[verdict]
           return (
-            <li key={resolved.stop.id}>
+            <li key={stop.id}>
               <button
-                type="button"
-                aria-current={current === resolved.index ? 'page' : undefined}
-                onClick={() => tour.goTo({ kind: 'stop', index: resolved.index })}
-                className="rd-focus flex w-full items-start gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-accent aria-[current=page]:bg-accent"
+                aria-current={current === index ? 'step' : undefined}
+                onClick={() => tour.goTo({ kind: 'stop', index })}
               >
-                <span
-                  className={cn(
-                    'flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium tabular-nums',
-                    progress.viewed ? 'border-primary bg-primary text-primary-foreground' : 'bg-background',
+                <span className="stop-number" data-choice={verdict}>
+                  {Mark && verdict ? (
+                    <>
+                      <Mark className="check size-5" aria-hidden />
+                      <span className="sr-only">{STOP_VERDICT_LABELS[verdict]}</span>
+                    </>
+                  ) : (
+                    index + 1
                   )}
-                >
-                  {progress.viewed ? <CheckIcon aria-hidden className="size-3.5" /> : resolved.index + 1}
-                  <span className="sr-only">{progress.viewed ? `Stop ${resolved.index + 1}, seen` : `Stop ${resolved.index + 1}, not seen`}</span>
                 </span>
-                <span className="grid min-w-0 flex-1 gap-1">
-                  <span className={cn('leading-5', current === resolved.index && 'font-medium')}>{resolved.stop.title}</span>
+                <span className="min-w-0 grow">
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    {attention && AttentionIcon && (
-                      <span className="flex items-center gap-1 text-xs text-warning">
-                        <AttentionIcon aria-hidden className="size-3.5" />
-                        {ATTENTION_SHORT[attention.kind]}
+                    <span className="font-semibold">{stop.title}</span>
+                    <span className="text-sm text-muted-foreground">{resolved.minutes} min</span>
+                    {comments > 0 && (
+                      <span className="flex items-center gap-1 text-sm">
+                        <MessageSquareIcon className="size-4" aria-label="Comments" />
+                        {comments}
                       </span>
                     )}
-                    <ProgressMarks progress={progress} />
+                    {answered > 0 && (
+                      <span className="text-sm text-addition">
+                        {answered}/{questions} answered
+                      </span>
+                    )}
                   </span>
+                  {!compact &&
+                    (questions ? (
+                      stop.questions.map((q) => (
+                        <span key={q.id} className="decision-text">
+                          {q.text}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="decision-text">{stop.headline}</span>
+                    ))}
                 </span>
+                {!compact && <ArrowUpRightIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
               </button>
             </li>
           )

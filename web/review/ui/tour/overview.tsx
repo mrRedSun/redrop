@@ -1,110 +1,108 @@
-import { ArrowRightIcon, GitBranchIcon, TriangleAlertIcon } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { ArrowRightIcon, Clock3Icon, GitPullRequestIcon, HardDriveIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { Ref } from '../../contract/guide.ts'
-import { ATTENTION_LABELS, formatTimestamp, plural } from '../../guide/labels.ts'
+import { formatTimestamp, plural } from '../../guide/labels.ts'
 import { filesOutsideStops } from '../../guide/model.ts'
-import { useReviewModel } from '../../hooks/review-context.ts'
+import { useReviewEnvironment, useSessionSnapshot } from '../../hooks/review-context.ts'
 import type { Tour } from '../../hooks/use-tour.ts'
 import { MarkdownBlock } from '../markdown-block.tsx'
-import { ATTENTION_ICONS } from '../stop/attention-icons.ts'
+import { Progress } from './progress.tsx'
+import { StopList } from './stop-list.tsx'
+import { FinishedBanner } from '../finish/finished-banner.tsx'
 
-function RefLabel({ value }: { readonly value: Ref }) {
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1 font-mono text-xs">
-      <span className="truncate">{value.label}</span>
-      {value.sha && <span className="text-muted-foreground">{value.sha.slice(0, 7)}</span>}
-    </span>
-  )
-}
-
-function Stat({ label, value, tone }: { readonly label: string; readonly value: string; readonly tone?: string }) {
-  return (
-    <div className="rounded-lg border bg-card p-3">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={`mt-1 text-xl font-semibold tabular-nums ${tone ?? ''}`}>{value}</dd>
-    </div>
-  )
-}
-
-/** The first page of the tour: what the change is, how big, and what needs a human call. */
-export function Overview({ tour }: { readonly tour: Tour }) {
-  const review = useReviewModel()
-  const { guide, diff } = review
+export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onFinish: () => void }) {
+  const { review, demo } = useReviewEnvironment()
+  const { state } = useSessionSnapshot()
+  const { guide, diff, stops } = review
   const outside = filesOutsideStops(review)
-
+  const next = stops.find(
+    ({ stop }) => !state.verdicts.has(stop.id) || stop.questions.some((q) => !state.answers.has(q.id)),
+  )
+  const minutes = stops.reduce((sum, resolved) => sum + resolved.minutes, 0)
+  const refs = [guide.base, guide.head]
   return (
-    <article aria-labelledby="overview-title" className="grid gap-6">
-      <header className="grid gap-3">
-        <p className="text-sm text-muted-foreground">Review guide{guide.repository ? ` · ${guide.repository}` : ''}</p>
-        <h1 id="overview-title" className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">{guide.title}</h1>
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          <GitBranchIcon aria-hidden className="size-4 text-muted-foreground" />
-          <RefLabel value={guide.base} />
-          <ArrowRightIcon aria-label="to" className="size-3.5 text-muted-foreground" />
-          <RefLabel value={guide.head} />
+    <article className="launch" aria-labelledby="tour-heading">
+      <section className="launch-copy">
+        {state.finished ? (
+          <FinishedBanner />
+        ) : (
+          <>
+            <p className="flex items-center gap-2 text-sm font-semibold text-link">
+              <GitPullRequestIcon className="size-5 shrink-0" aria-hidden />
+              {guide.title}
+            </p>
+            <h1 id="tour-heading" tabIndex={-1} className="headline">
+              {guide.tldr}
+            </h1>
+          </>
+        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <span className="font-mono">{refs.map((ref) => ref.sha?.slice(0, 7) ?? ref.label).join(' → ')}</span>
+          <span>{plural(diff.files.length, 'file')}</span>
+          <span className="font-mono">
+            <span className="text-addition">+{diff.additions}</span>{' '}
+            <span className="text-deletion">−{diff.deletions}</span>
+          </span>
+        </div>
+        <Progress />
+        {!state.finished && (
+          <div className="flex flex-wrap items-center gap-4">
+            <Button
+              className="primary-action"
+              onClick={() => (next ? tour.goTo({ kind: 'stop', index: next.index }) : onFinish())}
+            >
+              {!next ? 'Finish review' : state.viewed.size ? 'Resume review' : 'Start review'}
+              <ArrowRightIcon aria-hidden />
+            </Button>
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              <Clock3Icon aria-hidden className="size-4" />~{minutes} min total
+            </span>
+          </div>
+        )}
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <HardDriveIcon className="size-4 shrink-0" aria-hidden />
+          {demo ? 'Demo responses stay in this browser.' : 'The publisher and their agent can read your responses.'}
         </p>
-        <p className="text-xs text-muted-foreground">
-          Written {guide.author ? `by ${guide.author} ` : ''}on <time dateTime={guide.generatedAt}>{formatTimestamp(guide.generatedAt)}</time>
-        </p>
-      </header>
-
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Files" value={diff.files.length.toLocaleString('en-US')} />
-        <Stat label="Added lines" value={`+${diff.additions.toLocaleString('en-US')}`} tone="text-addition" />
-        <Stat label="Removed lines" value={`-${diff.deletions.toLocaleString('en-US')}`} tone="text-deletion" />
-        <Stat label="Stops" value={String(review.stops.length)} />
-      </dl>
-
-      {review.attention.length > 0 && (
-        <section aria-labelledby="attention-title" className="grid gap-2">
-          <h2 id="attention-title" className="text-sm font-semibold">Calls only you can make</h2>
-          <ul className="flex flex-wrap gap-2">
-            {review.attention.map(({ kind, count }) => {
-              const Icon = ATTENTION_ICONS[kind]
-              return (
-                <li key={kind}>
-                  <Badge variant="outline" className="gap-1.5 py-1 text-warning">
-                    <Icon aria-hidden />
-                    {ATTENTION_LABELS[kind]}
-                    <span className="text-muted-foreground">{count}</span>
-                  </Badge>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
-
-      {review.unresolved > 0 && (
-        <p role="note" className="flex items-start gap-2 rounded-md border border-dashed p-3 text-sm text-warning">
-          <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {plural(review.unresolved, 'part')} of this guide point at code that is not in the change. The stops show where.
-        </p>
-      )}
-
-      <MarkdownBlock source={guide.overview} />
-
-      {outside.length > 0 && (
-        <section aria-labelledby="outside-title" className="grid gap-2">
-          <h2 id="outside-title" className="text-sm font-semibold">Changed files no stop covers</h2>
-          <ul className="grid gap-1 rounded-lg border bg-card p-3">
-            {outside.map(file => (
-              <li key={file.path} className="flex justify-between gap-3 font-mono text-xs">
-                <span className="break-all">{file.path}</span>
-                <span className="shrink-0"><span className="text-addition">+{file.additions}</span> <span className="text-deletion">-{file.deletions}</span></span>
-              </li>
+        {review.unresolved > 0 && (
+          <p role="note" className="text-warning">
+            Unresolved code references: {review.unresolved}
+          </p>
+        )}
+        <details className="border-t">
+          <summary>
+            About this change{outside.length > 0 && ` · ${plural(outside.length, 'file')} outside the tour`}
+          </summary>
+          <MarkdownBlock source={guide.overview} />
+          <div className="mt-3 text-sm text-muted-foreground">
+            <p>
+              {guide.repository} · {guide.author ?? 'Unknown author'} (unverified) ·{' '}
+              {formatTimestamp(guide.generatedAt)}
+            </p>
+            {refs.map((ref, index) => (
+              <p key={index} className="font-mono">
+                {ref.label} {ref.sha}
+              </p>
             ))}
-          </ul>
-        </section>
-      )}
-
-      <div>
-        <Button onClick={() => tour.next && tour.goTo(tour.next)}>
-          Start the tour <ArrowRightIcon aria-hidden />
-        </Button>
-        <p className="mt-2 text-xs text-muted-foreground">Press J and K to move between stops.</p>
-      </div>
+            {outside.length > 0 && (
+              <>
+                <h2 className="mt-3 font-medium">Outside the tour</h2>
+                <ul>
+                  {outside.map((file) => (
+                    <li key={file.path} className="font-mono">
+                      {file.path}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </details>
+      </section>
+      <section className="min-w-0">
+        <h2 className="mb-3 text-xl font-bold tracking-tight">
+          {guide.stops.some((s) => s.questions.length) ? 'Your decisions' : 'Review stops'}
+        </h2>
+        <StopList tour={tour} />
+      </section>
     </article>
   )
 }

@@ -1,71 +1,70 @@
 import { useState } from 'react'
-import { CheckIcon, MessageCircleQuestionIcon } from 'lucide-react'
+import { CheckIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { Question } from '../../contract/guide.ts'
 import { useCommand } from '../../hooks/use-command.ts'
+import { useDraft } from '../../hooks/use-drafts.ts'
 import { useReadOnly, useSessionSnapshot } from '../../hooks/review-context.ts'
 import { CommentComposer } from '../comments/comment-composer.tsx'
 
-function QuestionItem({ question, stopId, number }: { readonly question: Question; readonly stopId: string; readonly number: number }) {
+function QuestionItem({ question, stopId }: { readonly question: Question; readonly stopId: string }) {
   const run = useCommand()
   const readOnly = useReadOnly()
   const answer = useSessionSnapshot().state.answers.get(question.id)
-  const [editing, setEditing] = useState(false)
-  const labelId = `question-${question.id}`
-
+  const key = `answer:${question.id}`
+  const { draft } = useDraft(key)
+  const [editing, setEditing] = useState(Boolean(answer && draft))
+  const command = (body: string) => ({ type: 'set-answer' as const, stopId, questionId: question.id, body })
   return (
-    <li className="rounded-lg border bg-card p-4">
-      <p id={labelId} className="flex gap-2 text-sm font-medium">
-        <span aria-hidden className="text-muted-foreground tabular-nums">{number}.</span>
-        <span>{question.text}</span>
-      </p>
-      <div className="mt-3 pl-5">
-        {answer && !editing ? (
-          <div className="grid gap-1">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <CheckIcon aria-hidden className="size-3.5 text-addition" /> Your answer
-            </p>
-            <p className="whitespace-pre-wrap break-words text-sm">{answer.body}</p>
-            {!readOnly && (
-              <Button variant="link" size="sm" className="h-auto justify-self-start px-0" onClick={() => setEditing(true)}>
-                Change answer
+    <li className="grid gap-2">
+      <h3 id={`question-${question.id}`} tabIndex={-1} className="font-semibold text-pretty">
+        {question.text}
+      </h3>
+      {answer && (!editing || readOnly) ? (
+        <div className="appear grid gap-1">
+          <p className="flex items-center gap-1.5 text-sm font-medium text-addition">
+            <CheckIcon aria-hidden className="check size-4" /> Your answer
+          </p>
+          <p className="whitespace-pre-wrap">{answer.body}</p>
+          {!readOnly && (
+            <div className="flex flex-wrap gap-4">
+              <Button variant="link" className="px-0" onClick={() => setEditing(true)}>
+                {draft ? 'Resume edit' : 'Edit answer'}
               </Button>
-            )}
-          </div>
-        ) : readOnly ? (
-          <p className="text-sm text-muted-foreground">Not answered.</p>
-        ) : (
-          <CommentComposer
-            label={`Answer: ${question.text}`}
-            placeholder="Your answer"
-            initial={answer?.body ?? ''}
-            submitLabel="Save answer"
-            keepText
-            onCancel={answer ? () => setEditing(false) : undefined}
-            onSubmit={body => {
-              const problem = run({ type: 'set-answer', stopId, questionId: question.id, body })
-              if (!problem) setEditing(false)
-              return problem
-            }}
-          />
-        )}
-      </div>
+              {!draft && (
+                <Button variant="link" className="px-0" onClick={() => run(command(''))}>
+                  Clear answer
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : readOnly ? (
+        <p className="text-muted-foreground">Not answered</p>
+      ) : (
+        <CommentComposer
+          compact
+          draftKey={key}
+          label={`Answer: ${question.text}`}
+          placeholder="Your answer…"
+          initial={answer?.body}
+          submitLabel="Save answer"
+          command={command}
+          autoFocus={editing}
+          onDone={answer ? () => setEditing(false) : undefined}
+        />
+      )}
     </li>
   )
 }
 
-/** "Questions to consider", each with the reviewer's answer. */
 export function Questions({ questions, stopId }: { readonly questions: readonly Question[]; readonly stopId: string }) {
-  if (questions.length === 0) return null
+  if (!questions.length) return null
   return (
-    <section aria-labelledby={`questions-${stopId}`} className="grid gap-2">
-      <h3 id={`questions-${stopId}`} className="flex items-center gap-2 text-sm font-semibold">
-        <MessageCircleQuestionIcon aria-hidden className="size-4 text-muted-foreground" />
-        Questions to consider
-      </h3>
-      <ol className="grid gap-2">
-        {questions.map((question, index) => <QuestionItem key={question.id} question={question} stopId={stopId} number={index + 1} />)}
-      </ol>
-    </section>
+    <ol aria-label="Decisions" className="grid gap-5">
+      {questions.map((question) => (
+        <QuestionItem key={question.id} question={question} stopId={stopId} />
+      ))}
+    </ol>
   )
 }

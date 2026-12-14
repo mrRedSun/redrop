@@ -1,102 +1,144 @@
-import { useId, useState, type FormEvent } from 'react'
-import { CircleDashedIcon } from 'lucide-react'
+import { ArrowUpRightIcon, CheckIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
-import { REVIEW_VERDICTS, isReviewVerdict, type ReviewVerdict } from '../../contract/events.ts'
+import { REVIEW_VERDICTS } from '../../contract/events.ts'
 import { REVIEW_LIMITS } from '../../contract/limits.ts'
-import { REVIEW_VERDICT_HINTS, REVIEW_VERDICT_LABELS, plural } from '../../guide/labels.ts'
-import { useCommand } from '../../hooks/use-command.ts'
-import { useReviewModel, useSessionSnapshot } from '../../hooks/review-context.ts'
-import { openItems } from '../../responses/selectors.ts'
+import { REVIEW_VERDICT_LABELS, STOP_VERDICT_LABELS, plural } from '../../guide/labels.ts'
+import { useFinishReview, type FinishDialogProps } from '../../hooks/use-finish-review.ts'
+import { SaveStatus } from '../shell/save-status.tsx'
 
-function OpenItemsList() {
-  const review = useReviewModel()
-  const open = openItems(review, useSessionSnapshot().state)
-  const rows = [
-    open.unvisited.length > 0 && `${plural(open.unvisited.length, 'stop')} not visited: ${open.unvisited.map(stop => stop.index + 1).join(', ')}`,
-    open.unanswered.length > 0 && `${plural(open.unanswered.length, 'question')} not answered`,
-    open.withoutVerdict.length > 0 && `${plural(open.withoutVerdict.length, 'stop')} without a verdict`,
-  ].filter((row): row is string => typeof row === 'string')
-  if (rows.length === 0) return <p className="text-sm text-muted-foreground">You visited every stop and answered every question.</p>
+export function FinishDialog(props: FinishDialogProps) {
+  const { onOpenChange } = props
+  const {
+    ref,
+    resetChoice,
+    submit,
+    drafts,
+    sendDraft,
+    discard,
+    remaining,
+    flags,
+    unanswered,
+    withoutVerdict,
+    jump,
+    verdicts,
+    verdict,
+    setVerdict,
+    summary,
+    setSummary,
+    error,
+    blocked,
+    waiting,
+  } = useFinishReview(props)
   return (
-    <div className="rounded-md border border-dashed p-3">
-      <p className="text-sm font-medium">Still open (you can finish anyway)</p>
-      <ul className="mt-1 grid gap-1 text-sm text-muted-foreground">
-        {rows.map(row => (
-          <li key={row} className="flex items-start gap-2">
-            <CircleDashedIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-            {row}
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-export interface FinishDialogProps {
-  readonly open: boolean
-  readonly onOpenChange: (open: boolean) => void
-}
-
-/** The overall verdict and summary that end the review. */
-export function FinishDialog({ open, onOpenChange }: FinishDialogProps) {
-  const run = useCommand()
-  const [verdict, setVerdict] = useState<ReviewVerdict>('comment')
-  const [summary, setSummary] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const summaryId = useId()
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    const problem = run({ type: 'finish', verdict, summary })
-    setError(problem)
-    if (!problem) onOpenChange(false)
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-        <form onSubmit={submit} className="grid gap-4">
-          <DialogHeader>
-            <DialogTitle>Finish review</DialogTitle>
-            <DialogDescription>The author gets your verdict and summary along with your comments and answers.</DialogDescription>
-          </DialogHeader>
-          <OpenItemsList />
-          <fieldset className="grid gap-2">
-            <legend className="mb-2 text-sm font-medium">Verdict</legend>
-            <RadioGroup value={verdict} onValueChange={value => isReviewVerdict(value) && setVerdict(value)} className="gap-2">
-              {REVIEW_VERDICTS.map(value => (
-                <Label key={value} className="flex cursor-pointer items-start gap-3 rounded-md border p-3 font-normal has-[[data-state=checked]]:border-primary">
-                  <RadioGroupItem value={value} className="mt-0.5" />
-                  <span className="grid gap-0.5">
-                    <span className="font-medium">{REVIEW_VERDICT_LABELS[value]}</span>
-                    <span className="text-xs text-muted-foreground">{REVIEW_VERDICT_HINTS[value]}</span>
-                  </span>
-                </Label>
-              ))}
-            </RadioGroup>
-          </fieldset>
-          <div className="grid gap-2">
-            <Label htmlFor={summaryId}>Summary</Label>
-            <Textarea
-              id={summaryId}
-              value={summary}
-              maxLength={REVIEW_LIMITS.responseChars}
-              placeholder="What should the author take away?"
-              onChange={event => setSummary(event.target.value)}
-              className="min-h-24"
-            />
+    <dialog ref={ref} aria-labelledby="finish-title" onCancel={() => onOpenChange(false)} onClose={resetChoice}>
+      <form onSubmit={submit} className="grid gap-5">
+        <div>
+          <div className="flex items-center justify-between">
+            <h2 id="finish-title" className="text-2xl font-bold tracking-tight">
+              Finish review
+            </h2>
+            <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={() => onOpenChange(false)}>
+              <XIcon />
+            </Button>
           </div>
-          {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Keep reviewing</Button>
-            <Button type="submit">Submit review</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          <p className="text-muted-foreground">Submitting locks your answers and comments.</p>
+        </div>
+        {drafts.length > 0 && (
+          <section className="grid gap-3">
+            <h3 className="font-semibold">Send or discard your drafts first</h3>
+            {drafts.map(([key, item]) => (
+              <div key={key} className="rounded-lg border p-3">
+                <p className="text-sm text-muted-foreground">{item.label}</p>
+                <p className="my-2 max-h-32 overflow-auto whitespace-pre-wrap">{item.text}</p>
+                <div className="flex gap-2">
+                  <Button type="button" disabled={!item.text.trim()} onClick={() => sendDraft(key)}>
+                    Send
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => discard(key)}>
+                    Discard
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+        {remaining + flags.length > 0 ? (
+          <details className="recap">
+            <summary>
+              {plural(unanswered.length, 'unanswered question')} · {plural(withoutVerdict.length, 'missing verdict')}
+              {flags.length > 0 && ` · ${plural(flags.length, 'flag')}`}
+            </summary>
+            <div className="grid max-h-48 overflow-y-auto">
+              {unanswered.map(({ stop, questionId, text }) => (
+                <button type="button" key={questionId} onClick={() => jump(stop.index, `question-${questionId}`)}>
+                  {stop.index + 1}. {text}
+                  <ArrowUpRightIcon aria-hidden />
+                </button>
+              ))}
+              {[...withoutVerdict, ...flags].map(({ stop, index }) => (
+                <button type="button" key={stop.id} onClick={() => jump(index, `verdict-${stop.id}`)}>
+                  {index + 1}. {stop.title} ·{' '}
+                  {verdicts.has(stop.id) ? STOP_VERDICT_LABELS[verdicts.get(stop.id)!] : 'No verdict'}
+                  <ArrowUpRightIcon aria-hidden />
+                </button>
+              ))}
+            </div>
+          </details>
+        ) : (
+          <p className="flex items-center gap-2 text-addition">
+            <CheckIcon aria-hidden />
+            Every stop reviewed
+          </p>
+        )}
+        <fieldset>
+          <legend className="mb-2 font-semibold">Overall verdict</legend>
+          <div className="verdict-options">
+            {REVIEW_VERDICTS.map((value) => (
+              <label key={value} data-choice={value}>
+                <input
+                  type="radio"
+                  name="verdict"
+                  value={value}
+                  required
+                  checked={verdict === value}
+                  onChange={() => setVerdict(value)}
+                />
+                {REVIEW_VERDICT_LABELS[value]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {verdict === 'approve' && remaining + flags.length > 0 && (
+          <p role="alert" className="callout appear">
+            You’re approving with {plural(flags.length, 'flagged stop')} and {plural(remaining, 'skipped item')}. Check
+            the list above before submitting.
+          </p>
+        )}
+        <label className="grid gap-2 font-semibold">
+          Summary (optional)
+          <Textarea
+            value={summary}
+            maxLength={REVIEW_LIMITS.responseChars}
+            className="min-h-24 font-normal"
+            onChange={(e) => setSummary(e.target.value)}
+          />
+        </label>
+        {error && (
+          <p role="alert" className="text-deletion">
+            {error}
+          </p>
+        )}
+        <SaveStatus failureOnly />
+        <footer className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            Keep reviewing
+          </Button>
+          <Button type="submit" disabled={blocked}>
+            {waiting ? 'Waiting for saves…' : 'Submit review'}
+          </Button>
+        </footer>
+      </form>
+    </dialog>
   )
 }
