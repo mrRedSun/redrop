@@ -15,7 +15,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mrRedSun/redrop/internal/review"
+	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
 )
@@ -546,5 +549,52 @@ func TestReviewBidiMarksAreRemoved(t *testing.T) {
 	}
 	if want, err := os.ReadFile(path); err != nil || string(want) != golden {
 		t.Fatalf("%s is out of date (%v); regenerate with -update-review-state:\n%s", path, err, golden)
+	}
+}
+
+// The round cache never serves a fold from before a committed event, even
+// one committed outside this service's append path (another writer on the
+// database): every read compares the cached fold with the round row it just
+// read and reads the events after it.
+func TestReviewFoldCacheFollowsTheLog(t *testing.T) {
+	t.Setenv("REDROP_REVIEW_BURST", "100")
+	h := newHarness(t)
+	c := client.New(h.srv.URL, h.setupAdmin())
+	a := h.publishReview(c, client.ReviewOptions{})
+	state := func() string {
+		t.Helper()
+		r, b := h.reviewPost(a.URL, "/__redrop/review/state", map[string]any{"version": 1})
+		expectStatus(t, r, http.StatusOK, "state")
+		return b
+	}
+	r, _ := h.reviewPost(a.URL, "/__redrop/review/events", appendBody(1, 0, verdictEvent(eventID("e", 1))))
+	expectStatus(t, r, http.StatusCreated, "verdict")
+	if b := state(); !strings.Contains(b, `"lastSeq":1`) || !strings.Contains(b, `"verdict":"looks-good"`) {
+		t.Fatalf("state %s", b)
+	}
+	ctx := context.Background()
+	art, err := h.app.db.ArtifactByID(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := review.DecodeCommitted([]byte(`{"v":1,"type":"verdict.set","id":"` + eventID("e", 2) + `","at":"2026-12-14T11:57:19.882Z","stopId":"docs","verdict":"needs-changes"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.app.db.AppendReviewEvent(ctx, store.ReviewAppend{ArtifactID: a.ID, Version: 1, AccessGen: art.AccessGen, ExpectedSeq: 1,
+		EventID: e.ID, RequestHash: "x", Type: e.Type, At: time.Now(), Payload: e.Canonical()}); err != nil {
+		t.Fatal(err)
+	}
+	if b := state(); !strings.Contains(b, `"lastSeq":2`) || !strings.Contains(b, `"verdict":"needs-changes"`) {
+		t.Fatalf("state after an outside commit %s", b)
+	}
+	// The fold is current, so an append decided on the old sequence is refused.
+	r, b := h.reviewPost(a.URL, "/__redrop/review/events", appendBody(1, 1, verdictEvent(eventID("e", 3))))
+	if r.StatusCode != http.StatusConflict || !strings.Contains(b, "stale_state") {
+		t.Fatalf("stale append %d %s", r.StatusCode, b)
+	}
+	st, err := c.ReviewStatus(ctx, a.ID, 1)
+	if err != nil || st.LastSeq != 2 || st.Verdicts != 1 {
+		t.Fatalf("status %+v %v", st, err)
 	}
 }

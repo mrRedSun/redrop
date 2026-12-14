@@ -2406,7 +2406,11 @@ guides are cached in memory, at most 64 MiB, keyed by both members' blob
 hashes; at most two parses run at once and concurrent loads share one. A
 load runs on its own, not under the request that started it: a request that
 goes away stops waiting alone, and a load that gets no parse slot within 30
-seconds fails (`503`).
+seconds fails (`503`). Folds of recently used rounds are cached too, at
+most 32 MiB, keyed by artifact, version and the round's creation time: a
+read takes the round row first and uses a fold only of that row's
+`last_seq`, extends an older one with the events after it, and never uses a
+newer one. The commit transaction still checks the sequence number.
 
 ### Threat model
 

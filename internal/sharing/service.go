@@ -77,6 +77,7 @@ type Service struct {
 	live       *liveHub         // live reload leases and open streams (live.go)
 
 	reviewGuides *reviewGuideCache // checked guides of active review versions
+	reviewFolds  *reviewFolds      // folds of recently used review rounds
 	reviewWaits  *reviewWaits      // owner long polls on review rounds
 	now          func() time.Time  // review event times; tests replace it
 }
@@ -121,6 +122,7 @@ func New(db *store.Store, blobs *blob.Store, cfg *config.Config, secret []byte, 
 		checkPassword:     security.CheckPassword,
 		live:              newLiveHub(cfg.LiveMaxStreams, cfg.LiveMaxStreamsPerArtifact, time.Now),
 		reviewGuides:      newReviewGuideCache(reviewCacheBytes),
+		reviewFolds:       newReviewFolds(reviewFoldBytes),
 		reviewWaits:       newReviewWaits(max(cfg.ReviewMaxWaits, 1), max(cfg.ReviewMaxWaitsPerUser, 1), max(cfg.ReviewMaxWaitsPerArtifact, 1)),
 		now:               time.Now,
 	}
