@@ -11,7 +11,6 @@ export const GUIDE_VERSION = 1
 export const GUIDE_FILE = 'guide.json'
 export const DIFF_FILE = 'change.diff'
 
-const text = (max: number) => Schema.String.check(Schema.isMaxLength(max))
 const required = (max: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(max))
 
 /** Stable ids, so responses can name a stop or a question across guide revisions. */
@@ -24,7 +23,18 @@ export type Side = typeof Side.Type
 
 export const Line = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100_000_000 }))
 export const Path = required(REVIEW_LIMITS.pathChars)
-const Markdown = text(REVIEW_LIMITS.markdownChars)
+// Count code points, not UTF-16 units. Avoid allocating an array for an oversized field.
+function prose(max: number, required = false, singleLine = false) {
+  return Schema.String.check(Schema.makeFilter(value => {
+    if (required && !value.trim()) return 'Expected non-empty text'
+    if (singleLine && /[\r\n\u0085\p{Zl}\p{Zp}]/u.test(value)) return 'Expected one line'
+    let length = 0
+    for (const _point of value) {
+      if (++length > max) return `Expected at most ${max} characters`
+    }
+    return undefined
+  }))
+}
 
 export const AttentionKind = Schema.Literals(['tradeoff', 'contract', 'product', 'risk', 'accessibility'])
 export type AttentionKind = typeof AttentionKind.Type
@@ -32,7 +42,7 @@ export type AttentionKind = typeof AttentionKind.Type
 /** A call only a human maintainer can make. */
 export const Attention = Schema.Struct({
   kind: AttentionKind,
-  note: required(REVIEW_LIMITS.noteChars),
+  note: prose(REVIEW_LIMITS.attentionChars, true),
 })
 export type Attention = typeof Attention.Type
 
@@ -42,7 +52,7 @@ export const Excerpt = Schema.Struct({
   side: Side,
   start: Line,
   end: Line,
-  caption: Schema.optionalKey(text(REVIEW_LIMITS.noteChars)),
+  caption: Schema.optionalKey(prose(REVIEW_LIMITS.captionChars)),
 }).check(Schema.makeFilter(excerpt => {
   if (excerpt.end < excerpt.start) return { path: ['end'], issue: 'Expected end to be at least start' }
   if (excerpt.end - excerpt.start >= REVIEW_LIMITS.excerptLines) {
@@ -54,7 +64,7 @@ export type Excerpt = typeof Excerpt.Type
 
 export const StopFile = Schema.Struct({
   path: Path,
-  note: Schema.optionalKey(text(REVIEW_LIMITS.noteChars)),
+  note: Schema.optionalKey(prose(REVIEW_LIMITS.fileNoteChars)),
 })
 export type StopFile = typeof StopFile.Type
 
@@ -63,21 +73,22 @@ export const Note = Schema.Struct({
   path: Path,
   side: Side,
   line: Line,
-  title: required(REVIEW_LIMITS.titleChars),
-  body: Markdown,
+  title: prose(REVIEW_LIMITS.noteTitleChars, true),
+  body: prose(REVIEW_LIMITS.noteBodyChars),
 })
 export type Note = typeof Note.Type
 
 export const Question = Schema.Struct({
   id: GuideId,
-  text: required(REVIEW_LIMITS.noteChars),
+  text: prose(REVIEW_LIMITS.questionChars, true),
 })
 export type Question = typeof Question.Type
 
 export const Stop = Schema.Struct({
   id: GuideId,
   title: required(REVIEW_LIMITS.titleChars),
-  summary: Markdown,
+  headline: prose(REVIEW_LIMITS.headlineChars, true, true),
+  summary: prose(REVIEW_LIMITS.summaryChars),
   attention: Schema.NullOr(Attention),
   excerpts: Schema.Array(Excerpt).check(Schema.isMaxLength(REVIEW_LIMITS.excerptsPerStop)),
   files: Schema.Array(StopFile).check(Schema.isMaxLength(REVIEW_LIMITS.filesPerStop)),
@@ -108,7 +119,8 @@ export const Guide = Schema.Struct({
   format: Schema.Literal(GUIDE_FORMAT),
   version: Schema.Literal(GUIDE_VERSION),
   title: required(REVIEW_LIMITS.titleChars),
-  overview: Markdown,
+  tldr: prose(REVIEW_LIMITS.tldrChars, true, true),
+  overview: prose(REVIEW_LIMITS.overviewChars),
   repository: Schema.optionalKey(required(REVIEW_LIMITS.labelChars)),
   base: Ref,
   head: Ref,

@@ -2071,11 +2071,12 @@ A guide is two files, both untrusted input:
 
 * `guide.json`, decoded with Effect Schema (`web/review/contract/guide.ts`),
   excess keys refused, every problem reported with its JSON path:
-  * `format: "redrop.review-guide"`, `version: 1`, `title`, `overview`
-    (Markdown), optional `repository` and `author` labels, `base` and `head`
+  * `format: "redrop.review-guide"`, `version: 1`, `title`, `tldr` (one line, 1–200
+    code points), `overview` (Markdown, max 3,000), optional `repository` and `author` labels, `base` and `head`
     (`{label, sha?}`), `generatedAt` (RFC 3339).
-  * `stops`: 1 to 50 of `{id, title, summary (Markdown), attention, excerpts,
-    files, notes, questions}`.
+  * `stops`: 1 to 12 of `{id, title, headline, summary, attention, excerpts,
+    files, notes, questions}`. `headline` is one line of plain text (1–160
+    code points), `summary` is Markdown (max 1,500).
   * `attention` is null or `{kind, note}` with `kind` one of `tradeoff`,
     `contract`, `product`, `risk`, `accessibility`.
   * `excerpts`: `{path, side: "new"|"old", start, end, caption?}`, at most
@@ -2090,7 +2091,9 @@ A guide is two files, both untrusted input:
   at its line.
 
 Limits (`web/review/contract/limits.ts`): 1 MiB of guide, 8 MiB and 2,000
-files of diff, 20,000 characters per Markdown field. Excerpts, notes and
+files of diff. Each stop has at most four excerpts and three questions.
+Attention notes and questions allow 400 code points each, excerpt captions
+200, note titles 120, note bodies 1,000 and file notes 300. Excerpts, notes and
 files resolve against the parsed diff. One that does not land (a file the
 change does not touch, lines the diff does not show) is shown as such in
 its stop and counted on the overview, rather than failing the guide.

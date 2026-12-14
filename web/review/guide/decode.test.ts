@@ -17,6 +17,44 @@ await test('the tiny guide decodes with its stable ids', () => {
   assert.equal(result.success.stops[0]!.questions[0]!.id, 'spaces')
 })
 
+await test('the two leads are required, single-line and measured in code points', () => {
+  for (const value of [undefined, '', ' ', 'a\nb', 'a\rb', `a${String.fromCodePoint(8232)}b`]) {
+    const guide = tinyGuideValue()
+    guide.tldr = guide.stops[0]!.headline = value
+    assert.deepEqual(problemsOf(guide).map(issue => issue.at), ['tldr', 'stops[0].headline'])
+  }
+  const guide = tinyGuideValue()
+  guide.tldr = '💧'.repeat(200)
+  guide.stops[0]!.headline = '💧'.repeat(160)
+  assert.ok(Result.isSuccess(decodeGuide(JSON.stringify(guide))))
+  guide.tldr += '!'
+  guide.stops[0]!.headline += '!'
+  assert.equal(problemsOf(guide).length, 2)
+})
+
+await test('the tour bounds prose, excerpts and decisions separately', () => {
+  const guide = tinyGuideValue()
+  const stop = guide.stops[0]!
+  const over = (max: number) => 'x'.repeat(max + 1)
+  guide.overview = over(3000)
+  stop.summary = over(1500)
+  stop.attention = { kind: 'risk', note: over(400) }
+  stop.files = [{ path: 'a', note: over(300) }]
+  stop.excerpts = [{ path: 'a', side: 'new', start: 1, end: 1, caption: over(200) }]
+  stop.notes = [{ path: 'a', side: 'new', line: 1, title: over(120), body: over(1000) }]
+  stop.questions = [{ id: 'q', text: over(400) }]
+  assert.deepEqual(problemsOf(guide).map(issue => issue.at), ['overview', 'stops[0].summary',
+    'stops[0].attention.note', 'stops[0].excerpts[0].caption', 'stops[0].files[0].note',
+    'stops[0].notes[0].title', 'stops[0].notes[0].body', 'stops[0].questions[0].text'])
+  const large = tinyGuideValue()
+  const sample = large.stops[0]!
+  sample.questions = Array.from({ length: 4 }, (_, i) => ({ id: `q${i}`, text: '?' }))
+  sample.excerpts = Array(5).fill({ path: 'a', side: 'new', start: 1, end: 1 })
+  assert.deepEqual(problemsOf(large).map(issue => issue.at), ['stops[0].excerpts', 'stops[0].questions'])
+  large.stops = Array.from({ length: 13 }, (_, i) => ({ ...large.stops[1], id: `s${i}` }))
+  assert.equal(problemsOf(large)[0]!.at, 'stops')
+})
+
 await test('invalid JSON and oversized guides are refused before decoding', () => {
   const invalid = decodeGuide('{"format":')
   assert.ok(Result.isFailure(invalid))

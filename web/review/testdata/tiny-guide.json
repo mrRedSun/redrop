@@ -2,6 +2,7 @@
   "format": "redrop.review-guide",
   "version": 1,
   "title": "Greet the world by default",
+  "tldr": "No name? Greet the world.",
   "overview": "An empty name now greets **the world**.",
   "repository": "example/greet",
   "base": { "label": "main", "sha": "1111111" },
@@ -12,6 +13,7 @@
     {
       "id": "default-name",
       "title": "Empty names fall back to the world",
+      "headline": "Empty names get a fallback.",
       "summary": "`Greet` checks for an empty name first.",
       "attention": { "kind": "product", "note": "Should an empty name be an error instead?" },
       "excerpts": [
@@ -30,6 +32,7 @@
     {
       "id": "readme",
       "title": "A README",
+      "headline": "The README shows the default.",
       "summary": "",
       "attention": null,
       "excerpts": [],
