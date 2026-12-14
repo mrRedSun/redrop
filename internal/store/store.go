@@ -145,7 +145,46 @@ CREATE TABLE mail_alerts (
 // opts in. Artifacts whose files already have a listing ignore it.
 const schemaV11 = `ALTER TABLE artifacts ADD COLUMN browse_files INTEGER NOT NULL DEFAULT 0;`
 
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11}
+// schemaV12 adds review rounds (DESIGN.md "Review guides"): one per version
+// of a review artifact, its committed event log, and the owner's comment
+// resolutions. Everything goes with its version, so pruning or deleting a
+// version deletes its responses. An older server ignores the tables, but it
+// would also serve review artifacts as bundles: roll back with a backup.
+const schemaV12 = `CREATE TABLE review_rounds (
+    artifact_id   TEXT NOT NULL,
+    version       INTEGER NOT NULL,
+    state         TEXT NOT NULL DEFAULT 'open',
+    last_seq      INTEGER NOT NULL DEFAULT 0,
+    event_bytes   INTEGER NOT NULL DEFAULT 0,
+    created_at    INTEGER NOT NULL,
+    finished_at   INTEGER,
+    superseded_at INTEGER,
+    PRIMARY KEY (artifact_id, version),
+    FOREIGN KEY (artifact_id, version) REFERENCES versions(artifact_id, number) ON DELETE CASCADE
+);
+CREATE TABLE review_events (
+    artifact_id  TEXT NOT NULL,
+    version      INTEGER NOT NULL,
+    seq          INTEGER NOT NULL,
+    event_id     TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    type         TEXT NOT NULL,
+    at           INTEGER NOT NULL,
+    payload      TEXT NOT NULL,
+    PRIMARY KEY (artifact_id, version, seq),
+    UNIQUE (artifact_id, version, event_id),
+    FOREIGN KEY (artifact_id, version) REFERENCES review_rounds(artifact_id, version) ON DELETE CASCADE
+);
+CREATE TABLE review_resolutions (
+    artifact_id TEXT NOT NULL,
+    version     INTEGER NOT NULL,
+    comment_id  TEXT NOT NULL,
+    resolved_at INTEGER NOT NULL,
+    PRIMARY KEY (artifact_id, version, comment_id),
+    FOREIGN KEY (artifact_id, version) REFERENCES review_rounds(artifact_id, version) ON DELETE CASCADE
+);`
+
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12}
 
 var ErrNotFound = errors.New("not found")
 
