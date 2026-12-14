@@ -9,6 +9,16 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ## [Unreleased]
 
+### Added
+
+- Review guides: `redrop review` publishes a git diff with a short tour
+  (`guide.json`) as an artifact of kind `review`, checked against the exact
+  diff bytes; anyone who can open the link answers through the review
+  endpoints, and `redrop review wait --json` prints each answer as it
+  arrives, exiting 0 once the reviewer finishes (9 on `--timeout`). The
+  owner API reads status, events, a folded summary and resolves comments.
+  Reviews are plaintext; the interactive page arrives in a later release.
+
 ### Changed
 
 - The README now points to published releases and pins the Docker Compose example to the v0.1.1 multi-platform image digest. (#74)

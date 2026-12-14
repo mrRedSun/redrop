@@ -19,6 +19,16 @@ management dashboard and a cross-platform CLI that agents drive.
   - A feature that would need an artifact's cooperation is out of scope.
   - Client-side conversions (for example, Markdown to HTML) produce a plain,
     self-contained document with no redrop-specific code or branding.
+- **One narrow exception: typed documents a publisher asks for by kind.** A
+  review guide (kind `review`, see [Review guides](#review-guides)) is data
+  for redrop's own page: exactly `guide.json`, marked with the format
+  `redrop.review-guide`, and `change.diff`. The publisher opts in by
+  choosing the kind; the two names are packaging slots the CLI fills, not
+  names a source must use. Ordinary artifacts are unaffected: a bundle that
+  happens to hold files with these names is served like any bundle, and
+  nothing is ever detected from file names. The rest of the principle holds
+  for reviews too: nothing is injected into or derived from the files
+  beyond reading them.
 
 ## Decisions
 
@@ -26,7 +36,7 @@ management dashboard and a cross-platform CLI that agents drive.
 |---|---|
 | Backend | Go, [Fuego](https://github.com/go-fuego/fuego) (OpenAPI generated from code), SQLite (pure Go, no CGO) |
 | Dashboard | React + Vite + TypeScript + Tailwind + shadcn/ui, embedded in the server binary |
-| Content | `html` (single page), `file` (any file, inline viewer or download), `bundle` (static site / directory) |
+| Content | `html` (single page), `file` (any file, inline viewer or download), `bundle` (static site / directory), `review` (a review guide: a diff and its tour, see [Review guides](#review-guides)) |
 | Accounts | Multiple users, invite-only, roles `admin` and `user` |
 | Admin privacy | Admins see other users' artifact metadata (title, size, views, expiry) and can revoke/delete for abuse, but cannot preview content |
 | Dashboard login | Built-in username + password (argon2id) with optional TOTP, and generic OIDC (e.g. Authelia). Optionally admin actions require an OIDC-authenticated session |
@@ -146,7 +156,9 @@ Every content response sets:
 
 Paths under `/__redrop/` are reserved for redrop (gate, preview, viewer
 assets, share build assets, icons, older versions' files under `/__redrop/v/<N>/`, the
-feedback endpoint, see [Viewer feedback](#viewer-feedback), and the code
+feedback endpoint, see [Viewer feedback](#viewer-feedback), the review
+endpoints `/__redrop/review/state` and `/__redrop/review/events`, see
+[Review guides](#review-guides), and the code
 browser's `/__redrop/browse/` and `/__redrop/source/`, see
 [Code browser](#code-browser)) and cannot be uploaded.
 
@@ -2051,111 +2063,368 @@ permalink; code blocks get copy buttons with clipboard fallback and honest failu
 feedback. Light/dark modes use `prefers-color-scheme`; tables and code scroll
 inside their containers on narrow screens. The document is readable without JS.
 
-## Review guides (draft)
+## Review guides
 
-**Status: phase 1, the page only.** The format below is a draft for review.
-Nothing on the server, the API or the CLI knows about review guides yet.
+A review guide asks a person to review a change. A publishing agent freezes
+the change as a git diff (`change.diff`), a separate writer agent turns it
+into a short tour (`guide.json`), and the publisher publishes both as an
+artifact of kind `review`. The reviewer walks the tour on redrop's review
+page and answers: comments on lines or stops, answers to the guide's
+questions, a verdict per stop, and a final verdict. The publishing agent reads
+the answers as they arrive (`redrop review wait`) and acts on the finished
+review. A review is advisory: approving never authorizes a merge, a
+deployment or any other side effect.
 
-A review guide is a guided code review for a person. An agent reads a change
-(a git diff) and writes a tour of it: **stops** in reading order, each
-pointing at the code that matters and naming the calls only a human
-maintainer can make. The reviewer walks the tour in redrop's own page and
-leaves responses; the agent that published the guide reads them as they
-arrive. The guide is uploaded bytes like any artifact (see "Principles"),
-and the review page is redrop's own page, like the code browser: nothing is
-injected into the guide.
+**Status.** Phase 2a: the contract, the server and the CLI. The link serves a
+minimal page with the two files; phase 2b mounts the React page from the
+share build there (see [Phase 2b](#phase-2b-the-page)).
+
+### Decisions
+
+* **Who may answer: anyone who can view the link now**, as for viewer
+  feedback. Every request goes through `sharing.Decide`: the link must not
+  be expired or revoked, a password must have been entered, and a
+  view-limited link's visit grant must still be valid. The owner's preview
+  may answer too. There is no claim by a first browser, reviewer cookie or
+  reviewer identity. Two tabs or people can race, so every append carries
+  the sequence number it was decided on (`409 stale_state` otherwise), and
+  event ids make retries idempotent. A display name is optional on any
+  event, at most 80 characters, and labeled unverified wherever it is shown.
+* **A typed document, by kind.** `kind: review`, the `redrop.review-guide`
+  format marker and the two members are the narrow exception to the
+  principles ([Principles](#principles)). An artifact's versions are all
+  reviews or none, enforced at publication and in the store's transaction,
+  in both directions: an earlier HTML version on the same origin could
+  otherwise script the review.
+* **Plaintext only.** The server checks anchors against the diff and quotes
+  code from it, so it reads both files. `--e2e`, an end-to-end encrypted
+  upload and an end-to-end artifact's versions are refused, by the CLI and
+  by the server. The page and the CLI say that the operator can read the
+  review.
+* **Finish is final per version.** `review.finished` closes a round for
+  good; there is no reopening. A second round is a new version on the same
+  link. Publishing over a round that is still open needs `--supersede`,
+  which seals it as superseded. Edited and deleted text stays in the
+  owner's event log until that version or the artifact is deleted.
+* **Navigation is private.** There is no `stop.viewed` event: which stops a
+  tab opened stays in the tab and never counts as approval.
+* **Long polling, not a stream**, for the owner: responses need a durable
+  backlog and a resumable cursor, which live reload's best-effort stream
+  does not have.
 
 ### Guide format (version 1)
 
-A guide is two files, both untrusted input:
+`guide.json` (UTF-8, at most 1 MiB) is one object. Its JSON Schema
+(draft 2020-12, `internal/review/guide.schema.json`) is embedded in the CLI
+(`redrop review schema`); `redrop review instructions` is the writer's brief.
 
-* `guide.json`, decoded with Effect Schema (`web/review/contract/guide.ts`),
-  excess keys refused, every problem reported with its JSON path:
-  * `format: "redrop.review-guide"`, `version: 1`, `title`, `overview`
-    (Markdown), optional `repository` and `author` labels, `base` and `head`
-    (`{label, sha?}`), `generatedAt` (RFC 3339).
-  * `stops`: 1 to 50 of `{id, title, summary (Markdown), attention, excerpts,
-    files, notes, questions}`.
-  * `attention` is null or `{kind, note}` with `kind` one of `tradeoff`,
-    `contract`, `product`, `risk`, `accessibility`.
-  * `excerpts`: `{path, side: "new"|"old", start, end, caption?}`, at most
-    400 lines each. `files`: `{path, note?}`. `notes`: `{path, side, line,
-    title, body (Markdown)}`. `questions`: `{id, text}`.
-  * Stop and question ids are stable (`[a-z0-9][a-z0-9-]{0,63}`, unique in
-    the guide), so responses can name them.
-* `change.diff`: the change as `git diff` writes it, parsed by a strict
-  parser in the page (`web/review/diff/parse.ts`): renames, copies, mode
-  changes, binary files, quoted paths, hunks numbered on both sides, and
-  "No newline at end of file" markers. Anything unexpected stops the parse
-  at its line.
+| Member | Rule |
+|---|---|
+| `format`, `version` | `"redrop.review-guide"`, `1` |
+| `title` | one line, 1 to 200 characters |
+| `tldr` | plain text, one line, 1 to 200 characters: the whole change in a sentence, shown first |
+| `overview` | Markdown, 1 to 3,000 characters: at most three sentences after the tldr |
+| `repository`, `author` | optional one-line labels, unverified |
+| `base`, `head` | `{label, sha?}`: `sha` is a full 40 or 64 lowercase hex commit ID; without it, provenance is unverified (a warning) |
+| `generatedAt` | RFC 3339 with `Z` or an offset, a real date and time |
+| `diffSha256` | the SHA-256 of `change.diff`'s exact bytes, 64 lowercase hex digits |
+| `stops` | 1 to 12 stops |
 
-Limits (`web/review/contract/limits.ts`): 1 MiB of guide, 8 MiB and 2,000
-files of diff, 20,000 characters per Markdown field. Excerpts, notes and
-files resolve against the parsed diff. One that does not land (a file the
-change does not touch, lines the diff does not show) is shown as such in
-its stop and counted on the overview, rather than failing the guide.
-Markdown goes through the share build's Markdown worker and sanitizer; only
-web and mail links stay links, and images become their alt text. Code is
-highlighted in the share build's highlight worker.
+Each stop has every member, empty arrays included: `id`
+(`[a-z0-9][a-z0-9-]{0,63}`, unique), `title` (one line, 200), `headline`
+(plain text, one line, 1 to 160: the one thing to notice), `summary`
+(Markdown, 1 to 1,500), `attention` (null, or `{kind, note}` with `kind` one
+of `tradeoff`, `contract`, `product`, `risk`, `accessibility` and `note` up
+to 400), `excerpts` (at most 4 of `{path, side, start, end, caption?}`, at
+most 400 lines each, caption up to 200), `files` (at most 200 distinct
+`{path, note?}`, note up to 300), `notes` (at most 50 of `{path, side, line,
+title, body}`, title one line up to 120, body Markdown up to 1,000) and
+`questions` (at most 3 of `{id, text}`, ids unique across the guide, text
+up to 400). A stop needs an excerpt or a file.
 
-### Responses
+Strictness, the same in Go (`internal/review`) and TypeScript
+(`web/review/contract`): character limits count Unicode code points; invalid
+UTF-8, lone surrogate escapes, duplicate member names, unknown members
+(names are case-sensitive), trailing data and nesting deeper than 16 are
+refused; one-line fields refuse controls, line breaks, invisible and
+bidirectional characters, and multiline fields allow only `\n` and `\t`.
 
-What the reviewer produces is an append-only stream of events
-(`web/review/contract/events.ts`). Each is one JSON object, one line in
-the agent's stream:
+**The diff.** `change.diff` (at most 8 MiB, 100,000 lines of at most
+64 KiB, 10,000 hunks, 1 to 2,000 files) is what `git diff` writes with the
+recipe below: `diff --git` headers with `a/` and `b/` prefixes, quoted paths
+(C escapes of UTF-8 bytes), creations, deletions, renames, copies, mode
+changes, `Binary files ... differ` markers and `\ No newline at end of file`.
+The parser refuses a preamble, plain unified diffs without git headers,
+combined diffs, `GIT binary patch` payloads, other backslash lines, hunks
+whose lines don't match their counts, hunks out of order or overlapping,
+lines beyond 100,000,000, `---`/`+++` paths that disagree with the header,
+and unsafe paths (absolute, `.` or `..` segments, backslashes, controls,
+invisible or bidirectional characters). Nothing is normalized: two names
+that differ are two files.
 
-```json
-{"v":1,"type":"comment.added","id":"Dg-2qc0v-CBU5M7QOvEH35","at":"2026-12-14T11:57:19.882Z","commentId":"tSYNqmDf9Ef9OVoH56XiGC","stopId":"late-bodies","target":{"kind":"line","path":"internal/httpapi/middleware.go","side":"new","start":45,"end":45},"body":"Is the extra lookup measurable?"}
+```sh
+head=$(git rev-parse --verify 'HEAD^{commit}')
+base=$(git merge-base origin/main "$head")
+git -c core.quotePath=true diff --no-color --no-ext-diff --no-textconv \
+  --src-prefix=a/ --dst-prefix=b/ --find-renames -U3 "$base" "$head" -- > change.diff
 ```
 
-| Type | Fields |
+**Anchors.** A guide names a file by its canonical key: the new path, or
+the old path of a deleted file, on both sides (the old lines of a renamed
+file too). Every excerpt and note must land: the file is in the change and
+listed in the stop's `files`, it is not binary, and every line of the range
+is a line the diff shows on that side. A stop's excerpts expand to at most
+4,000 diff rows. Missing or partial anchors are errors; nothing guesses a
+nearest line. Files no stop lists, refs without commit IDs and long stops
+are warnings. `redrop review check` lists both files' problems together (at
+most 50, with a total), each with a stable code and a JSON path or a diff
+line, never quoting the files' text.
+
+**Shared fixtures.** `internal/review/testdata` holds a small guide and diff,
+`cases.json` (valid and invalid variants: stale bytes, refs, dates,
+duplicates, unsafe paths, renames and copies, counts, binary markers, gaps,
+limits ±1) and `events.json`. Go and the page's decoder run all of them.
+
+### Publishing
+
+`redrop review publish --guide FILE --diff FILE` reads the two files once
+(regular files, bounded), checks them as the server will, refuses a change
+that touches a conventional secret file name unless `--include-secrets`,
+checks the server's `review-v1` capability (`GET /api/v1/version`
+`capabilities`), and packs the same bytes as a tar.gz of `guide.json` then
+`change.diff`. The upload, chunking and publication are the ordinary ones
+with `kind: "review"`.
+
+The server extracts the archive with the bundle checks (framing, types,
+paths, budgets) but admits only the two root members, each within its
+limit, before reading a body; it caps the decompressed work at 10 MiB. It
+then runs the same `Check` on the stored bytes before anything commits. A
+review has no entry, SPA fallback, feedback, file browsing or live reload,
+and its title defaults to `Review guide`, never text from the guide.
+
+A new round is `POST /api/v1/artifacts/{id}/versions` with
+`review: {expected_current_version, supersede}`. In the publishing
+transaction, the current version must still be the expected one
+(`409 stale_version`); an open current round refuses without `supersede`
+(`409 review_open`) and is sealed as superseded with it; `supersede`
+against a round the reviewer has finished is refused (`409
+review_finished`), so the publisher reads the decision first. A generic
+rollback can't leave an open round (`409 review_open`); it may select a
+sealed version for reading. Pruning (`REDROP_KEEP_VERSIONS`) and version or
+artifact deletion delete their rounds with them: read the review, or save
+it, before publishing over it with a small retention.
+
+### Responses (events version 1)
+
+A committed event is one JSON object in a canonical member order: `v`,
+`type`, `id`, `at`, `name` (optional), then the type's members. `id` and
+`commentId` are 22 random base64url characters; `at` is the server's UTC
+time in milliseconds. Bodies, answers and summaries are cleaned like
+feedback (`internal/textsafe`), trimmed, and at most 10,000 characters;
+text that was sent but cleans to nothing is refused, so clearing is always
+an explicit empty value.
+
+| Type | Members | Rules |
+|---|---|---|
+| `comment.added` | `commentId`, `stopId`, `target`, `quote` (line targets, server-derived), `body` | target `{kind: "stop"}` or `{kind: "line", path, side, start, end}`: real, contiguous lines of one side of a file the stop lists, at most 400; ids never reused in a round |
+| `comment.edited` | `commentId`, `body` | a live comment; the target never moves |
+| `comment.deleted` | `commentId` | a live comment |
+| `answer.set` | `stopId`, `questionId`, `body` | a question of that stop; empty clears |
+| `verdict.set` | `stopId`, `verdict` | `looks-good`, `needs-changes`, `question`, or `null` to clear |
+| `review.finished` | `verdict`, `summary` | `approve`, `request-changes` or `comment`; final |
+
+The quote is just that side's lines from the stored diff, without markers,
+joined by `\n`, cut at 4 KiB on a character boundary (`truncated`): display
+evidence, not a patch. A round takes at most 2,000 events and 4 MiB of
+events, keeping the last event and 64 KiB for the finish, and 500 live
+comments (`409 review_full`). The event log is the only record; the page's
+state and the owner's summary are folds of it.
+
+### Endpoints
+
+`POST /__redrop/review/state` with `{"version": N}` returns the current
+round: `{version, state, lastSeq, review}`, where `review` is the projection
+(live comments with their quotes, the latest answers and verdicts in guide
+order, the finish; no deleted or replaced text). Only the current version is
+served (`409 stale_version` for another). `POST /__redrop/review/events`
+with `{version, expectedSeq, event}` appends one event and returns the
+committed one as `{seq, event}`: `201`, or `200` when the same event id with
+the same content was committed before (also after a lost acknowledgment of
+the finish).
+
+Both follow viewer feedback's order of checks:
+
+1. The client's miss budget is not spent (`429`).
+2. The link is live (`ShowGone` spends miss budget) and the artifact is a
+   review; otherwise the generic reserved-path `405`, byte for byte.
+3. Exact `Origin`, and `Sec-Fetch-Site: same-origin` when present (`403
+   cross_origin`); `Content-Type: application/json` (`415`).
+4. Access, as `Decide` says now (`403 access_required`).
+5. A token of the per-network review bucket, `REDROP_REVIEW_BURST` (10)
+   refilled at `REDROP_REVIEW_PER_MINUTE` (30) (`429` with `Retry-After`).
+6. A body of at most 1 KiB (state) or 64 KiB (events) within 15 seconds,
+   read with the strict reader (`413`, `400`).
+7. Access decided again on the artifact as it is after the body.
+8. The append: a replay by event id comes first; then the round must be
+   current (`409 stale_version`) and open (`409 finished`), `expectedSeq`
+   must be the last sequence number (`409 stale_state`), and the event must
+   pass the rules (`400`, `409 id_conflict`, `409 review_full`). The commit
+   transaction checks again that the artifact is not revoked or expired,
+   that its access generation (password change, rotation, revocation) and
+   current version are unchanged, that the round is open and the sequence
+   number still expected. A concurrent retry of the same event gets its
+   replay.
+
+`GET` of either path is the reserved-path miss; `OPTIONS` and other methods
+get the generic `405`; no answer carries CORS headers, and answers are
+`no-store`. Nothing counts a view. Errors are `{"error": code, "message":
+text}` with a short, user-safe message.
+
+**The link.** `/` is the review page (after the gate; a top-level load
+counts a view like any page). `/guide.json` and `/change.diff` are typed
+downloads of the stored bytes, with `?redrop-version=N` for a version
+viewers may open: pinned type (`application/json`, `text/plain;
+charset=utf-8`), `nosniff`, `Content-Security-Policy: sandbox; default-src
+'none'`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control:
+private, no-store`, the blob hash as `ETag`, no view counted. Nothing else
+exists on the link: no site paths, listing, `/__redrop/v/` space, code
+browser, feedback or live reload.
+
+### Owner API
+
+Under `/api/v1/artifacts/{id}/review` (token or session, CSRF for session
+writes; other users' artifacts are `404`, other kinds `409 not_review`):
+
+* `GET /status?version=N`: round and artifact state, counts, last sequence
+  number (a high-water mark, not a checkpoint), refs and digest, finish,
+  expiry and purge times. Without `version`, the current one.
+* `GET /events?version=N&after=S&wait=W`: committed events after `S`
+  (exclusive), at most 100 or 256 KiB per page but at least one,
+  `{events: [{seq, event}], last_seq, has_more, state, artifact_status}`. A
+  cursor ahead of the round is `400`. With `wait` (0 to 20 seconds) an empty
+  page waits for a commit, a lifecycle change (`changed`), shutdown or the
+  timeout; it subscribes before reading, holds no transaction while waiting,
+  and checks the caller's token or session again before answering. At most
+  `REDROP_REVIEW_MAX_WAITS` (64) polls wait at once on the server; another
+  gets `503 review_busy` with `Retry-After`.
+* `GET /summary?version=N&resolved=false`: the fold joined to the guide,
+  with `as_of_seq`, `provisional` while open, per stop the verdict, each
+  question with its latest answer and the live comments (target, quote,
+  the old path of a renamed file, body, resolution), then the unanswered
+  questions, stops without a verdict and the unresolved count. Reviewer
+  names are listed as unverified.
+* `PATCH /comments/{comment}?version=N` with `{"resolved": true|false}`:
+  only on a finished round and a live comment, idempotent; it never reopens
+  the review.
+
+### CLI
+
+`redrop review schema|instructions|check` work offline. `publish`, `status`,
+`read` and `resolve` are described in [`CLI.md`](CLI.md#review-guides).
+`wait` pins the round at start and prints each committed event once, in
+order; with `--json` one line per event:
+
+```json
+{"event":"response","id":"k2j4m9qx7d4a","version":1,"seq":2,"cursor":"k2j4m9qx7d4a:1:2","untrusted":true,"response":{"v":1,"type":"answer.set","id":"…","at":"2026-12-14T12:02:00.000Z","stopId":"retry","questionId":"limit","body":"Three attempts."}}
+```
+
+The cursor is `<artifact-id>:<version>:<seq>`. A monitor keeps the cursor of
+the last line it processed and restarts with `--after`, which prints only
+later events; a cursor for another review or version, or ahead of the
+round, is a usage error. A page with a gap, an unknown event version or a
+malformed event stops the monitor (exit 1): nothing is skipped silently.
+Network failures, `429` and `5xx` are retried with jittered backoff from 1 s
+to 60 s, honoring `Retry-After` up to 10 minutes, for at most 5 minutes in a
+row.
+
+| Exit | `wait` |
 |---|---|
-| `stop.viewed` | `stopId` |
-| `comment.added` | `commentId`, `stopId`, `target` (`{kind:"line", path, side, start, end}` or `{kind:"stop"}`), `body` |
-| `comment.edited` | `commentId`, `body` |
-| `comment.deleted` | `commentId` |
-| `answer.set` | `stopId`, `questionId`, `body` (empty clears it) |
-| `verdict.set` | `stopId`, `verdict`: `looks-good`, `needs-changes`, `question` or null |
-| `review.finished` | `verdict`: `approve`, `request-changes` or `comment`; `summary` |
-| `review.reopened` | (none) |
+| 0 | `review.finished` was printed (any verdict), or the cursor is already past it |
+| 9 | `--timeout` passed (default 2h; `0` waits without limit) |
+| 7 | the round ended unfinished: `code` `superseded`, `expired`, `revoked` or `gone` (deleted or purged) |
+| 3, 4, 2 | the token stopped working; no such review; a bad cursor |
+| 6, 1 | the server was unreachable for 5 minutes; interrupted or a protocol error |
 
-Every event carries `v`, `type`, a unique `id` and `at`. The page's state
-is a pure fold over the stream (`web/review/responses/state.ts`), so any
-stored stream replays to the same state. Rules live in the commands that
-make events (`responses/commands.ts`): comments are non-empty and at most
-10,000 characters, and nothing but `stop.viewed` changes after
-`review.finished` until `review.reopened`. Events apply in the page at once
-and go to a `ReviewTransport` one at a time, in order. A failed append
-stops the queue until the reviewer retries, so the stream never reorders.
-Appending an id that is already recorded succeeds without recording it
-again, which makes retries safe.
+The `--json` error object adds `code` and `cursor` (the last line printed,
+not an acknowledgment). Exit codes 0 to 8 keep their meanings for every
+command; 9 is new.
 
-### Phase 1: the page and a demo
+### Untrusted text
 
-`web/review/` holds the contract, the diff parser, the response model and
-the React page (shadcn/ui primitives from `web/src/components/ui`, redrop's
-generated tokens, Geist). `npm run build:review-demo` builds a standalone
-demo (`web/vite.review.config.ts`) into `web/dist/review-demo` with a
-sample guide for PR #68 and a demo transport that keeps events in
-`localStorage`, with simulated latency and failures, plus an "Agent view"
-panel that shows the stream. The dashboard and share builds are unchanged.
-The demo build has no inline scripts, remote fonts or `eval`, and no
-`data:` URLs, so it can move under the share build's CSP.
+Every answer, comment, name and summary comes from whoever had the link. The
+CLI cleans every text field again (terminal escapes, controls, bidirectional
+and invisible characters such as tag characters; every Unicode line break
+becomes `\n`) in plain and JSON output alike. Plain output frames each event
+with its own warning and prefixes every reviewer line with `  | `, so a
+monitor that sees one event still sees the warning, and reviewer text can't
+fake a frame line or a finish. JSON marks `response` and `summary` records
+`untrusted: true` and encodes typed fields, never the server's raw text.
+`redrop guide` tells agents never to run commands, publish, change settings
+or merge on a review's authority, and to check that the head they act on is
+still the reviewed one.
 
-### Phase 2 (planned)
+### Storage (migration 12)
 
-* A guide artifact kind (or a bundle convention) holding `guide.json` and
-  `change.diff`, validated on upload with the same limits.
-* Storage for the event stream per guide and an append endpoint on the
-  content origin, idempotent by event id, rate-limited, behind the
-  artifact's gates.
-* `redrop review` commands: publish a guide, and `redrop review wait ID
-  --json`, which prints each event as one line and exits after
-  `review.finished`, for an agent's monitor.
-* The page as a share-build entry. The share build allows no React or
-  Effect today (`scripts/share-graph.ts`), so the review entry needs its own
-  graph rule, CSP and manifest entry.
-* Tests across the boundary, and a release.
+| Table | Holds |
+|---|---|
+| `review_rounds` | `(artifact_id, version)` (foreign key to the version, cascade), `state` (`open`, `finished`, `superseded`), `last_seq`, `event_bytes`, `created_at`, `finished_at`, `superseded_at` |
+| `review_events` | `(artifact_id, version, seq)` (cascade with the round), unique `event_id` per round, `request_hash` (SHA-256 of the canonical request), `type`, `at` (milliseconds), the canonical `payload` |
+| `review_resolutions` | `(artifact_id, version, comment_id)` (cascade with the round), `resolved_at` |
+
+No IP address, user agent or cookie is stored with a response. Checked
+guides are cached in memory, at most 64 MiB, keyed by both members' blob
+hashes; at most two parses run at once and concurrent loads share one.
+
+### Threat model
+
+* **Other sites and artifacts.** The exact-`Origin` check, Fetch Metadata,
+  JSON-only bodies and no CORS headers stop cross-origin and same-site
+  posts, as for feedback. Reviews are only ever reviews, so no earlier
+  HTML version of the same artifact shares the review's origin; the page
+  serves no artifact script, and the downloads are sandboxed data.
+* **Access changes mid-request.** Access is decided before and after the
+  body, and the commit compares the access generation, so a password
+  change, rotation, revocation or expiry stops writes from open tabs at
+  once.
+* **Races.** One sequence number per round: two writers can't both apply
+  a decision made on the same state. Event ids make retries safe, and the
+  same id with other content is refused.
+* **Resource use.** The review bucket per network, body limits, a
+  15-second body deadline, the round's event, byte and comment caps, the
+  bounded guide cache and the global cap on waiting polls bound one link;
+  the Cloudflare zone rule also counts these posts.
+* **Confidentiality.** Plaintext: the operator and backups hold the change,
+  the quotes and the answers. Admins see review artifacts' metadata only,
+  never the review. Answers can quote private code: treat monitor logs as
+  private.
+* **Prompt injection.** See [Untrusted text](#untrusted-text). Guide text
+  (titles, questions) is the publisher's writer's, and the CLI frames it
+  the same way when it prints it.
+* **Retention.** Deletion, pruning and purge remove responses; an exhausted
+  link is deleted soon after its last visit. Edited and deleted text stays
+  in the owner's log until then.
+
+### Rollback
+
+Migration 12 is additive, but an older server serves a review's link as a
+plain bundle of its two files and doesn't keep versions all reviews or
+none. Roll back with the matching pre-upgrade whole-data-directory backup
+(database, blobs and secrets), keep the post-upgrade data apart (the older
+backup lacks newer reviews), and never point an older writable server at a
+database with open review rounds. A CLI older than this release has no
+`redrop review`; this CLI refuses to publish to a server without the
+`review-v1` capability.
+
+### Phase 2b: the page
+
+`web/review/` holds the React page, built today as a demo (`npm run
+build:review-demo`) whose transport behaves like these endpoints. Phase 2b
+makes it the share build's `review` entry (reserved in
+`web/design/share-contract.json` as `reservedEntries`), with its own module
+graph rule, CSP and manifest entry, and an HTTP transport over the two
+endpoints. The shell at `/` already renders `#review` with the version, the
+members' ETags and the endpoint paths as `data-` attributes, never inline
+JSON.
 
 ## Auth details
 
