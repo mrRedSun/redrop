@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/review"
 	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
@@ -155,6 +156,26 @@ func encryptedBrowsePolicy(origin string, e ui.Entry) string {
 		add("img-src", srcSelf).
 		add("worker-src", exact(origin, e.Workers)...).
 		add("connect-src", origin+webcontract.VersionsPath).
+		add("form-action", srcNone).
+		add("base-uri", srcNone).
+		add("frame-ancestors", srcNone).String()
+}
+
+// reviewPolicy is a review guide's page: the review entry with its lazy
+// chunks, the review stylesheet, worker-src naming exactly the preview
+// workers and their static imports, and connect-src naming the two members
+// and, on the current round's page only, the two review endpoints. Members
+// are exact paths: a source expression has no query, so the page's
+// ?redrop-version pin is not part of it. The page shows no image, frame or
+// form, and it is never framed.
+func reviewPolicy(origin string, e ui.Entry, writable bool) string {
+	connect := []string{origin + "/" + review.DiffMember, origin + "/" + review.GuideMember}
+	if writable {
+		connect = append(connect, origin+webcontract.ReviewEventsPath, origin+webcontract.ReviewStatePath)
+	}
+	return newCSP().entry(origin, e).
+		add("worker-src", exact(origin, e.Workers)...).
+		add("connect-src", connect...).
 		add("form-action", srcNone).
 		add("base-uri", srcNone).
 		add("frame-ancestors", srcNone).String()

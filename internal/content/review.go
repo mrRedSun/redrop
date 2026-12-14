@@ -232,22 +232,25 @@ func (h *Handler) sendReviewMember(w http.ResponseWriter, r *http.Request, f *st
 	http.ServeContent(w, r, "", time.Time{}, fh)
 }
 
-// reviewPageData is the review page's view model. Phase 2b mounts the
-// interactive page from the share build into #review; until then the page
-// says what the review is and offers its two files.
+// reviewPageData is the review page's view model: the no-JavaScript
+// fallback (what the review is, its two files) and the data attributes the
+// review entry mounts from (web/review/http/shell.ts).
 type reviewPageData struct {
-	Title      string
-	TLDR       string
-	Version    int
-	Latest     int
-	Base, Head string
-	Guide      string // download links, version-pinned
-	Diff       string
-	GuideETag  string
-	DiffETag   string
-	StatePath  string
-	EventsPath string
-	Current    bool
+	Title          string
+	TLDR           string
+	Version        int // the version shown
+	CurrentVersion int // the artifact's current version, the only one that takes responses
+	Base, Head     string
+	Guide          string // download links, version-pinned
+	Diff           string
+	GuideETag      string
+	DiffETag       string
+	StatePath      string
+	EventsPath     string
+	// HighlightWorker and MarkdownWorker are the preview workers' exact URLs.
+	HighlightWorker string
+	MarkdownWorker  string
+	Current         bool
 }
 
 func (h *Handler) reviewPage(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot) {
@@ -262,7 +265,7 @@ func (h *Handler) reviewPage(w http.ResponseWriter, r *http.Request, a *store.Ar
 	pin := "?" + webcontract.ParamVersion + "=" + strconv.Itoa(snap.Version)
 	g := checked.Guide
 	data := reviewPageData{
-		Title: a.Title, TLDR: g.TLDR, Version: snap.Version, Latest: a.LastVersion,
+		Title: a.Title, TLDR: g.TLDR, Version: snap.Version, CurrentVersion: a.CurrentVersion,
 		Base: refLabel(g.Base), Head: refLabel(g.Head),
 		Guide: selfRef(review.GuideMember + pin), Diff: selfRef(review.DiffMember + pin),
 		GuideETag: blobETag(guide), DiffETag: blobETag(diff),

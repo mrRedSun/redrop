@@ -127,6 +127,23 @@
   }
 }
 
+@layer components {
+  /* The server's fallback without JavaScript: what the review is and its
+     two files (internal/content/templates/review.html). */
+  .review-fallback {
+    @apply mx-auto grid max-w-2xl gap-4 px-4 py-12 leading-7;
+  }
+  .review-fallback h1 {
+    @apply text-3xl font-bold tracking-tight;
+  }
+  .review-fallback-links {
+    @apply flex flex-wrap gap-3;
+  }
+  .review-fallback-links a {
+    @apply rounded-md border px-3 py-1.5 font-mono text-sm text-link underline-offset-2 hover:underline;
+  }
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;

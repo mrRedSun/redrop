@@ -226,3 +226,31 @@ func TestEncryptedBrowsePolicy(t *testing.T) {
 		t.Fatalf("policy\n got %s\nwant %s", got, want)
 	}
 }
+
+// A review page's policy: the review entry's exact files, lazy chunk
+// included, its workers, the two members and, on the current round's page
+// only, the two endpoints; no image, frame or form, never framed.
+func TestReviewPolicy(t *testing.T) {
+	o := "https://" + strings.Repeat("r", 26) + ".usercontent.example"
+	e := uitest.Entry(t, ui.ReviewEntry)
+	head := "default-src 'none'; script-src " + uitest.Sources(o, e.Scripts) + "; style-src " + uitest.Sources(o, e.Styles) +
+		"; worker-src " + uitest.Sources(o, e.Workers) + "; connect-src " + o + "/change.diff " + o + "/guide.json"
+	const tail = "; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+	for writable, want := range map[bool]string{
+		true:  head + " " + o + "/__redrop/review/events " + o + "/__redrop/review/state" + tail,
+		false: head + tail,
+	} {
+		got := reviewPolicy(o, e, writable)
+		if got != want {
+			t.Fatalf("writable %v policy\n got %s\nwant %s", writable, got, want)
+		}
+		if !strings.Contains(got, o+"/__redrop/assets/finish-12345678.js") {
+			t.Fatal("the lazy chunk is not listed")
+		}
+	}
+	// The page renders exactly the tags the policy allows.
+	h := newFixture(t, uitest.Assets(t)).h
+	w := httptest.NewRecorder()
+	h.pages.review(w, o, reviewPageData{Title: "Review guide", Version: 1, CurrentVersion: 1, Current: true})
+	assertPageMatchesPolicy(t, w.Body.String(), w.Header().Get("Content-Security-Policy"))
+}

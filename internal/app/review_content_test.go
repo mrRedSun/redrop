@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
 )
@@ -67,16 +69,29 @@ func TestReviewPublishAndServe(t *testing.T) {
 	if a.Kind != api.KindReview || a.Title != "Review guide" || a.Files != 2 {
 		t.Fatalf("artifact %+v", a)
 	}
-	// The page: after the gate (none here), it names the review and says who can read responses.
+	// The page: after the gate (none here), the review entry with its data
+	// attributes, and a fallback that names the review, links its files and
+	// says who can read responses.
 	r, page := h.send("GET", a.URL, "/", nil, nav)
 	expectStatus(t, r, http.StatusOK, "review page")
-	for _, want := range []string{"Greet() with an empty name", "plaintext", `data-state="/__redrop/review/state"`, "guide.json?redrop-version=1"} {
+	entry := uitest.Entry(t, ui.ReviewEntry)
+	for _, want := range []string{
+		"Greet() with an empty name", "The server operator can read this review.", `data-version="1"`, `data-current="1"`,
+		`data-state="/__redrop/review/state"`, `data-events="/__redrop/review/events"`, "guide.json?redrop-version=1",
+		`data-highlight-worker="/__redrop/assets/highlight-worker-12345678.js"`, `data-markdown-worker="/__redrop/assets/markdown-worker-12345678.js"`,
+		`<script type="module" src="` + entry.Script + `">`, `<link rel="stylesheet" href="` + entry.CSS[0] + `">`,
+	} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("page lacks %q:\n%s", want, page)
 		}
 	}
-	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "script-src") {
-		t.Fatalf("page policy %q", csp)
+	origin := strings.TrimSuffix(a.URL, "/")
+	wantPolicy := "default-src 'none'; script-src " + uitest.Sources(origin, entry.Scripts) + "; style-src " + uitest.Sources(origin, entry.Styles) +
+		"; worker-src " + uitest.Sources(origin, entry.Workers) +
+		"; connect-src " + origin + "/change.diff " + origin + "/guide.json " + origin + "/__redrop/review/events " + origin + "/__redrop/review/state" +
+		"; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+	if csp := r.Header.Get("Content-Security-Policy"); csp != wantPolicy {
+		t.Fatalf("page policy\n got %s\nwant %s", csp, wantPolicy)
 	}
 	// The typed downloads are the exact bytes, as data.
 	files := reviewFixture(t)
@@ -108,6 +123,33 @@ func TestReviewPublishAndServe(t *testing.T) {
 	// Older versions only as viewers may open them.
 	if r, _ := h.send("GET", a.URL, "/guide.json?redrop-version=1", nil, nav); r.StatusCode != http.StatusOK {
 		t.Fatalf("the current version by number: %d", r.StatusCode)
+	}
+}
+
+// An earlier round's page is read-only: it names the current version, and
+// its policy reaches the two members but not the review endpoints.
+func TestReviewEarlierRoundPage(t *testing.T) {
+	h := newHarness(t)
+	c := client.New(h.srv.URL, h.setupAdmin())
+	a := h.publishReview(c, client.ReviewOptions{OldVersions: true})
+	if _, err := c.PublishReviewVersion(context.Background(), a.ID, reviewFixture(t), 1, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	r, page := h.send("GET", a.URL, "/?redrop-version=1", nil, nav)
+	expectStatus(t, r, http.StatusOK, "earlier round")
+	for _, want := range []string{`data-version="1"`, `data-current="2"`, "read-only: version 2 is the current round", "change.diff?redrop-version=1"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("page lacks %q:\n%s", want, page)
+		}
+	}
+	csp := r.Header.Get("Content-Security-Policy")
+	origin := strings.TrimSuffix(a.URL, "/")
+	if !strings.Contains(csp, "; connect-src "+origin+"/change.diff "+origin+"/guide.json; ") || strings.Contains(csp, "/__redrop/review/") {
+		t.Fatalf("earlier round policy %s", csp)
+	}
+	r, page = h.send("GET", a.URL, "/", nil, nav)
+	if !strings.Contains(page, `data-version="2"`) || !strings.Contains(r.Header.Get("Content-Security-Policy"), origin+"/__redrop/review/events") {
+		t.Fatalf("current round page %s", r.Header.Get("Content-Security-Policy"))
 	}
 }
 
