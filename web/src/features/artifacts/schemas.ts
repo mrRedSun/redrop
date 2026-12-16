@@ -1,17 +1,20 @@
 import { Option, Schema } from 'effect'
 import { ListOf, Timestamp } from '@/api/codecs'
 import { formatBytes } from '@/lib/format'
+import { ARTIFACT_KINDS, ARTIFACT_STATUSES } from './model'
+
+export { groupByVersion, shareLink, statusLabel, tunnelState } from './model'
 
 // ---- wire ----
 
-export const ArtifactStatus = Schema.Literals(['active', 'expired', 'exhausted', 'revoked'])
+export const ArtifactStatus = Schema.Literals(ARTIFACT_STATUSES)
 export type ArtifactStatus = typeof ArtifactStatus.Type
 
 export const Artifact = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   /** `tunnel`: a live app served from the owner's computer by `redrop tunnel`; no files or versions. */
-  kind: Schema.Literals(['html', 'file', 'bundle', 'tunnel', 'review']),
+  kind: Schema.Literals(ARTIFACT_KINDS),
   status: ArtifactStatus,
   /** Secret link. Present for the owner only; admin views use AdminArtifact (no url field at all). */
   url: Schema.String,
@@ -52,16 +55,6 @@ export const Artifact = Schema.Struct({
 })
 export type Artifact = typeof Artifact.Type
 
-/** The link people open: an end-to-end encrypted artifact's goes through this server's key intake page. */
-export const shareLink = (a: { readonly url: string; readonly e2e: boolean; readonly e2e_link?: string }): string =>
-  a.e2e && a.e2e_link ? a.e2e_link : a.url
-
-/** A tunnel's connection, for labels: online while its `redrop tunnel` runs. */
-export const tunnelState = (a: { readonly online: boolean }): string => (a.online ? 'online' : 'offline')
-
-/** The status as shown to people: an administrator's revocation is named as such. */
-export const statusLabel = (a: { readonly status: ArtifactStatus; readonly revoked_by_admin: boolean }): string =>
-  a.revoked_by_admin ? 'revoked by an administrator' : a.status
 export const ArtifactList = ListOf(Artifact)
 
 /** PATCH /artifacts/{id}. Absent key = unchanged. */
@@ -134,19 +127,6 @@ export const CommentList = ListOf(Comment)
 export const ResolveCommentRequest = Schema.Struct({ resolved: Schema.Boolean })
 
 export type FeedbackStatus = 'open' | 'all'
-
-/** Comments grouped by version, newest version first; oldest comment first inside a group. Pure. */
-export const groupByVersion = (comments: ReadonlyArray<Comment>): Array<{ version: number; comments: Comment[] }> => {
-  const groups = new Map<number, Comment[]>()
-  for (const c of comments) {
-    const list = groups.get(c.version) ?? []
-    list.push(c)
-    groups.set(c.version, list)
-  }
-  return [...groups.entries()]
-    .sort(([a], [b]) => b - a)
-    .map(([version, list]) => ({ version, comments: list.sort((x, y) => x.created_at.getTime() - y.created_at.getTime()) }))
-}
 
 export const PreviewLink = Schema.Struct({ url: Schema.String, expires_at: Timestamp })
 export type PreviewLink = typeof PreviewLink.Type

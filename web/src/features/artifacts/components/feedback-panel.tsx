@@ -4,14 +4,11 @@ import { MessageSquare } from 'lucide-react'
 import { AsyncResultView } from '@/components/async-result-view'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
-import { StatusBadge } from '@/components/status-badge'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { formatDate, relativeTime } from '@/lib/format'
 import * as artifacts from '../atoms'
-import { groupByVersion, type Artifact, type Comment } from '../schemas'
+import type { Artifact } from '../schemas'
+import { FeedbackThread } from './feedback-thread'
 
 /**
  * Viewer comments, grouped by version. Every field is untrusted viewer text
@@ -49,25 +46,12 @@ export function FeedbackPanel({ artifact }: { artifact: Artifact }) {
               hint={open ? 'Comments viewers send from the info panel appear here.' : 'Turn on viewer feedback (with the info button) to let viewers comment.'}
             />
           ) : (
-            <div className="space-y-6">
-              {groupByVersion(comments).map((group) => (
-                <section key={group.version} className="space-y-3">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold">
-                    Version {group.version}
-                    {group.version === artifact.version && <StatusBadge tone="success">live</StatusBadge>}
-                    <span className="text-muted-foreground font-normal">· {group.comments.length} comment(s)</span>
-                  </h3>
-                  {group.comments.map((c) => (
-                    <CommentCard
-                      key={c.id}
-                      comment={c}
-                      onResolve={(resolved) => resolve({ comment: c.id, resolved })}
-                      onDelete={() => setDeleting(c.id)}
-                    />
-                  ))}
-                </section>
-              ))}
-            </div>
+            <FeedbackThread
+              comments={comments}
+              liveVersion={artifact.version}
+              onResolve={(c, resolved) => resolve({ comment: c.id, resolved })}
+              onDelete={(c) => setDeleting(c.id)}
+            />
           )
         }
       </AsyncResultView>
@@ -81,31 +65,5 @@ export function FeedbackPanel({ artifact }: { artifact: Artifact }) {
         onConfirm={() => (deleting === null ? undefined : remove(deleting))}
       />
     </div>
-  )
-}
-
-function CommentCard({ comment: c, onResolve, onDelete }: { comment: Comment; onResolve: (resolved: boolean) => void; onDelete: () => void }) {
-  const resolved = c.resolved_at !== null
-  return (
-    <article className={`rounded-lg border p-4 ${resolved ? 'opacity-70' : ''}`}>
-      <header className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span className="font-medium">{c.name || 'Anonymous'}</span>
-        <span className="text-muted-foreground" title={formatDate(c.created_at)}>{relativeTime(c.created_at)}</span>
-        <code className="bg-muted max-w-full truncate rounded px-1.5 py-0.5 text-xs" title={c.page}>{c.page}</code>
-        {resolved && <Badge variant="outline">resolved {relativeTime(c.resolved_at)}</Badge>}
-      </header>
-      {c.quote && (
-        <blockquote className="border-primary/40 text-muted-foreground mb-2 border-l-2 pl-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-          <span className="opacity-60">{c.quote.prefix}</span>
-          <mark className="text-foreground bg-transparent font-medium">{c.quote.exact}</mark>
-          <span className="opacity-60">{c.quote.suffix}</span>
-        </blockquote>
-      )}
-      <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{c.body}</p>
-      <div className="mt-3 flex gap-2">
-        <Button size="sm" variant="outline" onClick={() => onResolve(!resolved)}>{resolved ? 'Reopen' : 'Resolve'}</Button>
-        <Button size="sm" variant="ghost" onClick={onDelete}>Delete</Button>
-      </div>
-    </article>
   )
 }

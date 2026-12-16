@@ -1,9 +1,13 @@
 // The tour's current view: kept in the URL fragment, moved by J/K and the
 // previous/next buttons, and marked as seen in this tab when a stop opens.
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+// The review page uses every default. An embedded tour (ui/review-embed.tsx)
+// keeps its view in memory: it leaves the address bar, global keys and the
+// window's scroll position to the page around it.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   hashForView,
   nextView,
+  OVERVIEW,
   previousView,
   sameView,
   tourKey,
@@ -20,11 +24,22 @@ export interface Tour {
   readonly previous: TourView | null
 }
 
-export function useTour(): Tour {
+export interface TourOptions {
+  /** Keep the view in the URL fragment and follow back/forward. Off, the view lives in memory. */
+  readonly url?: boolean
+  /** Move with J and K anywhere on the page. */
+  readonly keys?: boolean
+  /** Scroll the window to the top, or to a focused target, on every move. */
+  readonly scroll?: boolean
+  /** The first view when it does not come from the URL. */
+  readonly start?: TourView
+}
+
+export function useTour({ url = true, keys = true, scroll = true, start = OVERVIEW }: TourOptions = {}): Tour {
   const review = useReviewModel()
   const { session } = useReviewEnvironment()
   const [location, setLocation] = useState(() => ({
-    view: viewFromHash(window.location.hash, review),
+    view: url ? viewFromHash(window.location.hash, review) : start,
     back: false,
     focusId: '',
   }))
@@ -40,13 +55,15 @@ export function useTour(): Tour {
   const goTo = useCallback(
     (target: TourView, focusId?: string) => {
       move(target, focusId)
+      if (!url) return
       const hash = hashForView(target, review)
       if (window.location.hash !== hash) window.history.pushState(null, '', hash)
     },
-    [review, move],
+    [review, move, url],
   )
 
   useEffect(() => {
+    if (!url) return
     const onHashChange = () => move(viewFromHash(window.location.hash, review))
     window.addEventListener('popstate', onHashChange)
     window.addEventListener('hashchange', onHashChange)
@@ -54,12 +71,13 @@ export function useTour(): Tour {
       window.removeEventListener('popstate', onHashChange)
       window.removeEventListener('hashchange', onHashChange)
     }
-  }, [review, move])
+  }, [review, move, url])
 
   const next = nextView(view, review.stops.length)
   const previous = previousView(view)
 
   useEffect(() => {
+    if (!keys) return
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || document.querySelector('dialog[open]')) return
       const move = tourKey(event)
@@ -70,18 +88,24 @@ export function useTour(): Tour {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [next, previous, goTo])
+  }, [next, previous, goTo, keys])
 
   useEffect(() => {
     if (view.kind === 'stop') session.markViewed(review.stops[view.index]!.stop.id)
   }, [view, review, session])
 
+  const mounted = useRef(false)
   useLayoutEffect(() => {
+    // An embedded tour leaves focus where the page has it until the reader moves.
+    const initial = !mounted.current
+    mounted.current = true
+    if (initial && !scroll) return
     const target = document.getElementById(location.focusId || 'tour-heading')
     target?.focus({ preventScroll: true })
+    if (!scroll) return
     if (location.focusId) target?.scrollIntoView({ block: 'center' })
     else window.scrollTo({ top: 0 })
-  }, [location])
+  }, [location, scroll])
 
   return { view, goTo, next, previous, direction: location.back ? 'back' : 'forward' }
 }

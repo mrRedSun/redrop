@@ -186,6 +186,24 @@ func reviewPolicy(origin string, e ui.Entry, writable bool) string {
 		add("frame-ancestors", srcNone).String()
 }
 
+// marketingPolicy is the product landing page's on the content apex
+// (REDROP_MARKETING_PAGE): the marketing entry and its imports,
+// its stylesheet, font-src naming exactly the fonts that stylesheet names,
+// and img-src naming exactly the three root icons the page links. It
+// fetches nothing else, has no form, and is never framed.
+func marketingPolicy(origin string, e ui.Entry) string {
+	return newCSP().entry(origin, e).
+		add("font-src", exact(origin, e.Fonts)...).
+		add("img-src", exact(origin, apexIcons)...).
+		add("form-action", srcNone).
+		add("base-uri", srcNone).
+		add("frame-ancestors", srcNone).String()
+}
+
+// apexIcons are the root icon paths the content apex serves and its
+// marketing page links.
+var apexIcons = []string{"/apple-touch-icon.png", "/favicon.ico", "/favicon.svg"}
+
 // intakePolicy is the policy of the key intake page on the app origin and
 // of its helper on an artifact origin: one exact script and one exact
 // stylesheet, never framed.

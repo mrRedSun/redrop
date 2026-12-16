@@ -5,25 +5,15 @@
 // and how the preview workers start.
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { browserTimers } from '../share/lifecycle.ts'
-import type { CreateWorker } from '../share/preview/worker-job.ts'
 import { loadReview } from './guide/decode.ts'
 import type { GuideFiles } from './guide/files.ts'
 import type { ReviewModel } from './guide/model.ts'
+import { createReviewEnvironment, type ReviewWorkers } from './environment.ts'
 import type { DemoControls, EarlierRound } from './hooks/review-context.ts'
-import { createHighlightCache } from './render/highlight.ts'
-import { createMarkdownCache } from './render/markdown.ts'
-import { browserEventEnvironment } from './responses/environment.ts'
-import { ReviewSession } from './responses/session.ts'
 import type { ReviewTransport } from './responses/transport.ts'
 import { applyTheme, pageStorage, readPreference } from './theme/theme.ts'
 import { ReviewApp } from './ui/review-app.tsx'
 import { GuideErrorPage, LoadingPage } from './ui/status-pages.tsx'
-
-export interface ReviewWorkers {
-  readonly highlight: CreateWorker
-  readonly markdown: CreateWorker
-}
 
 export interface MountOptions {
   readonly container: Element
@@ -36,6 +26,8 @@ export interface MountOptions {
 }
 
 export async function mountReview(options: MountOptions): Promise<void> {
+  // The review page's color roles (styles/review-ui.css) apply to the whole document.
+  document.documentElement.classList.add('review-scope')
   applyTheme(document.documentElement, readPreference(pageStorage()))
   const root = createRoot(options.container)
   root.render(<LoadingPage label="Loading the review guide" />)
@@ -48,16 +40,7 @@ export async function mountReview(options: MountOptions): Promise<void> {
   const { review } = loaded
   document.title = `Review: ${review.guide.title}`
   const { transport, demo } = options.connect(review)
-  const session = new ReviewSession(review, transport, browserEventEnvironment)
-  void session.start()
-  const environment = {
-    review,
-    session,
-    markdown: createMarkdownCache({ create: options.workers.markdown, timers: browserTimers, window }),
-    highlight: createHighlightCache({ create: options.workers.highlight, timers: browserTimers }),
-    demo,
-    earlier: options.earlier ?? null,
-  }
+  const environment = createReviewEnvironment(review, transport, options.workers, demo, options.earlier ?? null)
   root.render(
     <StrictMode>
       <ReviewApp environment={environment} />

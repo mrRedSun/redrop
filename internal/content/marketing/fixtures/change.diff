@@ -1,0 +1,72 @@
+diff --git a/main.go b/main.go
+index 53d3d61..a1d05b3 100644
+--- a/main.go
++++ b/main.go
+@@ -2,6 +2,8 @@
+ package main
+ 
+ import (
++	"crypto/sha256"
++	"encoding/hex"
+ 	"encoding/json"
+ 	"log"
+ 	"net/http"
+@@ -13,18 +15,35 @@ type Summary struct {
+ 	Visits int    `json:"visits"`
+ }
+ 
++// encodeSummary renders the summary once, with a strong ETag.
++func encodeSummary(visits []Summary) ([]byte, string, error) {
++	body, err := json.Marshal(visits)
++	if err != nil {
++		return nil, "", err
++	}
++	sum := sha256.Sum256(body)
++	return body, `"` + hex.EncodeToString(sum[:8]) + `"`, nil
++}
++
+ func main() {
+ 	visits := []Summary{
+ 		{Month: "January", Visits: 58},
+ 		{Month: "February", Visits: 67},
+ 		{Month: "March", Visits: 76},
+ 	}
++	body, etag, err := encodeSummary(visits)
++	if err != nil {
++		log.Fatalf("encode summary: %v", err)
++	}
+ 	mux := http.NewServeMux()
+ 	mux.HandleFunc("GET /visits", func(w http.ResponseWriter, r *http.Request) {
+ 		w.Header().Set("Content-Type", "application/json")
+-		if err := json.NewEncoder(w).Encode(visits); err != nil {
+-			log.Printf("encode summary: %v", err)
++		w.Header().Set("ETag", etag)
++		if r.Header.Get("If-None-Match") == etag {
++			w.WriteHeader(http.StatusNotModified)
++			return
+ 		}
++		w.Write(body)
+ 	})
+ 	server := &http.Server{
+ 		Addr:              "127.0.0.1:3000",
+diff --git a/main_test.go b/main_test.go
+new file mode 100644
+index 0000000..a52c4bc
+--- /dev/null
++++ b/main_test.go
+@@ -0,0 +1,15 @@
++package main
++
++import "testing"
++
++func TestEncodeSummaryIsStable(t *testing.T) {
++	visits := []Summary{{Month: "March", Visits: 76}}
++	a, etagA, err := encodeSummary(visits)
++	if err != nil {
++		t.Fatal(err)
++	}
++	b, etagB, _ := encodeSummary(visits)
++	if string(a) != string(b) || etagA != etagB {
++		t.Fatalf("encodings differ: %s %s", etagA, etagB)
++	}
++}

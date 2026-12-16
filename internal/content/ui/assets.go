@@ -35,6 +35,10 @@ const (
 	// ReviewEntry is a review guide's page: the React tour over the review
 	// endpoints. It starts the same preview workers.
 	ReviewEntry = "review"
+	// MarketingEntry is the product landing page on the content apex,
+	// served only when REDROP_MARKETING_PAGE is on: a theme switch and the
+	// showcase tabs, with its own stylesheet and the review page's fonts.
+	MarketingEntry = "marketing"
 )
 
 // Worker names (webcontract.Workers). Both code browser entries and the

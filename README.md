@@ -95,6 +95,14 @@ not encrypted, and this does not protect against a compromised live server.
 
 ![The encrypted-link intake page, before opening the decrypted document](docs/images/e2e.png)
 
+### Review guides
+
+`redrop review publish` turns a guide your agent wrote about its change into a
+private review page: stops in reading order, excerpts from the diff, and
+questions with a recommended answer. `redrop review wait ID --json` prints each
+answer as the reviewer saves it, so the agent can carry on. Review guides are
+inspired by T3 Code. [Commands and the guide format](docs/CLI.md#review-guides)
+
 ### Feedback and administration
 
 Enable `--feedback` for comments from the viewer panel. Comments record the

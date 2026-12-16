@@ -4,7 +4,7 @@
 // names instead (entry.tsx). One worker runs one job and is terminated when
 // it ends (share/preview/worker-job.ts).
 import type { JobWorker } from '../../share/preview/worker-job.ts'
-import type { ReviewWorkers } from '../mount.tsx'
+import type { ReviewWorkers } from '../environment.ts'
 
 export const demoWorkers: ReviewWorkers = {
   markdown: () => new Worker(new URL('../../share/markdown/markdown-worker.ts', import.meta.url), { type: 'module' }) as unknown as JobWorker,

@@ -107,7 +107,7 @@ func TestManifestValidation(t *testing.T) {
 			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"assets/sans-12345678.woff2":{"type":"font"`, `"assets/sans-12345678.woff2":{"type":"script"`, 1))
 		}},
 		{"unreachable font", func(f fstest.MapFS) {
-			f["manifest.json"].Data = []byte(strings.Replace(string(f["manifest.json"].Data), `"fonts":["assets/sans-12345678.woff2"]`, `"fonts":[]`, 1))
+			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"fonts":["assets/sans-12345678.woff2"]`, `"fonts":[]`))
 		}},
 		{"missing encrypted entry", func(f fstest.MapFS) {
 			f["manifest.json"].Data = []byte(strings.ReplaceAll(string(f["manifest.json"].Data), `"encrypted":"assets/encrypted-12345678.js"`, `"other":"assets/encrypted-12345678.js"`))
@@ -183,16 +183,18 @@ func TestExactAssets(t *testing.T) {
 	}
 }
 
-// A font is served like every hashed asset, as font/woff2; the review entry
-// lists it as font-src, and pages whose stylesheets name none list no font.
+// A font is served like every hashed asset, as font/woff2; the review and
+// marketing entries list it as font-src, and pages whose stylesheets name none list no font.
 func TestFontAsset(t *testing.T) {
 	a, err := ui.Load(uitest.FS())
 	if err != nil {
 		t.Fatal(err)
 	}
 	const font = "/__redrop/assets/sans-12345678.woff2"
-	if got := a.Entry(ui.ReviewEntry).Fonts; !reflect.DeepEqual(got, []string{font}) {
-		t.Fatalf("review fonts %v", got)
+	for _, name := range []string{ui.ReviewEntry, ui.MarketingEntry} {
+		if got := a.Entry(name).Fonts; !reflect.DeepEqual(got, []string{font}) {
+			t.Fatalf("%s fonts %v", name, got)
+		}
 	}
 	for _, name := range []string{ui.PageEntry, ui.GateEntry, ui.FrameEntry, ui.FileEntry, ui.EncryptedEntry, ui.BrowseEntry, ui.EncryptedBrowseEntry} {
 		if got := a.Entry(name).Fonts; len(got) != 0 {

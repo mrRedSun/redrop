@@ -27,7 +27,7 @@
   "formats": {
     "tree": { "value": "tree", "go": "FormatTree", "doc": "The redrop-format value of the folder column's JSON listing." }
   },
-  "entries": ["page", "gate", "frame", "file", "encrypted", "browse", "encrypted-browse", "review"],
+  "entries": ["page", "gate", "frame", "file", "encrypted", "browse", "encrypted-browse", "review", "marketing"],
   "workers": ["highlight", "markdown"],
   "securityScripts": {
     "worker": { "value": "e2e-sw.js", "go": "SecurityWorkerScript", "doc": "The decrypting worker, served at e2eWorker." },

@@ -42,7 +42,7 @@ export function AgentPanel({ onClose }: { readonly onClose: () => void }) {
         {saved.length === 0 ? <span className="text-muted-foreground">No events yet.</span> : saved.map(entry => JSON.stringify(entry)).join('\n')}
       </pre>
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <span>{demo.persistent ? 'Responses are kept in this browser.' : 'This browser blocks storage: responses last until reload.'}</span>
+        <span>{demo.note ?? (demo.persistent ? 'Responses are kept in this browser.' : 'This browser blocks storage: responses last until reload.')}</span>
         <Button variant="outline" size="sm" className="ml-auto" onClick={demo.reset}>
           <Trash2Icon aria-hidden /> Reset demo
         </Button>

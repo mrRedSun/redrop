@@ -118,6 +118,12 @@ type Config struct {
 	// /api/openapi.json is always served.
 	APIDocs bool
 
+	// MarketingPage serves redrop's product landing page on the bare content
+	// apex, open to search engines, instead of the neutral notice
+	// (REDROP_MARKETING_PAGE). Artifact hosts stay unindexed either way. It
+	// is off, so a self-hosted server never advertises redrop by default.
+	MarketingPage bool
+
 	// Tunnels are the limits of `redrop tunnel` (tunnel.go).
 	Tunnels Tunnels
 
@@ -450,6 +456,9 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("REDROP_PASSWORD_LOGIN=false needs at least one OIDC provider")
 	}
 	if c.APIDocs, err = envBool("REDROP_API_DOCS", false); err != nil {
+		return nil, err
+	}
+	if c.MarketingPage, err = envBool("REDROP_MARKETING_PAGE", false); err != nil {
 		return nil, err
 	}
 	if c.Tunnels, err = loadTunnels(); err != nil {

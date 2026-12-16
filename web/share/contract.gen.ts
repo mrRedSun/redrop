@@ -56,7 +56,7 @@ export const FORMATS = Object.freeze({
 } as const)
 
 /** Share build entries; Go selects one by name for each page kind. */
-export const ENTRIES = Object.freeze(['page', 'gate', 'frame', 'file', 'encrypted', 'browse', 'encrypted-browse', 'review'] as const)
+export const ENTRIES = Object.freeze(['page', 'gate', 'frame', 'file', 'encrypted', 'browse', 'encrypted-browse', 'review', 'marketing'] as const)
 
 /** Share build module workers. */
 export const WORKERS = Object.freeze(['highlight', 'markdown'] as const)

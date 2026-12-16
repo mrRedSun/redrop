@@ -145,7 +145,12 @@ aloud and typed. Older slugs keep working forever and are not migrated.
 Every content response sets:
 
 * `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`, and
-  `/robots.txt` disallows everything.
+  `/robots.txt` disallows everything. The one exception is opt-in: with
+  `REDROP_MARKETING_PAGE=true`, the apex's `/` is redrop's product landing
+  page, sent without `X-Robots-Tag` or a robots meta, and the apex's
+  `robots.txt` allows only `/`, `/__redrop/assets/`, `/__redrop/marketing/`
+  (its link preview image), `/favicon.ico` and `/favicon.svg`. Artifact
+  hosts never change.
 * `Referrer-Policy: no-referrer` so the secret subdomain is not leaked to third
   party CDNs the artifact loads.
 * `Cache-Control: private, no-cache` (Cloudflare will not cache, so revocation,
@@ -300,21 +305,42 @@ Eight entries exist, and every build must contain all of them:
   (`web/review/entry.tsx`, see [The page](#the-page)), with full-file diffs
   and the finish dialog as lazy chunks. It starts the same `highlight` and
   `markdown` workers, at URLs the server passes in as data attributes.
+* `marketing`, on the content apex's `/` with `REDROP_MARKETING_PAGE=true`
+  (`web/marketing/`): a small eager entry (theme switch, copy buttons, the
+  hero's real info panel with its feedback form posting to an in-page
+  endpoint) and one lazy chunk of live components on fixtures: the review
+  tour (`review/ui/review-embed.tsx`, its view kept in memory) and the
+  dashboard's presentational artifact list, version list and comment
+  thread. The fixtures (`internal/content/marketing/`) reach the page as
+  JSON data islands that `html/template` encodes; the preview workers'
+  replies for the fixture guide are generated ahead of time
+  (`npm run gen:marketing`), so the page starts no worker, still sanitizes
+  every Markdown reply and verifies every span list, and fetches nothing.
 
-The build's module rule is per chunk (`web/scripts/share-graph.ts`). A
-chunk that any entry other than `review`, or any worker, loads may hold only
+The build's module rule is per chunk (`web/scripts/share-graph.ts`), by
+the entries that load it. A chunk that any entry other than the two React
+pages (`review` and `marketing`), or any worker, loads may hold only
 `web/share/`, `web/shared/` and the pinned preview packages. A chunk only
 the review entry loads may also hold `web/review/` (never its demo), the
 dashboard's shadcn/ui primitives (`src/components/ui/`, `src/lib/utils.ts`)
 and the review page's packages: React, react-dom, Effect, lucide-react,
-the Radix slot and the class helpers, and `@noble/hashes`. The check runs on
-the emitted chunks, so a non-review entry that pulls React in, statically,
-lazily or through a chunk shared with the review entry, fails the build.
-`check-share.mjs` lets only those review-only chunks hold React's inert
-strings (its error-page link, the `react-dom` version check, XML
-namespaces) and the review stylesheet Tailwind's license banner, and gives
-the review entry budgets of its own: 170 KiB of startup JS and 20 KiB
-lazy.
+the Radix slot and the class helpers, and `@noble/hashes`. A chunk only the
+marketing entry loads may hold those, `web/marketing/`, the demo's
+in-memory review transport, the Radix tabs primitive and exactly the
+presentational dashboard files its islands render (`model.ts`,
+`artifact-table`, `feedback-thread`, `version-list`, the status badges,
+`data-table`, `empty-state`, `format.ts`), and never the router, the atom
+bindings, `atoms.ts` or the HTTP API. A chunk both React pages load must
+pass both rules, so the review page never inherits marketing or dashboard
+code, and no chunk the marketing page loads may hold a preview parser. The
+check runs on the emitted chunks, so a non-React entry that pulls React in,
+statically, lazily or through a shared chunk, fails the build.
+`check-share.mjs` lets only chunks no other entry or worker loads hold
+React's inert strings (its error-page link, the `react-dom` version check,
+XML namespaces) and Tailwind's license banner in their stylesheet, and
+gives the React pages budgets of their own: review 170 KiB of startup JS
+and 20 KiB lazy; marketing 12 KiB of startup JS, 185 KiB lazy and 28 KiB of
+CSS.
 
 Each enhancement mounts on one redrop-owned part of the page, decodes the
 data attributes it needs first (and stays unmounted when they do not
@@ -336,6 +362,7 @@ these profiles (`internal/content/csp.go`); `<o>` is the page's origin and
 | Encrypted frame | end-to-end encrypted viewer page | `script-src` the encrypted entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src <o>/__redrop/v/` plus feedback when enabled, `worker-src <o>/__redrop/e2e-sw.js`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Code browser | `/__redrop/browse/` views | `script-src` the browse entry, its imports and lazy sanitizer chunk, `style-src` the browse stylesheet, `img-src 'self'`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/__redrop/browse/ <o>/__redrop/source/` plus feedback when enabled, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
 | Review | a review guide's `/` | `script-src` the review entry, its imports and lazy chunks, `style-src` the review stylesheet, `font-src` exactly the two fonts it names, `img-src` exactly the three redrop icons under `<o>/__redrop/`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/change.diff <o>/guide.json` plus, on the current round's page only, `<o>/__redrop/review/events <o>/__redrop/review/state`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+| Marketing | the content apex's `/` with `REDROP_MARKETING_PAGE=true` | `script-src` the marketing entry, its imports and its lazy islands chunk, `style-src` the marketing stylesheet, `font-src` exactly the two fonts it names, `img-src` exactly the apex's `/apple-touch-icon.png`, `/favicon.ico` and `/favicon.svg`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Intake/helper | `<app>/e/<slug>`, `<o>/__redrop/e2e-intake` | `script-src` its one script, `style-src` the card stylesheet (`<app>/e2e/intake.css` on the app origin), `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 
 The gate, file, viewer, code browser, listing and helper pages list their
