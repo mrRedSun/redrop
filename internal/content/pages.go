@@ -279,27 +279,6 @@ func (p *pages) apex(w http.ResponseWriter) {
 	p.render(w, http.StatusOK, "apex.html", page, neutralPolicy(p.contentOrigin(), entry, p.embedders))
 }
 
-// marketingData is the marketing page's view model. ContentHost is the
-// content domain, which the footer says hosts unindexed shared links.
-type marketingData struct {
-	Canonical   string // the apex's own URL, for search engines and link previews
-	ContentHost string
-	Report      string
-}
-
-// marketing renders redrop's product landing page on the content apex,
-// when REDROP_MARKETING_PAGE is on. It alone among content pages may be
-// indexed: it drops the content host's X-Robots-Tag, and its document has
-// no robots meta. Artifact hosts and every other apex page keep both.
-func (p *pages) marketing(w http.ResponseWriter) {
-	entry := p.entry(ui.MarketingEntry)
-	origin := p.contentOrigin()
-	data := marketingData{Canonical: origin + "/", ContentHost: p.cfg.ContentURL.Host, Report: p.reportLink("")}
-	page := pageData{layout{Title: "redrop: self-hosted sharing for what your agent built", IconBase: "/"}.loads(entry), data}
-	w.Header().Del("X-Robots-Tag")
-	p.render(w, http.StatusOK, "marketing.html", page, marketingPolicy(origin, entry))
-}
-
 // contentOrigin is the content apex's origin.
 func (p *pages) contentOrigin() string {
 	return p.cfg.ContentURL.Scheme + "://" + p.cfg.ContentURL.Host

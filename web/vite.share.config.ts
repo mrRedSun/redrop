@@ -11,9 +11,12 @@ import type { AssetRecord, AssetType, Manifest } from './scripts/share-rules.ts'
 
 // The share build: a separate module graph and output from the dashboard,
 // with no public files. Go embeds the output and validates manifest.json at
-// startup (internal/content/ui). Only the review entry is a React page: it
-// alone may reach React, Effect Schema, the shared shadcn/ui primitives
-// (through the "@" alias) and Tailwind's reset (scripts/share-graph.ts).
+// startup (internal/content/ui). Two entries are React pages: the review
+// guide's page and the content apex's landing page, whose lazy islands
+// render the review tour and a few presentational dashboard components.
+// Only their own chunks may reach React, Effect Schema, the shared shadcn/ui
+// primitives (through the "@" alias) and Tailwind's reset, each within its
+// own allowlist, and a chunk they share passes both (scripts/share-graph.ts).
 const root = import.meta.dirname
 const outDir = path.resolve(root, '../internal/content/ui/dist')
 
@@ -33,8 +36,9 @@ const entries: Record<(typeof ENTRIES)[number], string> = {
   'encrypted-browse': path.resolve(root, 'share/entries/encrypted-browse.ts'),
   // A review guide's page: the React tour over the two review endpoints.
   review: path.resolve(root, 'review/entry.tsx'),
-  // The content apex's product landing page (REDROP_MARKETING_PAGE).
-  marketing: path.resolve(root, 'share/entries/marketing.ts'),
+  // The content apex's product landing page (REDROP_MARKETING_PAGE): a small
+  // eager entry and one lazy chunk of live components on fixtures.
+  marketing: path.resolve(root, 'marketing/entry.ts'),
 }
 
 // Dedicated module workers, built as separate inputs so their imports are

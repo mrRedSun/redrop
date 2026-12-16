@@ -1,0 +1,775 @@
+/* The landing page's layout (marketing.css). Every selector starts at html,
+   body.mk or a .mk-* class, so these rules reach only the page's own
+   markup and the components inside its frames (scripts/marketing.test.ts
+   checks this). One border level everywhere: frames are hairlines, and
+   nothing inside a frame draws another box of its own. */
+
+html {
+  scroll-padding-top: 1.5rem;
+}
+body.mk {
+  --mk-wrap: 75rem;
+  --mk-gutter: 1.5rem;
+  --mk-hairline: var(--border);
+  --mk-tone: color-mix(in oklab, var(--foreground) 3%, var(--background));
+  --mk-soft: color-mix(in oklab, var(--foreground) 66%, var(--background));
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 1rem;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+.mk :focus-visible {
+  outline: 2px solid var(--rd-link);
+  outline-offset: 2px;
+}
+.mk-off {
+  display: none;
+}
+.mk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mk-skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--foreground);
+  color: var(--background);
+}
+.mk-skip:focus {
+  top: 1rem;
+}
+.mk-wrap {
+  width: min(100% - 2 * var(--mk-gutter), var(--mk-wrap));
+  margin-inline: auto;
+}
+.mk code,
+.mk-code {
+  font-family: var(--font-mono);
+}
+.mk-lead-block code,
+.mk-points code,
+.mk-claims code,
+.mk-agent-list dd code,
+.mk-steps code,
+.mk-note code {
+  font-size: 0.875em;
+  padding: 0.05em 0.3em;
+  border-radius: 0.3em;
+  background: var(--muted);
+}
+
+/* Header */
+.mk-header {
+  border-bottom: 1px solid var(--mk-hairline);
+}
+.mk-header-row {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  height: 4rem;
+}
+.mk-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 650;
+  font-size: 1.0625rem;
+  letter-spacing: -0.01em;
+}
+.mk-mark {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+.mk-mark-bg {
+  fill: var(--foreground);
+}
+.mk-mark-fg {
+  fill: var(--background);
+}
+.mk-nav {
+  display: flex;
+  gap: 1.5rem;
+  font-size: 0.9375rem;
+  color: var(--mk-soft);
+}
+.mk-nav a:hover,
+.mk-footer a:hover,
+.mk-icon-link:hover {
+  color: var(--foreground);
+}
+.mk-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+}
+.mk-icon-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9375rem;
+  color: var(--mk-soft);
+}
+.mk-icon-link svg,
+.mk-theme svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.mk-icon-fill {
+  fill: currentColor;
+}
+.mk-theme {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  color: var(--mk-soft);
+  cursor: pointer;
+}
+.mk-theme:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.mk-theme svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mk-theme-sun {
+  display: none;
+}
+html[data-theme="dark"] .mk-theme-sun {
+  display: block;
+}
+html[data-theme="dark"] .mk-theme-moon {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .mk-theme-sun {
+    display: block;
+  }
+  html:not([data-theme="light"]) .mk-theme-moon {
+    display: none;
+  }
+}
+
+/* Hero: a 7/5 head, then one hairline frame with the report and the panel. */
+.mk-hero {
+  padding-top: 2.5rem;
+}
+.mk-hero-head {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 3rem;
+  align-items: end;
+  padding-bottom: 2.25rem;
+}
+.mk-display {
+  font-size: clamp(2.5rem, 4.6vw, 4rem);
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.mk-hero-side {
+  display: grid;
+  gap: 1rem;
+}
+.mk-lead {
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--mk-soft);
+  text-wrap: pretty;
+}
+.mk-command {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  justify-content: space-between;
+  height: 2.75rem;
+  padding: 0 0.4rem 0 0.9rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: 0.6rem;
+  font-size: 0.9375rem;
+}
+.mk-command code {
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.mk-command code::before {
+  content: "$ ";
+  color: var(--mk-soft);
+}
+.mk-copy {
+  flex: none;
+  padding: 0.3rem 0.65rem;
+  border-radius: 0.4rem;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--mk-soft);
+  cursor: pointer;
+}
+.mk-copy:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.mk-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.mk-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 2.75rem;
+  padding-inline: 1.15rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: 0.6rem;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+.mk-btn:hover {
+  background: var(--muted);
+}
+.mk-btn-primary {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+}
+.mk-btn-primary:hover {
+  background: color-mix(in oklab, var(--foreground) 85%, var(--background));
+}
+
+.mk-viewer {
+  border: 1px solid var(--mk-hairline);
+  border-radius: 0.875rem;
+  overflow: hidden;
+  background: var(--background);
+}
+.mk-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.5rem;
+  padding-inline: 1rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  background: var(--mk-tone);
+  font-size: 0.8125rem;
+  color: var(--mk-soft);
+  white-space: nowrap;
+}
+.mk-viewer-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--success);
+}
+.mk-viewer-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+}
+.mk-viewer-hint {
+  margin-left: auto;
+}
+.mk-viewer-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+}
+.mk-report {
+  min-width: 0;
+}
+.mk-report .rd-bar {
+  padding-inline: 1.25rem;
+}
+.mk-report-body {
+  max-width: 40rem;
+  padding: 2.25rem clamp(1.25rem, 4vw, 3.5rem) 2.5rem;
+  font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+}
+.mk-report-kicker {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mk-soft);
+}
+.mk-report-title {
+  margin-top: 0.4rem;
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+}
+.mk-report-lead {
+  margin-top: 0.9rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+.mk-chart {
+  margin-top: 1.5rem;
+}
+.mk-chart svg {
+  display: block;
+  width: 100%;
+  max-width: 26rem;
+  height: auto;
+  overflow: visible;
+}
+.mk-chart-grid {
+  stroke: var(--mk-hairline);
+}
+.mk-chart-axis {
+  stroke: var(--mk-soft);
+}
+.mk-chart-bar {
+  fill: color-mix(in oklab, var(--rd-link) 38%, var(--background));
+}
+.mk-chart-bar-new {
+  fill: var(--rd-link);
+}
+.mk-chart-tick,
+.mk-chart-label,
+.mk-chart-unit {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  fill: var(--mk-soft);
+}
+.mk-chart-tick {
+  text-anchor: end;
+}
+.mk-chart-label {
+  text-anchor: middle;
+}
+.mk-report-table {
+  width: 100%;
+  max-width: 26rem;
+  margin-top: 1.5rem;
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.mk-report-table th,
+.mk-report-table td {
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--mk-hairline);
+  text-align: left;
+}
+.mk-report-table th {
+  font-weight: 600;
+  color: var(--mk-soft);
+}
+.mk-report-note {
+  margin-top: 1.25rem;
+  font-size: 0.9375rem;
+  color: var(--mk-soft);
+}
+
+/* The real info panel, shown in place instead of as a popover. */
+.mk-viewer-panel {
+  min-width: 0;
+  border-left: 1px solid var(--mk-hairline);
+  background: var(--mk-tone);
+}
+.mk-viewer-panel .rd-i,
+.mk-viewer-panel .rd-info-toggle {
+  display: none;
+}
+.mk-viewer-panel .rd-panel {
+  position: static;
+  display: block;
+  inset: auto;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 1.25rem 1.25rem 1rem;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+.mk-viewer-panel .rd-fb textarea,
+.mk-viewer-panel .rd-fb input {
+  background: var(--background);
+}
+
+/* Bands and sections */
+.mk-band {
+  padding-block: 4rem;
+  border-block: 1px solid var(--mk-hairline);
+  background: var(--mk-tone);
+}
+.mk-hero + .mk-band {
+  margin-top: 5rem;
+}
+.mk-section {
+  padding-block: 4.5rem;
+}
+.mk-section + .mk-section {
+  padding-top: 1.5rem;
+}
+.mk-band + .mk-section,
+.mk-section + .mk-band {
+  margin-top: 0;
+}
+.mk-h2 {
+  font-size: clamp(1.6rem, 2.6vw, 2.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.mk-lead-block {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 44rem;
+  align-content: start;
+}
+.mk-lead-block p {
+  font-size: 1.0625rem;
+  color: var(--mk-soft);
+  text-wrap: pretty;
+}
+.mk-try {
+  font-size: 0.9375rem;
+  color: var(--foreground);
+}
+.mk-lead-block .mk-try {
+  color: var(--foreground);
+  font-size: 0.9375rem;
+}
+
+.mk-kinds {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2rem;
+  margin-top: 2rem;
+}
+.mk-kinds li {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+}
+.mk-kinds code {
+  font-size: 0.8125rem;
+  color: var(--rd-link);
+  overflow-wrap: anywhere;
+}
+.mk-kinds h3 {
+  margin-top: 0.4rem;
+  font-weight: 600;
+}
+.mk-kinds p {
+  font-size: 0.9375rem;
+  color: var(--mk-soft);
+}
+
+.mk-frame {
+  margin-top: 2.25rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: 0.875rem;
+  background: var(--background);
+  min-width: 0;
+}
+.mk-frame-review {
+  padding: 0.5rem 2rem 2rem;
+}
+/* Room for the tour before it mounts, only where it will. */
+@media (scripting: enabled) {
+  .mk-frame-review {
+    min-height: 42rem;
+  }
+}
+.mk-frame-review .workspace {
+  padding-top: 1.5rem;
+}
+.mk-frame-review .rail {
+  padding-left: 0;
+}
+.mk-frame-review #agent-view {
+  margin-top: 1.5rem;
+  box-shadow: none;
+}
+/* The dashboard's components draw their own hairline table, so their
+   stage is a tone, not another border. */
+.mk-stage {
+  min-width: 0;
+  margin-top: 2.25rem;
+  padding: 1.5rem;
+  border-radius: 0.875rem;
+  background: var(--mk-tone);
+}
+.mk-stage .mk-fallback-table {
+  background: var(--background);
+}
+
+.mk-fallback {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.5rem 0;
+}
+.mk-stage .mk-fallback {
+  padding: 0;
+}
+.mk-fallback-title {
+  font-weight: 600;
+}
+.mk-fallback-stops {
+  display: grid;
+  gap: 0.6rem;
+  padding-left: 1.25rem;
+  list-style: decimal;
+}
+.mk-fallback-stops strong {
+  display: block;
+}
+.mk-fallback-list {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+  color: var(--mk-soft);
+}
+.mk-fallback-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.mk-fallback-table th,
+.mk-fallback-table td {
+  padding: 0.5rem 0.5rem 0.5rem 0;
+  border-bottom: 1px solid var(--mk-hairline);
+  text-align: left;
+}
+
+.mk-split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 3.5rem;
+  align-items: start;
+}
+.mk-split > .mk-frame,
+.mk-split > .mk-stage {
+  margin-top: 0;
+}
+
+.mk-points {
+  display: grid;
+  gap: 0.6rem;
+  padding-left: 1.15rem;
+  list-style: disc;
+  color: var(--mk-soft);
+}
+.mk-points li::marker {
+  color: var(--rd-link);
+}
+
+.mk-agent-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem 2.5rem;
+  margin-top: 2.25rem;
+}
+.mk-agent-list dt {
+  font-weight: 600;
+}
+.mk-agent-list dt code {
+  font-size: 0.875rem;
+  color: var(--rd-link);
+}
+.mk-agent-list dd {
+  margin-top: 0.35rem;
+  font-size: 0.9375rem;
+  color: var(--mk-soft);
+}
+
+.mk-claims {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 3.5rem;
+  margin-top: 2rem;
+}
+.mk-claims dt {
+  font-weight: 600;
+}
+.mk-claims dd {
+  margin-top: 0.35rem;
+  color: var(--mk-soft);
+  max-width: 34rem;
+}
+.mk-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin-top: 2rem;
+  font-weight: 550;
+}
+.mk-links a,
+.mk-note a,
+.mk-footer p a {
+  color: var(--rd-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mk-steps {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 0.75rem;
+  counter-reset: mk-step;
+}
+.mk-steps li {
+  position: relative;
+  padding-left: 2.6rem;
+  counter-increment: mk-step;
+}
+.mk-steps li::before {
+  content: counter(mk-step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--muted);
+  font: 600 0.8125rem var(--font-mono);
+}
+.mk-steps h3 {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.mk-steps p {
+  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+}
+.mk-note {
+  font-size: 0.9375rem;
+}
+.mk-code-frame {
+  overflow: hidden;
+}
+.mk-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2.75rem;
+  padding: 0 0.5rem 0 1rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  background: var(--mk-tone);
+  font: 500 0.8125rem var(--font-mono);
+  color: var(--mk-soft);
+}
+.mk-code {
+  margin: 0;
+  padding: 1.25rem 1.25rem 1.5rem;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  white-space: pre;
+}
+
+.mk-footer {
+  padding-block: 2.5rem 3rem;
+  border-top: 1px solid var(--mk-hairline);
+  font-size: 0.875rem;
+  color: var(--mk-soft);
+}
+.mk-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 3rem;
+  justify-content: space-between;
+}
+.mk-footer-row p {
+  max-width: 40rem;
+}
+.mk-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+
+@media (width < 64rem) {
+  .mk-hero-head,
+  .mk-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .mk-viewer-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-viewer-panel {
+    border-left: 0;
+    border-top: 1px solid var(--mk-hairline);
+  }
+  .mk-viewer-hint {
+    display: none;
+  }
+  .mk-kinds {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mk-agent-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mk-frame-review {
+    padding: 0.5rem 1.25rem 1.5rem;
+  }
+}
+@media (width < 44rem) {
+  body.mk {
+    --mk-gutter: 1rem;
+  }
+  .mk-nav {
+    display: none;
+  }
+  .mk-icon-link span {
+    display: none;
+  }
+  .mk-hero {
+    padding-top: 1.75rem;
+  }
+  .mk-kinds,
+  .mk-agent-list,
+  .mk-claims {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .mk-section {
+    padding-block: 4rem;
+  }
+  .mk-band {
+    padding-block: 3rem;
+  }
+  .mk-hero + .mk-band {
+    margin-top: 3.5rem;
+  }
+  .mk-stage {
+    padding: 0.75rem;
+  }
+  .mk-frame-review {
+    padding: 0.25rem 1rem 1rem;
+  }
+}

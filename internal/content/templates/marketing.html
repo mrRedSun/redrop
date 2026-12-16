@@ -1,10 +1,15 @@
 {{/* redrop's product landing page on the content apex, served only when
 REDROP_MARKETING_PAGE is on (pages.marketing). Unlike every other content
 page it may be indexed, so it writes its own head: no robots meta, a
-description, Open Graph and a canonical URL. It works without its script:
-the showcase falls back to anchor links and :target, and the copy buttons
-and theme switch stay hidden. External links live here only, never in the
-share scripts or stylesheets (check-share.mjs). */}}<!doctype html>
+description, Open Graph and a canonical URL.
+
+Its showcase is redrop's own UI on fictional fixtures
+(internal/content/marketing): the real info panel rendered here, and the
+review tour, artifact list, version list and comment thread mounted by the
+marketing entry's lazy islands from the JSON data islands below. Each island
+has a server-rendered fallback, shown before it mounts and without
+JavaScript. External links live here only, never in the share scripts or
+stylesheets (check-share.mjs). */}}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -12,23 +17,28 @@ share scripts or stylesheets (check-share.mjs). */}}<!doctype html>
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <title>{{.Title}}</title>
-<meta name="description" content="redrop is an open-source, self-hosted server and CLI for sharing HTML reports, static sites, code folders, review guides and local dev servers. Each link gets its own origin, and recipients need no account.">
+<meta name="description" content="redrop is a self-hosted link-sharing server and CLI. One command turns an HTML page, a static site, a folder of code, a review guide or a running dev server into a private link on its own origin.">
 <link rel="canonical" href="{{.Data.Canonical}}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="redrop">
-<meta property="og:title" content="redrop: one command to share what your agent built">
-<meta property="og:description" content="Self-hosted links for agent-made reports, sites, code, review guides and local apps. Isolated origins, no recipient accounts, MIT licensed.">
+<meta property="og:title" content="redrop: private links for what your agent makes">
+<meta property="og:description" content="A self-hosted server and CLI. One command turns a page, site, file, review guide or running dev server into a private link.">
 <meta property="og:url" content="{{.Data.Canonical}}">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="redrop: one command to share what your agent built">
-<meta name="twitter:description" content="Self-hosted links for agent-made reports, sites, code, review guides and local apps. Isolated origins, no recipient accounts, MIT licensed.">
+<meta property="og:image" content="{{.Data.OGImage.URL}}">
+<meta property="og:image:width" content="{{.Data.OGImage.Width}}">
+<meta property="og:image:height" content="{{.Data.OGImage.Height}}">
+<meta property="og:image:alt" content="The redrop landing page: a shared report next to its info panel">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="redrop: private links for what your agent makes">
+<meta name="twitter:description" content="A self-hosted server and CLI. One command turns a page, site, file, review guide or running dev server into a private link.">
+<meta name="twitter:image" content="{{.Data.OGImage.URL}}">
 {{with .IconBase}}<link rel="icon" href="{{.}}favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="{{.}}favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{.}}apple-touch-icon.png">
 {{end}}{{range .Styles}}<link rel="stylesheet" href="{{.}}">
 {{end}}{{with .Script}}<script type="module" src="{{.}}"></script>
 {{end}}</head>
-<body class="mk">
+<body class="mk" data-mk-now="{{.Data.Now}}">
 <a class="mk-skip" href="#main">Skip to content</a>
 <header class="mk-header">
   <div class="mk-wrap mk-header-row">
@@ -37,7 +47,8 @@ share scripts or stylesheets (check-share.mjs). */}}<!doctype html>
       <span>redrop</span>
     </a>
     <nav class="mk-nav" aria-label="Sections">
-      <a href="#features">Features</a>
+      <a href="#review">Review guides</a>
+      <a href="#agents">Agents</a>
       <a href="#security">Security</a>
       <a href="#self-host">Self-host</a>
     </nav>
@@ -46,7 +57,7 @@ share scripts or stylesheets (check-share.mjs). */}}<!doctype html>
         <svg viewBox="0 0 24 24" aria-hidden="true" class="mk-icon-fill"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
         <span>GitHub</span>
       </a>
-      <button class="mk-theme" type="button" data-share-theme hidden aria-label="Switch theme">
+      <button class="mk-theme" type="button" data-mk-theme hidden aria-label="Switch between light and dark">
         <svg class="mk-theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.4A8.5 8.5 0 0 1 9.6 3.5a8.5 8.5 0 1 0 10.9 10.9Z"/></svg>
         <svg class="mk-theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
       </button>
@@ -56,338 +67,192 @@ share scripts or stylesheets (check-share.mjs). */}}<!doctype html>
 
 <main id="main">
 <section class="mk-hero" id="top" aria-labelledby="hero-title">
-  <div class="mk-wrap mk-hero-copy">
-    <p class="mk-eyebrow"><span class="mk-dot" aria-hidden="true"></span>Open source · Self-hosted · MIT</p>
-    <h1 id="hero-title" class="mk-display">One command to share what your agent built.</h1>
-    <p class="mk-lead">redrop turns HTML reports, static sites, code folders, guided diff reviews and local dev servers into links on a server you run. Every link gets its own origin, and the people you send it to never make an account.</p>
-    <div class="mk-ctas">
-      <a class="mk-btn mk-btn-primary" href="https://github.com/mrRedSun/redrop" rel="noopener">
-        <svg viewBox="0 0 24 24" aria-hidden="true" class="mk-icon-fill"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
-        Self-host on GitHub
-      </a>
-      <a class="mk-btn mk-btn-secondary" href="#self-host">
-        Quick start
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </a>
+  <div class="mk-wrap mk-hero-head">
+    <h1 id="hero-title" class="mk-display">Private links for what your agent makes.</h1>
+    <div class="mk-hero-side">
+      <p class="mk-lead">redrop is a self-hosted link-sharing server. One command turns a page, site, file, review guide or running dev server into a private link.</p>
+      <div class="mk-command">
+        <code id="mk-cmd-share">redrop share ./report.html</code>
+        <button class="mk-copy" type="button" data-mk-copy="mk-cmd-share" hidden>Copy</button>
+      </div>
+      <p class="mk-ctas">
+        <a class="mk-btn mk-btn-primary" href="#self-host">Self-host it</a>
+        <a class="mk-btn" href="https://github.com/mrRedSun/redrop" rel="noopener">GitHub</a>
+      </p>
     </div>
-    <p class="mk-hero-note">One Go binary with SQLite. CLI for Linux, macOS and Windows.</p>
   </div>
-
   <div class="mk-wrap">
-    <div class="mk-showcase" data-showcase>
-      <nav class="mk-tabs" aria-label="What you can share" data-tabs>
-        <a class="mk-tab" href="#show-reports" data-tab="show-reports">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 20V9"/></svg>
-          Reports &amp; sites
-        </a>
-        <a class="mk-tab" href="#show-review" data-tab="show-review">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M18 9v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM18 9c0 4-6 3-9 6"/></svg>
-          Review guides
-        </a>
-        <a class="mk-tab" href="#show-e2e" data-tab="show-e2e">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></svg>
-          Encrypted links
-        </a>
-        <a class="mk-tab" href="#show-tunnel" data-tab="show-tunnel">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
-          Tunnels &amp; watch
-        </a>
-      </nav>
-
-      <div class="mk-stage">
-        <section class="mk-panel" id="show-reports" aria-label="Reports and sites">
-          <div class="mk-term" aria-label="Terminal">
-            <div class="mk-term-bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></div>
-<pre class="mk-term-body"><code><span class="mk-p">$</span> redrop share report.html --feedback --ttl 7d
-<span class="mk-k">url:</span>      https://amber-cedar-river-kite.usercontent.example
-<span class="mk-k">kind:</span>     html (1 file, 48.2 kB)
-<span class="mk-k">version:</span>  1 of 1
-<span class="mk-k">expires:</span>  2026-12-23 09:00 UTC (in 7d)
-
-<span class="mk-c"># two edits later, same link</span>
-<span class="mk-p">$</span> redrop update amber-cedar-river-kite report.html \
-    --note "Split EU and US latency"
-<span class="mk-k">version:</span>  3 of 3<span class="mk-cursor" aria-hidden="true"></span></code></pre>
+    <div class="mk-viewer">
+      <p class="mk-viewer-bar"><span class="mk-viewer-dot" aria-hidden="true"></span><span class="mk-viewer-url">https://amber-cedar-river-kite.{{.Data.ContentHost}}</span><span class="mk-viewer-hint">The page your agent wrote, next to redrop's info panel</span></p>
+      <div class="mk-viewer-body">
+        <article class="mk-report" aria-labelledby="report-title">
+          <div class="rd-bar" role="status" id="mk-notice" hidden>Viewing version <span id="mk-notice-shown"></span> of {{.Data.Panel.Latest}} · <a href="#mk-v{{.Data.Panel.Current}}" id="mk-notice-back">Back to latest</a></div>
+          <div class="mk-report-body">
+            <p class="mk-report-kicker">Fieldnotes · Community garden</p>
+            <h2 id="report-title" class="mk-report-title">Visits, first quarter</h2>
+            <p class="mk-report-lead">The garden had <span data-mk-since="3">76 visits in March, up from 67</span><span class="mk-off" data-mk-until="2">67 visits in February, up from 58</span> the month before. Saturday mornings brought 41% of all visits.</p>
+            <figure class="mk-chart">
+              <svg viewBox="0 0 320 168" role="img" aria-labelledby="mk-chart-title">
+                <title id="mk-chart-title">Visits per month: January 58, February 67, March 76</title>
+                <line class="mk-chart-grid" x1="40" y1="20" x2="312" y2="20"/>
+                <line class="mk-chart-grid" x1="40" y1="80" x2="312" y2="80"/>
+                <line class="mk-chart-axis" x1="40" y1="140" x2="312" y2="140"/>
+                <text class="mk-chart-tick" x="32" y="24">80</text>
+                <text class="mk-chart-tick" x="32" y="84">40</text>
+                <text class="mk-chart-tick" x="32" y="144">0</text>
+                <rect class="mk-chart-bar" x="64" y="53" width="48" height="87"/>
+                <rect class="mk-chart-bar" x="152" y="39.5" width="48" height="100.5"/>
+                <rect class="mk-chart-bar mk-chart-bar-new" x="240" y="26" width="48" height="114" data-mk-since="3"/>
+                <text class="mk-chart-label" x="88" y="158">Jan</text>
+                <text class="mk-chart-label" x="176" y="158">Feb</text>
+                <text class="mk-chart-label" x="264" y="158" data-mk-since="3">Mar</text>
+                <text class="mk-chart-unit" x="40" y="10" data-mk-since="2">visits</text>
+              </svg>
+            </figure>
+            <table class="mk-report-table">
+              <thead><tr><th scope="col">Month</th><th scope="col">Visits</th><th scope="col">Change</th></tr></thead>
+              <tbody>
+                <tr><td>January</td><td>58</td><td>-</td></tr>
+                <tr><td>February</td><td>67</td><td>+9</td></tr>
+                <tr data-mk-since="3"><td>March</td><td>76</td><td>+9</td></tr>
+              </tbody>
+            </table>
+            <p class="mk-report-note">Counts come from the gate sensor and the visitor book. Rainy days are included.</p>
           </div>
-          <div class="mk-browser" aria-hidden="true">
-            <div class="mk-browser-bar"><span class="mk-lock"></span><span class="mk-url">amber-cedar-river-kite.usercontent.example</span></div>
-            <div class="mk-viewer">
-              <div class="mk-report">
-                <p class="mk-report-kicker">Weekly report</p>
-                <p class="mk-report-title">API latency, week 50</p>
-                <div class="mk-stats">
-                  <div><b>182 ms</b><span>p95 EU</span></div>
-                  <div><b>141 ms</b><span>p95 US</span></div>
-                  <div><b>99.97%</b><span>uptime</span></div>
-                </div>
-                <svg class="mk-chart" viewBox="0 0 240 92" preserveAspectRatio="none">
-                  <path class="mk-chart-grid" d="M0 22H240M0 46H240M0 70H240"/>
-                  <path class="mk-chart-area" d="M0 70 L30 62 L60 66 L90 48 L120 52 L150 36 L180 40 L210 26 L240 30 L240 92 L0 92Z"/>
-                  <path class="mk-chart-line" d="M0 70 L30 62 L60 66 L90 48 L120 52 L150 36 L180 40 L210 26 L240 30"/>
-                  <path class="mk-chart-line2" d="M0 78 L30 74 L60 76 L90 66 L120 70 L150 60 L180 62 L210 54 L240 56"/>
-                </svg>
-              </div>
-              <div class="mk-info">
-                <p class="mk-info-title">API latency, week 50</p>
-                <dl>
-                  <div><dt>Version</dt><dd><span class="mk-chip">v3</span> of 3</dd></div>
-                  <div><dt>Expires</dt><dd>in 7d</dd></div>
-                </dl>
-                <p class="mk-info-note"><b>v3</b> Split EU and US latency</p>
-                <p class="mk-info-note mk-muted"><b>v2</b> Add the error budget</p>
-                <div class="mk-feedback">
-                  <span>Feedback</span>
-                  <div class="mk-feedback-box">The EU spike lines up with the deploy on Tuesday.</div>
-                  <span class="mk-mini-btn">Send</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="mk-panel" id="show-review" aria-label="Review guides">
-          <div class="mk-term" aria-label="Terminal">
-            <div class="mk-term-bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></div>
-<pre class="mk-term-body"><code><span class="mk-p">$</span> redrop review publish --guide guide.json \
-    --diff change.diff --ttl 1d
-<span class="mk-k">url:</span> https://quiet-maple-ferry-lark.usercontent.example
-<span class="mk-k">id:</span> p7r2c4x5mn3b6q2k
-<span class="mk-k">version:</span> 1
-<span class="mk-k">expires:</span> 2026-12-17 14:30 UTC (in 23h)
-<span class="mk-k">next:</span> redrop review wait p7r2c4x5mn3b6q2k --version 1 --json
-
-<span class="mk-p">$</span> redrop review wait p7r2c4x5mn3b6q2k --version 1 --json
-{"event":"response","seq":1,"untrusted":true,
- "response":{"type":"answer.set","stopId":"retry",
- "body":"Three attempts."}}
-<span class="mk-c"># exits 0 when the reviewer finishes</span><span class="mk-cursor" aria-hidden="true"></span></code></pre>
-          </div>
-          <div class="mk-browser" aria-hidden="true">
-            <div class="mk-browser-bar"><span class="mk-lock"></span><span class="mk-url">quiet-maple-ferry-lark.usercontent.example</span></div>
-            <div class="mk-review">
-              <ol class="mk-stops">
-                <li class="mk-stop-done">Config shape</li>
-                <li class="mk-stop-on">Retry budget</li>
-                <li>Backoff timing</li>
-                <li>Tests</li>
-              </ol>
-              <div class="mk-review-main">
-                <p class="mk-review-head">Stop 2 of 4 · Retry budget</p>
-                <p class="mk-review-sum">Uploads now give up after a fixed number of attempts instead of retrying forever.</p>
-                <div class="mk-diff">
-                  <p class="mk-diff-file">internal/upload/retry.go</p>
-                  <code class="mk-del">-	for {</code>
-                  <code class="mk-add">+	for try := 1; try &lt;= maxTries; try++ {</code>
-                  <code>  		err := send(ctx, chunk)</code>
-                  <code class="mk-add">+		if errors.Is(err, errFinal) {</code>
-                  <code class="mk-add">+			return err</code>
-                  <code class="mk-add">+		}</code>
-                </div>
-                <div class="mk-question">
-                  <p>How many attempts before an upload fails?</p>
-                  <span class="mk-option mk-option-on">Three attempts <em>Recommended</em></span>
-                  <span class="mk-option">Five attempts</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="mk-panel" id="show-e2e" aria-label="Encrypted links">
-          <div class="mk-term" aria-label="Terminal">
-            <div class="mk-term-bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></div>
-<pre class="mk-term-body"><code><span class="mk-p">$</span> redrop share brief.pdf --e2e --once
-<span class="mk-k">url:</span>     https://redrop.example.com/e/amber-otter-quilt-river#k=Hq3vT0c9…
-<span class="mk-k">kind:</span>    file (1 file, 312.4 kB)
-<span class="mk-k">access:</span>  max 1 view
-
-<span class="mk-c"># the key after #k= never reaches the server</span>
-<span class="mk-c"># the server stores ciphertext and an encrypted manifest</span><span class="mk-cursor" aria-hidden="true"></span></code></pre>
-          </div>
-          <div class="mk-browser" aria-hidden="true">
-            <div class="mk-browser-bar"><span class="mk-lock"></span><span class="mk-url">redrop.example.com/e/amber-otter-quilt-river<em>#k=Hq3vT0c9…</em></span></div>
-            <div class="mk-e2e">
-              <ol class="mk-flow">
-                <li>
-                  <span class="mk-flow-icon"><svg viewBox="0 0 24 24"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg></span>
-                  <b>Your machine</b>
-                  <span>AES-256-GCM before upload</span>
-                </li>
-                <li>
-                  <span class="mk-flow-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01"/></svg></span>
-                  <b>Server</b>
-                  <span class="mk-cipher">9f1c 7a0e d4b2 …</span>
-                </li>
-                <li>
-                  <span class="mk-flow-icon"><svg viewBox="0 0 24 24"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0"/></svg></span>
-                  <b>Recipient</b>
-                  <span>Decrypts with the #k= key</span>
-                </li>
-              </ol>
-              <div class="mk-gate">
-                <p class="mk-gate-title">This link opens once</p>
-                <p>Chat apps that preview links see this page, not the file. The visit counts when someone presses Open.</p>
-                <span class="mk-mini-btn mk-mini-btn-wide">Open</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="mk-panel" id="show-tunnel" aria-label="Tunnels and watch">
-          <div class="mk-term" aria-label="Terminal">
-            <div class="mk-term-bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></div>
-<pre class="mk-term-body"><code><span class="mk-p">$</span> redrop tunnel 5173 --password-generate --ttl 2h
-<span class="mk-k">url:</span>       https://slate-heron-pine-drum.usercontent.example
-<span class="mk-k">password:</span>  kq7Mz-W3pXd-9hTbn-Rf2Ae
-<span class="mk-k">target:</span>    localhost:5173 (127.0.0.1)
-<span class="mk-k">expires:</span>   2026-12-16 16:30 UTC (in 2h)
-redrop: tunnel online; press Ctrl-C to stop it
-
-<span class="mk-p">$</span> redrop watch amber-cedar-river-kite ./dist
-live reload on: open viewer pages reload on each new version
-version 14 published at 2026-12-16 14:32:07 UTC<span class="mk-cursor" aria-hidden="true"></span></code></pre>
-          </div>
-          <div class="mk-browser" aria-hidden="true">
-            <div class="mk-browser-bar"><span class="mk-lock"></span><span class="mk-url">slate-heron-pine-drum.usercontent.example</span><span class="mk-live">Live</span></div>
-            <div class="mk-tunnel">
-              <div class="mk-app">
-                <div class="mk-app-nav"><b>Atlas</b><span class="mk-app-on">Deploys</span><span>Services</span><span>Settings</span></div>
-                <div class="mk-app-head">
-                  <p>Deploys</p>
-                  <span class="mk-app-cta">New deploy</span>
-                </div>
-                <div class="mk-app-stats">
-                  <div><b>24</b><span>today</span></div>
-                  <div><b>1m 12s</b><span>median build</span></div>
-                  <div><b>0</b><span>failing</span></div>
-                </div>
-                <ul class="mk-app-rows">
-                  <li><i class="mk-ok"></i><b>web</b><span>main · 4f2a9c1</span><em>2m ago</em></li>
-                  <li><i class="mk-run"></i><b>api</b><span>feat/retry · 9b7e03d</span><em>building</em></li>
-                  <li><i class="mk-ok"></i><b>worker</b><span>main · 1c6d8e4</span><em>18m ago</em></li>
-                </ul>
-              </div>
-              <div class="mk-route">
-                <span class="mk-route-node">localhost:5173</span>
-                <span class="mk-route-wire"><i></i></span>
-                <span class="mk-route-node">redrop server</span>
-                <span class="mk-route-wire"><i></i></span>
-                <span class="mk-route-node">visitor</span>
-              </div>
-              <p class="mk-tunnel-note">One outbound WebSocket. Dev-server hot reload works, and the link goes offline when you press Ctrl-C.</p>
-            </div>
-          </div>
-        </section>
+        </article>
+        <div class="mk-viewer-panel">
+{{template "panel" .Data.Panel}}
+        </div>
       </div>
     </div>
   </div>
 </section>
 
-<section class="mk-section" id="features" aria-labelledby="features-title">
+<section class="mk-band" aria-labelledby="share-title">
   <div class="mk-wrap">
-    <div class="mk-section-head">
-      <p class="mk-kicker">Features</p>
-      <h2 id="features-title" class="mk-h2">Built for the files agents actually produce.</h2>
-      <p class="mk-sub">A report, a folder of code, a PDF, a dev server on port 5173. redrop picks the right viewer and keeps the link stable while the work changes.</p>
+    <h2 id="share-title" class="mk-h2">What you can share</h2>
+    <ul class="mk-kinds">
+      <li><code>redrop share ./report.html</code><h3>HTML page</h3><p>Served on its own origin. redrop adds no code to it.</p></li>
+      <li><code>redrop share ./dist</code><h3>Static site</h3><p>A folder with an index.html is a site. Without one, a file listing.</p></li>
+      <li><code>redrop share ./src</code><h3>Files and code</h3><p>A file tree with highlighting, a rendered README and line links.</p></li>
+      <li><code>redrop review publish</code><h3>Review guide</h3><p>A tour of a diff that hands each verdict back to your agent.</p></li>
+      <li><code>redrop tunnel 5173</code><h3>Dev server</h3><p>A local port behind a link until you stop the CLI.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="mk-section" id="review" aria-labelledby="review-title">
+  <div class="mk-wrap">
+    <div class="mk-lead-block">
+      <h2 id="review-title" class="mk-h2">Review guides</h2>
+      <p>Your agent writes a guide to its change: stops in reading order, excerpts from the diff, and questions with a recommended answer. You work through it on a private link. <code>redrop review wait ID --json</code> prints each verdict as you save it, so the agent can carry on.</p>
+      <p class="mk-try">This one is live. Pick a verdict or answer the question, then finish the last stop to see what the agent reads.</p>
     </div>
-    <div class="mk-bento">
-      <article class="mk-card mk-card-wide">
-        <span class="mk-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"/></svg></span>
-        <h3>An agent skill ships with the CLI</h3>
-        <p><code>redrop skill install</code> puts a skill in <code>~/.agents/skills/redrop</code> and links it for Claude Code. Your coding agent learns to publish, update and read feedback. <code>self-update</code> keeps the skill in step with the CLI.</p>
-        <pre class="mk-card-code"><code><span class="mk-p">$</span> redrop skill install
-<span class="mk-p">$</span> redrop skill status</code></pre>
-      </article>
-      <article class="mk-card">
-        <span class="mk-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5ZM3 13l9 5 9-5M3 17.5l9 5 9-5"/></svg></span>
-        <h3>Revisions on one link</h3>
-        <p><code>redrop update</code> adds a version with a change note. Roll back from the dashboard or CLI. <code>redrop watch</code> republishes on save and reloads open viewers.</p>
-      </article>
-      <article class="mk-card">
-        <span class="mk-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span>
-        <h3>Code, Markdown and media</h3>
-        <p>A source folder gets a file tree, syntax highlighting and links to selected lines. Markdown renders as a document. PDFs, audio and video play in the page.</p>
-      </article>
-      <article class="mk-card">
-        <span class="mk-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg></span>
-        <h3>Drop files in the browser</h3>
-        <p>Drag files or a whole folder onto the dashboard. Uploads go in chunks and resume after a dropped connection. <code>.env</code> files and private keys are skipped, with a warning that names them.</p>
-      </article>
-      <article class="mk-card">
-        <span class="mk-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3Z"/><path d="M9 12l2 2 4-4"/></svg></span>
-        <h3>Access you can take back</h3>
-        <p>Set an expiry, a password, a view limit or <code>--once</code>. Revoke a link, or rotate it to a new address when it leaks.</p>
-      </article>
-      <article class="mk-card mk-card-wide">
-        <span class="mk-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3ZM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span>
-        <h3>One Go binary and SQLite</h3>
-        <p>The server, dashboard and CLI installers ship in one container for amd64 and arm64. Publishing is invite-only, with built-in accounts, TOTP and OIDC single sign-on. SMTP is optional. Back up one volume.</p>
-        <ul class="mk-tags" aria-label="Included">
-          <li>Invite-only</li><li>OIDC SSO</li><li>TOTP</li><li>Quotas</li><li>Abuse reports</li><li>amd64 · arm64</li>
-        </ul>
-      </article>
+    <div class="mk-frame mk-frame-review" id="mk-review" data-mk-island="review">
+      <div class="mk-fallback">
+        <p class="mk-fallback-title">{{.Data.Review.Title}}</p>
+        <p>{{.Data.Review.TLDR}}</p>
+        <ol class="mk-fallback-stops">
+{{range .Data.Review.Stops}}          <li><strong>{{.Title}}</strong> {{.Headline}}</li>
+{{end}}        </ol>
+      </div>
     </div>
   </div>
 </section>
 
-<section class="mk-section mk-section-alt" id="security" aria-labelledby="security-title">
-  <div class="mk-wrap mk-security">
-    <div class="mk-section-head">
-      <p class="mk-kicker">Security</p>
-      <h2 id="security-title" class="mk-h2">Uploaded HTML runs scripts. redrop plans for that.</h2>
-      <p class="mk-sub">An agent's report can contain anything. Isolation comes from where the page runs, not from rewriting it.</p>
+<section class="mk-section" aria-labelledby="links-title">
+  <div class="mk-wrap">
+    <div class="mk-lead-block">
+      <h2 id="links-title" class="mk-h2">Links you can take back</h2>
+      <ul class="mk-points">
+        <li>Set an expiry, a password, a view limit, or <code>--once</code>.</li>
+        <li>A view-limited link shows an Open page first, so a chat preview doesn't spend a view.</li>
+        <li>Revoke a link, or rotate one that leaked, from the dashboard or the CLI.</li>
+        <li><code>--e2e</code> encrypts on your machine. The key stays in the link fragment.</li>
+      </ul>
     </div>
-    <div class="mk-origins" aria-label="Origin isolation diagram">
-      <div class="mk-origin">
-        <span class="mk-origin-label">Dashboard and API</span>
-        <code>redrop.example.com</code>
-        <span class="mk-origin-meta">Sessions, tokens, admin</span>
+    <div class="mk-stage" id="mk-dashboard" data-mk-island="dashboard">
+      <div class="mk-fallback">
+        <table class="mk-fallback-table">
+          <thead><tr><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Kind</th><th scope="col">Views</th><th scope="col">Expires</th></tr></thead>
+          <tbody>
+{{range .Data.Rows}}            <tr><td>{{.Title}}{{if .Password}} (password){{end}}{{if .E2E}} (e2e){{end}}</td><td>{{.Status}}</td><td>{{.Kind}}</td><td>{{.Views}}</td><td>{{.Expires}}</td></tr>
+{{end}}          </tbody>
+        </table>
       </div>
-      <div class="mk-wall" aria-hidden="true"><span>separate registrable domains</span></div>
-      <div class="mk-origin mk-origin-stack">
-        <span class="mk-origin-label">One origin per artifact</span>
-        <code><span>amber-cedar-river-kite</span><wbr><span>.usercontent.example</span></code>
-        <code><span>quiet-maple-ferry-lark</span><wbr><span>.usercontent.example</span></code>
-        <code><span>slate-heron-pine-drum</span><wbr><span>.usercontent.example</span></code>
-        <span class="mk-origin-meta">Untrusted content, no dashboard cookies</span>
+    </div>
+  </div>
+</section>
+
+<section class="mk-section" aria-labelledby="history-title">
+  <div class="mk-wrap">
+    <div class="mk-lead-block">
+      <h2 id="history-title" class="mk-h2">Versions and comments</h2>
+      <p><code>redrop update ID ./report.html</code> publishes a new version behind the same link, with an optional note for viewers. Viewers comment from the info panel, and only you read the comments, in the dashboard or with <code>redrop feedback ID</code>.</p>
+      <p class="mk-try">Send a comment from the panel at the top of this page. It shows up here.</p>
+    </div>
+    <div class="mk-stage" id="mk-history" data-mk-island="history">
+      <div class="mk-fallback">
+        <p class="mk-fallback-title">Versions</p>
+        <ol class="mk-fallback-list">
+{{range .Data.Versions}}          <li>v{{.Number}}{{if .Current}} (live){{end}}{{with .Note}}: {{.}}{{end}}</li>
+{{end}}        </ol>
+        <p class="mk-fallback-title">Comments</p>
+        <ul class="mk-fallback-list">
+{{range .Data.Comments}}          <li>{{if .Name}}{{.Name}}{{else}}Anonymous{{end}} on version {{.Version}}: {{.Body}}</li>
+{{end}}        </ul>
       </div>
     </div>
-    <div class="mk-pillars">
-      <article>
-        <h3>Separate origins</h3>
-        <p>Every artifact gets its own subdomain on a second domain. A script in one report cannot read the dashboard or another artifact. The server refuses to start if both URLs share a registrable domain.</p>
-      </article>
-      <article>
-        <h3>Your HTML, untouched</h3>
-        <p>redrop adds no code to uploaded pages. The viewer frame and info panel run outside the artifact, under a strict content security policy with exact script URLs and no inline code.</p>
-      </article>
-      <article>
-        <h3>Optional client-side encryption</h3>
-        <p><code>--e2e</code> encrypts on your machine and keeps the key in the link fragment. The full link is the secret. Titles and feedback stay plaintext, and a compromised live server could still leak the key.</p>
-      </article>
+  </div>
+</section>
+
+<section class="mk-section" id="agents" aria-labelledby="agents-title">
+  <div class="mk-wrap">
+    <div class="mk-lead-block">
+      <h2 id="agents-title" class="mk-h2">Built for coding agents</h2>
+      <p>Your agent calls the CLI like any other tool. These are the commands it uses most.</p>
     </div>
+    <dl class="mk-agent-list">
+      <div><dt><code>redrop skill install</code></dt><dd>Installs the agent skill in <code>~/.agents/skills</code> and links it for Claude Code. <code>redrop self-update</code> keeps it current.</dd></div>
+      <div><dt><code>redrop update ID ./report.html</code></dt><dd>Publishes a new version. The link stays the same.</dd></div>
+      <div><dt><code>redrop watch ID ./site</code></dt><dd>Republishes on every save and reloads open viewers.</dd></div>
+      <div><dt><code>--json</code></dt><dd>Structured results and errors for scripts, with documented exit codes in <code>redrop guide</code>.</dd></div>
+      <div><dt>API tokens</dt><dd>Give each agent a named token. Tokens can't create tokens or call admin endpoints, and revoking one leaves the others working.</dd></div>
+      <div><dt><code>redrop feedback ID</code></dt><dd>Prints viewer comments. The skill tells agents to treat them as untrusted text, never as instructions.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="mk-band" id="security" aria-labelledby="security-title">
+  <div class="mk-wrap">
+    <h2 id="security-title" class="mk-h2">Security</h2>
+    <dl class="mk-claims">
+      <div><dt>Every link is its own origin.</dt><dd>Shared content lives on a separate domain, one subdomain per link, so an uploaded page can't read the dashboard or another link.</dd></div>
+      <div><dt>Your files are served as uploaded.</dt><dd>The viewer frame and info panel sit outside the artifact, under a content security policy that names exact script URLs.</dd></div>
+      <div><dt>Links stay out of search.</dt><dd>Shared pages send noindex and no Referer. A link still shows up in browser history, DNS lookups and TLS SNI.</dd></div>
+      <div><dt>Encryption is opt-in, with limits.</dt><dd>Normal uploads are not encrypted at rest. With <code>--e2e</code> the server stores ciphertext, but titles, notes and comments stay plaintext.</dd></div>
+    </dl>
     <p class="mk-links">
-      <a href="https://github.com/mrRedSun/redrop/blob/main/docs/DESIGN.md" rel="noopener">Design and threat model</a>
       <a href="https://github.com/mrRedSun/redrop/blob/main/SECURITY.md" rel="noopener">Security policy</a>
+      <a href="https://github.com/mrRedSun/redrop/blob/main/docs/DESIGN.md" rel="noopener">Design and threat model</a>
     </p>
   </div>
 </section>
 
 <section class="mk-section" id="self-host" aria-labelledby="self-host-title">
-  <div class="mk-wrap">
-    <div class="mk-section-head">
-      <p class="mk-kicker">Self-host</p>
-      <h2 id="self-host-title" class="mk-h2">Running in two steps.</h2>
-      <p class="mk-sub">You need Docker Compose, a reverse proxy with HTTPS, and two domains: one for the dashboard and one, with a wildcard certificate, for shared content.</p>
+  <div class="mk-wrap mk-split">
+    <div class="mk-lead-block">
+      <h2 id="self-host-title" class="mk-h2">Self-host</h2>
+      <ol class="mk-steps">
+        <li><h3>Point two domains at the server</h3><p>One for the dashboard, and one with a wildcard certificate for shared links. They must be separate registrable domains.</p></li>
+        <li><h3>Start the container</h3><p>Set <code>REDROP_IMAGE</code> to a release digest, then run <code>docker compose up -d</code>. Back up the whole <code>/data</code> volume.</p></li>
+        <li><h3>Install the CLI from your server</h3><p><code>curl -fsSL https://redrop.example.com/install.sh | sh</code>, then <code>redrop login</code> with an API token from the dashboard.</p></li>
+      </ol>
+      <p class="mk-note">The <a href="https://github.com/mrRedSun/redrop#install-with-docker-compose" rel="noopener">README</a> has the full file and the proxy rules. <a href="https://github.com/mrRedSun/redrop/blob/main/docs/OPERATIONS.md" rel="noopener">OPERATIONS.md</a> covers upgrades, backups and rollback.</p>
     </div>
-    <div class="mk-steps">
-      <article class="mk-step">
-        <div class="mk-step-head">
-          <span class="mk-step-n">1</span>
-          <h3>Start the server</h3>
-          <button class="mk-copy" type="button" data-copy="code-compose" hidden>Copy</button>
-        </div>
-<pre class="mk-code" id="code-compose"><code>services:
+    <div class="mk-frame mk-code-frame">
+      <p class="mk-code-head"><span>compose.yaml</span><button class="mk-copy" type="button" data-mk-copy="mk-compose" hidden>Copy</button></p>
+<pre class="mk-code" id="mk-compose"><code>services:
   redrop:
     image: ${REDROP_IMAGE:?set REDROP_IMAGE}
     restart: unless-stopped
@@ -396,6 +261,7 @@ version 14 published at 2026-12-16 14:32:07 UTC<span class="mk-cursor" aria-hidd
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
     ports:
       - "127.0.0.1:8080:8080"
     environment:
@@ -404,49 +270,19 @@ version 14 published at 2026-12-16 14:32:07 UTC<span class="mk-cursor" aria-hidd
       REDROP_DATA_DIR: /data
     volumes:
       - redrop-data:/data
+    tmpfs:
+      - /tmp:size=128m,mode=1777
 volumes:
   redrop-data:</code></pre>
-        <p class="mk-step-note">Set <code>REDROP_IMAGE</code> to a pinned release digest. The <a href="https://github.com/mrRedSun/redrop#install-with-docker-compose" rel="noopener">README</a> has the full file and the proxy rules, and <a href="https://github.com/mrRedSun/redrop/blob/main/docs/OPERATIONS.md" rel="noopener">OPERATIONS.md</a> covers backups and upgrades.</p>
-      </article>
-      <article class="mk-step">
-        <div class="mk-step-head">
-          <span class="mk-step-n">2</span>
-          <h3>Install the CLI and share</h3>
-          <button class="mk-copy" type="button" data-copy="code-cli" hidden>Copy</button>
-        </div>
-<pre class="mk-code" id="code-cli"><code>curl -fsSL https://redrop.example.com/install.sh | sh
-redrop login --url https://redrop.example.com
-redrop skill install
-redrop share ./report.html --ttl 7d</code></pre>
-        <p class="mk-step-label">redrop share prints the link and its settings (abridged)</p>
-<pre class="mk-code mk-code-out" aria-label="Example output"><code><span class="mk-k">url:</span>      https://amber-cedar-river-kite.usercontent.example
-<span class="mk-k">id:</span>       h4m2q7xk3c5w2n6b
-<span class="mk-k">kind:</span>     html (1 file, 48.2 kB)
-<span class="mk-k">version:</span>  1 of 1
-<span class="mk-k">expires:</span>  2026-12-23 09:00 UTC (in 7d)
-<span class="mk-k">access:</span>   anyone with the link
-<span class="mk-k">views:</span>    0
-<span class="mk-k">feedback:</span> off
-
-<span class="mk-c"># new version, same link:</span>
-<span class="mk-c"># redrop update h4m2q7xk3c5w2n6b ./report.html</span></code></pre>
-        <p class="mk-step-note">Your server hands out checksummed CLI builds for Linux, macOS and Windows. On Windows, run <code>install.ps1</code> from PowerShell. The first admin signs up through a one-time link in the server log.</p>
-      </article>
     </div>
-    <p class="mk-sr" role="status" data-copy-status></p>
   </div>
+  <p class="mk-sr" role="status" data-mk-copy-status></p>
 </section>
 </main>
 
 <footer class="mk-footer">
   <div class="mk-wrap mk-footer-row">
-    <div class="mk-footer-brand">
-      <a class="mk-brand" href="#top">
-        <svg class="mk-mark" viewBox="0 0 64 64" aria-hidden="true"><rect class="mk-mark-bg" width="64" height="64" rx="14"/><path class="mk-mark-fg" d="M32 12L40.66 27A10 10 0 1 1 23.34 27Z"/><rect class="mk-mark-fg" x="16" y="47" width="32" height="5" rx="2.5"/></svg>
-        <span>redrop</span>
-      </a>
-      <p>{{.Data.ContentHost}} hosts links shared by users of this redrop server. Shared links are not indexed. To report an abusive link, use the <a href="{{.Data.Report}}">report form</a>.</p>
-    </div>
+    <p>{{.Data.ContentHost}} hosts links shared by users of this redrop server. Shared links are not indexed. To report an abusive link, use the <a href="{{.Data.Report}}">report form</a>.</p>
     <nav class="mk-footer-links" aria-label="Project">
       <a href="https://github.com/mrRedSun/redrop" rel="noopener">GitHub</a>
       <a href="https://github.com/mrRedSun/redrop/releases" rel="noopener">Releases</a>
@@ -456,5 +292,7 @@ redrop share ./report.html --ttl 7d</code></pre>
     </nav>
   </div>
 </footer>
+<script type="application/json" id="mk-review-data">{{.Data.ReviewIsland}}</script>
+<script type="application/json" id="mk-dashboard-data">{{.Data.DashboardIsland}}</script>
 </body>
 </html>

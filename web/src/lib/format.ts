@@ -13,9 +13,10 @@ export function formatBytes(n: number): string {
 
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 
-export function relativeTime(date: Date | null | undefined): string {
+/** `date` relative to `now` (epoch ms): "in 6 days", "2 hours ago". */
+export function relativeTime(date: Date | null | undefined, now: number = Date.now()): string {
   if (!date) return '—'
-  const diff = date.getTime() - Date.now()
+  const diff = date.getTime() - now
   const abs = Math.abs(diff)
   const units: [Intl.RelativeTimeFormatUnit, number][] = [
     ['year', 365 * 864e5],

@@ -179,6 +179,11 @@ func assertPageMatchesPolicy(t *testing.T, body, csp string) {
 	}
 	for _, tag := range scriptTag.FindAllString(body, -1) {
 		src := regexp.MustCompile(`src="([^"]+)"`).FindStringSubmatch(tag)
+		// A JSON data island is a data block: it never runs, and the policy
+		// has no say over it. It may not name a source.
+		if src == nil && strings.HasPrefix(tag, `<script type="application/json" `) {
+			continue
+		}
 		if src == nil || !strings.Contains(sources["script-src"], src[1]+" ") {
 			t.Fatalf("script %s is not an exact script-src URL", tag)
 		}

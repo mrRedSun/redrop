@@ -90,6 +90,47 @@ test('React, Effect and the review source are allowed only in chunks the review 
   assert.throws(() => assertShareGraph([chunk('assets/page-a.js', { isEntry: true, name: 'page', moduleIds: ['\0virtual:other'] })], root), /virtual virtual:other/)
 })
 
+test('the marketing entry keeps its own allowlist, and a chunk it shares with review passes both', () => {
+  const TABLE = at('src/features/artifacts/components/artifact-table.tsx')
+  const marketing = (lazy: string[], more: Partial<GraphChunk> = {}) =>
+    chunk('assets/marketing-a.js', { isEntry: true, name: 'marketing', dynamicImports: lazy, moduleIds: [at('marketing/entry.ts'), at('share/panel/index.ts')], ...more })
+  assertShareGraph([
+    marketing(['assets/islands-b.js']),
+    chunk('assets/islands-b.js', { imports: ['assets/tour-c.js'], moduleIds: [at('marketing/islands.tsx'), TABLE, at('src/features/artifacts/model.ts'), at('src/components/data-table.tsx'), at('node_modules/@radix-ui/react-tabs/dist/index.mjs'), at('review/demo/demo-transport.ts')] }),
+    chunk('assets/tour-c.js', { moduleIds: [at('review/ui/review-embed.tsx'), REACT, at('node_modules/effect/dist/Schema.js'), at('share/markdown/render-client.ts'), at('node_modules/dompurify/dist/purify.es.mjs')] }),
+    chunk('assets/review-d.js', { isEntry: true, name: 'review', imports: ['assets/tour-c.js'], moduleIds: [at('review/entry.tsx')] }),
+  ], root)
+  const cases: [string, GraphChunk[]][] = [
+    // A dashboard module in a chunk the review page also loads: review never inherits it.
+    ['dashboard module reaching review', [
+      marketing(['assets/islands-b.js']),
+      chunk('assets/islands-b.js', { imports: ['assets/shared-c.js'], moduleIds: [at('marketing/islands.tsx')] }),
+      chunk('assets/shared-c.js', { moduleIds: [REACT, TABLE] }),
+      chunk('assets/review-d.js', { isEntry: true, name: 'review', imports: ['assets/shared-c.js'], moduleIds: [at('review/entry.tsx')] }),
+    ]],
+    ['marketing source reaching review', [
+      marketing([], { imports: ['assets/shared-c.js'] }),
+      chunk('assets/shared-c.js', { moduleIds: [at('marketing/fixtures.ts')] }),
+      chunk('assets/review-d.js', { isEntry: true, name: 'review', imports: ['assets/shared-c.js'], moduleIds: [at('review/entry.tsx')] }),
+    ]],
+    ['router', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('node_modules/react-router/dist/index.mjs')] })]],
+    ['atom bindings', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('node_modules/@effect/atom-react/dist/index.js')] })]],
+    ['atoms', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('src/features/artifacts/atoms.ts')] })]],
+    ['HTTP API', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('src/api/redrop-api.ts')] })]],
+    ['other dashboard component', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('src/features/artifacts/components/link-actions.tsx')] })]],
+    // The parsers stay in the workers, even in a chunk marketing shares with one.
+    ['parser in a shared chunk', [
+      marketing([], { imports: ['assets/shared-c.js'] }),
+      chunk('assets/shared-c.js', { moduleIds: [at('node_modules/markdown-it/index.mjs')] }),
+      chunk('assets/markdown-worker-e.js', { isEntry: true, name: 'markdown-worker', imports: ['assets/shared-c.js'], moduleIds: [at('share/markdown/markdown-worker.ts')] }),
+    ]],
+    ['highlighter', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('node_modules/highlight.js/lib/core.js')] })]],
+    // Review's own rule still refuses the marketing additions.
+    ['review tabs', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('node_modules/@radix-ui/react-tabs/dist/index.mjs')] })]],
+  ]
+  for (const [name, chunks] of cases) assert.throws(() => assertShareGraph(chunks, root), /Forbidden share dependency/, name)
+})
+
 test('real bundler graph: a non-review entry that imports React fails, the review entry may', async () => {
   const fixture = (pageSource: string) => build({
     configFile: false, logLevel: 'silent',
@@ -112,6 +153,31 @@ test('real bundler graph: a non-review entry that imports React fails, the revie
   for (const source of ['import { version } from "react"; console.log(version)', 'void import("react")']) {
     await assert.rejects(fixture(source), /Forbidden share dependency/, source)
   }
+})
+
+test('real bundler graph: a dashboard module the marketing islands share with review fails the build', async () => {
+  // Both entries load the same dashboard component, so the bundler puts it in
+  // a chunk both load; review's rule refuses it. Loaded by marketing alone, it passes.
+  const fixture = (reviewSource: string) => build({
+    configFile: false, logLevel: 'silent',
+    build: { write: false, minify: false, rollupOptions: { input: { marketing: path.join(root, 'marketing/fixture.ts'), review: path.join(root, 'review/fixture.ts') } } },
+    plugins: [{
+      name: 'share-graph-marketing-fixture',
+      resolveId(id) {
+        if (id.endsWith('/marketing/fixture.ts') || id.endsWith('/review/fixture.ts')) return id
+        if (id === './dashboard.ts') return path.join(root, 'src/features/artifacts/model.ts')
+      },
+      load(id) {
+        if (id.endsWith('/marketing/fixture.ts')) return 'import { statusLabel } from "./dashboard.ts"; console.log(statusLabel)'
+        if (id.endsWith('/review/fixture.ts')) return reviewSource
+      },
+      generateBundle(_options, bundle) {
+        assertShareGraph(Object.values(bundle).filter(item => item.type === 'chunk'), root)
+      },
+    }],
+  })
+  await fixture('console.log("review")')
+  await assert.rejects(fixture('import { statusLabel } from "./dashboard.ts"; console.log(statusLabel)'), /Forbidden share dependency/)
 })
 
 test('CHROMIUM selects the executable and turns its sandbox on', () => {

@@ -16,6 +16,8 @@ export interface DemoControls {
   readonly reset: () => void
   /** Whether responses survive a reload in this browser. */
   readonly persistent: boolean
+  /** Where responses are kept, when the host words it itself (an embedded tour). */
+  readonly note?: string
   /** The committed log, as the publishing agent would read it. */
   readonly history: () => readonly CommittedEvent[]
 }

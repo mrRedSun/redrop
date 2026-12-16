@@ -1,0 +1,85 @@
+{
+  "format": "redrop.review-guide",
+  "version": 1,
+  "title": "Fieldnotes: cache the visit summary",
+  "tldr": "GET /visits encodes the summary once at startup and answers repeat requests with 304 Not Modified.",
+  "overview": "Today every request to `/visits` encodes the summary again. After this change the server encodes it once, sends a strong `ETag`, and returns `304` when the client already has it. The open question is whether browsers should also cache it for a few minutes.",
+  "repository": "fieldnotes/visit-counter",
+  "base": { "label": "main", "sha": "4a3f22f99a0ba4c4ebaebf8d7a3da37077042007" },
+  "head": { "label": "feat/cache-summary", "sha": "aa28b927ec7d369d1f83501ee941275133c7c217" },
+  "generatedAt": "2026-12-16T09:30:00Z",
+  "diffSha256": "ad9d697257601a46845d2c766728559dfb2a14d437ff3a0bc0cfd7c558f46554",
+  "author": "review agent",
+  "stops": [
+    {
+      "id": "encode-once",
+      "title": "Encode once at startup",
+      "headline": "The summary is encoded a single time, and its ETag is a hash of those bytes.",
+      "summary": "`encodeSummary` marshals the visits and hashes the result. `main` calls it before the server starts and exits if encoding fails.",
+      "attention": null,
+      "excerpts": [
+        { "path": "main.go", "side": "new", "start": 18, "end": 26, "caption": "The new helper" },
+        { "path": "main.go", "side": "new", "start": 34, "end": 37 }
+      ],
+      "files": [ { "path": "main.go", "note": "The only code change" } ],
+      "notes": [],
+      "questions": []
+    },
+    {
+      "id": "revalidate",
+      "title": "Answer repeat requests with 304",
+      "headline": "A client that sends the current ETag gets 304 Not Modified and no body.",
+      "summary": "The handler sets `ETag` on every response. When `If-None-Match` equals it, the handler stops before writing the body.",
+      "attention": {
+        "kind": "contract",
+        "note": "Clients that poll /visits now see 304 responses. A client that treats any non-200 status as an error would break."
+      },
+      "excerpts": [
+        { "path": "main.go", "side": "new", "start": 40, "end": 46, "caption": "The handler after this change" }
+      ],
+      "files": [ { "path": "main.go" } ],
+      "notes": [
+        {
+          "path": "main.go",
+          "side": "new",
+          "line": 42,
+          "title": "Exact match only",
+          "body": "A list of ETags or a `W/` prefix falls through to a full 200. That is still a correct response, only a larger one."
+        }
+      ],
+      "questions": [
+        {
+          "id": "cache-control",
+          "text": "Should /visits also send Cache-Control: max-age=300?",
+          "context": "With it, browsers skip the request for five minutes, so new numbers can arrive late.",
+          "options": [
+            {
+              "id": "max-age",
+              "label": "Yes, max-age=300",
+              "consequence": "Fewer requests. New numbers can lag by five minutes."
+            },
+            {
+              "id": "revalidate",
+              "label": "No, keep revalidating",
+              "consequence": "One small request per view. Numbers are always current."
+            }
+          ],
+          "recommended": "revalidate"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "A test for stable encoding",
+      "headline": "One test checks that the same visits always produce the same bytes and ETag.",
+      "summary": "If encoding ever became unstable, every client would miss the cache. The test encodes the same input twice and compares.",
+      "attention": null,
+      "excerpts": [
+        { "path": "main_test.go", "side": "new", "start": 5, "end": 15 }
+      ],
+      "files": [ { "path": "main_test.go" } ],
+      "notes": [],
+      "questions": []
+    }
+  ]
+}

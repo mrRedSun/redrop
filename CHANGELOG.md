@@ -11,7 +11,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Added
 
-- `REDROP_MARKETING_PAGE=true` serves a product landing page on the content apex, which search engines may index, with its own strict content security policy and an apex `robots.txt` that allows only that page, its assets and its favicons. Off by default: self-hosted servers keep the neutral, unindexed apex page, and artifact hosts are never indexed.
+- `REDROP_MARKETING_PAGE=true` serves a product landing page on the content apex, which search engines may index, with its own strict content security policy and an apex `robots.txt` that allows only that page, its assets, its link preview image and its favicons. The page shows redrop's own UI live on fictional data: the info panel, a review guide tour, the artifact list, versions and comments. It fetches nothing and keeps whatever a visitor types in the page. Off by default: self-hosted servers keep the neutral, unindexed apex page, and artifact hosts are never indexed.
 
 ## [0.2.0] - 2026-12-14
 

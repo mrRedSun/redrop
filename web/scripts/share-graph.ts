@@ -14,7 +14,6 @@ export const SHARE_PACKAGES = new Set([
 // Effect (Schema, the guide and event contract), the icons, the shadcn/ui
 // primitives' helpers and the digest check's hash. No chunk another entry or
 // a worker loads may hold any of them.
-export const REVIEW_ENTRY = 'review'
 export const REVIEW_PACKAGES = new Set([
   'react', 'react-dom', 'scheduler',
   'effect',
@@ -27,6 +26,37 @@ export const REVIEW_PACKAGES = new Set([
 // Source the review entry may bundle besides share/ and shared/: the page
 // itself (never its demo) and the dashboard's shared shadcn/ui primitives.
 const REVIEW_SOURCE = [/^review\/(?!demo\/)/, /^src\/components\/ui\/[a-z-]+\.tsx$/, /^src\/lib\/utils\.ts$/]
+
+// The marketing entry (the content apex's landing page) is the other React
+// page. Its lazy islands render the real review tour and the dashboard's
+// presentational artifact components from fixtures, so they may also bundle
+// the review page's packages, the Radix tabs primitive and its helpers, and
+// exactly these dashboard files: never the router, the atoms, the HTTP API
+// or any other dashboard module.
+export const MARKETING_PACKAGES = new Set([
+  ...REVIEW_PACKAGES,
+  '@radix-ui/react-tabs', '@radix-ui/react-roving-focus', '@radix-ui/react-collection', '@radix-ui/react-context',
+  '@radix-ui/react-direction', '@radix-ui/react-id', '@radix-ui/react-presence', '@radix-ui/react-primitive',
+  '@radix-ui/react-use-controllable-state', '@radix-ui/react-use-callback-ref', '@radix-ui/react-use-layout-effect',
+  '@radix-ui/react-use-effect-event', '@radix-ui/react-use-is-hydrated', '@radix-ui/primitive',
+])
+const MARKETING_SOURCE = [
+  /^marketing\//,
+  /^review\/(?!demo\/)/,
+  // The demo's in-memory stand-in for the review endpoints: the embedded tour's transport.
+  /^review\/demo\/demo-transport\.ts$/,
+  /^src\/components\/ui\/[a-z-]+\.tsx$/,
+  /^src\/lib\/(?:utils|format)\.ts$/,
+  /^src\/components\/(?:data-table|empty-state|status-badge)\.tsx$/,
+  /^src\/features\/artifacts\/model\.ts$/,
+  /^src\/features\/artifacts\/components\/(?:artifact-table|feedback-thread|version-list|status-badge|e2e)\.tsx$/,
+]
+
+// The preview parsers stay in the workers: no chunk the marketing page
+// loads may hold them, even one it shares with a worker or a code browser.
+// It renders the guide from replies generated ahead of time
+// (scripts/gen-marketing-replies.mjs) and sanitizes them in the page.
+const PREVIEW_PARSERS = new Set(['highlight.js', 'markdown-it', 'linkify-it', 'mdurl', 'uc.micro', 'entities', 'punycode.js'])
 
 // Vite wraps every dynamic import in this virtual helper, even with
 // modulePreload disabled. That setting drops JS preloads, but the helper
@@ -60,6 +90,19 @@ const reviewRule: Rule = module =>
   shareRule(module) ||
   (module.startsWith('node_modules/') ? REVIEW_PACKAGES.has(packageOf(module) ?? '') : REVIEW_SOURCE.some(pattern => pattern.test(module)))
 
+const marketingRule: Rule = module =>
+  !PREVIEW_PARSERS.has(packageOf(module) ?? '') &&
+  (shareRule(module) ||
+    (module.startsWith('node_modules/') ? MARKETING_PACKAGES.has(packageOf(module) ?? '') : MARKETING_SOURCE.some(pattern => pattern.test(module))))
+
+// The React entries and the rule each one's chunks keep. Every other entry,
+// and every worker (workers are entries of their own), keeps shareRule.
+export const RULES: Readonly<Record<string, Rule>> = { review: reviewRule, marketing: marketingRule }
+
+// What no chunk an entry loads may hold, even one it shares: the marketing
+// page never carries the preview parsers.
+const DENIED: Readonly<Record<string, Rule>> = { marketing: module => PREVIEW_PARSERS.has(packageOf(module) ?? '') }
+
 function assertModules(ids: Iterable<string>, root: string, allowed: Rule, where: string): void {
   const forbidden = new Set<string>()
   for (const id of ids) {
@@ -87,24 +130,32 @@ export interface GraphChunk {
   readonly moduleIds: readonly string[]
 }
 
-// assertShareGraph checks each emitted chunk by the entries that load it.
-// A chunk that any entry other than review loads, statically or lazily, or
-// that any worker loads (workers are entries of their own), keeps the share
-// allowlist; a chunk only the review entry loads may also hold the review
-// page's packages and source.
+// assertShareGraph checks each emitted chunk by the entries that load it,
+// statically or lazily. A chunk that any entry without a rule of its own or
+// any worker loads keeps the share allowlist. A chunk only React entries
+// load must pass the rule of every one of them: a chunk review shares with
+// marketing holds nothing review may not, so the review page never inherits
+// marketing or dashboard code.
 export function assertShareGraph(chunks: readonly GraphChunk[], root: string): void {
   const byFile = new Map(chunks.map(chunk => [chunk.fileName, chunk]))
-  const shared = new Set<string>()
-  const visit = (file: string) => {
-    if (shared.has(file)) return
-    shared.add(file)
+  const loaders = new Map<string, Set<string>>()
+  const visit = (file: string, entry: string) => {
+    const seen = loaders.get(file) ?? new Set<string>()
+    if (seen.has(entry)) return
+    seen.add(entry)
+    loaders.set(file, seen)
     const chunk = byFile.get(file)
     if (!chunk) throw new Error(`Unknown share chunk: ${file}`)
-    for (const dep of [...chunk.imports, ...chunk.dynamicImports]) visit(dep)
+    for (const dep of [...chunk.imports, ...chunk.dynamicImports]) visit(dep, entry)
   }
-  for (const chunk of chunks) if (chunk.isEntry && chunk.name !== REVIEW_ENTRY) visit(chunk.fileName)
+  for (const chunk of chunks) if (chunk.isEntry) visit(chunk.fileName, chunk.name)
   for (const chunk of chunks) {
-    const reviewOnly = !shared.has(chunk.fileName)
-    assertModules(chunk.moduleIds, root, reviewOnly ? reviewRule : shareRule, ` in ${chunk.fileName}`)
+    const entries = [...(loaders.get(chunk.fileName) ?? [])]
+    const rules = entries.map(entry => RULES[entry])
+    const allowed: Rule = rules.length && rules.every(rule => rule !== undefined)
+      ? module => rules.every(rule => rule!(module))
+      : shareRule
+    const denied = entries.flatMap(entry => DENIED[entry] ?? [])
+    assertModules(chunk.moduleIds, root, module => allowed(module) && !denied.some(deny => deny(module)), ` in ${chunk.fileName}`)
   }
 }

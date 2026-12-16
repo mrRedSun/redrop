@@ -1,5 +1,5 @@
 import { StatusBadge, type StatusTone } from '@/components/status-badge'
-import { type ArtifactStatus, statusLabel } from '../schemas'
+import { type ArtifactStatus, statusLabel } from '../model'
 
 const tones: Record<ArtifactStatus, StatusTone> = {
   active: 'success',

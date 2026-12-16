@@ -13,8 +13,8 @@ import (
 // the file entry's lazy media chunk, the two code browsers' named workers
 // with a shared static import and a lazy grammar chunk, and the review
 // page's entry with its own stylesheet, a lazy chunk and the same workers,
-// and the marketing page's entry with its theme chunk and its own
-// stylesheet naming the review page's font.
+// and the marketing page's entry with its theme chunk, a lazy islands
+// chunk and its own stylesheet naming the review page's font.
 func FS() fs.FS {
 	return fstest.MapFS{
 		"manifest.json": {Data: []byte(`{"version":3,` +
@@ -43,7 +43,8 @@ func FS() fs.FS {
 			`"assets/review-12345678.css":{"type":"style","imports":[],"dynamicImports":[],"css":[],"workers":[],"fonts":["assets/sans-12345678.woff2"]},` +
 			`"assets/sans-12345678.woff2":{"type":"font","imports":[],"dynamicImports":[],"css":[],"workers":[],"fonts":[]},` +
 			`"assets/finish-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
-			`"assets/marketing-12345678.js":{"type":"script","imports":["assets/theme-12345678.js"],"dynamicImports":[],"css":["assets/marketing-12345678.css"],"workers":[]},` +
+			`"assets/marketing-12345678.js":{"type":"script","imports":["assets/theme-12345678.js"],"dynamicImports":["assets/islands-12345678.js"],"css":["assets/marketing-12345678.css"],"workers":[]},` +
+			`"assets/islands-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
 			`"assets/theme-12345678.js":{"type":"script","imports":[],"dynamicImports":[],"css":[],"workers":[]},` +
 			`"assets/marketing-12345678.css":{"type":"style","imports":[],"dynamicImports":[],"css":[],"workers":[],"fonts":["assets/sans-12345678.woff2"]}}}`)},
 		"assets/page-12345678.js":             {Data: []byte(`document.documentElement.dataset.fixture = "true";`)},
@@ -71,6 +72,7 @@ func FS() fs.FS {
 		"assets/finish-12345678.js":           {Data: []byte(`export const finish = true;`)},
 		"assets/marketing-12345678.js":        {Data: []byte(`document.documentElement.dataset.marketing = "true";`)},
 		"assets/theme-12345678.js":            {Data: []byte(`export const theme = true;`)},
+		"assets/islands-12345678.js":          {Data: []byte(`export const islands = true;`)},
 		"assets/marketing-12345678.css":       {Data: []byte(`@font-face { font-family: Sans; src: url(./sans-12345678.woff2) } .mk { display: grid }`)},
 		// The end-to-end security scripts, served at stable URLs.
 		"security/e2e-sw.js":     {Data: []byte(`self.fixtureWorker = true;`)},

@@ -1,0 +1,63 @@
+/* The review page's document: the base text, focus rings, the page frame,
+   the rail's sticky placement, scrolling under the sticky header and the
+   server's fallback without JavaScript. An embedded tour (web/marketing)
+   leaves these to its host page. */
+@layer components {
+  /* The server's fallback without JavaScript: what the review is and its
+     two files (internal/content/templates/review.html). */
+  .review-fallback {
+    @apply mx-auto grid max-w-2xl gap-4 px-4 py-12 leading-7;
+  }
+  .review-fallback h1 {
+    @apply text-3xl font-bold tracking-tight;
+  }
+  .review-fallback-links {
+    @apply flex flex-wrap gap-3;
+  }
+  .review-fallback-links a {
+    @apply rounded-md border px-3 py-1.5 font-mono text-sm text-link underline-offset-2 hover:underline;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply font-sans;
+    overflow-wrap: anywhere;
+  }
+}
+
+html {
+  scroll-padding-block: 8rem 2rem;
+}
+:focus-visible:not(main, #tour-heading) {
+  outline: 2px solid var(--rd-link);
+  outline-offset: 2px;
+}
+.frame {
+  width: min(100% - 3rem, 72rem);
+  margin-inline: auto;
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+.rail {
+  position: sticky;
+  top: 8rem;
+  max-height: calc(100dvh - 9rem);
+  overflow-y: auto;
+}
+@media (width < 64rem) {
+  .rail {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
+@media (width < 52rem) {
+  .frame {
+    width: calc(100% - 2rem);
+  }
+}

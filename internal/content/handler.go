@@ -27,6 +27,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/brand"
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/content/marketing"
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/e2e"
 	"github.com/mrRedSun/redrop/internal/ids"
@@ -869,6 +870,10 @@ func safeNext(p string) string {
 // "/__redrop//assets/x" or a dot segment, is the uniform not found page,
 // never the installers' mux, which would redirect it to a cleaned path.
 func (h *Handler) serveApex(w http.ResponseWriter, r *http.Request) {
+	if h.cfg.MarketingPage && strings.HasPrefix(r.URL.Path, marketing.Prefix) {
+		h.serveMarketingImage(w, r)
+		return
+	}
 	if inReservedSpace(r.URL.Path) {
 		h.notFound(w, r)
 		return
@@ -901,10 +906,11 @@ func RobotsTxt(w http.ResponseWriter, _ *http.Request) {
 
 // marketingRobotsTxt is the content apex's robots.txt when the marketing
 // page is on: crawlers may fetch the page itself ("/" exactly), the share
-// assets that render it and its favicons, and nothing else. Artifact hosts
-// keep RobotsTxt.
+// assets that render it, its link preview image and its favicons, and
+// nothing else. Artifact hosts keep RobotsTxt.
 func marketingRobotsTxt(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Write([]byte("User-agent: *\nAllow: /$\nAllow: " + webcontract.AssetsPath +
+		"\nAllow: " + marketing.Prefix +
 		"\nAllow: /favicon.ico\nAllow: /favicon.svg\nDisallow: /\n"))
 }

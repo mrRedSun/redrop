@@ -290,7 +290,6 @@ test('each page stylesheet only imports, in order, tokens, recipes and its layou
     'card.css': ['card.css'],
     'file.css': ['card.css', 'panel.css', 'media.css'],
     'viewer.css': ['frame.css', 'panel.css'],
-    'marketing.css': ['marketing.css'],
   }
   assert.deepEqual((await readdir(pages)).sort(), Object.keys(expected).sort())
   for (const [name, parts] of Object.entries(expected)) {
