@@ -900,10 +900,11 @@ func RobotsTxt(w http.ResponseWriter, _ *http.Request) {
 }
 
 // marketingRobotsTxt is the content apex's robots.txt when the marketing
-// page is on: crawlers may fetch the page itself ("/" exactly) and the
-// share assets that render it, and nothing else. Artifact hosts keep
-// RobotsTxt.
+// page is on: crawlers may fetch the page itself ("/" exactly), the share
+// assets that render it and its favicons, and nothing else. Artifact hosts
+// keep RobotsTxt.
 func marketingRobotsTxt(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Write([]byte("User-agent: *\nAllow: /$\nAllow: " + webcontract.AssetsPath + "\nDisallow: /\n"))
+	w.Write([]byte("User-agent: *\nAllow: /$\nAllow: " + webcontract.AssetsPath +
+		"\nAllow: /favicon.ico\nAllow: /favicon.svg\nDisallow: /\n"))
 }

@@ -102,8 +102,7 @@ share scripts or stylesheets (check-share.mjs). */}}<!doctype html>
 <span class="mk-k">url:</span>      https://amber-cedar-river-kite.usercontent.example
 <span class="mk-k">kind:</span>     html (1 file, 48.2 kB)
 <span class="mk-k">version:</span>  1 of 1
-<span class="mk-k">expires:</span>  23 Dec 2026, 09:00 UTC (in 7d)
-<span class="mk-k">feedback:</span> on
+<span class="mk-k">expires:</span>  2026-12-23 09:00 UTC (in 7d)
 
 <span class="mk-c"># two edits later, same link</span>
 <span class="mk-p">$</span> redrop update amber-cedar-river-kite report.html \
@@ -152,10 +151,12 @@ share scripts or stylesheets (check-share.mjs). */}}<!doctype html>
 <pre class="mk-term-body"><code><span class="mk-p">$</span> redrop review publish --guide guide.json \
     --diff change.diff --ttl 1d
 <span class="mk-k">url:</span> https://quiet-maple-ferry-lark.usercontent.example
-<span class="mk-k">id:</span> p7r2c4x9mn3b
-<span class="mk-k">next:</span> redrop review wait p7r2c4x9mn3b --version 1 --json
+<span class="mk-k">id:</span> p7r2c4x5mn3b6q2k
+<span class="mk-k">version:</span> 1
+<span class="mk-k">expires:</span> 2026-12-17 14:30 UTC (in 23h)
+<span class="mk-k">next:</span> redrop review wait p7r2c4x5mn3b6q2k --version 1 --json
 
-<span class="mk-p">$</span> redrop review wait p7r2c4x9mn3b --json
+<span class="mk-p">$</span> redrop review wait p7r2c4x5mn3b6q2k --version 1 --json
 {"event":"response","seq":1,"untrusted":true,
  "response":{"type":"answer.set","stopId":"retry",
  "body":"Three attempts."}}
@@ -239,7 +240,7 @@ share scripts or stylesheets (check-share.mjs). */}}<!doctype html>
 <span class="mk-k">url:</span>       https://slate-heron-pine-drum.usercontent.example
 <span class="mk-k">password:</span>  kq7Mz-W3pXd-9hTbn-Rf2Ae
 <span class="mk-k">target:</span>    localhost:5173 (127.0.0.1)
-<span class="mk-k">expires:</span>   16 Dec 2026, 16:30 UTC (in 2h)
+<span class="mk-k">expires:</span>   2026-12-16 16:30 UTC (in 2h)
 redrop: tunnel online; press Ctrl-C to stop it
 
 <span class="mk-p">$</span> redrop watch amber-cedar-river-kite ./dist
@@ -250,18 +251,26 @@ version 14 published at 2026-12-16 14:32:07 UTC<span class="mk-cursor" aria-hidd
             <div class="mk-browser-bar"><span class="mk-lock"></span><span class="mk-url">slate-heron-pine-drum.usercontent.example</span><span class="mk-live">Live</span></div>
             <div class="mk-tunnel">
               <div class="mk-app">
-                <div class="mk-app-nav"><b>Atlas</b><span></span><span></span><span></span></div>
-                <div class="mk-app-hero">
-                  <span class="mk-app-line mk-w70"></span>
-                  <span class="mk-app-line mk-w45"></span>
-                  <span class="mk-app-cta"></span>
+                <div class="mk-app-nav"><b>Atlas</b><span class="mk-app-on">Deploys</span><span>Services</span><span>Settings</span></div>
+                <div class="mk-app-head">
+                  <p>Deploys</p>
+                  <span class="mk-app-cta">New deploy</span>
                 </div>
-                <div class="mk-app-cards"><span></span><span></span><span></span></div>
+                <div class="mk-app-stats">
+                  <div><b>24</b><span>today</span></div>
+                  <div><b>1m 12s</b><span>median build</span></div>
+                  <div><b>0</b><span>failing</span></div>
+                </div>
+                <ul class="mk-app-rows">
+                  <li><i class="mk-ok"></i><b>web</b><span>main · 4f2a9c1</span><em>2m ago</em></li>
+                  <li><i class="mk-run"></i><b>api</b><span>feat/retry · 9b7e03d</span><em>building</em></li>
+                  <li><i class="mk-ok"></i><b>worker</b><span>main · 1c6d8e4</span><em>18m ago</em></li>
+                </ul>
               </div>
               <div class="mk-route">
                 <span class="mk-route-node">localhost:5173</span>
                 <span class="mk-route-wire"><i></i></span>
-                <span class="mk-route-node">your redrop server</span>
+                <span class="mk-route-node">redrop server</span>
                 <span class="mk-route-wire"><i></i></span>
                 <span class="mk-route-node">visitor</span>
               </div>
@@ -337,9 +346,9 @@ version 14 published at 2026-12-16 14:32:07 UTC<span class="mk-cursor" aria-hidd
       <div class="mk-wall" aria-hidden="true"><span>separate registrable domains</span></div>
       <div class="mk-origin mk-origin-stack">
         <span class="mk-origin-label">One origin per artifact</span>
-        <code>amber-cedar-river-kite.usercontent.example</code>
-        <code>quiet-maple-ferry-lark.usercontent.example</code>
-        <code>slate-heron-pine-drum.usercontent.example</code>
+        <code><span>amber-cedar-river-kite</span><wbr><span>.usercontent.example</span></code>
+        <code><span>quiet-maple-ferry-lark</span><wbr><span>.usercontent.example</span></code>
+        <code><span>slate-heron-pine-drum</span><wbr><span>.usercontent.example</span></code>
         <span class="mk-origin-meta">Untrusted content, no dashboard cookies</span>
       </div>
     </div>
@@ -380,11 +389,13 @@ version 14 published at 2026-12-16 14:32:07 UTC<span class="mk-cursor" aria-hidd
         </div>
 <pre class="mk-code" id="code-compose"><code>services:
   redrop:
-    image: ${REDROP_IMAGE}
+    image: ${REDROP_IMAGE:?set REDROP_IMAGE}
     restart: unless-stopped
+    init: true
     user: "65532:65532"
     read_only: true
     cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     ports:
       - "127.0.0.1:8080:8080"
     environment:
@@ -407,6 +418,18 @@ volumes:
 redrop login --url https://redrop.example.com
 redrop skill install
 redrop share ./report.html --ttl 7d</code></pre>
+        <p class="mk-step-label">redrop share prints the link and its settings (abridged)</p>
+<pre class="mk-code mk-code-out" aria-label="Example output"><code><span class="mk-k">url:</span>      https://amber-cedar-river-kite.usercontent.example
+<span class="mk-k">id:</span>       h4m2q7xk3c5w2n6b
+<span class="mk-k">kind:</span>     html (1 file, 48.2 kB)
+<span class="mk-k">version:</span>  1 of 1
+<span class="mk-k">expires:</span>  2026-12-23 09:00 UTC (in 7d)
+<span class="mk-k">access:</span>   anyone with the link
+<span class="mk-k">views:</span>    0
+<span class="mk-k">feedback:</span> off
+
+<span class="mk-c"># new version, same link:</span>
+<span class="mk-c"># redrop update h4m2q7xk3c5w2n6b ./report.html</span></code></pre>
         <p class="mk-step-note">Your server hands out checksummed CLI builds for Linux, macOS and Windows. On Windows, run <code>install.ps1</code> from PowerShell. The first admin signs up through a one-time link in the server log.</p>
       </article>
     </div>

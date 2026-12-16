@@ -148,8 +148,8 @@ Every content response sets:
   `/robots.txt` disallows everything. The one exception is opt-in: with
   `REDROP_MARKETING_PAGE=true`, the apex's `/` is redrop's product landing
   page, sent without `X-Robots-Tag` or a robots meta, and the apex's
-  `robots.txt` allows only `/` and `/__redrop/assets/`. Artifact hosts never
-  change.
+  `robots.txt` allows only `/`, `/__redrop/assets/`, `/favicon.ico` and
+  `/favicon.svg`. Artifact hosts never change.
 * `Referrer-Policy: no-referrer` so the secret subdomain is not leaked to third
   party CDNs the artifact loads.
 * `Cache-Control: private, no-cache` (Cloudflare will not cache, so revocation,

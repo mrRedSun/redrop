@@ -13,7 +13,7 @@ import (
 const (
 	noindexMeta      = `<meta name="robots" content="noindex,nofollow">`
 	robotsDisallow   = "User-agent: *\nDisallow: /\n"
-	robotsMarketing  = "User-agent: *\nAllow: /$\nAllow: /__redrop/assets/\nDisallow: /\n"
+	robotsMarketing  = "User-agent: *\nAllow: /$\nAllow: /__redrop/assets/\nAllow: /favicon.ico\nAllow: /favicon.svg\nDisallow: /\n"
 	contentRobotsTag = "noindex, nofollow, noarchive, nosnippet, noimageindex"
 )
 
@@ -122,6 +122,9 @@ func TestMarketingFlagKeepsApexRoutes(t *testing.T) {
 		a, b := httptest.NewRecorder(), httptest.NewRecorder()
 		off.ServeHTTP(a, httptest.NewRequest("GET", "https://usercontent.example"+target, nil))
 		on.ServeHTTP(b, httptest.NewRequest("GET", "https://usercontent.example"+target, nil))
+		if (target == "/favicon.ico" || target == "/favicon.svg") && b.Code != 200 {
+			t.Errorf("%s: %d, want 200: the marketing robots.txt allows it", target, b.Code)
+		}
 		if a.Code != b.Code || a.Body.String() != b.Body.String() || a.Header().Get("Content-Type") != b.Header().Get("Content-Type") || a.Header().Get("X-Robots-Tag") != b.Header().Get("X-Robots-Tag") {
 			t.Errorf("%s: off %d %q, on %d %q", target, a.Code, a.Header().Get("Content-Type"), b.Code, b.Header().Get("Content-Type"))
 		}
