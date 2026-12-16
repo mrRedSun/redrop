@@ -271,6 +271,53 @@ stylesheets (check-share.mjs). */}}<!doctype html>
   </div>
 </section>
 
+<section class="mk-index" id="features" aria-labelledby="features-title">
+  <div class="mk-wrap">
+    <h2 id="features-title" class="mk-h2">Everything included</h2>
+    <div class="mk-index-cols">
+      <div>
+        <h3>Sharing &amp; viewers</h3>
+        <ul>
+          <li><strong>HTML and sites.</strong> As uploaded. <code>--no-info</code> hides the panel.</li>
+          <li><strong>Markdown.</strong> Rendered with a TOC and the raw file.</li>
+          <li><strong>Code.</strong> File tree, highlighting, <code>#L20-L24</code> line links.</li>
+          <li><strong>Site files.</strong> Browsable only with <code>--browse-files</code>.</li>
+          <li><strong>Previews.</strong> Images, PDFs, and a download for any file.</li>
+          <li><strong>Players.</strong> Audio and video with speed, loop and seek.</li>
+          <li><strong>Review guides.</strong> <code>redrop review</code> and <code>wait --json</code>.</li>
+          <li><strong>Tunnels.</strong> <code>redrop tunnel</code> with password, expiry, revoke.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Workflow &amp; agents</h3>
+        <ul>
+          <li><strong>Live reload.</strong> <code>redrop watch</code> republishes on every save.</li>
+          <li><strong>Versions.</strong> Change notes, rollback, <code>--old-versions</code>.</li>
+          <li><strong>Feedback.</strong> Opt-in comments via <code>redrop feedback</code>.</li>
+          <li><strong>Drag and drop.</strong> Resumable. Skips <code>.env</code> and <code>node_modules</code>.</li>
+          <li><strong>Agent skill.</strong> <code>redrop skill install</code> for Claude Code.</li>
+          <li><strong>Scripting.</strong> <code>--json</code> output, exit codes, an OpenAPI spec.</li>
+          <li><strong>CLI builds.</strong> Linux, macOS, Windows, with <code>self-update</code>.</li>
+          <li><strong>Installers.</strong> <code>/install.sh</code>, <code>/install.ps1</code> on your server.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Security &amp; operations</h3>
+        <ul>
+          <li><strong>Link limits.</strong> Expiry, password, view limit or <code>--once</code>.</li>
+          <li><strong>Open gate.</strong> Chat previews don't spend a view.</li>
+          <li><strong>Revoke and rotate.</strong> End a link, or replace one that leaked.</li>
+          <li><strong>Encryption.</strong> <code>--e2e</code>, AES-256-GCM, key in <code>#k=</code>.</li>
+          <li><strong>Own origin per link.</strong> Pages can't reach the dashboard.</li>
+          <li><strong>One Go binary.</strong> SQLite, amd64 and arm64 images.</li>
+          <li><strong>Accounts.</strong> Invites, OIDC SSO, TOTP, API tokens, quotas.</li>
+          <li><strong>Moderation.</strong> Reports, webhooks, optional SMTP mail.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="mk-section" id="self-host" aria-labelledby="self-host-title">
   <div class="mk-wrap mk-split">
     <div class="mk-lead-block">

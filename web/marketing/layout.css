@@ -723,6 +723,40 @@ html[data-theme="dark"] .mk-theme-moon {
   text-underline-offset: 3px;
 }
 
+/* The full feature index: three plain columns, no boxes. */
+.mk-index {
+  padding-block: 3.5rem 0;
+}
+.mk-index-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.75rem 2rem;
+  margin-top: 1.5rem;
+}
+.mk-index-cols h3 {
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--mk-soft);
+}
+.mk-index-cols ul {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--mk-soft);
+}
+.mk-index-cols strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.mk-index-cols code {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
 .mk-steps {
   display: grid;
   gap: 1.5rem;
@@ -844,9 +878,13 @@ html[data-theme="dark"] .mk-theme-moon {
   }
   .mk-kinds,
   .mk-agent-list,
-  .mk-claims {
+  .mk-claims,
+  .mk-index-cols {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
+  }
+  .mk-index {
+    padding-top: 3rem;
   }
   .mk-section {
     padding-block: 4rem;
