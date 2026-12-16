@@ -206,6 +206,26 @@ func TestAPIDocsSetting(t *testing.T) {
 	}
 }
 
+func TestMarketingPageSetting(t *testing.T) {
+	t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
+	t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
+	if c, err := Load(); err != nil || c.MarketingPage {
+		t.Fatalf("default: marketing=%v err=%v, want off", c != nil && c.MarketingPage, err)
+	}
+	t.Setenv("REDROP_MARKETING_PAGE", "true")
+	if c, err := Load(); err != nil || !c.MarketingPage {
+		t.Fatalf("REDROP_MARKETING_PAGE=true: %v", err)
+	}
+	t.Setenv("REDROP_MARKETING_PAGE", "false")
+	if c, err := Load(); err != nil || c.MarketingPage {
+		t.Fatalf("REDROP_MARKETING_PAGE=false: marketing=%v err=%v", c != nil && c.MarketingPage, err)
+	}
+	t.Setenv("REDROP_MARKETING_PAGE", "yes please")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "REDROP_MARKETING_PAGE") {
+		t.Fatalf("invalid value: %v", err)
+	}
+}
+
 func TestTrustedHopsSetting(t *testing.T) {
 	t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
 	t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")

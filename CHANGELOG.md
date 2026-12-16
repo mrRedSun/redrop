@@ -9,6 +9,10 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ## [Unreleased]
 
+### Added
+
+- `REDROP_MARKETING_PAGE=true` serves a product landing page on the content apex, which search engines may index, with its own strict content security policy and an apex `robots.txt` that allows only that page and its assets. Off by default: self-hosted servers keep the neutral, unindexed apex page, and artifact hosts are never indexed.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

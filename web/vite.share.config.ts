@@ -33,6 +33,8 @@ const entries: Record<(typeof ENTRIES)[number], string> = {
   'encrypted-browse': path.resolve(root, 'share/entries/encrypted-browse.ts'),
   // A review guide's page: the React tour over the two review endpoints.
   review: path.resolve(root, 'review/entry.tsx'),
+  // The content apex's product landing page (REDROP_MARKETING_PAGE).
+  marketing: path.resolve(root, 'share/entries/marketing.ts'),
 }
 
 // Dedicated module workers, built as separate inputs so their imports are

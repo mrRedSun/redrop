@@ -1,0 +1,4 @@
+/* Stylesheet of the marketing page: tokens, shared recipes, its layout. */
+@import "../../../shared/tokens.css";
+@import "../../../shared/ui/recipes.css";
+@import "../marketing.css";

@@ -875,9 +875,17 @@ func (h *Handler) serveApex(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/":
-		h.pages.apex(w)
+		if h.cfg.MarketingPage {
+			h.pages.marketing(w)
+		} else {
+			h.pages.apex(w)
+		}
 	case "/robots.txt":
-		RobotsTxt(w, r)
+		if h.cfg.MarketingPage {
+			marketingRobotsTxt(w, r)
+		} else {
+			RobotsTxt(w, r)
+		}
 	case SecurityTxtPath:
 		SecurityTxt(h.cfg, strings.TrimSuffix(h.cfg.ContentURL.String(), "/"))(w, r)
 	default:
@@ -889,4 +897,13 @@ func (h *Handler) serveApex(w http.ResponseWriter, r *http.Request) {
 func RobotsTxt(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Write([]byte("User-agent: *\nDisallow: /\n"))
+}
+
+// marketingRobotsTxt is the content apex's robots.txt when the marketing
+// page is on: crawlers may fetch the page itself ("/" exactly) and the
+// share assets that render it, and nothing else. Artifact hosts keep
+// RobotsTxt.
+func marketingRobotsTxt(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Write([]byte("User-agent: *\nAllow: /$\nAllow: " + webcontract.AssetsPath + "\nDisallow: /\n"))
 }

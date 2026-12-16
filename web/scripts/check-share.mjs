@@ -139,14 +139,17 @@ for (const file of [...highlightAll, ...markdownWorker, ...sanitizer]) {
   }
 }
 report.push(`highlight worker ${highlightCore} (grammars ${Math.min(...grammars.map(g => gzip[g]))}-${Math.max(...grammars.map(g => gzip[g]))} each), Markdown worker and sanitizer ${markdownTotal}`)
-// Fonts are the review page's only: the Latin subsets of Geist and Geist
-// Mono its stylesheet names, under their own budget in raw bytes (woff2 is
-// already compressed).
+// Fonts belong to the review page and the marketing page only: the Latin
+// subsets of Geist and Geist Mono that both stylesheets name, emitted once,
+// under their own budget in raw bytes (woff2 is already compressed).
+const FONT_PAGES = new Set(['review', 'marketing'])
 const fonts = Object.keys(manifest.assets).filter(file => manifest.assets[file].type === 'font').sort()
-const [reviewStyle] = styles(closure(manifest.entries.review, false))
-assert.deepEqual(manifest.assets[reviewStyle].fonts, fonts, 'the review stylesheet names every font')
+for (const name of FONT_PAGES) {
+  const [style] = styles(closure(manifest.entries[name], false))
+  assert.deepEqual(manifest.assets[style].fonts, fonts, `the ${name} stylesheet names every font`)
+}
 assert.deepEqual(fonts.map(file => file.replace(/-[A-Za-z0-9_-]{8}\.woff2$/, '')), ['assets/geist-latin-wght-normal', 'assets/geist-mono-latin-wght-normal'], 'the review fonts')
-for (const name of ENTRIES.filter(name => name !== 'review')) {
+for (const name of ENTRIES.filter(name => !FONT_PAGES.has(name))) {
   for (const file of closure(manifest.entries[name], true)) assert.notEqual(manifest.assets[file].type, 'font', `${name} loads font ${file}`)
 }
 const fontBytes = fonts.reduce((sum, f) => sum + raw[f], 0)

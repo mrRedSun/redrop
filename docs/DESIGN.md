@@ -145,7 +145,11 @@ aloud and typed. Older slugs keep working forever and are not migrated.
 Every content response sets:
 
 * `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`, and
-  `/robots.txt` disallows everything.
+  `/robots.txt` disallows everything. The one exception is opt-in: with
+  `REDROP_MARKETING_PAGE=true`, the apex's `/` is redrop's product landing
+  page, sent without `X-Robots-Tag` or a robots meta, and the apex's
+  `robots.txt` allows only `/` and `/__redrop/assets/`. Artifact hosts never
+  change.
 * `Referrer-Policy: no-referrer` so the secret subdomain is not leaked to third
   party CDNs the artifact loads.
 * `Cache-Control: private, no-cache` (Cloudflare will not cache, so revocation,
@@ -336,6 +340,7 @@ these profiles (`internal/content/csp.go`); `<o>` is the page's origin and
 | Encrypted frame | end-to-end encrypted viewer page | `script-src` the encrypted entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src <o>/__redrop/v/` plus feedback when enabled, `worker-src <o>/__redrop/e2e-sw.js`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Code browser | `/__redrop/browse/` views | `script-src` the browse entry, its imports and lazy sanitizer chunk, `style-src` the browse stylesheet, `img-src 'self'`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/__redrop/browse/ <o>/__redrop/source/` plus feedback when enabled, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
 | Review | a review guide's `/` | `script-src` the review entry, its imports and lazy chunks, `style-src` the review stylesheet, `font-src` exactly the two fonts it names, `img-src` exactly the three redrop icons under `<o>/__redrop/`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/change.diff <o>/guide.json` plus, on the current round's page only, `<o>/__redrop/review/events <o>/__redrop/review/state`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+| Marketing | the content apex's `/` with `REDROP_MARKETING_PAGE=true` | `script-src` the marketing entry and its imports, `style-src` the marketing stylesheet, `font-src` exactly the two fonts it names, `img-src` exactly the apex's `/apple-touch-icon.png`, `/favicon.ico` and `/favicon.svg`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Intake/helper | `<app>/e/<slug>`, `<o>/__redrop/e2e-intake` | `script-src` its one script, `style-src` the card stylesheet (`<app>/e2e/intake.css` on the app origin), `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 
 The gate, file, viewer, code browser, listing and helper pages list their
