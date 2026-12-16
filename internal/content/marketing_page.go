@@ -24,6 +24,7 @@ type marketingData struct {
 	Report      string
 	OGImage     marketingImage
 	Now         string // RFC 3339; relative times on the page count from here
+	Expires     string // the hero artifact's expiry, relative to Now
 	Panel       panelData
 	Review      marketingReview
 	Rows        []marketingRow
@@ -79,6 +80,7 @@ func (p *pages) marketing(w http.ResponseWriter) {
 		Canonical: origin + "/", ContentHost: p.cfg.ContentURL.Host, Report: report,
 		OGImage:         marketingImage{URL: origin + og.Path, Width: og.Width, Height: og.Height},
 		Now:             f.Dashboard.Now.UTC().Format(time.RFC3339),
+		Expires:         relativeTo(f.Dashboard.Artifacts[0].ExpiresAt, f.Dashboard.Now),
 		Panel:           marketingPanel(f.Dashboard, report),
 		Review:          marketingGuide(f.Guide),
 		Rows:            marketingRows(f.Dashboard),

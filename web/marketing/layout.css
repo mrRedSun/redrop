@@ -259,32 +259,36 @@ html[data-theme="dark"] .mk-theme-moon {
   overflow: hidden;
   background: var(--background);
 }
+/* The shared link's address: the uploaded page and the info panel below it
+   are what anyone opening this URL sees. */
 .mk-viewer-bar {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  height: 2.5rem;
+  gap: 0.5rem;
+  height: 2.25rem;
   padding-inline: 1rem;
   border-bottom: 1px solid var(--mk-hairline);
-  background: var(--mk-tone);
-  font-size: 0.8125rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
   color: var(--mk-soft);
   white-space: nowrap;
 }
-.mk-viewer-dot {
-  width: 0.5rem;
-  height: 0.5rem;
+.mk-viewer-lock {
+  width: 0.8125rem;
+  height: 0.8125rem;
   flex: none;
-  border-radius: 50%;
-  background: var(--success);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 .mk-viewer-url {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: var(--font-mono);
+  color: var(--foreground);
 }
-.mk-viewer-hint {
+.mk-viewer-meta {
   margin-left: auto;
+  padding-left: 1rem;
 }
 .mk-viewer-body {
   display: grid;
@@ -296,30 +300,81 @@ html[data-theme="dark"] .mk-theme-moon {
 .mk-report .rd-bar {
   padding-inline: 1.25rem;
 }
+
+/* The page the agent wrote: a latency report, set in the page's sans and
+   mono, filling the pane. */
 .mk-report-body {
-  max-width: 40rem;
-  padding: 2.25rem clamp(1.25rem, 4vw, 3.5rem) 2.5rem;
-  font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  padding: 1.75rem clamp(1rem, 3.5vw, 2.5rem) 2rem;
+  font-variant-numeric: tabular-nums;
 }
 .mk-report-kicker {
-  font-family: var(--font-sans);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  font-family: var(--font-mono);
   font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--mk-soft);
 }
+.mk-report-kicker > span:first-child {
+  color: var(--rd-link);
+}
 .mk-report-title {
-  margin-top: 0.4rem;
-  font-size: 2rem;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
+  margin-top: 0.75rem;
+  font-size: 1.625rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   font-weight: 600;
 }
 .mk-report-lead {
-  margin-top: 0.9rem;
-  font-size: 1.125rem;
+  margin-top: 0.6rem;
+  max-width: 44rem;
+  font-size: 0.9375rem;
   line-height: 1.6;
+  color: var(--mk-soft);
+}
+.mk-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 1.5rem;
+  border-block: 1px solid var(--mk-hairline);
+}
+.mk-kpis > div {
+  padding: 0.9rem 1rem;
+}
+.mk-kpis > div:first-child {
+  padding-left: 0;
+}
+.mk-kpis > div + div {
+  border-left: 1px solid var(--mk-hairline);
+}
+.mk-kpis dt {
+  font-size: 0.75rem;
+  color: var(--mk-soft);
+}
+.mk-kpi-value {
+  margin-top: 0.2rem;
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.mk-kpi-value small {
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--mk-soft);
+}
+.mk-kpi-delta {
+  margin-top: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.mk-good {
+  color: var(--success);
+}
+.mk-bad {
+  color: var(--destructive);
 }
 .mk-chart {
   margin-top: 1.5rem;
@@ -327,7 +382,6 @@ html[data-theme="dark"] .mk-theme-moon {
 .mk-chart svg {
   display: block;
   width: 100%;
-  max-width: 26rem;
   height: auto;
   overflow: visible;
 }
@@ -335,49 +389,86 @@ html[data-theme="dark"] .mk-theme-moon {
   stroke: var(--mk-hairline);
 }
 .mk-chart-axis {
-  stroke: var(--mk-soft);
+  stroke: color-mix(in oklab, var(--foreground) 30%, var(--background));
 }
-.mk-chart-bar {
-  fill: color-mix(in oklab, var(--rd-link) 38%, var(--background));
+.mk-chart-stop-top {
+  stop-color: var(--rd-link);
+  stop-opacity: 0.22;
 }
-.mk-chart-bar-new {
-  fill: var(--rd-link);
+.mk-chart-stop-bottom {
+  stop-color: var(--rd-link);
+  stop-opacity: 0;
 }
-.mk-chart-tick,
-.mk-chart-label,
-.mk-chart-unit {
-  font-family: var(--font-sans);
+.mk-chart-line {
+  fill: none;
+  stroke: var(--rd-link);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.mk-chart-point {
+  fill: var(--background);
+  stroke: var(--rd-link);
+  stroke-width: 2;
+}
+.mk-chart-slo,
+.mk-chart-release {
+  stroke: color-mix(in oklab, var(--foreground) 40%, var(--background));
+  stroke-dasharray: 3 4;
+}
+.mk-chart text {
+  font-family: var(--font-mono);
   font-size: 11px;
   fill: var(--mk-soft);
 }
-.mk-chart-tick {
+.mk-chart .mk-chart-tick,
+.mk-chart .mk-chart-end {
   text-anchor: end;
 }
-.mk-chart-label {
+.mk-chart .mk-chart-label,
+.mk-chart .mk-chart-value {
   text-anchor: middle;
+}
+.mk-chart .mk-chart-start {
+  text-anchor: start;
+}
+.mk-chart .mk-chart-value {
+  font-weight: 600;
+  fill: var(--rd-link);
+}
+.mk-chart .mk-chart-value.mk-chart-end {
+  text-anchor: end;
 }
 .mk-report-table {
   width: 100%;
-  max-width: 26rem;
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
   border-collapse: collapse;
-  font-family: var(--font-sans);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
 }
 .mk-report-table th,
 .mk-report-table td {
-  padding: 0.45rem 0;
+  padding: 0.5rem 0 0.5rem 1rem;
   border-bottom: 1px solid var(--mk-hairline);
+  text-align: right;
+  font-family: var(--font-mono);
+}
+.mk-report-table td {
+  white-space: nowrap;
+}
+.mk-report-table th:first-child,
+.mk-report-table td:first-child {
+  padding-left: 0;
   text-align: left;
 }
 .mk-report-table th {
-  font-weight: 600;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
   color: var(--mk-soft);
 }
 .mk-report-note {
-  margin-top: 1.25rem;
-  font-size: 0.9375rem;
+  margin-top: 1rem;
+  font-size: 0.75rem;
   color: var(--mk-soft);
 }
 
@@ -725,7 +816,7 @@ html[data-theme="dark"] .mk-theme-moon {
     border-left: 0;
     border-top: 1px solid var(--mk-hairline);
   }
-  .mk-viewer-hint {
+  .mk-viewer-meta {
     display: none;
   }
   .mk-kinds {
@@ -771,5 +862,38 @@ html[data-theme="dark"] .mk-theme-moon {
   }
   .mk-frame-review {
     padding: 0.25rem 1rem 1rem;
+  }
+  .mk-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-kpis > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.75rem;
+    padding: 0.7rem 0;
+  }
+  .mk-kpis > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--mk-hairline);
+  }
+  .mk-kpis dt {
+    width: 100%;
+  }
+  .mk-kpi-value {
+    font-size: 1.375rem;
+  }
+  .mk-chart text {
+    font-size: 20px;
+  }
+  .mk-chart .mk-chart-minor {
+    display: none;
+  }
+  .mk-report-table {
+    font-size: 0.75rem;
+  }
+  .mk-report-table th,
+  .mk-report-table td {
+    padding-left: 0.6rem;
   }
 }

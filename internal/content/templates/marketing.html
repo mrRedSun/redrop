@@ -83,41 +83,73 @@ stylesheets (check-share.mjs). */}}<!doctype html>
   </div>
   <div class="mk-wrap">
     <div class="mk-viewer">
-      <p class="mk-viewer-bar"><span class="mk-viewer-dot" aria-hidden="true"></span><span class="mk-viewer-url">https://amber-cedar-river-kite.{{.Data.ContentHost}}</span><span class="mk-viewer-hint">The page your agent wrote, next to redrop's info panel</span></p>
+      <p class="mk-viewer-bar">
+        <svg class="mk-viewer-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+        <span class="mk-viewer-url">https://amber-cedar-river-kite.{{.Data.ContentHost}}</span>
+        <span class="mk-viewer-meta">Shared link · v{{.Data.Panel.Latest}} · expires {{.Data.Expires}}</span>
+      </p>
       <div class="mk-viewer-body">
         <article class="mk-report" aria-labelledby="report-title">
           <div class="rd-bar" role="status" id="mk-notice" hidden>Viewing version <span id="mk-notice-shown"></span> of {{.Data.Panel.Latest}} · <a href="#mk-v{{.Data.Panel.Current}}" id="mk-notice-back">Back to latest</a></div>
           <div class="mk-report-body">
-            <p class="mk-report-kicker">Fieldnotes · Community garden</p>
-            <h2 id="report-title" class="mk-report-title">Visits, first quarter</h2>
-            <p class="mk-report-lead">The garden had <span data-mk-since="3">76 visits in March, up from 67</span><span class="mk-off" data-mk-until="2">67 visits in February, up from 58</span> the month before. Saturday mornings brought 41% of all visits.</p>
+            <p class="mk-report-kicker"><span>Performance audit · checkout-api</span><span class="mk-report-meta">From production traces · <span data-mk-since="3">Dec 16</span><span class="mk-off" data-mk-until="2">Dec 15</span></span></p>
+            <h2 id="report-title" class="mk-report-title">Checkout API latency, release 2.4</h2>
+            <p class="mk-report-lead">Release 2.4 reuses connections to the payment provider and caches tax rates. p95 latency on POST&nbsp;/checkout fell <span data-mk-since="3">from 412 ms to 239 ms</span><span class="mk-off" data-mk-until="2">from 412 ms to 244 ms in its first two days</span>, and no endpoint got slower by more than 5%.</p>
+            <dl class="mk-kpis">
+              <div><dt>p95, POST /checkout</dt><dd class="mk-kpi-value"><span data-mk-since="3">239</span><span class="mk-off" data-mk-until="2">244</span> <small>ms</small></dd><dd class="mk-kpi-delta mk-good"><span data-mk-since="3">−42%</span><span class="mk-off" data-mk-until="2">−41%</span> from 412 ms</dd></div>
+              <div><dt>Checkout errors</dt><dd class="mk-kpi-value">0.21<small>%</small></dd><dd class="mk-kpi-delta mk-good">−0.13 pts from 0.34%</dd></div>
+              <div><dt>Queries per checkout</dt><dd class="mk-kpi-value">6</dd><dd class="mk-kpi-delta mk-good">−8 from 14</dd></div>
+            </dl>
             <figure class="mk-chart">
-              <svg viewBox="0 0 320 168" role="img" aria-labelledby="mk-chart-title">
-                <title id="mk-chart-title">Visits per month: January 58, February 67, March 76</title>
-                <line class="mk-chart-grid" x1="40" y1="20" x2="312" y2="20"/>
-                <line class="mk-chart-grid" x1="40" y1="80" x2="312" y2="80"/>
-                <line class="mk-chart-axis" x1="40" y1="140" x2="312" y2="140"/>
-                <text class="mk-chart-tick" x="32" y="24">80</text>
-                <text class="mk-chart-tick" x="32" y="84">40</text>
-                <text class="mk-chart-tick" x="32" y="144">0</text>
-                <rect class="mk-chart-bar" x="64" y="53" width="48" height="87"/>
-                <rect class="mk-chart-bar" x="152" y="39.5" width="48" height="100.5"/>
-                <rect class="mk-chart-bar mk-chart-bar-new" x="240" y="26" width="48" height="114" data-mk-since="3"/>
-                <text class="mk-chart-label" x="88" y="158">Jan</text>
-                <text class="mk-chart-label" x="176" y="158">Feb</text>
-                <text class="mk-chart-label" x="264" y="158" data-mk-since="3">Mar</text>
-                <text class="mk-chart-unit" x="40" y="10" data-mk-since="2">visits</text>
+              <svg viewBox="0 0 640 212" role="img" aria-labelledby="mk-chart-title">
+                <title id="mk-chart-title">Daily p95 latency of POST /checkout, Dec 4 to 15: about 410 ms before release 2.4 on Dec 9, under 250 ms after it</title>
+                <defs>
+                  <linearGradient id="mk-chart-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop class="mk-chart-stop-top" offset="0"/>
+                    <stop class="mk-chart-stop-bottom" offset="1"/>
+                  </linearGradient>
+                </defs>
+                <line class="mk-chart-grid" x1="48" y1="20" x2="624" y2="20"/>
+                <line class="mk-chart-grid" x1="48" y1="53.6" x2="624" y2="53.6"/>
+                <line class="mk-chart-grid" x1="48" y1="120.8" x2="624" y2="120.8"/>
+                <line class="mk-chart-grid" x1="48" y1="154.4" x2="624" y2="154.4"/>
+                <line class="mk-chart-axis" x1="48" y1="188" x2="624" y2="188"/>
+                <text class="mk-chart-tick" x="40" y="24">500</text>
+                <text class="mk-chart-tick" x="40" y="57.6">400</text>
+                <text class="mk-chart-tick" x="40" y="91.2">300</text>
+                <text class="mk-chart-tick" x="40" y="124.8">200</text>
+                <text class="mk-chart-tick" x="40" y="158.4">100</text>
+                <text class="mk-chart-tick" x="40" y="192">0</text>
+                <text class="mk-chart-start" x="48" y="8" data-mk-since="3">ms</text>
+                <path class="mk-chart-area" fill="url(#mk-chart-fill)" data-mk-since="3" d="M48 51.9 L100.4 47.6 L152.7 50.6 L205.1 43.2 L257.5 54.3 L309.8 79.8 L362.2 105.3 L414.5 107 L466.9 108.7 L519.3 107.4 L571.6 109.7 L624 108 L624 188 L48 188 Z"/>
+                <path class="mk-chart-area mk-off" fill="url(#mk-chart-fill)" data-mk-until="2" d="M48 51.9 L100.4 47.6 L152.7 50.6 L205.1 43.2 L257.5 54.3 L309.8 79.8 L362.2 105.3 L414.5 107 L414.5 188 L48 188 Z"/>
+                <line class="mk-chart-slo" x1="48" y1="87.2" x2="624" y2="87.2"/>
+                <text class="mk-chart-note mk-chart-end" x="624" y="81">SLO 300 ms</text>
+                <line class="mk-chart-release" x1="309.8" y1="20" x2="309.8" y2="188"/>
+                <text class="mk-chart-note" x="316" y="32">Release 2.4</text>
+                <path class="mk-chart-line" data-mk-since="3" d="M48 51.9 L100.4 47.6 L152.7 50.6 L205.1 43.2 L257.5 54.3 L309.8 79.8 L362.2 105.3 L414.5 107 L466.9 108.7 L519.3 107.4 L571.6 109.7 L624 108"/>
+                <path class="mk-chart-line mk-off" data-mk-until="2" d="M48 51.9 L100.4 47.6 L152.7 50.6 L205.1 43.2 L257.5 54.3 L309.8 79.8 L362.2 105.3 L414.5 107"/>
+                <g data-mk-since="3"><circle class="mk-chart-point" cx="624" cy="108" r="4"/><text class="mk-chart-value mk-chart-end" x="624" y="128">238 ms</text></g>
+                <g class="mk-off" data-mk-until="2"><circle class="mk-chart-point" cx="414.5" cy="107" r="4"/><text class="mk-chart-value" x="414.5" y="128">241 ms</text></g>
+                <text class="mk-chart-label mk-chart-start" x="48" y="208">Dec 4</text>
+                <text class="mk-chart-label mk-chart-minor" x="152.7" y="208">Dec 6</text>
+                <text class="mk-chart-label" x="257.5" y="208">Dec 8</text>
+                <text class="mk-chart-label mk-chart-minor" x="362.2" y="208">Dec 10</text>
+                <text class="mk-chart-label" x="466.9" y="208">Dec 12</text>
+                <text class="mk-chart-label mk-chart-minor" x="571.6" y="208">Dec 14</text>
               </svg>
             </figure>
-            <table class="mk-report-table">
-              <thead><tr><th scope="col">Month</th><th scope="col">Visits</th><th scope="col">Change</th></tr></thead>
+            <table class="mk-report-table" data-mk-since="2">
+              <thead><tr><th scope="col">Endpoint</th><th scope="col">p95 before</th><th scope="col">p95 after</th><th scope="col">Change</th></tr></thead>
               <tbody>
-                <tr><td>January</td><td>58</td><td>-</td></tr>
-                <tr><td>February</td><td>67</td><td>+9</td></tr>
-                <tr data-mk-since="3"><td>March</td><td>76</td><td>+9</td></tr>
+                <tr><td>POST /checkout</td><td>412 ms</td><td><span data-mk-since="3">239</span><span class="mk-off" data-mk-until="2">244</span> ms</td><td class="mk-good"><span data-mk-since="3">−42%</span><span class="mk-off" data-mk-until="2">−41%</span></td></tr>
+                <tr><td>GET /orders/{id}</td><td>133 ms</td><td>61 ms</td><td class="mk-good">−54%</td></tr>
+                <tr><td>GET /cart</td><td>96 ms</td><td>88 ms</td><td class="mk-good">−8%</td></tr>
+                <tr><td>POST /cart/items</td><td>71 ms</td><td>74 ms</td><td class="mk-bad">+4%</td></tr>
               </tbody>
             </table>
-            <p class="mk-report-note">Counts come from the gate sensor and the visitor book. Rainy days are included.</p>
+            <p class="mk-report-note" data-mk-since="3">Daily p95 from 1.2M sampled production traces, Dec 4 to 15. Before is Dec 4 to 8, after is Dec 10 to 15. The rollout day counts in neither.</p>
+            <p class="mk-report-note mk-off" data-mk-until="2">Daily p95 from 0.8M sampled production traces, Dec 4 to 11. Before is Dec 4 to 8, after is Dec 10 and 11. The rollout day counts in neither.</p>
           </div>
         </article>
         <div class="mk-viewer-panel">
@@ -145,7 +177,7 @@ stylesheets (check-share.mjs). */}}<!doctype html>
   <div class="mk-wrap">
     <div class="mk-lead-block">
       <h2 id="review-title" class="mk-h2">Review guides</h2>
-      <p>Your agent writes a guide to its change: stops in reading order, excerpts from the diff, and questions with a recommended answer. You work through it on a private link. <code>redrop review wait ID --json</code> prints each verdict as you save it, so the agent can carry on.</p>
+      <p>Your agent writes a guide to its change: stops in reading order, excerpts from the diff, and questions with a recommended answer. You work through it on a private link. <code>redrop review wait ID --json</code> prints each verdict as you save it, so the agent can carry on. Inspired by T3 Code.</p>
       <p class="mk-try">This one is live. Pick a verdict or answer the question, then finish the last stop to see what the agent reads.</p>
     </div>
     <div class="mk-frame mk-frame-review" id="mk-review" data-mk-island="review">

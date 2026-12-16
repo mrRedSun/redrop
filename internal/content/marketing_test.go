@@ -83,10 +83,12 @@ func TestApexMarketingFlag(t *testing.T) {
 				`<meta property="og:image:width" content="1200">`, `<meta property="og:image:height" content="630">`,
 				// The real info panel for the first fixture artifact.
 				`id="rd-info"`, `id="rd-fb"`, "2 of 5 views left", "Password-protected", `href="#mk-v2"`,
+				// The link bar names the version and expiry the panel shows.
+				"Shared link · v3 · expires in 6 days",
 				// The fallbacks the islands mount over.
 				`id="mk-review" data-mk-island="review"`, "Encode once at startup",
 				`id="mk-dashboard" data-mk-island="dashboard"`, "Checkout redesign on localhost:5173", "tunnel, online", "3 / 5",
-				`id="mk-history" data-mk-island="history"`, "Adds the March numbers",
+				`id="mk-history" data-mk-island="history"`, "Adds Dec 12 to 15 and the y axis unit",
 				`href="https://redrop.example.com/report"`,
 				"usercontent.example hosts links shared by users",
 			} {
