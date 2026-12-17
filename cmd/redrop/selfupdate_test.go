@@ -308,7 +308,7 @@ func TestSelfUpdateCheckOutput(t *testing.T) {
 			t.Setenv("REDROP_GITHUB_API", newFakeRelease(t, f))
 			var err error
 			out, _ := captureCLIOutput(t, func() {
-				c := selfUpdateCmd()
+				c := selfUpdateCmd(&rootOpts{})
 				c.SetArgs([]string{"--check"})
 				err = c.Execute()
 			})
@@ -319,8 +319,7 @@ func TestSelfUpdateCheckOutput(t *testing.T) {
 				t.Errorf("text output %q lacks %q", out, tc.wantText)
 			}
 			out, _ = captureCLIOutput(t, func() {
-				g.json = true
-				c := selfUpdateCmd()
+				c := selfUpdateCmd(&rootOpts{json: true})
 				c.SetArgs([]string{"--check"})
 				err = c.Execute()
 			})
@@ -639,8 +638,7 @@ func TestReportSelfUpdateDowngradeWarning(t *testing.T) {
 	for _, jsonMode := range []bool{false, true} {
 		var err error
 		out, errOut := captureCLIOutput(t, func() {
-			g.json = jsonMode
-			err = reportSelfUpdate(os.Stderr, res)
+			err = (&rootOpts{json: jsonMode}).reportSelfUpdate(os.Stderr, res)
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -659,8 +657,7 @@ func TestReportSelfUpdateDowngradeWarning(t *testing.T) {
 	}
 	// No warning without a downgrade.
 	_, errOut := captureCLIOutput(t, func() {
-		g.json = true
-		reportSelfUpdate(os.Stderr, selfUpdateResult{Current: "1.0.0", Latest: "1.1.0", Updated: true})
+		(&rootOpts{json: true}).reportSelfUpdate(os.Stderr, selfUpdateResult{Current: "1.0.0", Latest: "1.1.0", Updated: true})
 	})
 	if errOut != "" {
 		t.Errorf("stderr without a downgrade = %q", errOut)
@@ -691,7 +688,7 @@ func TestSelfUpdateRejectsPlainHTTPAPI(t *testing.T) {
 	t.Setenv("REDROP_GITHUB_API", "http://api.github.com")
 	var err error
 	captureCLIOutput(t, func() {
-		c := selfUpdateCmd()
+		c := selfUpdateCmd(&rootOpts{})
 		c.SetArgs([]string{"--check"})
 		err = c.Execute()
 	})

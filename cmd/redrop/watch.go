@@ -38,7 +38,7 @@ var noticeEvents = map[client.NoticeKind]string{
 	client.NoticeLiveOff:       "live_off",
 }
 
-func watchCmd() *cobra.Command {
+func watchCmd(o *rootOpts) *cobra.Command {
 	var cf contentFlags
 	var debounce time.Duration
 	var e2e, live, noLive bool
@@ -116,7 +116,7 @@ is uploaded. --e2e insists that the artifact is encrypted.`,
 			if err := checkWatchSource(src); err != nil {
 				return err
 			}
-			c, err := newClient()
+			c, err := o.newClient()
 			if err != nil {
 				return err
 			}
@@ -131,14 +131,14 @@ is uploaded. --e2e insists that the artifact is encrypted.`,
 			// The artifact and its key are checked at startup, not at the
 			// first change: an end-to-end encrypted artifact is watched with
 			// its key or not at all.
-			key, err := versionKey(cmd.Context(), c, ref, id, e2e)
+			key, err := o.keys().VersionKey(cmd.Context(), c, ref, id, e2e)
 			if err != nil {
 				if cmd.Context().Err() != nil {
 					return nil // stopped before watching began
 				}
-				return err
+				return mapErr(err)
 			}
-			opts := watchOptions(id, args[1], debounce)
+			opts := o.watchOptions(id, args[1], debounce)
 			var up client.Uploader = c
 			if key != nil {
 				key := *key
@@ -166,7 +166,7 @@ is uploaded. --e2e insists that the artifact is encrypted.`,
 			if err != nil {
 				return mapErr(err)
 			}
-			if !g.json {
+			if !o.json {
 				fmt.Fprintln(os.Stderr, "stopped")
 			}
 			return nil
@@ -206,15 +206,15 @@ var watchArtifact = client.Watch
 // watchOptions keeps streaming output separate from command validation.
 // Live reload notices come from their own goroutine, so output is
 // serialized.
-func watchOptions(id, path string, debounce time.Duration) client.WatchOptions {
+func (o *rootOpts) watchOptions(id, path string, debounce time.Duration) client.WatchOptions {
 	var out sync.Mutex
 	return client.WatchOptions{
 		Debounce: debounce,
-		Progress: progressFn(),
+		Progress: o.progressFn(),
 		OnPublish: func(r client.WatchResult) {
 			out.Lock()
 			defer out.Unlock()
-			if g.json {
+			if o.json {
 				printJSONLine(watchEvent{
 					Event: "publish", ID: id, Version: r.Version,
 					URL: r.Artifact.URL, At: r.At.Format(time.RFC3339),
@@ -227,7 +227,7 @@ func watchOptions(id, path string, debounce time.Duration) client.WatchOptions {
 		OnNotice: func(n client.Notice) {
 			out.Lock()
 			defer out.Unlock()
-			if g.json {
+			if o.json {
 				event := watchEvent{
 					Event: noticeEvents[n.Kind], ID: id, Attempt: n.Attempt,
 					DelayMS: n.Delay.Milliseconds(), At: time.Now().Format(time.RFC3339),
@@ -269,7 +269,7 @@ func watchOptions(id, path string, debounce time.Duration) client.WatchOptions {
 		OnReady: func() {
 			out.Lock()
 			defer out.Unlock()
-			if !g.json {
+			if !o.json {
 				fmt.Fprintf(os.Stderr, "watching %s -> %s (Ctrl-C to stop)\n", path, id)
 			}
 		},

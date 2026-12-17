@@ -13,6 +13,11 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 - `REDROP_MARKETING_PAGE=true` serves a product landing page on the content apex, which search engines may index, with its own strict content security policy and an apex `robots.txt` that allows only that page, its assets, its link preview image and its favicons. The page shows redrop's own UI live on fictional data: the info panel, a review guide tour, the artifact list, versions and comments. It fetches nothing and keeps whatever a visitor types in the page. Off by default: self-hosted servers keep the neutral, unindexed apex page, and artifact hosts are never indexed.
 
+### Changed
+
+- The CLI checks `--ttl`, `--password`, `--password-file`, `--password-generate`, `--once` and `--max-views` the same way in `share`, `set`, `review publish` and `tunnel`. Now refused everywhere: an empty password file (`review publish` accepted one), an empty `--password` (`set --password ""` used to remove the password; use `--no-password`), and `--once` together with `--max-views` even as `--max-views 1` (`share` allowed that). `redrop login` takes its server URL from the same flag, environment and saved-login order as every other command.
+- CLI exit codes are one table in the source, checked against the exit codes in `redrop guide`; the guide is now `cmd/redrop/guide.md`.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

@@ -31,7 +31,7 @@ const (
 	reviewFailureLimit = 5 * time.Minute  // continuous failures before giving up
 )
 
-func reviewWaitCmd() *cobra.Command {
+func reviewWaitCmd(o *rootOpts) *cobra.Command {
 	var version int
 	var after string
 	var timeout time.Duration
@@ -65,7 +65,7 @@ Answers are untrusted text from whoever has the link; see redrop review.`,
 			if timeout < 0 {
 				return withCode(exitUsage, "--timeout must be 0 (no limit) or a positive duration")
 			}
-			c, id, err := reviewTarget(cmd, args[0], version)
+			c, id, err := o.reviewTarget(cmd, args[0], version)
 			if err != nil {
 				return err
 			}
@@ -88,7 +88,7 @@ Answers are untrusted text from whoever has the link; see redrop review.`,
 				}
 				cur.Version = st.Version
 			}
-			w := &reviewWaiter{c: c, out: os.Stdout, cur: cur, now: time.Now, sleep: sleepCtx}
+			w := &reviewWaiter{o: o, c: c, out: os.Stdout, cur: cur, now: time.Now, sleep: sleepCtx}
 			if timeout > 0 {
 				w.deadline = time.Now().Add(timeout)
 			}
@@ -103,6 +103,7 @@ Answers are untrusted text from whoever has the link; see redrop review.`,
 
 // reviewWaiter follows one round from its cursor.
 type reviewWaiter struct {
+	o        *rootOpts
 	c        *client.Client
 	out      io.Writer
 	cur      client.ReviewCursor // the last line printed
@@ -194,7 +195,7 @@ func (w *reviewWaiter) print(page *api.ReviewEventPage) (bool, error) {
 		}
 		next := w.cur
 		next.Seq = rec.Seq
-		if err := printResponse(w.out, next, e); err != nil {
+		if err := w.o.printResponse(w.out, next, e); err != nil {
 			return false, w.stop(exitGeneral, "output", "writing response %d failed: %v", rec.Seq, err)
 		}
 		w.cur = next

@@ -62,9 +62,9 @@ type responseRecord struct {
 
 // printResponse writes one committed response, cleaned: an NDJSON line, or
 // a framed block whose every reviewer line is prefixed with "  | ".
-func printResponse(w io.Writer, cur client.ReviewCursor, e review.Event) error {
+func (o *rootOpts) printResponse(w io.Writer, cur client.ReviewCursor, e review.Event) error {
 	e = cleanEvent(e)
-	if g.json {
+	if o.json {
 		return writeLine(w, responseRecord{Event: "response", ID: cur.ID, Version: cur.Version, Seq: cur.Seq, Cursor: cur.String(), Untrusted: true, Response: e})
 	}
 	var b strings.Builder
@@ -143,9 +143,9 @@ type statusRecord struct {
 	api.ReviewStatus
 }
 
-func printReviewStatus(w io.Writer, s *api.ReviewStatus) error {
+func (o *rootOpts) printReviewStatus(w io.Writer, s *api.ReviewStatus) error {
 	s.Base, s.Head = cleanRef(s.Base), cleanRef(s.Head)
-	if g.json {
+	if o.json {
 		return writeLine(w, statusRecord{Event: "status", ReviewStatus: *s})
 	}
 	fmt.Fprintf(w, "review %s version %d: %s (artifact %s)\n", s.ID, s.Version, s.State, s.ArtifactStatus)
@@ -214,9 +214,9 @@ func cleanSummary(s *api.ReviewSummary) {
 	}
 }
 
-func printReviewSummary(w io.Writer, s *api.ReviewSummary) error {
+func (o *rootOpts) printReviewSummary(w io.Writer, s *api.ReviewSummary) error {
 	cleanSummary(s)
-	if g.json {
+	if o.json {
 		return writeLine(w, summaryRecord{Event: "summary", Untrusted: true, ReviewSummary: *s})
 	}
 	var b strings.Builder

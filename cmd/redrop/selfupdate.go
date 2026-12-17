@@ -485,7 +485,7 @@ func selfUpdate(ctx context.Context, o selfUpdateOptions) (selfUpdateResult, err
 	return res, nil
 }
 
-func selfUpdateCmd() *cobra.Command {
+func selfUpdateCmd(o *rootOpts) *cobra.Command {
 	var (
 		versionFlag string
 		checkFlag   bool
@@ -559,7 +559,7 @@ REDROP_GITHUB_API points the release lookup at another HTTPS API root.`,
 			if err != nil {
 				return mapErr(err)
 			}
-			if err := reportSelfUpdate(cmd.ErrOrStderr(), res); err != nil {
+			if err := o.reportSelfUpdate(cmd.ErrOrStderr(), res); err != nil {
 				return err
 			}
 			if res.Updated {
@@ -577,11 +577,11 @@ REDROP_GITHUB_API points the release lookup at another HTTPS API root.`,
 
 // reportSelfUpdate prints the result: JSON or text on stdout, and a
 // downgrade warning on stderr in both modes, so stdout stays valid JSON.
-func reportSelfUpdate(stderr io.Writer, res selfUpdateResult) error {
+func (o *rootOpts) reportSelfUpdate(stderr io.Writer, res selfUpdateResult) error {
 	if res.Downgraded {
 		fmt.Fprintf(stderr, "warning: downgrading from %s to %s\n", res.Current, res.Latest)
 	}
-	if g.json {
+	if o.json {
 		return printJSON(res)
 	}
 	switch {
