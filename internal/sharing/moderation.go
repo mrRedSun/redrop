@@ -63,9 +63,8 @@ func (m *Moderation) Delete(ctx context.Context, admin, id string) error {
 	if err := m.s.db.DeleteArtifact(ctx, id); err != nil {
 		return mapStore(err)
 	}
-	m.s.syncTunnel(ctx, id)
 	m.s.log.Info("admin deleted artifact", "admin", admin, "id", id)
-	m.s.changed(id)
+	m.s.deleted(ctx, id)
 	return nil
 }
 
@@ -82,5 +81,5 @@ func (m *Moderation) Stats(ctx context.Context) (Stats, error) {
 		return Stats{}, apperr.Internal(err)
 	}
 	return Stats{Users: st.Users, Artifacts: st.Artifacts, Active: st.Active, LogicalBytes: st.LogicalBytes,
-		StoredBytes: stored, StagedBytes: st.StagedBytes, ReservedBytes: st.ReservedBytes, MaxTotalBytes: m.s.cfg.MaxTotalBytes, MaxVersionBytes: m.s.cfg.MaxVersionBytes}, nil
+		StoredBytes: stored, StagedBytes: st.StagedBytes, ReservedBytes: st.ReservedBytes, MaxTotalBytes: m.s.cfg.Storage.MaxTotalBytes, MaxVersionBytes: m.s.cfg.Storage.MaxVersionBytes}, nil
 }

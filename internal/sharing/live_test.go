@@ -28,7 +28,7 @@ func newTestHub(maxTotal, maxPerArtifact int) (*liveHub, *fakeNow) {
 func TestLiveOwnerLeaseAdmission(t *testing.T) {
 	s, first := budgetService(t, 10000, 10000)
 	second := addUser(t, s, "second", 10000)
-	s.cfg.LiveLease = time.Minute
+	s.cfg.Live.Lease = time.Minute
 	s.live, _ = newTestHub(1000, 100)
 	ctx := context.Background()
 	artifact := func(actor Actor) string {

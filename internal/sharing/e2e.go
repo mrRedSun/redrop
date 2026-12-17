@@ -43,7 +43,7 @@ type Reservation struct {
 func (s *Service) Reserve(actor Actor) Reservation {
 	id := ids.ID()
 	exp := time.Now().Add(reservationTTL)
-	return Reservation{ID: id, Token: s.reservationSigner.Sign(reservationPayload(actor.UserID, id), exp), ExpiresAt: exp.UTC()}
+	return Reservation{ID: id, Token: s.sign.reservation.Sign(reservationPayload(actor.UserID, id), exp), ExpiresAt: exp.UTC()}
 }
 
 func reservationPayload(userID, id string) string { return userID + "|" + id }
@@ -51,7 +51,7 @@ func reservationPayload(userID, id string) string { return userID + "|" + id }
 // reservedID returns the artifact ID a reservation token holds for the
 // actor, or an error for a forged, expired or someone else's token.
 func (s *Service) reservedID(actor Actor, token string) (string, error) {
-	p, ok := s.reservationSigner.Verify(token)
+	p, ok := s.sign.reservation.Verify(token)
 	user, id, cut := strings.Cut(p, "|")
 	if !ok || !cut || user != actor.UserID || id == "" {
 		return "", apperr.Invalid("the artifact ID reservation is invalid or expired; publish again")

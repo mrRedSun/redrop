@@ -9,10 +9,34 @@ import (
 	"time"
 )
 
-func (c *Config) loadMail() error {
+// Mail (DESIGN.md "Email"). Mail is off when SMTPAddr is empty, and every
+// mail feature then degrades to the behavior without mail.
+type Mail struct {
+	SMTPAddr     string
+	SMTPTLS      string // starttls | implicit | plain
+	SMTPUsername string
+	SMTPPassword string // from REDROP_SMTP_PASSWORD_FILE; never logged
+	SMTPCAFile   string
+	From         string // address, optionally with a display name
+	// NotifyEmail is the comma-separated list of report-alert recipients.
+	NotifyEmail []string
+	// AlertInterval is the minimum gap between two report-alert emails to
+	// the same address.
+	AlertInterval time.Duration
+	// InsecurePlain allows REDROP_SMTP_TLS=plain. Tests only.
+	InsecurePlain bool
+}
+
+func loadMail() (Mail, error) {
+	var c Mail
+	err := c.load()
+	return c, err
+}
+
+func (c *Mail) load() error {
 	var err error
 	c.SMTPAddr = env("REDROP_SMTP_ADDR", "")
-	if c.MailInsecurePlain, err = envBool("REDROP_SMTP_INSECURE_ALLOW_PLAIN", false); err != nil {
+	if c.InsecurePlain, err = envBool("REDROP_SMTP_INSECURE_ALLOW_PLAIN", false); err != nil {
 		return err
 	}
 	if c.SMTPAddr != "" {
@@ -25,7 +49,7 @@ func (c *Config) loadMail() error {
 		switch c.SMTPTLS {
 		case "starttls", "implicit":
 		case "plain":
-			if !c.MailInsecurePlain {
+			if !c.InsecurePlain {
 				return fmt.Errorf("REDROP_SMTP_TLS=plain requires REDROP_SMTP_INSECURE_ALLOW_PLAIN=true; use only for tests")
 			}
 		default:
@@ -42,9 +66,9 @@ func (c *Config) loadMail() error {
 			return fmt.Errorf("SMTP credentials must each be one line without NUL")
 		}
 		c.SMTPCAFile = env("REDROP_SMTP_CA_FILE", "")
-		c.MailFrom = env("REDROP_MAIL_FROM", "")
-		a, e := mail.ParseAddress(c.MailFrom)
-		if e != nil || a.Address == "" || strings.ContainsAny(c.MailFrom, "\r\n\x00") {
+		c.From = env("REDROP_MAIL_FROM", "")
+		a, e := mail.ParseAddress(c.From)
+		if e != nil || a.Address == "" || strings.ContainsAny(c.From, "\r\n\x00") {
 			return fmt.Errorf("REDROP_MAIL_FROM must be an address with an optional display name")
 		}
 	}
@@ -77,4 +101,5 @@ func (c *Config) loadMail() error {
 	return err
 }
 
-func (c *Config) MailEnabled() bool { return c.SMTPAddr != "" }
+// Enabled reports whether a relay is configured.
+func (c Mail) Enabled() bool { return c.SMTPAddr != "" }

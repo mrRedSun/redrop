@@ -30,7 +30,7 @@ import (
 // administration, which serves no pages). The browser revalidates the worker
 // on every update check, so a new release replaces registered workers.
 func (h *ArtifactHandler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
-	if !a.E2E || sharing.IsTunnel(a) || h.pages.assets == nil {
+	if !sharing.KindOf(a).Encrypted() || h.pages.assets == nil {
 		h.notFound(w, r)
 		return
 	}

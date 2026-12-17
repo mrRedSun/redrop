@@ -56,12 +56,12 @@ const directWindow = 30 * time.Minute
 // DirectChoice records that the visitor asked for the direct view of a
 // (?redrop-info=0), so the pages it loads stay direct too.
 func (s *Service) DirectChoice(a *store.Artifact) *Grant {
-	return &Grant{Value: s.directSigner.Sign(grantPayload(a, "direct"), time.Now().Add(directWindow)), TTL: directWindow}
+	return &Grant{Value: s.sign.direct.Sign(grantPayload(a, "direct"), time.Now().Add(directWindow)), TTL: directWindow}
 }
 
 // Direct reports whether value is a current direct-view choice for a.
 func (s *Service) Direct(a *store.Artifact, value string) bool {
-	p, ok := s.directSigner.Verify(value)
+	p, ok := s.sign.direct.Verify(value)
 	return ok && p == grantPayload(a, "direct")
 }
 

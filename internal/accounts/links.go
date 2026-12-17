@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/config"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
 	"github.com/mrRedSun/redrop/internal/ids"
 	"github.com/mrRedSun/redrop/internal/security"
@@ -34,8 +35,12 @@ func (s *Service) inviteURLFrom(o *store.OneTime, secret string) string {
 
 // InviteURL is the absolute invite link for a token. The mail worker uses it
 // to render an invite email with the token it has just minted.
-func (s *Service) InviteURL(secret string) string {
-	return s.cfg.PublicOrigin() + linkPaths[store.PurposeInvite] + secret
+func (s *Service) InviteURL(secret string) string { return InviteURL(s.cfg, secret) }
+
+// InviteURL is the absolute invite link for secret. The mail queue builds
+// its links with it before the accounts service exists.
+func InviteURL(cfg *config.Config, secret string) string {
+	return cfg.PublicOrigin() + linkPaths[store.PurposeInvite] + secret
 }
 
 // lookupLink finds an unused, unexpired one-time link, rate limited per IP.
@@ -129,7 +134,7 @@ func (s *Service) redeemWithPassword(ctx context.Context, o *store.OneTime, link
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	u, err := s.db.RedeemAccountLink(ctx, o, linkHash, username, username, passwordHash, s.cfg.DefaultQuotaBytes, "", "", "")
+	u, err := s.db.RedeemAccountLink(ctx, o, linkHash, username, username, passwordHash, s.cfg.Storage.DefaultQuotaBytes, "", "", "")
 	if err != nil {
 		return nil, mapStore(err)
 	}

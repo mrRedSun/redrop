@@ -38,7 +38,7 @@ func budgetService(t *testing.T, quota, total int64) (*Service, Actor) {
 	}
 	public, _ := url.Parse("https://redrop.example.com")
 	content, _ := url.Parse("https://usercontent.example")
-	s, err := New(db, bs, &config.Config{DataDir: dir, PublicURL: public, ContentURL: content, MaxVersionBytes: 1 << 20, MaxTotalBytes: total, MaxFiles: 20, ChunkSize: 1 << 20}, make([]byte, 32), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := New(db, bs, &config.Config{DataDir: dir, PublicURL: public, ContentURL: content, Storage: config.Storage{MaxVersionBytes: 1 << 20, MaxTotalBytes: total, MaxFiles: 20, ChunkSize: 1 << 20}}, make([]byte, 32), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestUploadIdleExpiryAndStats(t *testing.T) {
 
 func TestUploadSessionCapAndRelease(t *testing.T) {
 	s, a := budgetService(t, 10000, 10000)
-	s.cfg.MaxOpenUploads = 2
+	s.cfg.Storage.MaxOpenUploads = 2
 	ctx := context.Background()
 	u, err := s.CreateUpload(ctx, a, 0, UploadTarget{})
 	if err != nil {

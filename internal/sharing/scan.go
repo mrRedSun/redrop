@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"log/slog"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -46,6 +49,68 @@ type finding struct {
 	detail   string
 }
 
+// scanJob is one committed publication waiting for its upload checks. The
+// files are copied: the publish path's slice is no longer read after the
+// request returns.
+type scanJob struct {
+	artifactID string
+	version    int
+	files      []store.File
+}
+
+// scanQueueSize bounds the backlog of upload checks. A publish with the
+// queue full drops the scan and logs it; publication is never delayed.
+const scanQueueSize = 64
+
+// scanQueue runs upload checks off the publish request path, on one worker.
+// One is enough: the checks are bounded (scanTimeout each) and only a lead,
+// never a guarantee.
+type scanQueue struct {
+	log    *slog.Logger
+	jobs   chan scanJob
+	cancel context.CancelFunc
+	done   chan struct{}
+	once   sync.Once
+}
+
+func startScanQueue(log *slog.Logger, check func(ctx context.Context, artifactID string, version int, files []store.File)) *scanQueue {
+	ctx, cancel := context.WithCancel(context.Background())
+	q := &scanQueue{log: log, jobs: make(chan scanJob, scanQueueSize), cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(q.done)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case job := <-q.jobs:
+				check(ctx, job.artifactID, job.version, job.files)
+			}
+		}
+	}()
+	return q
+}
+
+// offer hands a committed publication to the worker without ever blocking
+// the publish request. With the queue full the scan is dropped and logged:
+// a publication is never delayed by its checks (m-F).
+func (q *scanQueue) offer(artifactID string, version int, files []store.File) {
+	job := scanJob{artifactID: artifactID, version: version, files: slices.Clone(files)}
+	select {
+	case q.jobs <- job:
+	default:
+		q.log.Warn("upload check dropped: queue full", "id", artifactID, "version", version)
+	}
+}
+
+// close stops the worker and waits for it; a check in progress ends at its
+// context. Safe to call more than once.
+func (q *scanQueue) close() {
+	q.once.Do(func() {
+		q.cancel()
+		<-q.done
+	})
+}
+
 // checkUpload scans a committed version of artifactID and stores a system
 // report for each finding. Any failure is logged and ignored. It runs under
 // its own deadline, detached from the publishing request.
@@ -71,7 +136,7 @@ func (s *Service) checkUpload(ctx context.Context, artifactID string, version in
 		}
 		s.log.Info("upload flagged", "id", artifactID, "version", version, "kind", f.kind, "new", stored)
 		if stored {
-			s.announce(r, a.OwnerUsername)
+			s.reports.announce(r, a.OwnerUsername)
 		}
 	}
 }

@@ -71,7 +71,7 @@ type Patch struct {
 
 // expiry resolves a TTL string against server policy.
 func (s *Service) expiry(ttl string) (*time.Time, error) {
-	d, never := s.cfg.DefaultTTL, s.cfg.DefaultNever
+	d, never := s.cfg.Expiry.DefaultTTL, s.cfg.Expiry.DefaultNever
 	if strings.TrimSpace(ttl) != "" {
 		var err error
 		if d, never, err = api.ParseTTL(ttl); err != nil {
@@ -79,13 +79,13 @@ func (s *Service) expiry(ttl string) (*time.Time, error) {
 		}
 	}
 	if never {
-		if !s.cfg.AllowNever {
+		if !s.cfg.Expiry.AllowNever {
 			return nil, apperr.Invalid("this server does not allow artifacts that never expire")
 		}
 		return nil, nil
 	}
-	if s.cfg.MaxTTL > 0 && d > s.cfg.MaxTTL {
-		return nil, apperr.Invalid("ttl exceeds the server maximum of %s", api.FormatTTL(s.cfg.MaxTTL))
+	if s.cfg.Expiry.MaxTTL > 0 && d > s.cfg.Expiry.MaxTTL {
+		return nil, apperr.Invalid("ttl exceeds the server maximum of %s", api.FormatTTL(s.cfg.Expiry.MaxTTL))
 	}
 	t := time.Now().Add(d).UTC().Truncate(time.Second)
 	return &t, nil
@@ -246,7 +246,7 @@ func bundleEntry(files []store.File, requested string) (string, error) {
 
 func (s *Service) blobErr(err error) error {
 	if errors.Is(err, blob.ErrTooLarge) {
-		return apperr.TooLarge("content exceeds the %s per-version limit", humanize.Bytes(s.cfg.MaxVersionBytes))
+		return apperr.TooLarge("content exceeds the %s per-version limit", humanize.Bytes(s.cfg.Storage.MaxVersionBytes))
 	}
 	var app *apperr.Error
 	if errors.As(err, &app) {
@@ -272,7 +272,7 @@ func (s *Service) blobTitle(sum string) string {
 func (s *Service) Create(ctx context.Context, actor Actor, c Content, set Settings) (Artifact, error) {
 	a, v, err := s.create(ctx, actor, c, set)
 	if err == nil {
-		s.queueScan(a.ID, a.Version, v.Files)
+		s.scans.offer(a.ID, a.Version, v.Files)
 	}
 	return a, err
 }
@@ -334,7 +334,7 @@ func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settin
 		ID: reserved, UserID: actor.UserID, TokenID: actor.TokenID, TokenName: actor.TokenName,
 		Title: title, PasswordHash: pwHash, MaxViews: set.MaxViews, ExpiresAt: exp, InfoButton: set.InfoButton, OldVersions: set.OldVersions, Feedback: set.Feedback, BrowseFiles: set.BrowseFiles,
 		E2E: c.E2E != nil, E2EKeyCheck: keyCheck,
-	}, v, s.cfg.MaxTotalBytes)
+	}, v, s.cfg.Storage.MaxTotalBytes)
 	if err != nil {
 		return Artifact{}, nil, mapStore(err)
 	}
@@ -408,7 +408,7 @@ func (s *Service) list(ctx context.Context, f store.ListFilter, status string) (
 func (s *Service) AddVersion(ctx context.Context, actor Actor, id string, c Content) (Artifact, error) {
 	a, v, err := s.addVersion(ctx, actor, id, c)
 	if err == nil {
-		s.queueScan(a.ID, a.Version, v.Files)
+		s.scans.offer(a.ID, a.Version, v.Files)
 	}
 	return a, err
 }
@@ -423,7 +423,7 @@ func (s *Service) addVersion(ctx context.Context, actor Actor, id string, c Cont
 	if err != nil {
 		return Artifact{}, nil, err
 	}
-	if IsTunnel(a) {
+	if !KindOf(a).HasVersions() {
 		return Artifact{}, nil, errTunnelVersions()
 	}
 	if err := checkReviewContent(c); err != nil {
@@ -451,7 +451,7 @@ func (s *Service) addVersion(ctx context.Context, actor Actor, id string, c Cont
 	if err != nil {
 		return Artifact{}, nil, err
 	}
-	n, err := s.db.AddVersion(ctx, a.ID, actor.UserID, v, s.cfg.MaxTotalBytes, s.cfg.KeepVersions)
+	n, err := s.db.AddVersion(ctx, a.ID, actor.UserID, v, s.cfg.Storage.MaxTotalBytes, s.cfg.Storage.KeepVersions)
 	if err != nil {
 		return Artifact{}, nil, mapStore(err)
 	}
@@ -468,10 +468,8 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, p Patch) (
 	if err != nil {
 		return Artifact{}, err
 	}
-	if IsTunnel(a) {
-		if err := tunnelPatch(p); err != nil {
-			return Artifact{}, err
-		}
+	if err := KindOf(a).CheckPatch(p); err != nil {
+		return Artifact{}, err
 	}
 	var u store.ArtifactUpdate
 	if p.Title != nil {
@@ -500,14 +498,6 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, p Patch) (
 			return Artifact{}, err
 		}
 		u.MaxViews = p.MaxViews
-	}
-	if p.SPA != nil && *p.SPA && a.E2E {
-		return Artifact{}, errE2ESPA
-	}
-	if a.Kind == api.KindReview {
-		if err := checkReviewSettings(p.Feedback != nil && *p.Feedback, p.BrowseFiles != nil && *p.BrowseFiles, p.SPA != nil && *p.SPA); err != nil {
-			return Artifact{}, err
-		}
 	}
 	if p.Revoked != nil && !*p.Revoked && a.AdminRevoked {
 		return Artifact{}, apperr.Forbidden("an administrator revoked this artifact; only an administrator can restore it")
@@ -544,9 +534,8 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
 	if err := s.db.DeleteArtifact(ctx, a.ID); err != nil {
 		return mapStore(err)
 	}
-	s.syncTunnel(ctx, a.ID)
 	s.log.Info("artifact deleted", "id", a.ID, "user", actor.Username)
-	s.changed(a.ID)
+	s.deleted(ctx, a.ID)
 	return nil
 }
 
@@ -562,7 +551,7 @@ func (s *Service) Preview(ctx context.Context, actor Actor, id string) (PreviewL
 		return PreviewLink{}, err
 	}
 	exp := time.Now().Add(previewTTL)
-	tok := s.previewSigner.Sign(previewTokenPayload(a), exp)
+	tok := s.sign.preview.Sign(previewTokenPayload(a), exp)
 	return PreviewLink{URL: s.cfg.ArtifactURL(a.Slug) + api.ReservedPrefix + "/preview?t=" + tok, ExpiresAt: exp.UTC()}, nil
 }
 
@@ -583,7 +572,7 @@ func (s *Service) ActivateVersion(ctx context.Context, actor Actor, id string, n
 	if err != nil {
 		return Artifact{}, err
 	}
-	if IsTunnel(a) {
+	if !KindOf(a).HasVersions() {
 		return Artifact{}, errTunnelVersions()
 	}
 	if err := s.db.SetCurrentVersion(ctx, a.ID, number); err != nil {
@@ -598,7 +587,7 @@ func (s *Service) DeleteVersion(ctx context.Context, actor Actor, id string, num
 	if err != nil {
 		return err
 	}
-	if IsTunnel(a) {
+	if !KindOf(a).HasVersions() {
 		return errTunnelVersions()
 	}
 	if number == a.CurrentVersion {

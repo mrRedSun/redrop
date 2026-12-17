@@ -9,7 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/tunnel"
 )
 
 func TestSweepReleasesSafeUploadsWhenBlobGCFails(t *testing.T) {
@@ -147,5 +152,52 @@ func TestSweepRetainsUploadWhenStagingRemovalFails(t *testing.T) {
 	stats, err := s.db.Stats(ctx)
 	if err != nil || stats.ReservedBytes != 100 {
 		t.Fatalf("failed staging removal changed reservation: %+v, %v", stats, err)
+	}
+}
+
+// recordingTunnels records which tunnel connections were ended and why.
+type recordingTunnels struct {
+	noTunnels
+	mu    sync.Mutex
+	ended map[string]string
+}
+
+func (r *recordingTunnels) End(id, why string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ended[id] = why
+	return true
+}
+
+// An artifact the sweep purges is gone the same way as one its owner
+// deletes: its tunnel connection ends and its live streams wake.
+func TestSweepNotifiesPurgedArtifacts(t *testing.T) {
+	s, actor := budgetService(t, 10000, 10000)
+	ctx := context.Background()
+	rec := &recordingTunnels{ended: map[string]string{}}
+	s.tunnels.reg = rec
+	s.live = newLiveHub(10, 10, time.Now)
+	past := time.Now().Add(-time.Hour)
+	id, err := s.db.CreateArtifact(ctx, &store.NewArtifact{UserID: actor.UserID, ExpiresAt: &past},
+		&store.NewVersion{Kind: "bundle", Files: []store.File{{Path: "index.html", Blob: "b", Size: 1, ContentType: "text/html"}}}, 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.OpenLiveStream(&store.Artifact{ID: id, UserID: actor.UserID}, "client")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s.Sweep(ctx)
+	if _, err := s.db.ArtifactByID(ctx, id); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("expired artifact not purged: %v", err)
+	}
+	if why := rec.ended[id]; why != tunnel.WhyDeleted {
+		t.Errorf("tunnel ended with %q, want %q", why, tunnel.WhyDeleted)
+	}
+	select {
+	case <-st.Changed():
+	default:
+		t.Error("live stream was not woken by the purge")
 	}
 }

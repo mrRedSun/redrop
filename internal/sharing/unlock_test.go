@@ -31,7 +31,7 @@ func newStoreService(t *testing.T) (*Service, *store.Artifact) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{DataDir: dir, ViewWindowPassword: time.Hour, ViewWindowLimited: time.Hour}
+	cfg := &config.Config{DataDir: dir, Views: config.Views{WindowPassword: time.Hour, WindowLimited: time.Hour}}
 	s, err := New(db, blobs, cfg, []byte("0123456789abcdef0123456789abcdef"), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestUnlockBudgetHoldsUnderConcurrency(t *testing.T) {
 	const n = 150
 	var evaluated, finished atomic.Int32
 	release := make(chan struct{})
-	s.checkPassword = func(hash, pw string) bool {
+	s.unlock.checkPassword = func(hash, pw string) bool {
 		evaluated.Add(1)
 		<-release
 		return false
@@ -103,7 +103,7 @@ func TestUnlockBudgetHoldsUnderConcurrency(t *testing.T) {
 		t.Fatalf("outcomes %v, want %d wrong and %d locked", counts, lockThreshold, n-lockThreshold)
 	}
 	// The link is now locked for an hour, also for the right password.
-	s.checkPassword = func(string, string) bool { return true }
+	s.unlock.checkPassword = func(string, string) bool { return true }
 	if _, err := s.Open(context.Background(), a, Visitor{Network: "198.51.100.1"}, "right"); !apperr.Is(err, apperr.KindRateLimited) {
 		t.Fatalf("right password after the budget was spent: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestUnlockBudgetHoldsUnderConcurrency(t *testing.T) {
 // their own visitors.
 func TestUnlockBudgetCountsOnlyFailures(t *testing.T) {
 	s, a := newStoreService(t)
-	s.checkPassword = func(string, string) bool { return true }
+	s.unlock.checkPassword = func(string, string) bool { return true }
 	for i := range lockThreshold * 2 {
 		if _, err := s.Open(context.Background(), a, Visitor{Network: fmt.Sprintf("198.51.%d.%d", i/250, i%250+1)}, "right"); err != nil {
 			t.Fatalf("right password %d: %v", i+1, err)

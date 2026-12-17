@@ -18,7 +18,7 @@ func TestAbuseDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.AbuseContact != "" || c.NotifyURL != "" || c.NotifyToken != "" || c.ReportsPerHour != 5 || c.ReportsMaxOpen != 1000 || c.ReportsMaxOpenPerArtifact != 20 {
+	if c.Abuse.Contact != "" || c.Abuse.NotifyURL != "" || c.Abuse.NotifyToken != "" || c.Abuse.ReportsPerHour != 5 || c.Abuse.ReportsMaxOpen != 1000 || c.Abuse.ReportsMaxOpenPerArtifact != 20 {
 		t.Fatalf("defaults: %+v", c)
 	}
 	for _, key := range []string{"REDROP_REPORTS_PER_HOUR", "REDROP_REPORTS_MAX_OPEN", "REDROP_REPORTS_MAX_OPEN_PER_ARTIFACT"} {
@@ -31,7 +31,7 @@ func TestAbuseDefaults(t *testing.T) {
 		t.Setenv(key, "7")
 	}
 	c, _ = Load()
-	if c.ReportsPerHour != 7 || c.ReportsMaxOpen != 7 || c.ReportsMaxOpenPerArtifact != 7 {
+	if c.Abuse.ReportsPerHour != 7 || c.Abuse.ReportsMaxOpen != 7 || c.Abuse.ReportsMaxOpenPerArtifact != 7 {
 		t.Fatalf("overrides: %+v", c)
 	}
 }
@@ -48,8 +48,8 @@ func TestAbuseContact(t *testing.T) {
 	for raw, want := range good {
 		t.Setenv("REDROP_ABUSE_CONTACT", raw)
 		c, err := Load()
-		if err != nil || c.AbuseContact != want {
-			t.Errorf("%q: %q %v, want %q", raw, c.AbuseContact, err, want)
+		if err != nil || c.Abuse.Contact != want {
+			t.Errorf("%q: %q %v, want %q", raw, c.Abuse.Contact, err, want)
 		}
 	}
 	for _, raw := range []string{"http://example.com/abuse", "ftp://example.com", "not an address", "abuse@", "Abuse <abuse@example.com>",
@@ -79,8 +79,8 @@ func TestNotifySettings(t *testing.T) {
 	}
 	t.Setenv("REDROP_NOTIFY_URL", "https://hooks.example/redrop")
 	c, err := Load()
-	if err != nil || c.NotifyURL != "https://hooks.example/redrop" || c.NotifyToken != "s3cret" {
-		t.Fatalf("valid: %q %q %v", c.NotifyURL, c.NotifyToken, err)
+	if err != nil || c.Abuse.NotifyURL != "https://hooks.example/redrop" || c.Abuse.NotifyToken != "s3cret" {
+		t.Fatalf("valid: %q %q %v", c.Abuse.NotifyURL, c.Abuse.NotifyToken, err)
 	}
 	if len(c.Warnings()) != 0 {
 		t.Fatalf("https warns: %v", c.Warnings())

@@ -102,7 +102,7 @@ func (h *ArtifactHandler) live(w http.ResponseWriter, r *http.Request, a *store.
 		}
 		return version(a), true
 	}
-	tick := time.NewTicker(h.cfg.LiveKeepAlive)
+	tick := time.NewTicker(h.cfg.Live.KeepAlive)
 	defer tick.Stop()
 	for {
 		var msg string

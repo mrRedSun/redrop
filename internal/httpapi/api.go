@@ -44,11 +44,11 @@ type API struct {
 	log      *slog.Logger
 	cookies  cookies
 	server   *fuego.Server
-	tunnels  *tunnel.Registry // live tunnel connections (SetTunnels)
+	tunnels  *tunnel.Registry // live tunnel connections
 }
 
-func New(acc *accounts.Service, sh *sharing.Service, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger) *API {
-	a := &API{accounts: acc, sharing: sh, admin: adminAPI{users: acc.Administration(), moderation: sh.Moderation()}, cfg: cfg, clients: clients, log: log, cookies: cookies{insecure: cfg.Insecure}}
+func New(acc *accounts.Service, sh *sharing.Service, tunnels *tunnel.Registry, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger) *API {
+	a := &API{accounts: acc, sharing: sh, tunnels: tunnels, admin: adminAPI{users: acc.Administration(), moderation: sh.Moderation()}, cfg: cfg, clients: clients, log: log, cookies: cookies{insecure: cfg.Insecure}}
 	a.server = fuego.NewServer(
 		fuego.WithoutStartupMessages(),
 		// Fuego's access log writes raw paths, which can hold one-time

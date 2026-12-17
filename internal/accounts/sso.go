@@ -45,7 +45,7 @@ type Provider struct {
 
 func (s *Service) initProviders() {
 	s.providers = map[string]*provider{}
-	for _, pc := range s.cfg.OIDC {
+	for _, pc := range s.cfg.Auth.OIDC {
 		s.providers[pc.ID] = &provider{cfg: pc}
 	}
 }
@@ -53,7 +53,7 @@ func (s *Service) initProviders() {
 // WarmUp performs OIDC discovery for every provider so the first sign-in is
 // fast. Failures are logged; discovery retries on use.
 func (s *Service) WarmUp(ctx context.Context) {
-	for _, pc := range s.cfg.OIDC {
+	for _, pc := range s.cfg.Auth.OIDC {
 		dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		if _, err := s.discover(dctx, pc.ID); err != nil {
 			// Don't block startup on an unreachable IdP; discovery retries on use.
@@ -91,15 +91,15 @@ func (s *Service) discover(ctx context.Context, id string) (*provider, error) {
 }
 
 func (s *Service) Providers() []Provider {
-	out := make([]Provider, 0, len(s.cfg.OIDC))
-	for _, pc := range s.cfg.OIDC {
+	out := make([]Provider, 0, len(s.cfg.Auth.OIDC))
+	for _, pc := range s.cfg.Auth.OIDC {
 		out = append(out, Provider{ID: pc.ID, Label: pc.Label})
 	}
 	return out
 }
 
 func (s *Service) providerLabel(id string) string {
-	for _, pc := range s.cfg.OIDC {
+	for _, pc := range s.cfg.Auth.OIDC {
 		if pc.ID == id {
 			return pc.Label
 		}
@@ -188,7 +188,7 @@ func (s *Service) mayUnlink(current *Principal) error {
 // adminSSOFor refuses a change to an admin account's identities from a
 // session that is not single sign-on, while admin actions require it.
 func (s *Service) adminSSOFor(current *Principal, msg string) error {
-	if s.cfg.AdminRequiresSSO && current.user.Role == api.RoleAdmin && current.method != MethodOIDC {
+	if s.cfg.Auth.AdminRequiresSSO && current.user.Role == api.RoleAdmin && current.method != MethodOIDC {
 		return apperr.Forbidden("%s", msg)
 	}
 	return nil
@@ -294,7 +294,7 @@ func (s *Service) CompleteSSO(ctx context.Context, providerID, signedState strin
 			return nil, failPath, apperr.Gone("this invite link was already used or has expired")
 		}
 		username := s.uniqueUsername(ctx, c)
-		u, err := s.db.RedeemAccountLink(ctx, o, inviteHash, username, firstNonEmpty(c.Name, username), "", s.cfg.DefaultQuotaBytes, st.Provider, idt.Subject, c.Email)
+		u, err := s.db.RedeemAccountLink(ctx, o, inviteHash, username, firstNonEmpty(c.Name, username), "", s.cfg.Storage.DefaultQuotaBytes, st.Provider, idt.Subject, c.Email)
 		if err != nil {
 			return nil, failPath, mapStore(err)
 		}

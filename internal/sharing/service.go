@@ -3,15 +3,12 @@
 package sharing
 
 import (
-	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
-	"sync"
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
@@ -20,7 +17,6 @@ import (
 	"github.com/mrRedSun/redrop/internal/notify"
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/internal/tunnel"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
@@ -36,68 +32,60 @@ type Actor struct {
 	TokenExpires *time.Time
 }
 
+// Service is the sharing domain: uploads, publication, artifact lifecycle
+// and the access rules of shared links. Self-contained subsystems hang off
+// it as narrow components, each with its own state and lifecycle:
+//
+//   - sign: one HMAC signer per purpose (signers.go)
+//   - unlock: password-gate rate limits (unlock.go)
+//   - reports: abuse-report intake and announcements (reports.go)
+//   - scans: the background upload-check queue (scan.go)
+//   - live: live reload leases and streams (live.go)
+//   - review: review-guide caches and owner long polls (review_state.go)
+//   - tunnels: the link to live tunnel connections (tunnels.go)
+//
+// Close stops every background goroutine they own.
 type Service struct {
 	db        *store.Store
 	blobs     *blob.Store
 	cfg       *config.Config
 	log       *slog.Logger
 	uploadDir string
+	now       func() time.Time // review event times; tests replace it
 
-	accessSigner  *security.Signer // visit grants after Open/unlock
-	previewSigner *security.Signer // owner preview links and cookies
-	seenSigner    *security.Signer // de-duplicates ungated views
-	directSigner  *security.Signer // a visitor's choice of the direct, frameless view
-	// reservationSigner signs artifact IDs reserved for end-to-end shares.
-	reservationSigner *security.Signer
+	sign     signers
+	limiters *security.Limiters // owns every rate limiter below; Close stops them
+	unlock   unlockGate
+	reports  *reportDesk
+	scans    *scanQueue
+	live     *liveHub
+	review   *reviewState
+	tunnels  *tunnelLink
+	uploads  uploadClaims
 
 	// publication serializes materialization, commit/rollback, and GC's
 	// reference snapshot (not its sweep: see CollectGarbage). Waiting
 	// requests do no decompression and can leave through their context.
-	publication      chan struct{}
-	uploadMu         sync.Mutex
-	activeUploads    map[string]bool // chunks/publication/expiry never overlap for one upload
-	activePublishers map[string]bool // user IDs with a publication running or waiting
+	publication chan struct{}
 	// afterBlobSnapshot runs between CollectGarbage's snapshot and its
 	// sweep; tests use it to act while the sweep is pending. Nil otherwise.
 	afterBlobSnapshot func()
-
-	unlockLimiter   *security.Limiter // per client network + artifact
-	unlockIPLimiter *security.Limiter // per client network across artifacts
-	unlockBudget    *security.Limiter // wrong passwords per artifact, from any network
-	reportLimiter   *security.Limiter // abuse reports per client network
-
-	reportKey []byte          // keys the hash of a reporter's network
-	notifier  notify.Notifier // announces new reports (SetNotifier)
-	alerts    ReportAnnouncer // batched report-alert emails (SetAlertNotifier); nil = none
-
-	scanQueue     chan scanJob // upload checks run off the publish request path
-	scanCancel    context.CancelFunc
-	scanDone      chan struct{}
-	scanOnce      sync.Once
-	checkPassword func(hash, password string) bool // security.CheckPassword; tests replace it
-
-	tunnels    *tunnel.Registry // live tunnel connections (SetTunnels); nil = none
-	tunnelSync sync.Mutex       // orders syncTunnel's read-then-apply (see there)
-	live       *liveHub         // live reload leases and open streams (live.go)
-
-	reviewGuides *reviewGuideCache // checked guides of active review versions
-	reviewFolds  *reviewFolds      // folds of recently used review rounds
-	reviewWaits  *reviewWaits      // owner long polls on review rounds
-	now          func() time.Time  // review event times; tests replace it
 }
 
-// scanJob is one committed publication waiting for its upload checks. The
-// files are copied: the publish path's slice is no longer read after the
-// request returns.
-type scanJob struct {
-	artifactID string
-	version    int
-	files      []store.File
-}
+// Option wires an optional collaborator at construction.
+type Option func(*Service)
 
-// scanQueueSize bounds the backlog of upload checks. A publish with the
-// queue full drops the scan and logs it; publication is never delayed.
-const scanQueueSize = 64
+// WithTunnels connects the service to the live tunnel connections, so
+// changes to a tunnel reach its connection and listings show whether it is
+// online. Without it, tunnels are always offline.
+func WithTunnels(t Tunnels) Option { return func(s *Service) { s.tunnels.reg = t } }
+
+// WithReportNotifier announces new reports through n (the webhook).
+// Without it, nothing is sent.
+func WithReportNotifier(n notify.Notifier) Option { return func(s *Service) { s.reports.notifier = n } }
+
+// WithReportAlerts wires the batched report-alert emails.
+func WithReportAlerts(a ReportAnnouncer) Option { return func(s *Service) { s.reports.alerts = a } }
 
 // maxLimiterKeys bounds each unlock limiter's table (about 10 MiB when
 // full). The per-network tables evict their oldest entry when full: the
@@ -106,83 +94,43 @@ const scanQueueSize = 64
 // its key.
 const maxLimiterKeys = 50_000
 
-func New(db *store.Store, blobs *blob.Store, cfg *config.Config, secret []byte, log *slog.Logger) (*Service, error) {
+func New(db *store.Store, blobs *blob.Store, cfg *config.Config, secret []byte, log *slog.Logger, opts ...Option) (*Service, error) {
+	lim := security.NewLimiters(time.Now)
 	s := &Service{
 		db: db, blobs: blobs, cfg: cfg, log: log,
-		publication:       make(chan struct{}, 1),
-		uploadDir:         filepath.Join(cfg.DataDir, "uploads"),
-		accessSigner:      security.NewSigner(secret, "access"),
-		previewSigner:     security.NewSigner(secret, "preview"),
-		seenSigner:        security.NewSigner(secret, "seen"),
-		directSigner:      security.NewSigner(secret, "direct-view"),
-		reservationSigner: security.NewSigner(secret, "artifact-reservation"),
-		unlockLimiter:     security.NewLimiter(5, 5*time.Minute, maxLimiterKeys, security.EvictOldest, time.Now),
-		unlockIPLimiter:   security.NewLimiter(60, time.Hour, maxLimiterKeys, security.EvictOldest, time.Now),
-		unlockBudget:      security.NewLimiter(lockThreshold, time.Hour, maxLimiterKeys, security.RefuseNew, time.Now),
-		reportLimiter:     security.NewLimiter(cfg.ReportsPerHour, time.Hour, maxLimiterKeys, security.EvictOldest, time.Now),
-		reportKey:         derivedKey(secret, "report-network"),
-		scanQueue:         make(chan scanJob, scanQueueSize),
-		notifier:          notify.Discard{},
-		checkPassword:     security.CheckPassword,
-		live:              newLiveHub(cfg.LiveMaxStreams, cfg.LiveMaxStreamsPerArtifact, time.Now),
-		reviewGuides:      newReviewGuideCache(reviewCacheBytes),
-		reviewFolds:       newReviewFolds(reviewFoldBytes),
-		reviewWaits:       newReviewWaits(max(cfg.ReviewMaxWaits, 1), max(cfg.ReviewMaxWaitsPerUser, 1), max(cfg.ReviewMaxWaitsPerArtifact, 1)),
-		now:               time.Now,
+		uploadDir:   filepath.Join(cfg.DataDir, "uploads"),
+		now:         time.Now,
+		sign:        newSigners(secret),
+		limiters:    lim,
+		unlock:      newUnlockGate(lim),
+		reports:     newReportDesk(lim, cfg.Abuse.ReportsPerHour, derivedKey(secret, "report-network")),
+		live:        newLiveHub(cfg.Live.MaxStreams, cfg.Live.MaxStreamsPerArtifact, time.Now),
+		review:      newReviewState(cfg.Review),
+		tunnels:     &tunnelLink{reg: noTunnels{}},
+		publication: make(chan struct{}, 1),
+	}
+	for _, o := range opts {
+		o(s)
 	}
 	if err := os.MkdirAll(s.uploadDir, 0o700); err != nil {
 		s.Close()
 		return nil, err
 	}
-	s.startScanner()
+	s.scans = startScanQueue(s.log, s.checkUpload)
 	return s, nil
 }
 
-// startScanner runs the one upload-check worker. One is enough: the checks
-// are bounded (scanTimeout each) and only a lead, never a guarantee.
-func (s *Service) startScanner() {
-	ctx, cancel := context.WithCancel(context.Background())
-	s.scanCancel, s.scanDone = cancel, make(chan struct{})
-	go func() {
-		defer close(s.scanDone)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case job := <-s.scanQueue:
-				s.checkUpload(ctx, job.artifactID, job.version, job.files)
-			}
-		}
-	}()
-}
-
-// queueScan offers a committed publication to the worker without ever
-// blocking the publish request. With the queue full the scan is dropped
-// and logged: a publication is never delayed by its checks (m-F).
-func (s *Service) queueScan(artifactID string, version int, files []store.File) {
-	job := scanJob{artifactID: artifactID, version: version, files: slices.Clone(files)}
-	select {
-	case s.scanQueue <- job:
-	default:
-		s.log.Warn("upload check dropped: queue full", "id", artifactID, "version", version)
-	}
-}
-
-// Close stops the rate limiters' background sweepers and the upload-check
-// worker. The service stays usable; call it once requests have drained, at
-// shutdown.
+// Close stops the background work of every component: the upload-check
+// worker, live streams, review long polls, and the rate limiters' sweepers.
+// The service stays usable; call it once requests have drained, at
+// shutdown. It is safe to call more than once.
 func (s *Service) Close() {
-	s.scanOnce.Do(func() {
-		if s.scanCancel != nil {
-			s.scanCancel()
-			<-s.scanDone
-		}
-	})
-	s.EndLiveStreams()
-	s.unlockLimiter.Close()
-	s.unlockIPLimiter.Close()
-	s.unlockBudget.Close()
-	s.reportLimiter.Close()
+	if s.scans != nil {
+		s.scans.close()
+	}
+	s.live.shutdown()
+	s.review.waits.shutdown()
+	s.limiters.Close()
 }
 
 // derivedKey is a key for one purpose, derived from the server secret.

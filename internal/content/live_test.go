@@ -59,7 +59,7 @@ func TestLiveEndKeepsFinalWriteBounded(t *testing.T) {
 					// Backdate the in-memory lease without waiting. A title poke
 					// drives the same access/lease recheck as a keep-alive.
 					// Exact expiry boundaries are tested with sharing's fake clock.
-					h.cfg.LiveLease = -time.Minute
+					h.cfg.Live.Lease = -time.Minute
 					if _, err := h.sharing.HoldLive(ctx, actor, a.ID, session); err != nil {
 						t.Fatal(err)
 					}

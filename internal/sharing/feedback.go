@@ -54,7 +54,7 @@ type Comment struct {
 // FeedbackOpen reports whether a takes comments: the owner turned feedback
 // on, and the info panel that holds the form is shown.
 func (s *Service) FeedbackOpen(a *store.Artifact) bool {
-	return a.Feedback && s.infoButton(a) && a.Kind != api.KindReview
+	return a.Feedback && s.infoButton(a) && KindOf(a).TakesFeedback()
 }
 
 // PostFeedback stores a visitor's comment on a. The caller has already
@@ -65,7 +65,7 @@ func (s *Service) PostFeedback(ctx context.Context, a *store.Artifact, p Feedbac
 	if err != nil {
 		return err
 	}
-	if err := s.db.AddComment(ctx, c, s.cfg.FeedbackMaxPerArtifact); err != nil {
+	if err := s.db.AddComment(ctx, c, s.cfg.Feedback.MaxPerArtifact); err != nil {
 		if errors.Is(err, store.ErrFeedbackFull) {
 			return apperr.Conflict("This page isn't accepting more feedback.").WithCode("feedback_full")
 		}

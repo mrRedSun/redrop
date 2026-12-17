@@ -115,7 +115,7 @@ type extraction struct {
 // bundleExtraction is an ordinary bundle's: MaxFiles files (plus the
 // manifest of an end-to-end encrypted one) within the version limit.
 func (s *Service) bundleExtraction(encrypted bool) extraction {
-	x := extraction{encrypted: encrypted, maxFiles: s.cfg.MaxFiles, maxBytes: s.cfg.MaxVersionBytes, readLimit: s.archiveReadLimit()}
+	x := extraction{encrypted: encrypted, maxFiles: s.cfg.Storage.MaxFiles, maxBytes: s.cfg.Storage.MaxVersionBytes, readLimit: s.archiveReadLimit()}
 	if encrypted {
 		x.maxFiles++
 	}

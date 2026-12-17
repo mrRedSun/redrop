@@ -44,7 +44,7 @@ func (h *ArtifactHandler) reviewPost(w http.ResponseWriter, r *http.Request, slu
 	case d == sharing.ShowGone:
 		h.unavailableMethod(w, r)
 		return
-	case !sharing.IsReview(a):
+	case !sharing.KindOf(a).ReviewPage():
 		methodNotAllowed(w)
 		return
 	case !sameOriginPost(r, h.selfOrigin(a)):
@@ -57,7 +57,7 @@ func (h *ArtifactHandler) reviewPost(w http.ResponseWriter, r *http.Request, slu
 		reviewAnswer(w, http.StatusForbidden, sharing.ReviewCodeAccess, "Your access to this page has ended. Reload it to continue.")
 		return
 	case !h.reviews.Take(h.clients.Network(r)):
-		w.Header().Set("Retry-After", strconv.Itoa((60+h.cfg.ReviewPerMinute-1)/h.cfg.ReviewPerMinute))
+		w.Header().Set("Retry-After", strconv.Itoa((60+h.cfg.Review.PerMinute-1)/h.cfg.Review.PerMinute))
 		reviewAnswer(w, http.StatusTooManyRequests, "rate_limited", "Too many responses from your network. Wait a moment and try again.")
 		return
 	}
@@ -74,7 +74,7 @@ func (h *ArtifactHandler) reviewPost(w http.ResponseWriter, r *http.Request, slu
 	if a, d, ok = h.lookup(w, r, slug); !ok {
 		return
 	}
-	if d == sharing.ShowGone || d == sharing.ShowGate || !sharing.IsReview(a) {
+	if d == sharing.ShowGone || d == sharing.ShowGate || !sharing.KindOf(a).ReviewPage() {
 		reviewAnswer(w, http.StatusForbidden, sharing.ReviewCodeAccess, "Your access to this page has ended. Reload it to continue.")
 		return
 	}

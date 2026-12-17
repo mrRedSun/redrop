@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
@@ -20,13 +21,30 @@ import (
 // defaultTunnelTitle names a tunnel created without a title.
 const defaultTunnelTitle = "Tunnel"
 
-// SetTunnels connects the service to the registry of live tunnel
-// connections, so changes to a tunnel reach its connection and listings show
-// whether it is online. Without it, tunnels are always offline.
-func (s *Service) SetTunnels(r *tunnel.Registry) { s.tunnels = r }
+// Tunnels is what the service needs of the live tunnel connections
+// (tunnel.Registry): their state, and ending or updating them.
+type Tunnels interface {
+	Online(artifactID string) bool
+	Update(artifactID string, live bool, gen int, expires *time.Time, why string)
+	End(artifactID, why string) bool
+	EndUser(userID string)
+	Connected() []tunnel.Info
+}
 
-// IsTunnel reports whether a is a tunnel.
-func IsTunnel(a *store.Artifact) bool { return a.Kind == api.KindTunnel }
+// noTunnels is the default without WithTunnels: no tunnel is ever online.
+type noTunnels struct{}
+
+func (noTunnels) Online(string) bool                           { return false }
+func (noTunnels) Update(string, bool, int, *time.Time, string) {}
+func (noTunnels) End(string, string) bool                      { return false }
+func (noTunnels) EndUser(string)                               {}
+func (noTunnels) Connected() []tunnel.Info                     { return nil }
+
+// tunnelLink reports access changes to the live tunnel connections.
+type tunnelLink struct {
+	reg Tunnels
+	mu  sync.Mutex // orders syncTunnel's read-then-apply (see there)
+}
 
 // TunnelSettings are the settings of a new tunnel.
 type TunnelSettings struct {
@@ -80,7 +98,7 @@ func (s *Service) TunnelOwner(ctx context.Context, actor Actor, id, client strin
 	if err != nil {
 		return tunnel.Owner{}, err
 	}
-	if !IsTunnel(a) {
+	if !KindOf(a).LiveApp() {
 		return tunnel.Owner{}, apperr.Invalid("artifact %s is a %s, not a tunnel; create one with redrop tunnel PORT", a.ID, a.Kind)
 	}
 	switch a.Status(time.Now()) {
@@ -125,17 +143,14 @@ func errTunnelVersions() error {
 // applies it under one lock, so of two changes racing, the one applied last
 // is the newest state, never an older expiry read before the other commit.
 func (s *Service) syncTunnel(ctx context.Context, id string) {
-	if s.tunnels == nil {
-		return
-	}
-	s.tunnelSync.Lock()
-	defer s.tunnelSync.Unlock()
+	s.tunnels.mu.Lock()
+	defer s.tunnels.mu.Unlock()
 	a, err := s.db.ArtifactByID(ctx, id)
 	if err != nil {
-		s.tunnels.End(id, tunnel.WhyDeleted)
+		s.tunnels.reg.End(id, tunnel.WhyDeleted)
 		return
 	}
-	if !IsTunnel(a) {
+	if !KindOf(a).LiveApp() {
 		return
 	}
 	why := ""
@@ -148,12 +163,12 @@ func (s *Service) syncTunnel(ctx context.Context, id string) {
 	case api.StatusExpired:
 		why = tunnel.WhyExpired
 	}
-	s.tunnels.Update(id, why == "", a.AccessGen, a.ExpiresAt, why)
+	s.tunnels.reg.Update(id, why == "", a.AccessGen, a.ExpiresAt, why)
 }
 
 // tunnelOnline reports whether a is a connected tunnel.
 func (s *Service) tunnelOnline(a *store.Artifact) bool {
-	return s.tunnels != nil && IsTunnel(a) && s.tunnels.Online(a.ID)
+	return KindOf(a).LiveApp() && s.tunnels.reg.Online(a.ID)
 }
 
 // AdminTunnel is a connected tunnel in the administrators' list: metadata
@@ -171,10 +186,7 @@ type AdminTunnel struct {
 // Tunnels lists the connected tunnels.
 func (m *Moderation) Tunnels(ctx context.Context) ([]AdminTunnel, error) {
 	out := []AdminTunnel{}
-	if m.s.tunnels == nil {
-		return out, nil
-	}
-	for _, t := range m.s.tunnels.Connected() {
+	for _, t := range m.s.tunnels.reg.Connected() {
 		row := AdminTunnel{ID: t.ArtifactID, OwnerUsername: t.Username, TokenName: t.TokenName, ConnectedAt: t.ConnectedAt, Streams: t.Streams, BytesThisHour: t.BytesThisHour}
 		if a, err := m.s.db.ArtifactByID(ctx, t.ArtifactID); err == nil {
 			row.Title, row.OwnerUsername = a.Title, a.OwnerUsername
@@ -187,7 +199,7 @@ func (m *Moderation) Tunnels(ctx context.Context) ([]AdminTunnel, error) {
 // EndTunnel ends a tunnel's connection. The CLI exits; the owner may start
 // it again. To keep it off, revoke it.
 func (m *Moderation) EndTunnel(ctx context.Context, admin, id string) error {
-	if m.s.tunnels == nil || !m.s.tunnels.End(id, tunnel.WhyAdmin) {
+	if !m.s.tunnels.reg.End(id, tunnel.WhyAdmin) {
 		return apperr.NotFound("no tunnel with this ID is connected")
 	}
 	m.s.log.Info("admin ended tunnel", "admin", admin, "id", id)

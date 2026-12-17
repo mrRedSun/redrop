@@ -37,7 +37,7 @@ func TestAlertBatchingCursorAndRestart(t *testing.T) {
 	ctx := context.Background()
 	at := time.Now()
 	interval := time.Minute
-	q.SetAlerts([]string{"one@example.com", "two@example.com"}, interval, "https://app.example.com/admin/reports")
+	q.setAlerts(AlertConfig{Addresses: []string{"one@example.com", "two@example.com"}, Interval: interval, QueueURL: "https://app.example.com/admin/reports"})
 	addAlertReports(t, db, 1, at.Add(-time.Hour)) // historical reports are not an initial flood
 	if err := db.InitMailAlerts(ctx, q.addresses, interval, at); err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestAlertStreamGetsOneDigestPerInterval(t *testing.T) {
 	ctx := context.Background()
 	interval := 20 * time.Second
 	start := time.Now()
-	q.SetAlerts([]string{"ops@example.com"}, interval, "https://app.example.com/admin/reports")
+	q.setAlerts(AlertConfig{Addresses: []string{"ops@example.com"}, Interval: interval, QueueURL: "https://app.example.com/admin/reports"})
 	if err := db.InitMailAlerts(ctx, q.addresses, interval, start.Add(-interval)); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestHeldDigestIsLoggedOnceAndSparesOthers(t *testing.T) {
 	ctx := context.Background()
 	interval := time.Minute
 	at := time.Now()
-	q.SetAlerts([]string{"refused@example.com", "ops@example.com"}, interval, "https://app.example.com/admin/reports")
+	q.setAlerts(AlertConfig{Addresses: []string{"refused@example.com", "ops@example.com"}, Interval: interval, QueueURL: "https://app.example.com/admin/reports"})
 	if err := db.InitMailAlerts(ctx, q.addresses, interval, at.Add(-interval)); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestAlertBacklogPagesAndRecipientRemoval(t *testing.T) {
 	ctx := context.Background()
 	at := time.Now()
 	interval := time.Minute
-	q.SetAlerts([]string{"ops@example.com"}, interval, "https://app.example.com/admin/reports")
+	q.setAlerts(AlertConfig{Addresses: []string{"ops@example.com"}, Interval: interval, QueueURL: "https://app.example.com/admin/reports"})
 	if err := db.InitMailAlerts(ctx, q.addresses, interval, at); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestAlertRetryCannotBecomeMailFlood(t *testing.T) {
 	ctx := context.Background()
 	at := time.Now()
 	interval := time.Hour
-	q.SetAlerts([]string{"ops@example.com"}, interval, "https://app.example.com/admin/reports")
+	q.setAlerts(AlertConfig{Addresses: []string{"ops@example.com"}, Interval: interval, QueueURL: "https://app.example.com/admin/reports"})
 	if err := db.InitMailAlerts(ctx, q.addresses, interval, at.Add(-interval)); err != nil {
 		t.Fatal(err)
 	}

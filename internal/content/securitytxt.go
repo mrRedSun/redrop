@@ -23,13 +23,13 @@ const securityTxtLifetime = 180 * 24 * time.Hour
 // Without a configured contact it is 404.
 func SecurityTxt(cfg *config.Config, canonical string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if cfg.AbuseContact == "" {
+		if cfg.Abuse.Contact == "" {
 			http.NotFound(w, r)
 			return
 		}
 		var b strings.Builder
 		b.WriteString("# Security and abuse contact for this redrop server.\n")
-		b.WriteString("Contact: " + cfg.AbuseContact + "\n")
+		b.WriteString("Contact: " + cfg.Abuse.Contact + "\n")
 		b.WriteString("# Report a shared link that is abusive: phishing, malware, illegal content, spam.\n")
 		b.WriteString("Contact: " + cfg.PublicOrigin() + dashpaths.Report + "\n")
 		b.WriteString("Expires: " + time.Now().Add(securityTxtLifetime).UTC().Format(time.RFC3339) + "\n")

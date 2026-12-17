@@ -31,12 +31,12 @@ func (a *API) getAuthConfig(c fuego.ContextNoBody) (api.AuthConfig, error) {
 	return api.AuthConfig{
 		Version:          Version,
 		SetupRequired:    setup,
-		PasswordLogin:    a.cfg.PasswordLogin,
+		PasswordLogin:    a.cfg.Auth.PasswordLogin,
 		Providers:        providersDTO(a.accounts.Providers()),
-		AdminRequiresSSO: a.cfg.AdminRequiresSSO,
+		AdminRequiresSSO: a.cfg.Auth.AdminRequiresSSO,
 		PublicURL:        a.cfg.PublicOrigin(),
 		ContentURL:       a.cfg.ContentURL.String(),
-		Mail:             a.cfg.MailEnabled(),
+		Mail:             a.cfg.Mail.Enabled(),
 	}, nil
 }
 

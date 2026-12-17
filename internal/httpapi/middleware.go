@@ -46,7 +46,7 @@ func (a *API) withCaller(ctx context.Context, p *accounts.Principal, level acces
 		if err := a.accounts.Recheck(ctx, p); err != nil {
 			return err
 		}
-		return authorize(p, level, a.cfg.AdminRequiresSSO)
+		return authorize(p, level, a.cfg.Auth.AdminRequiresSSO)
 	}})
 }
 
@@ -136,7 +136,7 @@ func (a *API) requireAuth(level access) func(http.Handler) http.Handler {
 				err = a.checkCSRF(r)
 			}
 			if err == nil {
-				err = authorize(p, level, a.cfg.AdminRequiresSSO)
+				err = authorize(p, level, a.cfg.Auth.AdminRequiresSSO)
 			}
 			if err != nil {
 				writeError(w, r, err)
