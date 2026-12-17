@@ -1,0 +1,66 @@
+# Full-system end-to-end harness (profile "loopback"): the candidate image,
+# hardened as in production, and a test runner that shares its network
+# namespace, so 127.0.0.1:8080 and *.localhost:8080 reach the server.
+# Driven by system-e2e/run.sh, which sets the project name, REDROP_IMAGE and
+# REDROP_LOG_FILE. No container gets the Docker socket.
+name: redrop-syse2e
+
+services:
+  redrop:
+    image: ${REDROP_IMAGE:-redrop:scan}
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=64m"]
+    init: true
+    mem_limit: 768m
+    environment:
+      REDROP_PUBLIC_URL: http://127.0.0.1:8080
+      # *.localhost is a secure context in Chromium, so the end-to-end
+      # encrypted viewer (WebCrypto, service worker) runs over plain HTTP.
+      # Not plain "localhost": redrop-server healthcheck sends Host: localhost
+      # and the app origin answers it only if that host is not the content
+      # origin's (it would get a 404 and the container would stay unhealthy).
+      REDROP_CONTENT_URL: http://usercontent.localhost:8080
+      REDROP_MARKETING_PAGE: "true"
+      REDROP_ABUSE_CONTACT: mailto:abuse@localhost
+    volumes:
+      - redrop_data:/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/redrop-server", "healthcheck"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  runner:
+    image: ${REDROP_RUNNER_IMAGE:-redrop-syse2e-runner:local}
+    build:
+      context: ..
+      dockerfile: system-e2e/runner/Dockerfile
+      args:
+        REDROP_IMAGE: ${REDROP_IMAGE:-redrop:scan}
+    network_mode: "service:redrop"
+    depends_on:
+      redrop:
+        condition: service_healthy
+    # The server's uid, so the leak check can read every stored blob.
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=1g,exec"]
+    shm_size: 512m
+    mem_limit: 3g
+    environment:
+      HOME: /tmp/home
+      # scripts/e2e.sh checks security.txt against the server's contact.
+      E2E_ABUSE_CONTACT: mailto:abuse@localhost
+    volumes:
+      - redrop_data:/data:ro
+      - ${REDROP_LOG_FILE:?run system-e2e/run.sh}:/logs/server.log:ro
+    profiles: [runner]
+
+volumes:
+  redrop_data:
