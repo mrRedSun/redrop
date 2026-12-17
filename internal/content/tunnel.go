@@ -26,7 +26,7 @@ func (h *Handler) WithTunnels(r *tunnel.Registry) *Handler {
 // serveTunnel answers a tunnel's path for a visitor who passed the access
 // check: the viewer page for a top-level page load of a framed tunnel,
 // otherwise the app's answer through the tunnel.
-func (h *Handler) serveTunnel(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision, direct bool) {
+func (h *ArtifactHandler) serveTunnel(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision, direct bool) {
 	if sameSiteRefused(r) {
 		h.message(w, r, http.StatusForbidden, "Request refused", "This tunnel doesn't answer requests from other links on this domain.")
 		return
@@ -46,13 +46,13 @@ func (h *Handler) serveTunnel(w http.ResponseWriter, r *http.Request, a *store.A
 
 // proxyTunnel forwards r through a's tunnel, or answers with the offline
 // page when its CLI isn't connected. The caller has checked access.
-func (h *Handler) proxyTunnel(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+func (h *ArtifactHandler) proxyTunnel(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	if h.tunnels == nil || !h.tunnels.Serve(w, r, h.tunnelVisit(r, a)) {
 		tunnel.OfflinePage(w, h.messagePage(r))
 	}
 }
 
-func (h *Handler) tunnelVisit(r *http.Request, a *store.Artifact) tunnel.Visit {
+func (h *ArtifactHandler) tunnelVisit(r *http.Request, a *store.Artifact) tunnel.Visit {
 	return tunnel.Visit{
 		ArtifactID: a.ID, AccessGen: a.AccessGen, ClientIP: h.clients.IP(r), Proto: h.cfg.ContentURL.Scheme,
 		Reserved: h.reservedCookie, Strip: []string{h.cfg.ClientIPHeader, h.cfg.CountryHeader}, Page: h.messagePage(r),
@@ -60,7 +60,7 @@ func (h *Handler) tunnelVisit(r *http.Request, a *store.Artifact) tunnel.Visit {
 }
 
 // reservedCookie reports one of redrop's own cookie names on content hosts.
-func (h *Handler) reservedCookie(name string) bool {
+func (h *ArtifactHandler) reservedCookie(name string) bool {
 	for _, base := range []string{cookieVisit, cookiePreview, cookieSeen, cookieDirect} {
 		if name == h.cookieName(base) {
 			return true

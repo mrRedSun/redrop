@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"github.com/mrRedSun/redrop/internal/hostclass"
 	"io"
 	"log/slog"
 	"net"
@@ -17,7 +18,7 @@ import (
 func TestLogContentFailures(t *testing.T) {
 	var out syncBuffer
 	log := slog.New(slog.NewTextHandler(&out, nil))
-	h := logContentFailures("content.test", log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := logContentFailures(hostclass.New("content.test"), log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/flush":
 			w.WriteHeader(http.StatusServiceUnavailable)

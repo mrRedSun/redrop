@@ -150,12 +150,14 @@ func serveStable(w http.ResponseWriter, r *http.Request, a stableAsset) {
 // any lookup: it holds no artifact data, and the helper page that loads it is
 // served only for live end-to-end encrypted artifacts. A handler without a
 // share build serves no pages and no script.
-func (h *Handler) serveHelperScript(w http.ResponseWriter, r *http.Request) bool {
-	if r.URL.Path != webcontract.E2EHelperScriptPath || h.pages.assets == nil || !readMethod(r) {
-		return false
-	}
+func (h *ArtifactHandler) serveHelperScript(w http.ResponseWriter, r *http.Request) {
 	serveStable(w, r, scriptAsset(h.pages.assets.Security(webcontract.SecurityHelperScript), cachePublicStable))
-	return true
+}
+
+// isHelperScript reports a read of the helper's script with a share build
+// loaded.
+func (h *ArtifactHandler) isHelperScript(r *http.Request) bool {
+	return r.URL.Path == webcontract.E2EHelperScriptPath && h.pages.assets != nil && readMethod(r)
 }
 
 // helperData is what the helper page and script need: the one origin it takes
@@ -168,7 +170,7 @@ type helperData struct{ App, Script string }
 // gone, plaintext, a tunnel) gets the identical miss, spending miss budget
 // like any visit, so the helper is no free oracle and no key is ever stored
 // on a tunnel's origin.
-func (h *Handler) serveE2EHelper(w http.ResponseWriter, r *http.Request, slug string) {
+func (h *ArtifactHandler) serveE2EHelper(w http.ResponseWriter, r *http.Request, slug string) {
 	a, d, ok := h.lookup(w, r, slug)
 	if !ok {
 		return
@@ -183,7 +185,7 @@ func (h *Handler) serveE2EHelper(w http.ResponseWriter, r *http.Request, slug st
 // e2eIntakeHelper renders the helper page on slug's host. This page holds no
 // artifact data: it only takes a CryptoKey from the app origin and stores it
 // for this origin's viewer.
-func (h *Handler) e2eIntakeHelper(w http.ResponseWriter, r *http.Request, slug string) {
+func (h *ArtifactHandler) e2eIntakeHelper(w http.ResponseWriter, r *http.Request, slug string) {
 	self := strings.TrimSuffix(h.cfg.ArtifactURL(slug), "/")
 	styles := h.pages.cardStyles()
 	csp := intakePolicy(self+webcontract.E2EHelperScriptPath, exact(self, styles.Styles))

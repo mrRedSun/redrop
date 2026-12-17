@@ -44,7 +44,7 @@ type feedbackRequest struct {
 // budget, like every miss. The checks then run cheapest and most general
 // first: origin, content type, access, the per-client limit, the body.
 // Posting never records or consumes a view.
-func (h *Handler) feedback(w http.ResponseWriter, r *http.Request, slug string) {
+func (h *ArtifactHandler) feedback(w http.ResponseWriter, r *http.Request, slug string) {
 	a, d, ok := h.lookup(w, r, slug)
 	switch {
 	case !ok:

@@ -49,7 +49,7 @@ func browsable(a *store.Artifact) bool { return !a.E2E && !sharing.IsTunnel(a) }
 // p ("" for the root) of a bundle, or the file p of a single-file artifact,
 // when snap is open to browsing (sharing.BrowseOpen), pinned to an older
 // version when one is shown. It is "" for any other kind of artifact.
-func (h *Handler) browseLink(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, p string) string {
+func (h *ArtifactHandler) browseLink(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, p string) string {
 	if (snap.Kind != api.KindBundle && snap.Kind != api.KindFile) || !h.sharing.BrowseOpen(ctx, a, snap) {
 		return ""
 	}
@@ -63,7 +63,7 @@ func (h *Handler) browseLink(ctx context.Context, a *store.Artifact, snap sharin
 // requestedSnapshot selects the snapshot a browse or source request names:
 // the current one, or ?redrop-version=N under SelectVersion's rule. required
 // demands the parameter.
-func (h *Handler) requestedSnapshot(r *http.Request, a *store.Artifact, required bool) (sharing.Snapshot, error) {
+func (h *ArtifactHandler) requestedSnapshot(r *http.Request, a *store.Artifact, required bool) (sharing.Snapshot, error) {
 	v, given := r.URL.Query()[webcontract.ParamVersion]
 	switch {
 	case !given && !required:
@@ -78,7 +78,7 @@ func (h *Handler) requestedSnapshot(r *http.Request, a *store.Artifact, required
 // previewSnapshot is requestedSnapshot for a snapshot whose files are open
 // to browsing (sharing.BrowseOpen). An answer of false has already sent the
 // miss.
-func (h *Handler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *store.Artifact, required bool) (sharing.Snapshot, bool) {
+func (h *ArtifactHandler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *store.Artifact, required bool) (sharing.Snapshot, bool) {
 	snap, err := h.requestedSnapshot(r, a, required)
 	if err != nil || !h.sharing.BrowseOpen(r.Context(), a, snap) {
 		h.miss(w, r)
@@ -89,7 +89,7 @@ func (h *Handler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *sto
 
 // browse answers the browse route: a directory listing or a file view, or
 // the folder column's JSON listing of a directory.
-func (h *Handler) browse(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+func (h *ArtifactHandler) browse(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	if a.E2E && !sharing.IsTunnel(a) {
 		h.e2eBrowse(w, r, a)
 		return
@@ -127,7 +127,7 @@ func (h *Handler) browse(w http.ResponseWriter, r *http.Request, a *store.Artifa
 
 // listPage lists one page of dir, reporting a missing directory (an empty
 // first page of a non-root directory) or a bad cursor as not found.
-func (h *Handler) listPage(ctx context.Context, snap sharing.Snapshot, dir, cursor string) (sharing.DirectoryPage, error) {
+func (h *ArtifactHandler) listPage(ctx context.Context, snap sharing.Snapshot, dir, cursor string) (sharing.DirectoryPage, error) {
 	page, err := h.sharing.ListDirPage(ctx, snap, dir, cursor)
 	switch {
 	case errors.Is(err, sharing.ErrDirectoryCursor), errors.Is(err, sharing.ErrPreviewPath):
@@ -141,7 +141,7 @@ func (h *Handler) listPage(ctx context.Context, snap sharing.Snapshot, dir, curs
 }
 
 // previewFailed answers a storage failure, or the miss for not found.
-func (h *Handler) previewFailed(w http.ResponseWriter, r *http.Request, err error) {
+func (h *ArtifactHandler) previewFailed(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, sharing.ErrPreviewPath) || apperr.KindOf(err) == apperr.KindNotFound {
 		h.miss(w, r)
 		return
@@ -170,7 +170,7 @@ func newTreeView(dir string, page sharing.DirectoryPage, base string, q browseQu
 	return t
 }
 
-func (h *Handler) browseDir(w http.ResponseWriter, r *http.Request, a *store.Artifact, d sharing.Decision, snap sharing.Snapshot, dir string, q browseQuery) {
+func (h *ArtifactHandler) browseDir(w http.ResponseWriter, r *http.Request, a *store.Artifact, d sharing.Decision, snap sharing.Snapshot, dir string, q browseQuery) {
 	ctx := r.Context()
 	cursor := r.URL.Query().Get(paramCursor)
 	page, err := h.listPage(ctx, snap, dir, cursor)
@@ -200,7 +200,7 @@ func (h *Handler) browseDir(w http.ResponseWriter, r *http.Request, a *store.Art
 	h.renderBrowse(w, a, model)
 }
 
-func (h *Handler) browseFile(w http.ResponseWriter, r *http.Request, a *store.Artifact, d sharing.Decision, snap sharing.Snapshot, p string, q browseQuery) {
+func (h *ArtifactHandler) browseFile(w http.ResponseWriter, r *http.Request, a *store.Artifact, d sharing.Decision, snap sharing.Snapshot, p string, q browseQuery) {
 	ctx := r.Context()
 	f, err := h.sharing.PreviewFile(ctx, snap, p)
 	if apperr.KindOf(err) == apperr.KindNotFound {
@@ -237,7 +237,7 @@ func (h *Handler) browseFile(w http.ResponseWriter, r *http.Request, a *store.Ar
 
 // textView reads f's SSR preview into a view: a file view escapes its text
 // into numbered lines, a README into Text.
-func (h *Handler) textView(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, f *store.File, q browseQuery, choice string) (*textView, error) {
+func (h *ArtifactHandler) textView(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, f *store.File, q browseQuery, choice string) (*textView, error) {
 	result, err := h.sharing.PreviewText(ctx, f)
 	if err != nil {
 		return nil, err
@@ -268,7 +268,7 @@ func (h *Handler) textView(ctx context.Context, a *store.Artifact, snap sharing.
 
 // browseModel fills what every code browser page has: title, breadcrumbs,
 // version bar, page data and the info panel.
-func (h *Handler) browseModel(r *http.Request, a *store.Artifact, snap sharing.Snapshot, p string, q browseQuery) *browsePage {
+func (h *ArtifactHandler) browseModel(r *http.Request, a *store.Artifact, snap sharing.Snapshot, p string, q browseQuery) *browsePage {
 	model := &browsePage{
 		Title: a.Title, Crumbs: browseCrumbs(a.Title, p, q), Version: snap.Version,
 		Page: rawHref(p, ""), // the matching artifact path at its current version, for feedback
@@ -297,7 +297,7 @@ func (h *Handler) browseModel(r *http.Request, a *store.Artifact, snap sharing.S
 }
 
 // renderBrowse writes the page under the code browser profile (browsePolicy).
-func (h *Handler) renderBrowse(w http.ResponseWriter, a *store.Artifact, model *browsePage) {
+func (h *ArtifactHandler) renderBrowse(w http.ResponseWriter, a *store.Artifact, model *browsePage) {
 	entry := h.pages.entry(ui.BrowseEntry)
 	title := "Files"
 	if model.File != nil {
@@ -338,7 +338,7 @@ func setTypedHeaders(hd http.Header, contentType string) {
 
 // browseTree answers the folder column's request for one directory page as
 // JSON. It never counts a view or records a gate impression.
-func (h *Handler) browseTree(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, dir string, q browseQuery) {
+func (h *ArtifactHandler) browseTree(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, dir string, q browseQuery) {
 	page, err := h.listPage(r.Context(), snap, dir, r.URL.Query().Get(paramCursor))
 	if err != nil {
 		h.previewFailed(w, r, err)
@@ -359,7 +359,7 @@ func (h *Handler) browseTree(w http.ResponseWriter, r *http.Request, a *store.Ar
 // within the enhanced preview cap, never executed and never counted. Every
 // request repeats the access and version decision; the ETag is only a
 // snapshot precondition, not a grant.
-func (h *Handler) source(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+func (h *ArtifactHandler) source(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	route, p, err := parsePreviewPath(r.URL.EscapedPath())
 	if err != nil || route != sourceRoute || !browsable(a) {
 		h.miss(w, r)
@@ -401,7 +401,7 @@ func (h *Handler) source(w http.ResponseWriter, r *http.Request, a *store.Artifa
 // streamSource writes the stream's chunks as they come. A binary or failed
 // stream must never look complete: before the first byte it is an error
 // status, after it the response is aborted so the client sees a failed body.
-func (h *Handler) streamSource(w http.ResponseWriter, r *http.Request, f *store.File) {
+func (h *ArtifactHandler) streamSource(w http.ResponseWriter, r *http.Request, f *store.File) {
 	started := false
 	summary, err := h.sharing.StreamSourceText(r.Context(), f, func(chunk string) error {
 		if !started {

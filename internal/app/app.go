@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,6 +23,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/content"
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
+	"github.com/mrRedSun/redrop/internal/hostclass"
 	"github.com/mrRedSun/redrop/internal/httpapi"
 	"github.com/mrRedSun/redrop/internal/janitor"
 	"github.com/mrRedSun/redrop/internal/mail"
@@ -174,8 +174,9 @@ func New(cfg *config.Config, log *slog.Logger, opts Options) (*App, error) {
 		cfg: cfg, log: log, db: db, Accounts: acc, Sharing: sh, API: api, Tunnels: tunnels,
 		janitor: janitor.New(sh, db, cfg.DataDir, log), notifier: webhook, mail: mailQueue,
 	}
-	contentH := logContentFailures(cfg.ContentHost(), log, content.New(sh, cfg, clients, log, installers, assets).WithTunnels(tunnels))
-	a.handler = hostRouter(cfg.ContentHost(), contentH, api.Handler())
+	hosts := hostclass.New(cfg.ContentHost())
+	contentH := logContentFailures(hosts, log, content.New(sh, cfg, clients, log, installers, assets).WithTunnels(tunnels))
+	a.handler = hostRouter(hosts, contentH, api.Handler())
 	return a, nil
 }
 
@@ -204,19 +205,12 @@ const tunnelShutdownWait = 5 * time.Second
 // other host to the API/dashboard.
 func (a *App) Handler() http.Handler { return a.handler }
 
-// requestHost is r's host, lower-cased, without port or trailing dot.
-func requestHost(r *http.Request) string {
-	host := strings.ToLower(r.Host)
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	return strings.TrimSuffix(host, ".")
-}
-
-func hostRouter(contentHost string, contentH, appH http.Handler) http.Handler {
+// hostRouter sends every host under the content domain (the apex, artifact
+// hosts and invalid ones, which get the uniform miss) to the content
+// transport, and every other host to the API and dashboard.
+func hostRouter(hosts hostclass.Classifier, contentH, appH http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := requestHost(r)
-		if host == contentHost || strings.HasSuffix(host, "."+contentHost) {
+		if hosts.Classify(r.Host).Content() {
 			contentH.ServeHTTP(w, r)
 			return
 		}

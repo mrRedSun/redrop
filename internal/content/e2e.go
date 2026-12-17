@@ -29,7 +29,7 @@ import (
 // gets, and so does every host without a share build (offline
 // administration, which serves no pages). The browser revalidates the worker
 // on every update check, so a new release replaces registered workers.
-func (h *Handler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+func (h *ArtifactHandler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	if !a.E2E || sharing.IsTunnel(a) || h.pages.assets == nil {
 		h.notFound(w, r)
 		return
@@ -44,7 +44,7 @@ func (h *Handler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *sto
 // version space: the viewer page for a top-level page load, else a redirect
 // into the version space, where the worker answers frames and scripts find
 // the objects.
-func (h *Handler) serveE2E(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision, direct bool) {
+func (h *ArtifactHandler) serveE2E(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision, direct bool) {
 	w.Header().Add("Vary", "Sec-Fetch-Dest")
 	if !wantsViewer(r) {
 		redirect(w, r, versionBase(snap.Version)+withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo, webcontract.ParamE2E), http.StatusSeeOther)
@@ -58,7 +58,7 @@ func (h *Handler) serveE2E(w http.ResponseWriter, r *http.Request, a *store.Arti
 // link: a stored object as ciphertext, for the current version, or an older
 // one while the owner lets viewers open them. A top-level page load goes to
 // the viewer form of the page.
-func (h *Handler) serveE2EVersion(w http.ResponseWriter, r *http.Request, a *store.Artifact, n int, num, rest, sub string) {
+func (h *ArtifactHandler) serveE2EVersion(w http.ResponseWriter, r *http.Request, a *store.Artifact, n int, num, rest, sub string) {
 	snap, err := h.sharing.SelectVersion(r.Context(), a, n)
 	if err != nil {
 		h.miss(w, r)
@@ -105,7 +105,7 @@ type e2eViewerData struct {
 // empty: the script points it at the version space once the worker has the
 // key. With the info button off, or a direct-view choice, it has no panel;
 // there is no direct view of ciphertext.
-func (h *Handler) e2eViewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, direct bool) {
+func (h *ArtifactHandler) e2eViewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, direct bool) {
 	page := withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo, webcontract.ParamE2E)
 	data := viewerData{
 		FrameSrc: selfRef(versionBase(snap.Version) + page),

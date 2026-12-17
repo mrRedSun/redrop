@@ -40,7 +40,7 @@ type liveEvent struct {
 // every change, so a revoked link, a changed password, an expired visit
 // grant or a lapsed lease ends the stream. Nothing here records or consumes
 // a view.
-func (h *Handler) live(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+func (h *ArtifactHandler) live(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	slug := a.Slug
 	allowed := func(a *store.Artifact) bool {
 		d := h.decide(r, a)
