@@ -1,14 +1,11 @@
 /* The review guide page. Tailwind scans only this page and the shared
-   shadcn/ui primitives it uses. Colors come from redrop's generated tokens:
-   the shadcn theme (src/theme.gen.css) and shared/tokens.css (syntax, diff
-   and attention colors); review-specific roles derive from them below. */
+   shadcn/ui primitives it uses. The tokens, theme mapping and dark variant
+   are the shared Tailwind base (shared/ui/tailwind-base.css); review-specific
+   roles derive from them below. */
 @import "tailwindcss" source(none);
 @source "../";
 @source "../../src/components/ui";
-@import "tw-animate-css";
-@import "../../shared/tokens.css";
-@import "../../src/theme.gen.css";
-@import "../../src/theme.css";
+@import "../../shared/ui/tailwind-base.css";
 @import "./fonts.css";
 @import "./review-ui.css";
 @import "./review-page.css";

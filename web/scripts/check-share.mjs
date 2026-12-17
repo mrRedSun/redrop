@@ -173,6 +173,13 @@ for (const name of ENTRIES.filter(name => !FONT_PAGES.has(name))) {
 const fontBytes = fonts.reduce((sum, f) => sum + raw[f], 0)
 assert.ok(fontBytes <= BUDGET.reviewFonts, `review fonts ${fontBytes} exceed ${BUDGET.reviewFonts} bytes`)
 report.push(`review fonts ${fontBytes} (raw woff2)`)
+// The React pages' shared libraries are named chunks (vite.share.config.ts),
+// each present once and loaded only by review and marketing.
+for (const name of ['react-vendor', 'effect-vendor', 'ui-vendor']) {
+  const files = Object.keys(manifest.assets).filter(file => file.startsWith(`assets/${name}-`))
+  assert.equal(files.length, 1, `one ${name} chunk`)
+  for (const entry of ENTRIES.filter(entry => !REACT_PAGES.has(entry))) assert.equal(closure(manifest.entries[entry], true).has(files[0]), false, `${entry} loads ${name}`)
+}
 // The media player is file-page only: no other entry can load it.
 const media = Object.keys(manifest.assets).filter(file => /^assets\/media-/.test(file))
 assert.equal(media.length, 1, 'one lazy media chunk')

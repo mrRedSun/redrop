@@ -147,7 +147,8 @@ func (a *API) routes() {
 	fuego.Post(rep, "", a.submitReport, append(op("submitReport", "Report an abusive shared link (no account; same-origin only)"),
 		option.Middleware(a.sameOriginOnly), option.Middleware(a.reportBody), jsonOnly, option.DefaultStatusCode(http.StatusAccepted))...)
 	fuego.Get(adm, "/reports", a.admin.listReports, with(adminOpts, append(op("adminListReports", "Abuse report queue, newest first"),
-		option.Query("status", "open (default), resolved, dismissed, or all"))...)...)
+		option.Query("status", "open (default), resolved, dismissed, or all"),
+		option.Query("source", "visitor, system, or all (default all)"), option.QueryInt("page", "Page number, from 1 (default 1)"))...)...)
 	fuego.Patch(adm, "/reports/{id}", a.admin.updateReport, with(adminJSON, op("adminUpdateReport", "Resolve, dismiss, or reopen a report")...)...)
 	fuego.Post(adm, "/reports/{id}/revoke", a.admin.revokeReported, with(adminOpts, op("adminRevokeReported", "Revoke the reported artifact as an administrator and resolve its reports")...)...)
 	fuego.Post(adm, "/reports/{id}/suspend", a.admin.suspendReportedOwner, with(adminOpts, op("adminSuspendReportedOwner", "Suspend the reported artifact's owner: disable the account and revoke all of its artifacts")...)...)

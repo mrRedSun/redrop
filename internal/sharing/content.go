@@ -19,6 +19,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/blob"
 	"github.com/mrRedSun/redrop/internal/contenttype"
 	"github.com/mrRedSun/redrop/internal/e2e"
+	"github.com/mrRedSun/redrop/internal/humanize"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
@@ -190,13 +191,13 @@ func (s *Service) extractBundle(r io.Reader, attempt *publication, x extraction)
 		}
 		seen[p] = true
 		if hdr.Size < 0 || hdr.Size > x.maxBytes-total {
-			return nil, apperr.TooLarge("bundle exceeds the %s per-version limit when unpacked", humanBytes(x.maxBytes))
+			return nil, apperr.TooLarge("bundle exceeds the %s per-version limit when unpacked", humanize.Bytes(x.maxBytes))
 		}
 		head := &headCapture{max: 512}
 		sum, size, err := attempt.put(io.TeeReader(archiveBody{tr}, head), hdr.Size)
 		if err != nil {
 			if errors.Is(err, blob.ErrTooLarge) {
-				return nil, apperr.TooLarge("bundle exceeds the %s per-version limit when unpacked", humanBytes(x.maxBytes))
+				return nil, apperr.TooLarge("bundle exceeds the %s per-version limit when unpacked", humanize.Bytes(x.maxBytes))
 			}
 			return nil, s.blobErr(err)
 		}
@@ -262,17 +263,4 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-func humanBytes(n int64) string {
-	const unit = 1000
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "kMGTPE"[exp])
 }

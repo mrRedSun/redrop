@@ -244,15 +244,8 @@ jobs:
           set -eu
           # Commit time in UTC, the same stamp the image job uses.
           DATE=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)
-          mkdir -p dist
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
-            os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe
-            # No VCS build info: the image's CLI (built without .git) has none.
-            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false \
-              -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT::12} -X main.date=${DATE}" \
-              -o "dist/redrop-$os-$arch$ext" ./cmd/redrop
-          done
-          cd dist && sha256sum redrop-* > SHA256SUMS
+          export DATE
+          scripts/build-cli.sh dist
       - name: Provenance attestations for the binaries
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

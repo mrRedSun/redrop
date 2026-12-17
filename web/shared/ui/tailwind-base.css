@@ -1,5 +1,35 @@
-/* The shadcn/ui token mapping for Tailwind and the base layer, shared by the
-   dashboard (index.css) and the review guide page (review/styles/review.css). */
+/* The Tailwind base every React surface shares: the dashboard (src/index.css),
+   the review guide page (review/styles/review.css) and the landing page
+   (marketing/marketing.css). Each imports it right after its own
+   `@import "tailwindcss"` and `@source` lines, so the three map the same
+   tokens to the same utilities.
+
+   Colors come from redrop's generated tokens: shared/tokens.css (syntax,
+   diff and attention colors) and src/theme.gen.css (the shadcn/ui theme),
+   both generated from design/tokens.json. */
+@import "tw-animate-css";
+@import "../tokens.css";
+@import "../../src/theme.gen.css";
+
+/* One dark variant for every surface. Dark when the page says so (the
+   dashboard's next-themes sets class="dark", the share pages set
+   data-theme="dark"), or when the system is dark and the page has not picked
+   light, as in the generated tokens. Zero specificity (:where), so a utility
+   under dark: never outranks the same utility under another variant. */
+@custom-variant dark {
+  &:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(
+      :root:not(.light):not([data-theme="light"]),
+      :root:not(.light):not([data-theme="light"]) *
+    ) {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;

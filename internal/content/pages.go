@@ -3,7 +3,6 @@ package content
 import (
 	"bytes"
 	"embed"
-	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -13,6 +12,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/config"
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
+	"github.com/mrRedSun/redrop/internal/humanize"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/webcontract"
@@ -32,7 +32,7 @@ type pages struct {
 
 func newPages(cfg *config.Config, assets *ui.Assets) *pages {
 	t := template.Must(template.New("").Funcs(template.FuncMap{
-		"bytes":    humanBytes,
+		"bytes":    humanize.Bytes,
 		"icon":     func(name string) []webcontract.IconPath { return webcontract.Icons[name] },
 		"baseName": baseName,
 		"iso":      func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
@@ -291,17 +291,4 @@ func (p *pages) contentOrigin() string {
 // host, and assets are same-origin only (Cross-Origin-Resource-Policy).
 func (p *pages) artifactHosts() string {
 	return p.cfg.ContentURL.Scheme + "://*." + p.cfg.ContentURL.Host
-}
-
-func humanBytes(n int64) string {
-	const unit = 1000
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "kMGTPE"[exp])
 }

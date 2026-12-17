@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/humanize"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/webcontract"
@@ -84,7 +85,7 @@ func (h *Handler) live(w http.ResponseWriter, r *http.Request, a *store.Artifact
 			return ""
 		}
 		sent = a.CurrentVersion
-		b, _ := json.Marshal(liveEvent{Version: a.CurrentVersion, Published: a.Published.UTC(), Size: humanBytes(a.Size), Files: a.Files})
+		b, _ := json.Marshal(liveEvent{Version: a.CurrentVersion, Published: a.Published.UTC(), Size: humanize.Bytes(a.Size), Files: a.Files})
 		return "event: version\ndata: " + string(b) + "\n\n"
 	}
 	// The first event carries the current version, so a page that missed

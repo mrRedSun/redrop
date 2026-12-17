@@ -1,16 +1,11 @@
 @import "tailwindcss";
 /* The review guide page (review/) has its own stylesheet and build. */
 @source not "../review";
-@import "tw-animate-css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
-/* redrop's shared tokens and recipes supply the dashboard's focus outline (.rd-focus). */
-@import "../shared/tokens.css";
+/* The Tailwind base all three React surfaces share: animations, the generated
+   tokens and shadcn/ui theme, the dark variant and the utility mapping. */
+@import "../shared/ui/tailwind-base.css";
+/* redrop's recipes supply the dashboard's focus outline (.rd-focus). */
 @import "../shared/ui/recipes.css";
-/* shadcn/ui's new-york neutral theme, generated from design/tokens.json. */
-@import "./theme.gen.css";
-/* Its Tailwind mapping and base layer, shared with the review guide page. */
-@import "./theme.css";
-
-@custom-variant dark (&:is(.dark *));
 

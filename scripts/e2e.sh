@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # End-to-end smoke test against a running dev server (see dev-server.sh).
 # Creates the admin via the setup link on a fresh data dir, then exercises the CLI.
-# Set REDROP_CLI to test a CLI binary other than the dev server's build.
+# Set REDROP_CLI to test a CLI binary other than the dev server's build (by
+# default $REDROP_DEV_ROOT/cli/redrop-linux-amd64, where dev-server.sh puts it),
+# and BASE to test a server other than this host's port 8080.
+# shellcheck disable=SC2015
+# SC2015: "check && check || die" is this script's assertion idiom: die runs
+# when either check fails, which is the point.
 set -euo pipefail
 BASE=${BASE:-http://$(hostname -I | awk '{print $1}'):8080}
 WORK=$(mktemp -d)
@@ -10,7 +15,7 @@ WORK=$(mktemp -d)
 trap 'for p in "${WPID:-}" "${SPID:-}" "${TPID:-}" "${APID:-}"; do [ -z "$p" ] || kill "$p" 2>/dev/null; done; rm -rf "${WORK:?}"' EXIT
 CJ="$WORK/cookies"
 H=(-H 'X-Redrop-Request: 1' -H 'Content-Type: application/json')
-R=${REDROP_CLI:-/root/redrop-dev/cli/redrop-linux-amd64}
+R=${REDROP_CLI:-${REDROP_DEV_ROOT:-$HOME/redrop-dev}/cli/redrop-linux-amd64}
 export REDROP_CONFIG="$WORK/cli.json"
 pass() { printf '  ok  %s\n' "$*"; }
 die() { printf 'FAIL  %s\n' "$*" >&2; exit 1; }
@@ -161,6 +166,7 @@ WPID=$!
 w_versions() { $R info "$WID" --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["versions"])'; }
 w_ready() { grep -q "^watching" "$WORK/watch.err"; }
 w_published() { grep -q "version 2" "$WORK/watch.log"; }
+# shellcheck disable=SC2317 # run through wait_until
 w_exited() { ! kill -0 "$WPID" 2>/dev/null; }
 # "watching" is printed only after the watches are registered, so an edit
 # made after it cannot fall into the startup gap.
@@ -603,6 +609,7 @@ $R watch "$EID" "$WORK/e2e-site" --debounce 300ms >"$WORK/e2e-watch.log" 2>"$WOR
 WPID=$!
 e_ready() { grep -q "^watching" "$WORK/e2e-watch.err"; }
 e_published() { grep -q "#k=$EKEY" "$WORK/e2e-watch.log"; }
+# shellcheck disable=SC2317 # run through wait_until
 w_exited() { ! kill -0 "$WPID" 2>/dev/null; }
 wait_until 60 e_ready || { cat "$WORK/e2e-watch.err"; die "watch of an e2e artifact did not start within 60s"; }
 sed "s/<p>v3 /<p>v4 /" "$WORK/e2e-site/index.html" > "$WORK/e2e-index.tmp"
@@ -905,7 +912,7 @@ $R share "$WORK/loop-site" >/dev/null 2> "$WORK/loop-error"; [ $? = 2 ] || die "
 grep -q 'loop.*symlink cycle' "$WORK/loop-error" || die "self-loop diagnostic"
 mkfifo "$WORK/input.md"
 # A blocked open never returns; the bound only has to catch that hang.
-timeout 60s $R share "$WORK/input.md" >/dev/null 2>&1; rc=$?
+timeout 60s "$R" share "$WORK/input.md" >/dev/null 2>&1; rc=$?
 [ $rc != 124 ] || die "non-regular Markdown source blocked for 60s"
 [ $rc = 2 ] || die "non-regular Markdown source must exit 2, got $rc"
 ln -s "$WORK/notes.md" "$WORK/md-bundle/outside.md"
