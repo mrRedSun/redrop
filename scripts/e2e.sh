@@ -252,7 +252,11 @@ BURL=$($R share "$WORK/site" --spa -q)
 curl -fsS "$BURL" | grep -q spa || die "bundle index"
 curl -fsSI "${BURL}assets/app.css" | grep -qi 'content-type: text/css' || die "css type"
 curl -fsS "${BURL}some/route" | grep -q spa || die "spa fallback"
-curl -fsS "${BURL}docs/" | grep -q readme.txt || die "dir listing"
+# A site keeps the names of files no page links to unlisted (its SPA fallback
+# answers a directory with the entry page); --browse-files lists them.
+curl -fsS "${BURL}docs/" | grep -q readme.txt && die "unlisted site directory leaked a file name"
+LURL=$($R share "$WORK/site" --browse-files -q)
+curl -fsS "${LURL}docs/" | grep -q readme.txt || die "dir listing"
 code=$(curl -s -o /dev/null -w '%{http_code}' "${BURL}missing.js")
 [ "$code" = 404 ] || die "missing asset expected 404 got $code"
 # A browser fetches the icon after the page, carrying the cookie the page set.
@@ -263,7 +267,7 @@ curl -fsS -c "$C3" "$BURL" >/dev/null
 curl -fsS "${BURL}favicon.ico" | cmp -s - "$WORK/default.ico" || die "own favicon leaked without a page view"
 UNKNOWN=$(echo "$BURL" | sed -E 's#//[a-z-]+\.#//amber-otter-quilt-river.#')
 curl -fsS "${UNKNOWN}favicon.ico" | cmp -s - "$WORK/default.ico" || die "unknown slug favicon"
-pass "bundle: index, types, SPA fallback, listing, 404, own favicon only after a page view"
+pass "bundle: index, types, SPA fallback, unlisted unless --browse-files, listing, 404, own favicon only after a page view"
 
 # Markdown: local rendering, original download, update, opt-out, and bundled images.
 printf '# Markdown report\n\n## Details\n\nA **styled** document. Returns List<String>.\n\n[Docs](https://example.com/docs) ![Missing](pic.png) ![Blocked](https://example.com/pixel.png) ![Repeated](https://example.com/pixel.png) ![Empty]() ![Empty again]()\n\n- a\n\n<div>Literal</div>\n\n<!-- hidden-note -->\n\n<!-- note --> important text\n\n<!--\nmulti\n--> visible tail\n' > "$WORK/notes.md"
@@ -793,8 +797,9 @@ pass "tunnel: password gate, requests, POST, viewer, WebSocket, --log, offline p
 # (page in the fragment); the endpoint takes same-origin JSON only and
 # answers an unknown link like a real one; the admin queue shows the report
 # with its link, and revoking from it stops the link for good. An upload
-# with an executable is flagged without changing it. Without
-# REDROP_ABUSE_CONTACT there is no security.txt.
+# with an executable is flagged without changing it. security.txt names
+# E2E_ABUSE_CONTACT (the server's REDROP_ABUSE_CONTACT); without one
+# there is no security.txt.
 PUB=$(curl -fsS "$BASE/api/v1/auth/config" | python3 -c 'import json,sys;print(json.load(sys.stdin)["public_url"])')
 RURL=$($R share "$WORK/page-v1.html" --password letmein-please -q)
 RID=$($R info "$RURL" --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
@@ -852,7 +857,13 @@ d=[r for r in json.load(sys.stdin)["items"] if r["artifact_id"]==sys.argv[1]]
 assert len(d)==1 and d[0]["source"]=="system" and d[0]["category"]=="malware" and d[0]["details"]=="setup.exe: Windows program (.exe)" and d[0]["reported_url"]=="", d' "$EID" || die "executable upload flagged"
 curl -fsS "${EURL}setup.exe" | cmp -s - "$WORK/exe-site/setup.exe" || die "flagged file changed"
 APEX=$(python3 -c 'import sys,urllib.parse as u;p=u.urlsplit(sys.argv[1]);print(p.scheme+"://"+p.netloc.split(".",1)[1])' "$RURL")
-[ "$(code_of "$BASE/.well-known/security.txt")" = 404 ] && [ "$(code_of "$APEX/.well-known/security.txt")" = 404 ] || die "security.txt without REDROP_ABUSE_CONTACT"
+if [ -n "${E2E_ABUSE_CONTACT:-}" ]; then
+  for o in "$BASE" "$APEX"; do
+    curl -fsS "$o/.well-known/security.txt" | grep -qxF "Contact: $E2E_ABUSE_CONTACT" || die "security.txt on $o names $E2E_ABUSE_CONTACT"
+  done
+else
+  [ "$(code_of "$BASE/.well-known/security.txt")" = 404 ] && [ "$(code_of "$APEX/.well-known/security.txt")" = 404 ] || die "security.txt without REDROP_ABUSE_CONTACT"
+fi
 pass "abuse reports: gate link, same-origin form, same answer for unknown links, queue, revoke; executable flagged, served unchanged"
 
 # stdin + revoke/restore + rotate

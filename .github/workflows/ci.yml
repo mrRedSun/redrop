@@ -52,6 +52,7 @@ jobs:
         timeout-minutes: 5
         run: |
           shellcheck scripts/release-prep.sh scripts/release/*.sh
+          shellcheck system-e2e/run.sh system-e2e/runner/suite.sh
           node --test scripts/release/*.test.mjs
       - name: Demo helpers and process lifecycle
         timeout-minutes: 5
@@ -61,6 +62,13 @@ jobs:
         run: ./scripts/demo.sh check
       - name: Validate embedded share manifest
         run: go run ./cmd/redrop-server check-assets
+      - name: OpenAPI snapshot is up to date
+        run: |
+          go run ./cmd/redrop-server openapi > "$RUNNER_TEMP/openapi.json"
+          if ! diff -u web/openapi.json "$RUNNER_TEMP/openapi.json"; then
+            echo "web/openapi.json is stale; regenerate with 'npm run gen:api' in web/ and commit the result"
+            exit 1
+          fi
       - name: Email templates are up to date
         working-directory: web
         run: |
@@ -83,7 +91,8 @@ jobs:
   image:
     needs: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Includes the full-system end-to-end run (up to 30 minutes).
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
@@ -150,6 +159,13 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: '1'
+      # The scanned image, hardened as in production, with its own CLI:
+      # scripts/e2e.sh and the API contract check (system-e2e/run.sh).
+      - name: Full-system end-to-end checks
+        timeout-minutes: 30
+        env:
+          REDROP_IMAGE: redrop:scan
+        run: ./system-e2e/run.sh --profile loopback --no-build
       - name: Sign in to GHCR
         if: github.event_name == 'push'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
