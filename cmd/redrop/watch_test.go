@@ -111,8 +111,7 @@ func TestWatchJSONLines(t *testing.T) {
 	// The wire names are the CLI contract, written out literally here.
 	wireNames := []string{"retry", "watch_error", "root_vanished", "rewatch_failed", "tree_changed", "empty_folder", "notice"}
 	out, errOut := captureCLIOutput(t, func() {
-		g.json = true
-		opts := watchOptions("artifactidabcdef", "site", time.Second)
+		opts := (&rootOpts{json: true}).watchOptions("artifactidabcdef", "site", time.Second)
 		opts.OnReady()
 		opts.OnPublish(client.WatchResult{
 			Artifact: &api.Artifact{URL: "https://amber-otter-quilt-river.usercontent.example/"},
@@ -170,8 +169,7 @@ func TestWatchTextNotices(t *testing.T) {
 		{client.Notice{Kind: client.NoticeKind("future"), Err: errors.New("new kind")}, "redrop: watch notice future: new kind\n"},
 	} {
 		out, errOut := captureCLIOutput(t, func() {
-			g.json = false
-			watchOptions("artifactidabcdef", "site", time.Second).OnNotice(tc.notice)
+			(&rootOpts{}).watchOptions("artifactidabcdef", "site", time.Second).OnNotice(tc.notice)
 		})
 		if out != "" || errOut != tc.want {
 			t.Errorf("%s: stdout=%q stderr=%q; want %q", tc.notice.Kind, out, errOut, tc.want)

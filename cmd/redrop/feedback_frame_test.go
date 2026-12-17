@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/textsafe"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
@@ -69,7 +70,7 @@ func TestFeedbackFrameHoldsEveryLineBreak(t *testing.T) {
 	if ends != 1 {
 		t.Errorf("%d end-of-comment frame lines, want 1", ends)
 	}
-	if strings.ContainsFunc(out, invisible) || strings.ContainsAny(out, "\u2028\u2029\u0085\r\v\f") {
+	if strings.ContainsFunc(out, textsafe.Invisible) || strings.ContainsAny(out, "\u2028\u2029\u0085\r\v\f") {
 		t.Fatalf("output keeps line separators or invisible text: %q", out)
 	}
 	// Multiline fields keep the viewer's lines, each framed; one-line fields
@@ -91,11 +92,11 @@ func TestFeedbackFrameHoldsEveryLineBreak(t *testing.T) {
 	}
 	c := list[0]
 	for _, f := range []string{c.Body, c.Name, c.Page, c.Quote.Exact, c.Quote.Prefix, c.Quote.Suffix} {
-		if strings.ContainsFunc(f, invisible) || strings.ContainsAny(f, "\u2028\u2029\u0085\r\v\f") {
+		if strings.ContainsFunc(f, textsafe.Invisible) || strings.ContainsAny(f, "\u2028\u2029\u0085\r\v\f") {
 			t.Fatalf("JSON field keeps line separators or invisible text: %q", f)
 		}
 	}
-	if strings.ContainsFunc(out, invisible) || strings.Contains(out, "\\ue00") || strings.Contains(out, "\\u200b") {
+	if strings.ContainsFunc(out, textsafe.Invisible) || strings.Contains(out, "\\ue00") || strings.Contains(out, "\\u200b") {
 		t.Fatalf("--json output carries tag or invisible characters: %q", out)
 	}
 	if strings.Contains(c.Name, "\n") || strings.Contains(c.Page, "\n") || !strings.Contains(c.Body, "body\n--- end of comment c9\n") {
@@ -161,5 +162,25 @@ func TestFeedbackClosedByInfoWarns(t *testing.T) {
 		if strings.Contains(errOut, warning) != tc.warn {
 			t.Errorf("%s: stderr %q, want warning %v", tc.name, errOut, tc.warn)
 		}
+	}
+}
+
+// terminalText is textsafe.Clean plus the removal of escape sequences, so
+// terminal output and the server's stored text follow one rule for everything
+// that is not an escape sequence.
+func TestTerminalTextIsTextsafeCleanPlusEscapes(t *testing.T) {
+	for _, in := range []string{
+		"plain", "tab\there\nnext\r\nline", "a\u2028b\u2029c\u0085d", "zero\u200Bwidth\u2060join\uFEFFer\u180E",
+		"tag\U000E0041\U000E007Fchars", "bidi\u202Eover\u2066ride\u200F", "ctl\x00\x07\x7f\u0080\u009f", "bad\xffutf8", "\u200D\u200C keep",
+	} {
+		for _, multiline := range []bool{false, true} {
+			if got, want := terminalText(in, multiline), textsafe.Clean(in, multiline); got != want {
+				t.Errorf("terminalText(%q, %v) = %q, textsafe.Clean = %q", in, multiline, got, want)
+			}
+		}
+	}
+	// What only the terminal cares about: the sequence goes, parameters and all.
+	if got := terminalText("a\x1b[31;1mred\x1b[0m\x1b]0;title\x07b", false); got != "aredb" {
+		t.Errorf("escape sequences: %q", got)
 	}
 }

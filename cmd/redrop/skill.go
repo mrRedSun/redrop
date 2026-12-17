@@ -47,7 +47,7 @@ func (f *skillSelectionFlags) validate(cmd *cobra.Command) error {
 	return nil
 }
 
-func skillCmd() *cobra.Command {
+func skillCmd(o *rootOpts) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "skill",
 		Short: "Install and update the agent skill that teaches AI agents to use redrop",
@@ -76,11 +76,11 @@ None of these commands contacts the server.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(skillInstallCmd(), skillUpdateCmd(), skillStatusCmd(), skillUninstallCmd(), skillShowCmd())
+	cmd.AddCommand(skillInstallCmd(o), skillUpdateCmd(o), skillStatusCmd(o), skillUninstallCmd(o), skillShowCmd(o))
 	return cmd
 }
 
-func skillInstallCmd() *cobra.Command {
+func skillInstallCmd(o *rootOpts) *cobra.Command {
 	var (
 		f     skillSelectionFlags
 		force bool
@@ -128,7 +128,7 @@ into place (directories 0755, files 0644).`,
 				return mapErr(err)
 			}
 			results, err := m.Install(targets, force)
-			return reportSkillResults(cmd, m, results, err, false)
+			return o.reportSkillResults(cmd, m, results, err, false)
 		},
 	}
 	f.register(cmd)
@@ -137,7 +137,7 @@ into place (directories 0755, files 0644).`,
 	return cmd
 }
 
-func skillUpdateCmd() *cobra.Command {
+func skillUpdateCmd(o *rootOpts) *cobra.Command {
 	var quiet bool
 	cmd := &cobra.Command{
 		Use:   "update",
@@ -154,7 +154,7 @@ installed with --dir, run "redrop skill install --dir PATH" again.`,
 				return mapErr(err)
 			}
 			results, err := m.Update(env.KnownTargets())
-			return reportSkillResults(cmd, m, results, err, quiet)
+			return o.reportSkillResults(cmd, m, results, err, quiet)
 		},
 	}
 	// --quiet prints only what changed; self-update runs the new binary with it.
@@ -163,7 +163,7 @@ installed with --dir, run "redrop skill install --dir PATH" again.`,
 	return cmd
 }
 
-func skillStatusCmd() *cobra.Command {
+func skillStatusCmd(o *rootOpts) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
 		Short: "Show where the agent skill is installed and whether it is current",
@@ -188,7 +188,7 @@ redrop may replace), foreign, or unreadable.`,
 				return mapErr(err)
 			}
 			sts := m.Status(env.KnownTargets())
-			if g.json {
+			if o.json {
 				return printJSON(map[string]any{"cli_version": version, "content_sha256": m.Bundle.ContentSHA256, "locations": sts})
 			}
 			printSkillStatus(cmd.OutOrStdout(), m, sts)
@@ -197,7 +197,7 @@ redrop may replace), foreign, or unreadable.`,
 	}
 }
 
-func skillUninstallCmd() *cobra.Command {
+func skillUninstallCmd(o *rootOpts) *cobra.Command {
 	var (
 		f   skillSelectionFlags
 		yes bool
@@ -245,7 +245,7 @@ skipped. Non-interactive use requires --yes.`,
 				}
 			}
 			results, err := m.Uninstall(targets)
-			return reportSkillResults(cmd, m, results, err, false)
+			return o.reportSkillResults(cmd, m, results, err, false)
 		},
 	}
 	f.register(cmd)
@@ -253,7 +253,7 @@ skipped. Non-interactive use requires --yes.`,
 	return cmd
 }
 
-func skillShowCmd() *cobra.Command {
+func skillShowCmd(o *rootOpts) *cobra.Command {
 	return &cobra.Command{
 		Use:   "show [FILE]",
 		Short: "Print the skill's SKILL.md (or another of its files) without installing",
@@ -283,7 +283,7 @@ templates/doc-page.html or references/cli-guide.md.`,
 // reportSkillResults prints results (JSON or text) on stdout and warnings
 // on stderr, then returns err mapped to an exit code. A refusal still
 // prints what happened.
-func reportSkillResults(cmd *cobra.Command, m *agentskill.Manager, results []agentskill.Result, err error, quiet bool) error {
+func (o *rootOpts) reportSkillResults(cmd *cobra.Command, m *agentskill.Manager, results []agentskill.Result, err error, quiet bool) error {
 	if results == nil {
 		results = []agentskill.Result{}
 	}
@@ -291,11 +291,11 @@ func reportSkillResults(cmd *cobra.Command, m *agentskill.Manager, results []age
 		if r.Warning != "" {
 			fmt.Fprintf(cmd.ErrOrStderr(), "redrop: warning: %s\n", r.Warning)
 		}
-		if r.Backup != "" && !g.json {
+		if r.Backup != "" && !o.json {
 			fmt.Fprintf(cmd.ErrOrStderr(), "note: the previous content of %s is in %s; an agent may load it as a second redrop skill until you delete it\n", r.Dir, r.Backup)
 		}
 	}
-	if g.json {
+	if o.json {
 		if perr := printJSON(map[string]any{"cli_version": version, "content_sha256": m.Bundle.ContentSHA256, "results": results}); perr != nil {
 			return perr
 		}

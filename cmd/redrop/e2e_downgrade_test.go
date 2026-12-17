@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/cliconfig"
 	"github.com/mrRedSun/redrop/pkg/api"
 	"github.com/mrRedSun/redrop/pkg/client"
 )
@@ -59,8 +60,7 @@ func TestServerCannotDowngradeEncryptedUpdate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := filepath.Join(t.TempDir(), "config.json")
 			if tc.storeKey {
-				useConfigPath(t, cfg)
-				if err := saveKey(srv.URL, id, key); err != nil {
+				if err := cliconfig.NewKeyStore(cfg).Save(srv.URL, id, key); err != nil {
 					t.Fatal(err)
 				}
 			}
