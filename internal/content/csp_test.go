@@ -138,7 +138,7 @@ func TestIntakePolicies(t *testing.T) {
 		r := httptest.NewRequest("GET", "https://redrop.example.com/e/"+slug, nil)
 		r.SetPathValue("slug", slug)
 		if name == "helper" {
-			(&Handler{cfg: cfg, pages: i.pages}).e2eIntakeHelper(w, r, slug)
+			(&ArtifactHandler{cfg: cfg, pages: i.pages}).e2eIntakeHelper(w, r, slug)
 		} else {
 			i.Page(w, r)
 		}

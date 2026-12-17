@@ -22,7 +22,7 @@ import (
 // full-viewport frame of the same path and query on this origin (under
 // /__redrop/v/<N>/ for an older version). Directory redirects and missing
 // paths answer as they would without the viewer; only real pages get it.
-func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision) {
+func (h *ArtifactHandler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision) {
 	// A tunnel has no stored paths: the app answers every one, in the frame.
 	if !sharing.IsTunnel(a) {
 		switch t := h.sharing.ResolvePath(r.Context(), a, snap, r.URL.Path); t.Kind {
@@ -65,7 +65,7 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 
 // navigable is where a viewer's frame may navigate: the web at large, over
 // HTTPS, or HTTP too on a content domain served over HTTP.
-func (h *Handler) navigable() string {
+func (h *ArtifactHandler) navigable() string {
 	if h.cfg.ContentURL.Scheme == "http" {
 		return "http: https:"
 	}

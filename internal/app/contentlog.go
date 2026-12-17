@@ -4,15 +4,17 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/mrRedSun/redrop/internal/hostclass"
 )
 
 // logContentFailures logs the content transport's server errors (status 500
 // and up). Content hosts carry secrets: an artifact host names its slug, and
 // paths, queries and fragments can hold anything the artifact's author put
 // there. So the record holds only the status, the method, the duration and
-// whether the host was the content apex or an artifact host; never the host,
-// the path or the query. Other responses are not logged at all.
-func logContentFailures(contentHost string, log *slog.Logger, next http.Handler) http.Handler {
+// the host's class (apex, artifact or invalid); never the host, the path or
+// the query. Other responses are not logged at all.
+func logContentFailures(hosts hostclass.Classifier, log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &contentStatus{ResponseWriter: w}
@@ -20,10 +22,7 @@ func logContentFailures(contentHost string, log *slog.Logger, next http.Handler)
 		if rec.status < http.StatusInternalServerError {
 			return
 		}
-		class := "artifact"
-		if requestHost(r) == contentHost {
-			class = "apex"
-		}
+		class := hosts.Classify(r.Host).Kind.String()
 		log.Error("content http", "status", rec.status, "method", safeMethod(r.Method), "duration_ms", time.Since(start).Milliseconds(), "host_class", class)
 	})
 }

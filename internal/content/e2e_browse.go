@@ -47,7 +47,7 @@ func e2eBrowseHref(a *store.Artifact, n int) string {
 // JSON and every other request is the uniform miss, so no name is ever
 // asked of the server. A key that arrived in the query gets the damaged
 // link page, before the gates, as on every page of the link.
-func (h *Handler) e2eBrowse(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+func (h *ArtifactHandler) e2eBrowse(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	if h.damagedE2ELink(w, r, a) {
 		return
 	}

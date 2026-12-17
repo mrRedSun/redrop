@@ -193,30 +193,3 @@ func relativeTo(t, now time.Time) string {
 	}
 	return "now"
 }
-
-// serveMarketingImage answers the link preview image on the apex, with the
-// page on: its exact hashed path only, GET and HEAD, no query and no
-// redirect. Anything else is the uniform not found page. The URL names the
-// bytes, so any cache may keep them, and link previews load it from other
-// origins.
-func (h *Handler) serveMarketingImage(w http.ResponseWriter, r *http.Request) {
-	img, ok := marketing.Lookup(r.URL.Path)
-	if !ok || !readMethod(r) || r.URL.RawQuery != "" || r.URL.RawPath != "" {
-		h.notFound(w, r)
-		return
-	}
-	hd := w.Header()
-	hd.Set("Content-Type", marketing.ContentType)
-	hd.Set("Cache-Control", "public, max-age=31536000, immutable")
-	hd.Set("ETag", img.ETag)
-	hd.Set("X-Content-Type-Options", "nosniff")
-	hd.Set("Cross-Origin-Resource-Policy", "cross-origin")
-	if r.Header.Get("If-None-Match") == img.ETag {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	hd.Set("Content-Length", strconv.Itoa(len(img.Body)))
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(img.Body)
-	}
-}

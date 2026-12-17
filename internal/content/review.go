@@ -36,7 +36,7 @@ func isReviewPost(r *http.Request) bool {
 // any other reserved path gets, and a link that doesn't resolve spends miss
 // budget. Then: origin, content type, access, the per-network limit, the
 // body, and access again once the body has arrived.
-func (h *Handler) reviewPost(w http.ResponseWriter, r *http.Request, slug string) {
+func (h *ArtifactHandler) reviewPost(w http.ResponseWriter, r *http.Request, slug string) {
 	a, d, ok := h.lookup(w, r, slug)
 	switch {
 	case !ok:
@@ -85,7 +85,7 @@ func (h *Handler) reviewPost(w http.ResponseWriter, r *http.Request, slug string
 	}
 }
 
-func (h *Handler) reviewState(w http.ResponseWriter, r *http.Request, a *store.Artifact, body []byte) {
+func (h *ArtifactHandler) reviewState(w http.ResponseWriter, r *http.Request, a *store.Artifact, body []byte) {
 	req, err := review.DecodeStateRequest(body)
 	if err != nil {
 		reviewAnswer(w, http.StatusBadRequest, "invalid", err.Error())
@@ -99,7 +99,7 @@ func (h *Handler) reviewState(w http.ResponseWriter, r *http.Request, a *store.A
 	writeReviewJSON(w, http.StatusOK, reviewStateResponse{Version: st.Version, State: st.State, LastSeq: st.LastSeq, Review: st.Review})
 }
 
-func (h *Handler) reviewAppend(w http.ResponseWriter, r *http.Request, a *store.Artifact, body []byte) {
+func (h *ArtifactHandler) reviewAppend(w http.ResponseWriter, r *http.Request, a *store.Artifact, body []byte) {
 	req, err := review.DecodeAppendRequest(body)
 	if err != nil {
 		reviewAnswer(w, http.StatusBadRequest, "invalid", err.Error())
@@ -150,7 +150,7 @@ func readReviewBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte
 
 // reviewError maps a service error to its answer: typed codes the page
 // knows, never internal detail.
-func (h *Handler) reviewError(w http.ResponseWriter, err error) {
+func (h *ArtifactHandler) reviewError(w http.ResponseWriter, err error) {
 	e := apperr.As(err)
 	switch e.Kind {
 	case apperr.KindInvalid:
@@ -191,7 +191,7 @@ func writeReviewJSON(w http.ResponseWriter, status int, v any) {
 // page at /, and guide.json and change.diff as typed downloads. Any version
 // selected with ?redrop-version=N must be one viewers may open. Nothing else
 // on the link exists: no site, listing or old-version path space.
-func (h *Handler) serveReview(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+func (h *ArtifactHandler) serveReview(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	d, ok := h.admit(w, r, a)
 	if !ok {
 		return
@@ -222,7 +222,7 @@ func (h *Handler) serveReview(w http.ResponseWriter, r *http.Request, a *store.A
 
 // sendReviewMember sends a member as data that no browser renders as a
 // page: its pinned type, a sandbox policy, this origin only, never stored.
-func (h *Handler) sendReviewMember(w http.ResponseWriter, r *http.Request, f *store.File) {
+func (h *ArtifactHandler) sendReviewMember(w http.ResponseWriter, r *http.Request, f *store.File) {
 	fh, err := h.sharing.OpenBlob(f)
 	if err != nil {
 		h.message(w, r, http.StatusInternalServerError, "Content unavailable", "The stored content could not be read.")
@@ -264,7 +264,7 @@ type reviewPageData struct {
 	Current         bool
 }
 
-func (h *Handler) reviewPage(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot) {
+func (h *ArtifactHandler) reviewPage(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot) {
 	checked, err := h.sharing.ReviewGuide(r.Context(), snap)
 	guide := h.sharing.ReviewMember(r.Context(), snap, review.GuideMember)
 	diff := h.sharing.ReviewMember(r.Context(), snap, review.DiffMember)

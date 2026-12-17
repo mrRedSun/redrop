@@ -16,7 +16,7 @@ import (
 // service's Retry-After and logs nothing; a real fault still logs a 500.
 func TestReviewErrorUnavailable(t *testing.T) {
 	var logs bytes.Buffer
-	h := &Handler{log: slog.New(slog.NewTextHandler(&logs, nil))}
+	h := &ArtifactHandler{log: slog.New(slog.NewTextHandler(&logs, nil))}
 	for _, tc := range []struct {
 		err        error
 		status     int

@@ -44,7 +44,7 @@ type fileInput struct {
 }
 
 // fileData builds the page of in.File, reading its preview when it is text.
-func (h *Handler) fileData(ctx context.Context, in fileInput) fileData {
+func (h *ArtifactHandler) fileData(ctx context.Context, in fileInput) fileData {
 	f := in.File
 	raw := rawHref(f.Path, in.Base)
 	ct := f.ContentType
