@@ -13,10 +13,6 @@ import (
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
-// SetTunnels connects the API to the registry of live tunnel connections
-// (DESIGN.md "Tunnels"). Without it, connecting a tunnel is refused.
-func (a *API) SetTunnels(r *tunnel.Registry) { a.tunnels = r }
-
 func (a *API) createTunnel(c fuego.ContextWithBody[api.CreateTunnelRequest]) (api.Artifact, error) {
 	body, err := authedBody(c)
 	if err != nil {
@@ -36,10 +32,6 @@ func (a *API) createTunnel(c fuego.ContextWithBody[api.CreateTunnelRequest]) (ap
 // problem; after it, the registry serves the connection until it ends and
 // the WebSocket is closed with the reason.
 func (a *API) connectTunnel(w http.ResponseWriter, r *http.Request) {
-	if a.tunnels == nil {
-		writeError(w, r, apperr.Forbidden("tunnels are turned off on this server"))
-		return
-	}
 	owner, err := a.sharing.TunnelOwner(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.Header.Get(api.TunnelSessionHeader))
 	if err != nil {
 		writeError(w, r, err)

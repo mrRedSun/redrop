@@ -139,7 +139,7 @@ func newTestQueue(t *testing.T, db *store.Store, m Mailer, cfg QueueConfig) *Que
 	if err != nil {
 		t.Fatal(err)
 	}
-	q.SetInviteLink(func(secret string) string { return testInvitePrefix + secret })
+	q.inviteLink = func(secret string) string { return testInvitePrefix + secret }
 	t.Cleanup(q.Close)
 	return q
 }
@@ -584,7 +584,7 @@ func TestAlertWriteFailureUsesErrorBackoff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q, db := testQueue(t, Discard{})
 		at := time.Now()
-		q.SetAlerts([]string{"ops@example.com"}, time.Second, "https://app.example.com/admin/reports")
+		q.setAlerts(AlertConfig{Addresses: []string{"ops@example.com"}, Interval: time.Second, QueueURL: "https://app.example.com/admin/reports"})
 		if err := db.InitMailAlerts(t.Context(), q.addresses, q.interval, at); err != nil {
 			t.Fatal(err)
 		}

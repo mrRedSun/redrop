@@ -46,7 +46,7 @@ func newTestService(t *testing.T) (*Service, *testClock) {
 	}
 	t.Cleanup(func() { db.Close() })
 	u, _ := url.Parse("https://redrop.example.com")
-	cfg := &config.Config{PublicURL: u, PasswordLogin: true, DefaultQuotaBytes: 1 << 30}
+	cfg := &config.Config{PublicURL: u, Auth: config.Auth{PasswordLogin: true}, Storage: config.Storage{DefaultQuotaBytes: 1 << 30}}
 	clock := &testClock{t: time.Unix(1_800_000_000, 0)}
 	s := newService(db, cfg, []byte("test-secret-test-secret-test-secret!"), slog.New(slog.DiscardHandler), clock.now)
 	t.Cleanup(s.Close)

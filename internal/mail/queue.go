@@ -43,6 +43,20 @@ type Queue struct {
 type QueueConfig struct {
 	MaxAttempts int
 	Backoff     []time.Duration
+
+	// InviteLink turns an invite token into its absolute link (the accounts
+	// package owns the path). Start refuses a queue without one.
+	InviteLink func(secret string) string
+	// Alerts configures report digests; the zero value sends none.
+	Alerts AlertConfig
+}
+
+// AlertConfig is who receives report digests, how often at most (0 = the
+// 10-minute default), and the dashboard page they link to.
+type AlertConfig struct {
+	Addresses []string
+	Interval  time.Duration
+	QueueURL  string
 }
 
 // DefaultQueueConfig retries over about 36 minutes, so a relay restart or a
@@ -57,12 +71,10 @@ func NewQueue(db *store.Store, m Mailer, from string, log *slog.Logger, cfg Queu
 	if cfg.MaxAttempts < 1 || cfg.MaxAttempts > 4 || len(cfg.Backoff) < cfg.MaxAttempts-1 {
 		return nil, errors.New("invalid mail retry schedule")
 	}
-	return &Queue{db: db, mailer: m, from: from, log: log, cfg: cfg, wake: make(chan struct{}, 1), interval: 10 * time.Minute, held: map[string]bool{}}, nil
+	q := &Queue{db: db, mailer: m, from: from, log: log, cfg: cfg, inviteLink: cfg.InviteLink, wake: make(chan struct{}, 1), interval: 10 * time.Minute, held: map[string]bool{}}
+	q.setAlerts(cfg.Alerts)
+	return q, nil
 }
-
-// SetInviteLink sets how an invite token becomes its absolute link (the
-// accounts service owns the path). Call it before Start.
-func (q *Queue) SetInviteLink(link func(secret string) string) { q.inviteLink = link }
 
 // Prepare renders a message that holds no secret (a report digest) for
 // storage. Invite rows are never prepared: they are rendered at send time.

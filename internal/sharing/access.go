@@ -145,10 +145,10 @@ const (
 // the access generation changes (password change, rotation, revocation).
 func (s *Service) Decide(a *store.Artifact, g Grants, now time.Time) Decision {
 	status := a.Status(now)
-	if status != api.StatusRevoked && s.validGrant(s.previewSigner, g.Preview, a, "preview") {
+	if status != api.StatusRevoked && s.validGrant(s.sign.preview, g.Preview, a, "preview") {
 		return ServeOwnerPreview
 	}
-	visit := s.validGrant(s.accessSigner, g.Visit, a, "visit")
+	visit := s.validGrant(s.sign.access, g.Visit, a, "visit")
 	switch {
 	case status == api.StatusRevoked || status == api.StatusExpired:
 		return ShowGone
@@ -177,13 +177,13 @@ func (s *Service) RecordView(ctx context.Context, a *store.Artifact, v Visitor, 
 		return nil
 	}
 	s.recordView(ctx, a.ID, store.OutcomeView, v)
-	return &Grant{Value: s.seenSigner.Sign(a.ID, time.Now().Add(seenWindow)), TTL: seenWindow}
+	return &Grant{Value: s.sign.seen.Sign(a.ID, time.Now().Add(seenWindow)), TTL: seenWindow}
 }
 
 // Seen reports whether seen is a valid de-duplication cookie for a, i.e. the
 // browser has viewed one of its pages within seenWindow.
 func (s *Service) Seen(a *store.Artifact, seen string) bool {
-	p, ok := s.seenSigner.Verify(seen)
+	p, ok := s.sign.seen.Verify(seen)
 	return ok && p == a.ID
 }
 
@@ -201,38 +201,23 @@ func (s *Service) Open(ctx context.Context, a *store.Artifact, v Visitor, passwo
 		return nil, apperr.Gone("this link is no longer available")
 	}
 	if a.PasswordHash != "" {
-		locked := func(wait time.Duration) error {
-			return apperr.RateLimited("Too many wrong passwords. This link is temporarily locked; try again later.").WithRetryAfter(wait)
-		}
 		// The view log keeps the count across restarts. Its failures age out
 		// within the hour.
 		if fails, _ := s.db.RecentFailures(ctx, a.ID, time.Now().Add(-time.Hour)); fails >= lockThreshold {
-			return nil, locked(time.Hour)
+			return nil, errLocked(time.Hour)
 		}
-		tooMany := func(l *security.Limiter, key string) error {
-			return apperr.RateLimited("Too many attempts. Wait a few minutes and try again.").WithRetryAfter(l.Wait(key))
+		if err := s.unlock.admit(v.Network, a.ID); err != nil {
+			return nil, err
 		}
-		if !s.unlockIPLimiter.Allow(v.Network) {
-			return nil, tooMany(s.unlockIPLimiter, v.Network)
-		}
-		if key := v.Network + "|" + a.ID; !s.unlockLimiter.Allow(key) {
-			return nil, tooMany(s.unlockLimiter, key)
-		}
-		// The artifact's hourly budget is charged before the slow check, so
-		// concurrent guesses cannot all read the count from before any of
-		// them failed. A right password gives its charge back.
-		if !s.unlockBudget.Allow(a.ID) {
-			return nil, locked(s.unlockBudget.Wait(a.ID))
-		}
-		if !s.checkPassword(a.PasswordHash, password) {
+		if !s.unlock.checkPassword(a.PasswordHash, password) {
 			s.recordView(ctx, a.ID, store.OutcomeBadPassword, v)
 			return nil, apperr.Unauthorized("Wrong password.")
 		}
-		s.unlockBudget.Refund(a.ID)
+		s.unlock.refund(a.ID)
 	}
-	window := s.cfg.ViewWindowPassword
+	window := s.cfg.Views.WindowPassword
 	if a.MaxViews > 0 {
-		window = s.cfg.ViewWindowLimited
+		window = s.cfg.Views.WindowLimited
 		ok, err := s.db.ConsumeView(ctx, a.ID, v.Country, v.Label())
 		if err != nil {
 			return nil, apperr.Internal(err)
@@ -243,16 +228,16 @@ func (s *Service) Open(ctx context.Context, a *store.Artifact, v Visitor, passwo
 	} else {
 		s.recordView(ctx, a.ID, store.OutcomeView, v)
 	}
-	return &Grant{Value: s.accessSigner.Sign(grantPayload(a, "visit"), time.Now().Add(window)), TTL: window}, nil
+	return &Grant{Value: s.sign.access.Sign(grantPayload(a, "visit"), time.Now().Add(window)), TTL: window}, nil
 }
 
 // RedeemPreview exchanges an owner preview token for a preview cookie.
 func (s *Service) RedeemPreview(a *store.Artifact, token string) (*Grant, bool) {
-	p, ok := s.previewSigner.Verify(token)
+	p, ok := s.sign.preview.Verify(token)
 	if !ok || p != previewTokenPayload(a) {
 		return nil, false
 	}
-	return &Grant{Value: s.previewSigner.Sign(grantPayload(a, "preview"), time.Now().Add(previewWindow)), TTL: previewWindow}, true
+	return &Grant{Value: s.sign.preview.Sign(grantPayload(a, "preview"), time.Now().Add(previewWindow)), TTL: previewWindow}, true
 }
 
 // --- content resolution ---
@@ -324,9 +309,9 @@ func (s *Service) fileAt(ctx context.Context, snap Snapshot, p string) *store.Fi
 // while a's file names are open (BrowseOpen); otherwise it is not found,
 // like any other path no link leads to.
 func (s *Service) ResolvePath(ctx context.Context, a *store.Artifact, snap Snapshot, urlPath string) Target {
-	if snap.E2E || snap.Kind == api.KindReview {
+	if !KindOf(a).ServesPaths() || snap.E2E || snap.Kind == api.KindReview {
 		// A review's two members are typed downloads (ReviewMember), never
-		// paths of a site.
+		// paths of a site; a tunnel's app answers its own paths.
 		return Target{}
 	}
 	switch snap.Kind {
@@ -403,7 +388,7 @@ func (s *Service) rootEntry(ctx context.Context, snap Snapshot) (*store.File, er
 // answers closed.
 func (s *Service) BrowseOpen(ctx context.Context, a *store.Artifact, snap Snapshot) bool {
 	switch {
-	case snap.E2E || IsTunnel(a) || snap.Kind == api.KindReview:
+	case !KindOf(a).ServesPaths() || snap.E2E || snap.Kind == api.KindReview:
 		return false
 	case a.BrowseFiles || snap.Kind != api.KindBundle:
 		return true

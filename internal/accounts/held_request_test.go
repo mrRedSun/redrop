@@ -199,7 +199,7 @@ func TestResetRevokesAPITokens(t *testing.T) {
 	s, _ := newTestService(t)
 	ctx := context.Background()
 	log := &revocationLog{}
-	s.SetRevocations(log)
+	s.revocations = log
 	root := addUser(t, s, "root", "root-password-123", api.RoleAdmin)
 	v := addUser(t, s, "member", "old-password-123", api.RoleUser)
 	_, tok := signedIn(t, s, "member", "old-password-123")
@@ -222,7 +222,7 @@ func TestPasswordChangeRevokesAPITokens(t *testing.T) {
 	s, _ := newTestService(t)
 	ctx := context.Background()
 	log := &revocationLog{}
-	s.SetRevocations(log)
+	s.revocations = log
 	addUser(t, s, "member", "old-password-123", api.RoleUser)
 	sess, tok := signedIn(t, s, "member", "old-password-123")
 	elsewhere, _ := signedIn(t, s, "member", "old-password-123")

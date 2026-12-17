@@ -25,6 +25,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/netutil"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/tunnel"
 )
 
 // The one fixture every content test builds on: a real handler, sharing
@@ -45,12 +46,11 @@ func testConfig(dir string, modify ...func(*config.Config)) *config.Config {
 		PublicURL:  &url.URL{Scheme: "https", Host: "redrop.example.com"},
 		ContentURL: &url.URL{Scheme: "https", Host: "usercontent.example"},
 
-		ContentMissBurst: 10_000, ContentMissPerMinute: 1,
-		ViewWindowLimited: time.Hour, ViewWindowPassword: 12 * time.Hour,
+		ContentMisses:     config.RateBurst{Burst: 10_000, PerMinute: 1},
+		Views:             config.Views{WindowLimited: time.Hour, WindowPassword: 12 * time.Hour},
 		InfoButtonDefault: true,
-		LiveLease:         time.Minute, LiveKeepAlive: 20 * time.Second,
-		LiveMaxStreams: 1000, LiveMaxStreamsPerArtifact: 100,
-		FeedbackBurst: 20, FeedbackPerMinute: 60, FeedbackMaxPerArtifact: 100,
+		Live:              config.Live{Lease: time.Minute, KeepAlive: 20 * time.Second, MaxStreams: 1000, MaxStreamsPerArtifact: 100},
+		Feedback:          config.Feedback{RateBurst: config.RateBurst{Burst: 20, PerMinute: 60}, MaxPerArtifact: 100},
 	}
 	for _, m := range modify {
 		m(cfg)
@@ -64,7 +64,7 @@ func loopbackHosts(port string) func(*config.Config) {
 	return func(cfg *config.Config) {
 		cfg.PublicURL = &url.URL{Scheme: "http", Host: "127.0.0.1:" + port}
 		cfg.ContentURL = &url.URL{Scheme: "http", Host: "localhost:" + port}
-		cfg.LiveLease, cfg.LiveMaxStreams, cfg.LiveMaxStreamsPerArtifact = time.Hour, 100, 10
+		cfg.Live.Lease, cfg.Live.MaxStreams, cfg.Live.MaxStreamsPerArtifact = time.Hour, 100, 10
 	}
 }
 
@@ -114,7 +114,9 @@ func (f *fixture) start() {
 	}
 	f.t.Cleanup(sh.Close)
 	f.sharing = sh
-	f.h = New(sh, f.cfg, &netutil.ClientResolver{}, log, http.NotFoundHandler(), f.assets)
+	tunnels := tunnel.New(f.cfg.Tunnels, log)
+	f.t.Cleanup(tunnels.Close)
+	f.h = New(sh, tunnels, f.cfg, &netutil.ClientResolver{}, log, http.NotFoundHandler(), f.assets)
 	f.current.Store(f.h)
 }
 

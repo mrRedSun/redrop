@@ -30,9 +30,6 @@ const (
 	ReviewCodeAccess       = "access_required"
 )
 
-// IsReview reports whether a is a review guide.
-func IsReview(a *store.Artifact) bool { return a.Kind == api.KindReview }
-
 // ReviewRoundState is what the review page loads: the round's state, its
 // last sequence number and its projection.
 type ReviewRoundState struct {
@@ -74,7 +71,7 @@ func (s *Service) loadRound(ctx context.Context, artifactID string, version int)
 	if err != nil {
 		return nil, err
 	}
-	cached := s.reviewFolds.get(row)
+	cached := s.review.folds.get(row)
 	if cached != nil && cached.state.LastSeq == row.LastSeq {
 		return &reviewRound{row: row, checked: checked, events: cached.events, state: cached.state}, nil
 	}
@@ -98,7 +95,7 @@ func (s *Service) loadRound(ctx context.Context, artifactID string, version int)
 		state.Apply(e)
 	}
 	events = append(events, rows...)
-	s.reviewFolds.put(&reviewFold{key: roundKey{artifactID, version}, created: row.CreatedAt, events: events, state: state})
+	s.review.folds.put(&reviewFold{key: roundKey{artifactID, version}, created: row.CreatedAt, events: events, state: state})
 	return &reviewRound{row: row, checked: checked, events: events, state: state}, nil
 }
 
@@ -113,7 +110,7 @@ func (s *Service) reviewGuide(ctx context.Context, artifactID string, version in
 	if err != nil {
 		return nil, apperr.NotFound("review guide not found")
 	}
-	return s.reviewGuides.load(ctx, guide.Blob, diff.Blob, s.readReviewMembers)
+	return s.review.guides.load(ctx, guide.Blob, diff.Blob, s.readReviewMembers)
 }
 
 // ReviewMember returns a stored member (guide.json or change.diff) of snap,
@@ -202,7 +199,7 @@ func (s *Service) AppendReview(ctx context.Context, a *store.Artifact, req revie
 		return CommittedReviewEvent{}, false, appendErr(err)
 	}
 	s.log.Info("review response", "id", a.ID, "version", req.Version, "seq", seq, "type", e.Type)
-	s.reviewWaits.wake(a.ID)
+	s.review.waits.wake(a.ID)
 	return CommittedReviewEvent{Seq: seq, Event: e}, false, nil
 }
 

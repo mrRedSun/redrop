@@ -133,7 +133,7 @@ func (a *Administration) CreateInvite(ctx context.Context, createdBy string, req
 		return CreatedInvite{}, apperr.Invalid("quota must be >= 0")
 	}
 	if req.QuotaBytes == 0 {
-		req.QuotaBytes = a.s.cfg.DefaultQuotaBytes
+		req.QuotaBytes = a.s.cfg.Storage.DefaultQuotaBytes
 	}
 	ttl, err := inviteTTL(req.TTL)
 	if err != nil {

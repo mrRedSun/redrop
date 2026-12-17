@@ -175,7 +175,7 @@ func (h *ArtifactHandler) serveE2EHelper(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
-	if d == sharing.ShowGone || !a.E2E || sharing.IsTunnel(a) {
+	if d == sharing.ShowGone || !sharing.KindOf(a).Encrypted() {
 		h.miss(w, r)
 		return
 	}

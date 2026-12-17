@@ -48,7 +48,7 @@ func (s *Service) HoldLive(ctx context.Context, actor Actor, id, session string)
 	if err != nil {
 		return LiveLease{}, err
 	}
-	if IsTunnel(a) {
+	if !KindOf(a).HasVersions() {
 		return LiveLease{}, errTunnelVersions()
 	}
 	switch s.Mode(a, CurrentSnapshot(a)) {
@@ -61,11 +61,11 @@ func (s *Service) HoldLive(ctx context.Context, actor Actor, id, session string)
 	case ModeReview:
 		return LiveLease{}, apperr.Conflict("live reload is not available for review guides; publish a new round with redrop review publish")
 	}
-	exp, err := s.live.hold(a.ID, a.UserID, session, s.cfg.LiveLease)
+	exp, err := s.live.hold(a.ID, a.UserID, session, s.cfg.Live.Lease)
 	if err != nil {
 		return LiveLease{}, err
 	}
-	return LiveLease{ExpiresAt: exp.UTC(), RenewAfter: s.cfg.LiveLease / 3}, nil
+	return LiveLease{ExpiresAt: exp.UTC(), RenewAfter: s.cfg.Live.Lease / 3}, nil
 }
 
 // ReleaseLive ends a watch session's lease. Releasing an unknown or expired
@@ -82,7 +82,7 @@ func (s *Service) ReleaseLive(ctx context.Context, actor Actor, id, session stri
 // Live reports whether a's viewers get live reload now: a lease is held and
 // the current version is shown in redrop's viewer frame.
 func (s *Service) Live(a *store.Artifact) bool {
-	return !IsTunnel(a) && s.live.on(a.ID) && s.Mode(a, CurrentSnapshot(a)) == ModeFramed
+	return KindOf(a).HasVersions() && s.live.on(a.ID) && s.Mode(a, CurrentSnapshot(a)) == ModeFramed
 }
 
 // OpenLiveStream registers a viewer's stream on a from client (a client
@@ -100,7 +100,15 @@ func (s *Service) EndLiveStreams() { s.live.shutdown() }
 // current version, settings or access may have changed.
 func (s *Service) changed(id string) {
 	s.live.poke(id)
-	s.reviewWaits.wake(id)
+	s.review.waits.wake(id)
+}
+
+// deleted tells live state that artifact id is gone, whoever removed it (its
+// owner, an administrator, or the sweep): its tunnel connection ends, and
+// live streams and review long polls wake to find it missing.
+func (s *Service) deleted(ctx context.Context, id string) {
+	s.syncTunnel(ctx, id)
+	s.changed(id)
 }
 
 // LiveStream is one viewer's open stream.

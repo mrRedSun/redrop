@@ -43,7 +43,7 @@ const (
 // views: stored plaintext files. Tunnels have no stored files, and an
 // end-to-end encrypted artifact's paths are unknown to the server: its
 // links have the encrypted code browser instead (e2eBrowse).
-func browsable(a *store.Artifact) bool { return !a.E2E && !sharing.IsTunnel(a) }
+func browsable(a *store.Artifact) bool { return sharing.KindOf(a).PlaintextFiles() }
 
 // browseLink is the "Browse files" destination for p of snap: the directory
 // p ("" for the root) of a bundle, or the file p of a single-file artifact,
@@ -90,7 +90,7 @@ func (h *ArtifactHandler) previewSnapshot(w http.ResponseWriter, r *http.Request
 // browse answers the browse route: a directory listing or a file view, or
 // the folder column's JSON listing of a directory.
 func (h *ArtifactHandler) browse(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
-	if a.E2E && !sharing.IsTunnel(a) {
+	if sharing.KindOf(a).Encrypted() {
 		h.e2eBrowse(w, r, a)
 		return
 	}

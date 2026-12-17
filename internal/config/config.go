@@ -26,91 +26,22 @@ type OIDCProvider struct {
 	Scopes       []string
 }
 
+// Config is the server configuration. Settings of one feature are grouped
+// in their own struct, each loaded and validated by its own helper.
 type Config struct {
 	Listen     string
 	DataDir    string
 	PublicURL  *url.URL // dashboard/API origin
 	ContentURL *url.URL // content base; artifacts live at <slug>.<host>
+	SecretFile string
 
 	// Insecure disables Secure cookies and the __Host- prefix (plain HTTP dev only).
 	Insecure bool
-
-	DefaultTTL        time.Duration
-	DefaultNever      bool
-	MaxTTL            time.Duration // 0 = unlimited, never allowed
-	AllowNever        bool
-	ExpiredRetention  time.Duration
-	MaxVersionBytes   int64
-	MaxTotalBytes     int64
-	DefaultQuotaBytes int64
-	MaxFiles          int
-	MaxOpenUploads    int // per user, including expired sessions awaiting cleanup
-	ChunkSize         int64
-	KeepVersions      int // 0 = unlimited
 
 	// InfoButtonDefault shows the info button (and, for HTML artifacts and
 	// bundles, the viewer frame) on artifacts that have no explicit setting
 	// of their own; file pages show the panel natively.
 	InfoButtonDefault bool
-
-	ViewWindowLimited  time.Duration
-	ViewWindowPassword time.Duration
-
-	// Artifact-host misses (unknown, deleted, or unavailable slugs) allowed
-	// per client network: a burst, then a steady refill per minute.
-	ContentMissBurst     int
-	ContentMissPerMinute int
-
-	// Viewer feedback (DESIGN.md "Viewer feedback"): comments a client
-	// may post (a burst, then a refill per minute), and the most comments
-	// one artifact keeps.
-	FeedbackBurst          int
-	FeedbackPerMinute      int
-	FeedbackMaxPerArtifact int
-
-	// Review guides (DESIGN.md "Review guides"): reviewer requests a client
-	// network may make to the review endpoints (a burst, then a refill per
-	// minute), and the most owner long polls waiting at once: on the
-	// server, per user and per artifact.
-	ReviewBurst               int
-	ReviewPerMinute           int
-	ReviewMaxWaits            int
-	ReviewMaxWaitsPerUser     int
-	ReviewMaxWaitsPerArtifact int
-
-	// Abuse handling (DESIGN.md "Abuse handling"). AbuseContact is the
-	// security.txt contact as a URI (mailto: or https:), "" when unset.
-	AbuseContact string
-	// ReportsPerHour is how many reports a client network may file;
-	// ReportsMaxOpen and ReportsMaxOpenPerArtifact cap open visitor reports.
-	ReportsPerHour            int
-	ReportsMaxOpen            int
-	ReportsMaxOpenPerArtifact int
-	// NotifyURL receives a JSON POST for every new report ("" = off), with
-	// NotifyToken as a bearer token when set. Neither is ever logged.
-	NotifyURL   string
-	NotifyToken string
-
-	// Live reload (DESIGN.md "Live reload"): how long a watch session's
-	// lease lasts, how often an open stream sends a keep-alive (under
-	// Cloudflare's idle cut), and how many streams may be open on the
-	// server and per artifact.
-	LiveLease                 time.Duration
-	LiveKeepAlive             time.Duration
-	LiveMaxStreams            int
-	LiveMaxStreamsPerArtifact int
-
-	TrustedProxies []*net.IPNet
-	ClientIPHeader string // honoured only from trusted proxies
-	// TrustedHops (REDROP_TRUSTED_HOPS) is how many proxies append to
-	// X-Forwarded-For before redrop; 0 walks the header past trusted
-	// addresses instead.
-	TrustedHops   int
-	CountryHeader string
-
-	OIDC             []OIDCProvider
-	PasswordLogin    bool
-	AdminRequiresSSO bool
 
 	// APIDocs serves the interactive API docs page at /api/docs. It loads a
 	// third-party script without a pinned version and without the
@@ -124,27 +55,116 @@ type Config struct {
 	// is off, so a self-hosted server never advertises redrop by default.
 	MarketingPage bool
 
-	// Tunnels are the limits of `redrop tunnel` (tunnel.go).
-	Tunnels Tunnels
+	Expiry        Expiry    // link lifetimes and retention
+	Storage       Storage   // sizes, quotas and upload limits
+	Views         Views     // view-counting windows
+	ContentMisses RateBurst // artifact-host misses per client network
+	Feedback      Feedback  // viewer feedback
+	Review        Review    // review guides
+	Abuse         Abuse     // abuse reports and their notifications
+	Live          Live      // live reload
+	Clients       Clients   // client address and country resolution
+	Auth          Auth      // sign-in methods
+	Tunnels       Tunnels   // limits of `redrop tunnel` (tunnel.go)
+	Mail          Mail      // outbound mail (mail.go)
+}
 
-	// Mail (DESIGN.md "Email"). SMTP is nil-equivalent when SMTPAddr is
-	// empty: mail is off and every mail feature degrades to today's
-	// behavior.
-	SMTPAddr     string
-	SMTPTLS      string // starttls | implicit | plain
-	SMTPUsername string
-	SMTPPassword string // from REDROP_SMTP_PASSWORD_FILE; never logged
-	SMTPCAFile   string
-	MailFrom     string // address, optionally with a display name
-	// NotifyEmail is the comma-separated list of report-alert recipients.
-	NotifyEmail []string
-	// AlertInterval is the minimum gap between two report-alert emails to
-	// the same address.
-	AlertInterval time.Duration
-	// MailInsecurePlain allows REDROP_SMTP_TLS=plain. Tests only.
-	MailInsecurePlain bool
+// Expiry is how long links live and how long expired ones are kept.
+type Expiry struct {
+	DefaultTTL       time.Duration
+	DefaultNever     bool
+	MaxTTL           time.Duration // 0 = unlimited, never allowed
+	AllowNever       bool
+	ExpiredRetention time.Duration
+}
 
-	SecretFile string
+// Storage bounds what users store and upload.
+type Storage struct {
+	MaxVersionBytes   int64
+	MaxTotalBytes     int64
+	DefaultQuotaBytes int64
+	MaxFiles          int
+	MaxOpenUploads    int // per user, including expired sessions awaiting cleanup
+	ChunkSize         int64
+	KeepVersions      int // 0 = unlimited
+}
+
+// Views are the windows a counted view stays open for one visitor:
+// Limited on view-limited links, Password on password-protected ones.
+type Views struct {
+	WindowLimited  time.Duration
+	WindowPassword time.Duration
+}
+
+// RateBurst is a token bucket per client network: a burst, then a steady
+// refill per minute.
+type RateBurst struct {
+	Burst     int
+	PerMinute int
+}
+
+// Feedback (DESIGN.md "Viewer feedback"): comments a client may post (a
+// burst, then a refill per minute), and the most comments one artifact
+// keeps.
+type Feedback struct {
+	RateBurst
+	MaxPerArtifact int
+}
+
+// Review (DESIGN.md "Review guides"): reviewer requests a client network may
+// make to the review endpoints (a burst, then a refill per minute), and the
+// most owner long polls waiting at once: on the server, per user and per
+// artifact.
+type Review struct {
+	RateBurst
+	MaxWaits            int
+	MaxWaitsPerUser     int
+	MaxWaitsPerArtifact int
+}
+
+// Abuse handling (DESIGN.md "Abuse handling").
+type Abuse struct {
+	// Contact is the security.txt contact as a URI (mailto: or https:),
+	// "" when unset.
+	Contact string
+	// ReportsPerHour is how many reports a client network may file;
+	// ReportsMaxOpen and ReportsMaxOpenPerArtifact cap open visitor reports.
+	ReportsPerHour            int
+	ReportsMaxOpen            int
+	ReportsMaxOpenPerArtifact int
+	// NotifyURL receives a JSON POST for every new report ("" = off), with
+	// NotifyToken as a bearer token when set. Neither is ever logged.
+	NotifyURL   string
+	NotifyToken string
+}
+
+// Live reload (DESIGN.md "Live reload"): how long a watch session's lease
+// lasts, how often an open stream sends a keep-alive (under Cloudflare's
+// idle cut), and how many streams may be open on the server and per
+// artifact.
+type Live struct {
+	Lease                 time.Duration
+	KeepAlive             time.Duration
+	MaxStreams            int
+	MaxStreamsPerArtifact int
+}
+
+// Clients is how a request's client address and country are read.
+type Clients struct {
+	TrustedProxies []*net.IPNet
+	IPHeader       string // honoured only from trusted proxies
+	// TrustedHops (REDROP_TRUSTED_HOPS) is how many proxies append to
+	// X-Forwarded-For before redrop; 0 walks the header past trusted
+	// addresses instead.
+	TrustedHops   int
+	CountryHeader string
+}
+
+// Auth is how users sign in.
+type Auth struct {
+	OIDC             []OIDCProvider
+	PasswordLogin    bool
+	AdminRequiresSSO bool
 }
 
 func env(key, def string) string {
@@ -266,194 +286,42 @@ func Load() (*Config, error) {
 		DataDir:    env("REDROP_DATA_DIR", "/data"),
 		SecretFile: env("REDROP_SECRET_FILE", ""),
 	}
+	if err := c.loadOrigins(); err != nil {
+		return nil, err
+	}
 	var err error
-	if c.PublicURL, err = parseOrigin("REDROP_PUBLIC_URL", "http://localhost:8080"); err != nil {
+	if c.Expiry, err = loadExpiry(); err != nil {
 		return nil, err
 	}
-	if c.ContentURL, err = parseOrigin("REDROP_CONTENT_URL", ""); err != nil {
+	if c.Views, err = loadViews(); err != nil {
 		return nil, err
 	}
-	if c.PublicURL.Hostname() == c.ContentURL.Hostname() || strings.HasSuffix(c.PublicURL.Hostname(), "."+c.ContentURL.Hostname()) {
-		return nil, fmt.Errorf("REDROP_PUBLIC_URL must not be the content domain or one of its subdomains")
-	}
-	if site := registrableDomain(c.PublicURL.Hostname()); site == registrableDomain(c.ContentURL.Hostname()) {
-		return nil, fmt.Errorf("REDROP_PUBLIC_URL and REDROP_CONTENT_URL must be on different registrable domains (both are under %s): "+
-			"artifact pages would be same-site with the dashboard", site)
-	}
-	if c.Insecure, err = envBool("REDROP_INSECURE_COOKIES", c.PublicURL.Scheme == "http"); err != nil {
-		return nil, err
-	}
-
-	if c.DefaultTTL, c.DefaultNever, err = envDuration("REDROP_DEFAULT_TTL", "7d"); err != nil {
-		return nil, err
-	}
-	var maxNever bool
-	if c.MaxTTL, maxNever, err = envDuration("REDROP_MAX_TTL", "never"); err != nil {
-		return nil, err
-	}
-	if maxNever {
-		c.MaxTTL = 0
-	}
-	if c.AllowNever, err = envBool("REDROP_ALLOW_NEVER", maxNever); err != nil {
-		return nil, err
-	}
-	if c.ExpiredRetention, _, err = envDuration("REDROP_EXPIRED_RETENTION", "72h"); err != nil {
-		return nil, err
-	}
-	if c.ViewWindowLimited, _, err = envDuration("REDROP_VIEW_WINDOW_LIMITED", "1h"); err != nil {
-		return nil, err
-	}
-	if c.ViewWindowPassword, _, err = envDuration("REDROP_VIEW_WINDOW_PASSWORD", "12h"); err != nil {
-		return nil, err
-	}
-	if c.MaxVersionBytes, err = envBytes("REDROP_MAX_VERSION_SIZE", "500MB"); err != nil {
-		return nil, err
-	}
-	if c.MaxTotalBytes, err = envBytes("REDROP_MAX_TOTAL_SIZE", "50GB"); err != nil {
-		return nil, err
-	}
-	if c.DefaultQuotaBytes, err = envBytes("REDROP_DEFAULT_QUOTA", "10GB"); err != nil {
-		return nil, err
-	}
-	if c.ChunkSize, err = envBytes("REDROP_CHUNK_SIZE", "32MiB"); err != nil {
+	if c.Storage, err = loadStorage(); err != nil {
 		return nil, err
 	}
 	if c.InfoButtonDefault, err = envBool("REDROP_INFO_BUTTON_DEFAULT", true); err != nil {
 		return nil, err
 	}
-	if c.MaxFiles, err = strconv.Atoi(env("REDROP_MAX_FILES", "20000")); err != nil {
-		return nil, fmt.Errorf("REDROP_MAX_FILES: %w", err)
-	}
-	if c.MaxOpenUploads, err = envPositiveInt("REDROP_MAX_OPEN_UPLOADS", "8"); err != nil {
+	if c.ContentMisses, err = loadRateBurst("REDROP_CONTENT_MISS", "30", "5"); err != nil {
 		return nil, err
 	}
-	if c.KeepVersions, err = strconv.Atoi(env("REDROP_KEEP_VERSIONS", "0")); err != nil {
-		return nil, fmt.Errorf("REDROP_KEEP_VERSIONS: %w", err)
-	}
-	if c.ContentMissBurst, err = envPositiveInt("REDROP_CONTENT_MISS_BURST", "30"); err != nil {
+	if c.Feedback, err = loadFeedback(); err != nil {
 		return nil, err
 	}
-	if c.ContentMissPerMinute, err = envPositiveInt("REDROP_CONTENT_MISS_PER_MINUTE", "5"); err != nil {
+	if c.Review, err = loadReview(); err != nil {
 		return nil, err
 	}
-	if c.FeedbackBurst, err = envPositiveInt("REDROP_FEEDBACK_BURST", "5"); err != nil {
+	if c.Live, err = loadLive(); err != nil {
 		return nil, err
 	}
-	if c.FeedbackPerMinute, err = envPositiveInt("REDROP_FEEDBACK_PER_MINUTE", "1"); err != nil {
+	if c.Abuse, err = loadAbuse(); err != nil {
 		return nil, err
 	}
-	if c.FeedbackMaxPerArtifact, err = envPositiveInt("REDROP_FEEDBACK_MAX_PER_ARTIFACT", "500"); err != nil {
+	if c.Clients, err = loadClients(); err != nil {
 		return nil, err
 	}
-	if c.ReviewBurst, err = envPositiveInt("REDROP_REVIEW_BURST", "10"); err != nil {
+	if c.Auth, err = loadAuth(); err != nil {
 		return nil, err
-	}
-	if c.ReviewPerMinute, err = envPositiveInt("REDROP_REVIEW_PER_MINUTE", "30"); err != nil {
-		return nil, err
-	}
-	if c.ReviewMaxWaits, err = envPositiveInt("REDROP_REVIEW_MAX_WAITS", "64"); err != nil {
-		return nil, err
-	}
-	if c.ReviewMaxWaitsPerUser, err = envPositiveInt("REDROP_REVIEW_MAX_WAITS_PER_USER", "4"); err != nil {
-		return nil, err
-	}
-	if c.ReviewMaxWaitsPerArtifact, err = envPositiveInt("REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT", "4"); err != nil {
-		return nil, err
-	}
-	if c.LiveLease, err = envDurationIn("REDROP_LIVE_LEASE", "60s", 15*time.Second, 10*time.Minute); err != nil {
-		return nil, err
-	}
-	if c.LiveKeepAlive, err = envDurationIn("REDROP_LIVE_KEEPALIVE", "20s", time.Second, 29*time.Second); err != nil {
-		return nil, err
-	}
-	if c.LiveMaxStreams, err = envPositiveInt("REDROP_LIVE_MAX_STREAMS", "1000"); err != nil {
-		return nil, err
-	}
-	if c.LiveMaxStreamsPerArtifact, err = envPositiveInt("REDROP_LIVE_MAX_STREAMS_PER_ARTIFACT", "100"); err != nil {
-		return nil, err
-	}
-
-	if c.AbuseContact, err = parseAbuseContact(env("REDROP_ABUSE_CONTACT", "")); err != nil {
-		return nil, err
-	}
-	if c.ReportsPerHour, err = envPositiveInt("REDROP_REPORTS_PER_HOUR", "5"); err != nil {
-		return nil, err
-	}
-	if c.ReportsMaxOpen, err = envPositiveInt("REDROP_REPORTS_MAX_OPEN", "1000"); err != nil {
-		return nil, err
-	}
-	if c.ReportsMaxOpenPerArtifact, err = envPositiveInt("REDROP_REPORTS_MAX_OPEN_PER_ARTIFACT", "20"); err != nil {
-		return nil, err
-	}
-	if c.NotifyURL, err = parseNotifyURL(env("REDROP_NOTIFY_URL", "")); err != nil {
-		return nil, err
-	}
-	if f := env("REDROP_NOTIFY_TOKEN_FILE", ""); f != "" {
-		if c.NotifyURL == "" {
-			return nil, fmt.Errorf("REDROP_NOTIFY_TOKEN_FILE needs REDROP_NOTIFY_URL")
-		}
-		if c.NotifyToken, err = readSecret("", "REDROP_NOTIFY_TOKEN_FILE"); err != nil {
-			return nil, err
-		}
-		if c.NotifyToken == "" || strings.ContainsAny(c.NotifyToken, "\r\n") {
-			return nil, fmt.Errorf("REDROP_NOTIFY_TOKEN_FILE must hold one non-empty line")
-		}
-	}
-
-	for _, cidr := range strings.FieldsFunc(env("REDROP_TRUSTED_PROXIES", "127.0.0.1/32,::1/128"), func(r rune) bool { return r == ',' || r == ' ' }) {
-		if !strings.Contains(cidr, "/") {
-			if strings.Contains(cidr, ":") {
-				cidr += "/128"
-			} else {
-				cidr += "/32"
-			}
-		}
-		_, n, perr := net.ParseCIDR(cidr)
-		if perr != nil {
-			return nil, fmt.Errorf("REDROP_TRUSTED_PROXIES: %w", perr)
-		}
-		c.TrustedProxies = append(c.TrustedProxies, n)
-	}
-	c.ClientIPHeader = env("REDROP_CLIENT_IP_HEADER", "X-Forwarded-For")
-	if c.TrustedHops, err = strconv.Atoi(env("REDROP_TRUSTED_HOPS", "0")); err != nil || c.TrustedHops < 0 || c.TrustedHops > maxTrustedHops {
-		return nil, fmt.Errorf("REDROP_TRUSTED_HOPS must be a whole number from 0 to %d (got %q)", maxTrustedHops, env("REDROP_TRUSTED_HOPS", "0"))
-	}
-	if c.TrustedHops > 0 && http.CanonicalHeaderKey(c.ClientIPHeader) != "X-Forwarded-For" {
-		return nil, fmt.Errorf("REDROP_TRUSTED_HOPS counts X-Forwarded-For entries; it needs REDROP_CLIENT_IP_HEADER=X-Forwarded-For (got %q)", c.ClientIPHeader)
-	}
-	c.CountryHeader = env("REDROP_COUNTRY_HEADER", "CF-IPCountry")
-
-	if c.PasswordLogin, err = envBool("REDROP_PASSWORD_LOGIN", true); err != nil {
-		return nil, err
-	}
-	for _, id := range strings.FieldsFunc(env("REDROP_OIDC_PROVIDERS", ""), func(r rune) bool { return r == ',' || r == ' ' }) {
-		id = strings.ToLower(id)
-		up := "REDROP_OIDC_" + strings.ToUpper(strings.ReplaceAll(id, "-", "_")) + "_"
-		secret, serr := readSecret(up+"CLIENT_SECRET", up+"CLIENT_SECRET_FILE")
-		if serr != nil {
-			return nil, serr
-		}
-		p := OIDCProvider{
-			ID:           id,
-			Label:        env(up+"LABEL", id),
-			Issuer:       env(up+"ISSUER", ""),
-			ClientID:     env(up+"CLIENT_ID", ""),
-			ClientSecret: secret,
-			Scopes:       strings.Fields(env(up+"SCOPES", "openid profile email")),
-		}
-		if p.Issuer == "" || p.ClientID == "" {
-			return nil, fmt.Errorf("OIDC provider %q needs %sISSUER and %sCLIENT_ID", id, up, up)
-		}
-		c.OIDC = append(c.OIDC, p)
-	}
-	if c.AdminRequiresSSO, err = envBool("REDROP_ADMIN_REQUIRE_OIDC", false); err != nil {
-		return nil, err
-	}
-	if c.AdminRequiresSSO && len(c.OIDC) == 0 {
-		return nil, fmt.Errorf("REDROP_ADMIN_REQUIRE_OIDC needs at least one OIDC provider")
-	}
-	if !c.PasswordLogin && len(c.OIDC) == 0 {
-		return nil, fmt.Errorf("REDROP_PASSWORD_LOGIN=false needs at least one OIDC provider")
 	}
 	if c.APIDocs, err = envBool("REDROP_API_DOCS", false); err != nil {
 		return nil, err
@@ -464,10 +332,251 @@ func Load() (*Config, error) {
 	if c.Tunnels, err = loadTunnels(); err != nil {
 		return nil, err
 	}
-	if err := c.loadMail(); err != nil {
+	if c.Mail, err = loadMail(); err != nil {
 		return nil, err
 	}
 	return c, nil
+}
+
+// loadOrigins reads the app and content origins, which must be different
+// sites, and the cookie mode that follows from the app origin.
+func (c *Config) loadOrigins() error {
+	var err error
+	if c.PublicURL, err = parseOrigin("REDROP_PUBLIC_URL", "http://localhost:8080"); err != nil {
+		return err
+	}
+	if c.ContentURL, err = parseOrigin("REDROP_CONTENT_URL", ""); err != nil {
+		return err
+	}
+	if c.PublicURL.Hostname() == c.ContentURL.Hostname() || strings.HasSuffix(c.PublicURL.Hostname(), "."+c.ContentURL.Hostname()) {
+		return fmt.Errorf("REDROP_PUBLIC_URL must not be the content domain or one of its subdomains")
+	}
+	if site := registrableDomain(c.PublicURL.Hostname()); site == registrableDomain(c.ContentURL.Hostname()) {
+		return fmt.Errorf("REDROP_PUBLIC_URL and REDROP_CONTENT_URL must be on different registrable domains (both are under %s): "+
+			"artifact pages would be same-site with the dashboard", site)
+	}
+	c.Insecure, err = envBool("REDROP_INSECURE_COOKIES", c.PublicURL.Scheme == "http")
+	return err
+}
+
+func loadExpiry() (Expiry, error) {
+	var e Expiry
+	var err error
+	if e.DefaultTTL, e.DefaultNever, err = envDuration("REDROP_DEFAULT_TTL", "7d"); err != nil {
+		return e, err
+	}
+	var maxNever bool
+	if e.MaxTTL, maxNever, err = envDuration("REDROP_MAX_TTL", "never"); err != nil {
+		return e, err
+	}
+	if maxNever {
+		e.MaxTTL = 0
+	}
+	if e.AllowNever, err = envBool("REDROP_ALLOW_NEVER", maxNever); err != nil {
+		return e, err
+	}
+	if e.ExpiredRetention, _, err = envDuration("REDROP_EXPIRED_RETENTION", "72h"); err != nil {
+		return e, err
+	}
+	return e, nil
+}
+
+func loadViews() (Views, error) {
+	var v Views
+	var err error
+	if v.WindowLimited, _, err = envDuration("REDROP_VIEW_WINDOW_LIMITED", "1h"); err != nil {
+		return v, err
+	}
+	if v.WindowPassword, _, err = envDuration("REDROP_VIEW_WINDOW_PASSWORD", "12h"); err != nil {
+		return v, err
+	}
+	return v, nil
+}
+
+func loadStorage() (Storage, error) {
+	var st Storage
+	var err error
+	if st.MaxVersionBytes, err = envBytes("REDROP_MAX_VERSION_SIZE", "500MB"); err != nil {
+		return st, err
+	}
+	if st.MaxTotalBytes, err = envBytes("REDROP_MAX_TOTAL_SIZE", "50GB"); err != nil {
+		return st, err
+	}
+	if st.DefaultQuotaBytes, err = envBytes("REDROP_DEFAULT_QUOTA", "10GB"); err != nil {
+		return st, err
+	}
+	if st.ChunkSize, err = envBytes("REDROP_CHUNK_SIZE", "32MiB"); err != nil {
+		return st, err
+	}
+	if st.MaxFiles, err = strconv.Atoi(env("REDROP_MAX_FILES", "20000")); err != nil {
+		return st, fmt.Errorf("REDROP_MAX_FILES: %w", err)
+	}
+	if st.MaxOpenUploads, err = envPositiveInt("REDROP_MAX_OPEN_UPLOADS", "8"); err != nil {
+		return st, err
+	}
+	if st.KeepVersions, err = strconv.Atoi(env("REDROP_KEEP_VERSIONS", "0")); err != nil {
+		return st, fmt.Errorf("REDROP_KEEP_VERSIONS: %w", err)
+	}
+	return st, nil
+}
+
+// loadRateBurst reads <prefix>_BURST and <prefix>_PER_MINUTE.
+func loadRateBurst(prefix, burst, perMinute string) (RateBurst, error) {
+	var r RateBurst
+	var err error
+	if r.Burst, err = envPositiveInt(prefix+"_BURST", burst); err != nil {
+		return r, err
+	}
+	if r.PerMinute, err = envPositiveInt(prefix+"_PER_MINUTE", perMinute); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
+func loadFeedback() (Feedback, error) {
+	var f Feedback
+	var err error
+	if f.RateBurst, err = loadRateBurst("REDROP_FEEDBACK", "5", "1"); err != nil {
+		return f, err
+	}
+	if f.MaxPerArtifact, err = envPositiveInt("REDROP_FEEDBACK_MAX_PER_ARTIFACT", "500"); err != nil {
+		return f, err
+	}
+	return f, nil
+}
+
+func loadReview() (Review, error) {
+	var r Review
+	var err error
+	if r.RateBurst, err = loadRateBurst("REDROP_REVIEW", "10", "30"); err != nil {
+		return r, err
+	}
+	if r.MaxWaits, err = envPositiveInt("REDROP_REVIEW_MAX_WAITS", "64"); err != nil {
+		return r, err
+	}
+	if r.MaxWaitsPerUser, err = envPositiveInt("REDROP_REVIEW_MAX_WAITS_PER_USER", "4"); err != nil {
+		return r, err
+	}
+	if r.MaxWaitsPerArtifact, err = envPositiveInt("REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT", "4"); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
+func loadLive() (Live, error) {
+	var l Live
+	var err error
+	if l.Lease, err = envDurationIn("REDROP_LIVE_LEASE", "60s", 15*time.Second, 10*time.Minute); err != nil {
+		return l, err
+	}
+	if l.KeepAlive, err = envDurationIn("REDROP_LIVE_KEEPALIVE", "20s", time.Second, 29*time.Second); err != nil {
+		return l, err
+	}
+	if l.MaxStreams, err = envPositiveInt("REDROP_LIVE_MAX_STREAMS", "1000"); err != nil {
+		return l, err
+	}
+	if l.MaxStreamsPerArtifact, err = envPositiveInt("REDROP_LIVE_MAX_STREAMS_PER_ARTIFACT", "100"); err != nil {
+		return l, err
+	}
+	return l, nil
+}
+
+func loadAbuse() (Abuse, error) {
+	var a Abuse
+	var err error
+	if a.Contact, err = parseAbuseContact(env("REDROP_ABUSE_CONTACT", "")); err != nil {
+		return a, err
+	}
+	if a.ReportsPerHour, err = envPositiveInt("REDROP_REPORTS_PER_HOUR", "5"); err != nil {
+		return a, err
+	}
+	if a.ReportsMaxOpen, err = envPositiveInt("REDROP_REPORTS_MAX_OPEN", "1000"); err != nil {
+		return a, err
+	}
+	if a.ReportsMaxOpenPerArtifact, err = envPositiveInt("REDROP_REPORTS_MAX_OPEN_PER_ARTIFACT", "20"); err != nil {
+		return a, err
+	}
+	if a.NotifyURL, err = parseNotifyURL(env("REDROP_NOTIFY_URL", "")); err != nil {
+		return a, err
+	}
+	if f := env("REDROP_NOTIFY_TOKEN_FILE", ""); f != "" {
+		if a.NotifyURL == "" {
+			return a, fmt.Errorf("REDROP_NOTIFY_TOKEN_FILE needs REDROP_NOTIFY_URL")
+		}
+		if a.NotifyToken, err = readSecret("", "REDROP_NOTIFY_TOKEN_FILE"); err != nil {
+			return a, err
+		}
+		if a.NotifyToken == "" || strings.ContainsAny(a.NotifyToken, "\r\n") {
+			return a, fmt.Errorf("REDROP_NOTIFY_TOKEN_FILE must hold one non-empty line")
+		}
+	}
+	return a, nil
+}
+
+func loadClients() (Clients, error) {
+	var c Clients
+	for _, cidr := range strings.FieldsFunc(env("REDROP_TRUSTED_PROXIES", "127.0.0.1/32,::1/128"), func(r rune) bool { return r == ',' || r == ' ' }) {
+		if !strings.Contains(cidr, "/") {
+			if strings.Contains(cidr, ":") {
+				cidr += "/128"
+			} else {
+				cidr += "/32"
+			}
+		}
+		_, n, perr := net.ParseCIDR(cidr)
+		if perr != nil {
+			return c, fmt.Errorf("REDROP_TRUSTED_PROXIES: %w", perr)
+		}
+		c.TrustedProxies = append(c.TrustedProxies, n)
+	}
+	c.IPHeader = env("REDROP_CLIENT_IP_HEADER", "X-Forwarded-For")
+	var err error
+	if c.TrustedHops, err = strconv.Atoi(env("REDROP_TRUSTED_HOPS", "0")); err != nil || c.TrustedHops < 0 || c.TrustedHops > maxTrustedHops {
+		return c, fmt.Errorf("REDROP_TRUSTED_HOPS must be a whole number from 0 to %d (got %q)", maxTrustedHops, env("REDROP_TRUSTED_HOPS", "0"))
+	}
+	if c.TrustedHops > 0 && http.CanonicalHeaderKey(c.IPHeader) != "X-Forwarded-For" {
+		return c, fmt.Errorf("REDROP_TRUSTED_HOPS counts X-Forwarded-For entries; it needs REDROP_CLIENT_IP_HEADER=X-Forwarded-For (got %q)", c.IPHeader)
+	}
+	c.CountryHeader = env("REDROP_COUNTRY_HEADER", "CF-IPCountry")
+	return c, nil
+}
+
+func loadAuth() (Auth, error) {
+	var a Auth
+	var err error
+	if a.PasswordLogin, err = envBool("REDROP_PASSWORD_LOGIN", true); err != nil {
+		return a, err
+	}
+	for _, id := range strings.FieldsFunc(env("REDROP_OIDC_PROVIDERS", ""), func(r rune) bool { return r == ',' || r == ' ' }) {
+		id = strings.ToLower(id)
+		up := "REDROP_OIDC_" + strings.ToUpper(strings.ReplaceAll(id, "-", "_")) + "_"
+		secret, serr := readSecret(up+"CLIENT_SECRET", up+"CLIENT_SECRET_FILE")
+		if serr != nil {
+			return a, serr
+		}
+		p := OIDCProvider{
+			ID:           id,
+			Label:        env(up+"LABEL", id),
+			Issuer:       env(up+"ISSUER", ""),
+			ClientID:     env(up+"CLIENT_ID", ""),
+			ClientSecret: secret,
+			Scopes:       strings.Fields(env(up+"SCOPES", "openid profile email")),
+		}
+		if p.Issuer == "" || p.ClientID == "" {
+			return a, fmt.Errorf("OIDC provider %q needs %sISSUER and %sCLIENT_ID", id, up, up)
+		}
+		a.OIDC = append(a.OIDC, p)
+	}
+	if a.AdminRequiresSSO, err = envBool("REDROP_ADMIN_REQUIRE_OIDC", false); err != nil {
+		return a, err
+	}
+	if a.AdminRequiresSSO && len(a.OIDC) == 0 {
+		return a, fmt.Errorf("REDROP_ADMIN_REQUIRE_OIDC needs at least one OIDC provider")
+	}
+	if !a.PasswordLogin && len(a.OIDC) == 0 {
+		return a, fmt.Errorf("REDROP_PASSWORD_LOGIN=false needs at least one OIDC provider")
+	}
+	return a, nil
 }
 
 // parseAbuseContact turns REDROP_ABUSE_CONTACT into a security.txt
@@ -534,10 +643,10 @@ const (
 // which entry is read, so there is nothing to warn about.
 func (c *Config) Warnings() []string {
 	var out []string
-	if c.NotifyToken != "" && strings.HasPrefix(c.NotifyURL, "http://") && !loopbackURL(c.NotifyURL) {
+	if c.Abuse.NotifyToken != "" && strings.HasPrefix(c.Abuse.NotifyURL, "http://") && !loopbackURL(c.Abuse.NotifyURL) {
 		out = append(out, "REDROP_NOTIFY_URL is plain http:// to a host other than this one, and REDROP_NOTIFY_TOKEN_FILE is set: the bearer token crosses the network unencrypted. Use https://")
 	}
-	return append(out, c.proxyWarnings()...)
+	return append(out, c.Clients.proxyWarnings()...)
 }
 
 // loopbackURL reports a URL whose host is localhost or a loopback address.
@@ -551,8 +660,8 @@ func loopbackURL(raw string) bool {
 	return h == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
-func (c *Config) proxyWarnings() []string {
-	if http.CanonicalHeaderKey(c.ClientIPHeader) != "X-Forwarded-For" || c.TrustedHops > 0 {
+func (c Clients) proxyWarnings() []string {
+	if http.CanonicalHeaderKey(c.IPHeader) != "X-Forwarded-For" || c.TrustedHops > 0 {
 		return nil
 	}
 	var wide []string

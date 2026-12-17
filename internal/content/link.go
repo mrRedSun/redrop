@@ -34,7 +34,7 @@ func (h *ArtifactHandler) otherMethod(w http.ResponseWriter, r *http.Request, sl
 	case !ok:
 	case d == sharing.ShowGone:
 		h.unavailableMethod(w, r)
-	case !sharing.IsTunnel(a):
+	case !sharing.KindOf(a).LiveApp():
 		methodNotAllowed(w)
 	default:
 		h.serve(w, r, a)
@@ -68,7 +68,8 @@ func (h *ArtifactHandler) serve(w http.ResponseWriter, r *http.Request, a *store
 	if h.damagedE2ELink(w, r, a) {
 		return
 	}
-	if sharing.IsReview(a) {
+	kind := sharing.KindOf(a)
+	if kind.ReviewPage() {
 		h.serveReview(w, r, a)
 		return
 	}
@@ -86,7 +87,7 @@ func (h *ArtifactHandler) serve(w http.ResponseWriter, r *http.Request, a *store
 			return
 		}
 	}
-	if sharing.IsTunnel(a) {
+	if kind.LiveApp() {
 		h.serveTunnel(w, r, a, snap, d, direct)
 		return
 	}
@@ -117,7 +118,7 @@ func (h *ArtifactHandler) serve(w http.ResponseWriter, r *http.Request, a *store
 // is built from the request, and no view counts. It reports whether it
 // answered.
 func (h *ArtifactHandler) damagedE2ELink(w http.ResponseWriter, r *http.Request, a *store.Artifact) bool {
-	if !a.E2E || !wantsViewer(r) {
+	if !sharing.KindOf(a).Encrypted() || !wantsViewer(r) {
 		return false
 	}
 	var changedTo string
@@ -143,7 +144,8 @@ func (h *ArtifactHandler) serveOldVersion(w http.ResponseWriter, r *http.Request
 	if h.damagedE2ELink(w, r, a) {
 		return
 	}
-	if sharing.IsReview(a) {
+	kind := sharing.KindOf(a)
+	if kind.ReviewPage() {
 		// A review is its page and two downloads; it has no version path space.
 		h.miss(w, r)
 		return
@@ -158,7 +160,7 @@ func (h *ArtifactHandler) serveOldVersion(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if a.E2E {
+	if kind.Encrypted() {
 		h.serveE2EVersion(w, r, a, n, num, rest, sub)
 		return
 	}
@@ -391,10 +393,10 @@ func (h *ArtifactHandler) favicon(w http.ResponseWriter, r *http.Request, slug s
 		if a, err := h.sharing.Lookup(r.Context(), slug); err == nil {
 			d := h.sharing.Decide(a, grants, time.Now())
 			proven := d == sharing.ServeOwnerPreview || (d == sharing.Serve && (sharing.Gated(a) || h.sharing.Seen(a, seen)))
-			if proven && sharing.IsTunnel(a) {
+			if proven && sharing.KindOf(a).LiveApp() {
 				// The app's own icon, when its tunnel is connected, under
 				// the same rules as the tunnel's other paths.
-				if !sameSiteRefused(r) && h.tunnels != nil && h.tunnels.Serve(w, withoutLinkParams(r), h.tunnelVisit(r, a)) {
+				if !sameSiteRefused(r) && h.tunnels.Serve(w, withoutLinkParams(r), h.tunnelVisit(r, a)) {
 					return
 				}
 			} else if proven {

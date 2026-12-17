@@ -98,7 +98,7 @@ func (s *Service) ownedReview(ctx context.Context, actor Actor, id string, versi
 	if err != nil {
 		return nil, 0, err
 	}
-	if !IsReview(a) {
+	if !KindOf(a).ReviewPage() {
 		return nil, 0, apperr.Conflict("artifact %s is not a review guide", a.ID).WithCode(api.CodeNotReview)
 	}
 	switch {
@@ -155,10 +155,10 @@ func (s *Service) ReviewEvents(ctx context.Context, actor Actor, id string, q Re
 		// Subscribe before the first read, so a commit between the read and
 		// the wait still wakes it.
 		var ok bool
-		if w, ok = s.reviewWaits.subscribe(a.ID, actor.UserID); !ok {
+		if w, ok = s.review.waits.subscribe(a.ID, actor.UserID); !ok {
 			return ReviewEventPage{}, apperr.Unavailable("too many review waits; retry shortly").WithCode(api.CodeReviewBusy).WithRetryAfter(reviewBusyRetry)
 		}
-		defer s.reviewWaits.unsubscribe(w)
+		defer s.review.waits.unsubscribe(w)
 	}
 	deadline := time.NewTimer(q.Wait)
 	defer deadline.Stop()
@@ -174,7 +174,7 @@ func (s *Service) ReviewEvents(ctx context.Context, actor Actor, id string, q Re
 		case <-w.wake:
 		case <-deadline.C:
 			w = nil // one last read, then answer
-		case <-s.reviewWaits.quit:
+		case <-s.review.waits.quit:
 			w = nil
 		case <-ctx.Done():
 			return ReviewEventPage{}, errRequestEnded
@@ -279,4 +279,4 @@ func (s *Service) ResolveReviewComment(ctx context.Context, actor Actor, id stri
 
 // EndReviewWaits ends every owner long poll and refuses new ones. The server
 // calls it when it starts shutting down.
-func (s *Service) EndReviewWaits() { s.reviewWaits.shutdown() }
+func (s *Service) EndReviewWaits() { s.review.waits.shutdown() }

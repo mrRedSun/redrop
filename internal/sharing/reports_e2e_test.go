@@ -70,9 +70,9 @@ func TestReportedLinkE2E(t *testing.T) {
 
 func TestSubmitReportE2EStoresKeylessURL(t *testing.T) {
 	s, owner := budgetService(t, 10000, 10000)
-	s.cfg.ReportsMaxOpen, s.cfg.ReportsMaxOpenPerArtifact = 10, 10
-	s.reportLimiter.Close()
-	s.reportLimiter = security.NewLimiter(10, time.Hour, 100, security.EvictOldest, time.Now)
+	s.cfg.Abuse.ReportsMaxOpen, s.cfg.Abuse.ReportsMaxOpenPerArtifact = 10, 10
+	s.reports.limiter.Close()
+	s.reports.limiter = security.NewLimiter(10, time.Hour, 100, security.EvictOldest, time.Now)
 	ctx := context.Background()
 	id, err := s.db.CreateArtifact(ctx, &store.NewArtifact{UserID: owner.UserID, E2E: true, E2EKeyCheck: "check"},
 		&store.NewVersion{Kind: "bundle", E2E: true, Expect: 1, Files: []store.File{{Path: "manifest", Blob: "b", Size: 1, ContentType: "application/octet-stream"}}}, 10000)

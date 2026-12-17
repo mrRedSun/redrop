@@ -63,10 +63,10 @@ func (p *publication) admit() error {
 }
 
 func (p *publication) put(r io.Reader, size int64) (string, int64, error) {
-	if size < 0 || size > p.s.cfg.MaxVersionBytes {
+	if size < 0 || size > p.s.cfg.Storage.MaxVersionBytes {
 		return "", 0, apperr.TooLarge("content exceeds the per-version limit")
 	}
-	if err := p.s.db.ReserveMaterialization(p.ctx, p.actor.UserID, p.uploadID, size, p.s.cfg.MaxTotalBytes); err != nil {
+	if err := p.s.db.ReserveMaterialization(p.ctx, p.actor.UserID, p.uploadID, size, p.s.cfg.Storage.MaxTotalBytes); err != nil {
 		return "", 0, mapStore(err)
 	}
 	return p.s.blobs.PutTracked(contextReader{ctx: p.ctx, r: r}, size, p.created)

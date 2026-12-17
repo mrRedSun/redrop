@@ -65,7 +65,7 @@ func (h *ArtifactHandler) feedback(w http.ResponseWriter, r *http.Request, slug 
 		feedbackAnswer(w, http.StatusForbidden, "access_required", "Your access to this page has ended. Reload it to continue.")
 		return
 	case !h.posts.Take(h.clients.Network(r)):
-		w.Header().Set("Retry-After", strconv.Itoa((60+h.cfg.FeedbackPerMinute-1)/h.cfg.FeedbackPerMinute))
+		w.Header().Set("Retry-After", strconv.Itoa((60+h.cfg.Feedback.PerMinute-1)/h.cfg.Feedback.PerMinute))
 		feedbackAnswer(w, http.StatusTooManyRequests, "rate_limited", "Too much feedback from your network. Wait a minute and try again.")
 		return
 	}

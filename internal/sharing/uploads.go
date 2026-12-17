@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
@@ -19,7 +20,7 @@ func (s *Service) stagedPath(id string) string { return filepath.Join(s.uploadDi
 
 // maxUploadBytes allows archive overhead on top of the content limit.
 func (s *Service) maxUploadBytes() int64 {
-	return s.cfg.MaxVersionBytes + s.cfg.MaxVersionBytes/10 + 10<<20
+	return s.cfg.Storage.MaxVersionBytes + s.cfg.Storage.MaxVersionBytes/10 + 10<<20
 }
 
 // UploadTarget is what an upload is for, declared when it starts.
@@ -50,13 +51,13 @@ func (s *Service) CreateUpload(ctx context.Context, actor Actor, size int64, tar
 		}
 	}
 	if size > s.maxUploadBytes() {
-		return nil, apperr.TooLarge("upload exceeds the %s per-version limit", humanize.Bytes(s.cfg.MaxVersionBytes))
+		return nil, apperr.TooLarge("upload exceeds the %s per-version limit", humanize.Bytes(s.cfg.Storage.MaxVersionBytes))
 	}
-	maxOpen := s.cfg.MaxOpenUploads
+	maxOpen := s.cfg.Storage.MaxOpenUploads
 	if maxOpen == 0 {
 		maxOpen = 8
 	}
-	u, err := s.db.CreateUpload(ctx, actor.UserID, size, store.UploadTarget{ArtifactID: target.ArtifactID, E2E: target.E2E}, uploadTTL, s.cfg.MaxTotalBytes, maxOpen)
+	u, err := s.db.CreateUpload(ctx, actor.UserID, size, store.UploadTarget{ArtifactID: target.ArtifactID, E2E: target.E2E}, uploadTTL, s.cfg.Storage.MaxTotalBytes, maxOpen)
 	if err != nil {
 		return nil, mapStore(err)
 	}
@@ -80,43 +81,46 @@ func (s *Service) GetUpload(ctx context.Context, actor Actor, id string) (*Uploa
 // claimUpload prevents expiry from unlinking a file while a slow chunk still
 // holds it open. Such bytes remain reserved until that request ends. It also
 // prevents simultaneous chunks or publication of a changing staged file.
-func (s *Service) claimUpload(id string) bool {
-	s.uploadMu.Lock()
-	defer s.uploadMu.Unlock()
-	if s.activeUploads[id] {
-		return false
-	}
-	if s.activeUploads == nil {
-		s.activeUploads = make(map[string]bool)
-	}
-	s.activeUploads[id] = true
-	return true
-}
-func (s *Service) releaseUpload(id string) {
-	s.uploadMu.Lock()
-	delete(s.activeUploads, id)
-	s.uploadMu.Unlock()
-}
+func (s *Service) claimUpload(id string) bool { return s.uploads.busy.claim(id) }
+func (s *Service) releaseUpload(id string)    { s.uploads.busy.release(id) }
 
 // claimPublisher gives each account at most one publication running or
 // waiting for the service-wide slot, so the wait of every other account is
 // bounded by one attempt per active account.
-func (s *Service) claimPublisher(userID string) bool {
-	s.uploadMu.Lock()
-	defer s.uploadMu.Unlock()
-	if s.activePublishers[userID] {
+func (s *Service) claimPublisher(userID string) bool { return s.uploads.publishers.claim(userID) }
+func (s *Service) releasePublisher(userID string)    { s.uploads.publishers.release(userID) }
+
+// uploadClaims marks uploads with a chunk, publication or expiry running
+// (busy), and accounts with a publication running or waiting (publishers).
+// The zero value is ready to use.
+type uploadClaims struct {
+	busy       claimSet
+	publishers claimSet
+}
+
+// claimSet is a set of keys held by at most one caller at a time.
+type claimSet struct {
+	mu   sync.Mutex
+	held map[string]bool
+}
+
+func (c *claimSet) claim(key string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.held[key] {
 		return false
 	}
-	if s.activePublishers == nil {
-		s.activePublishers = make(map[string]bool)
+	if c.held == nil {
+		c.held = make(map[string]bool)
 	}
-	s.activePublishers[userID] = true
+	c.held[key] = true
 	return true
 }
-func (s *Service) releasePublisher(userID string) {
-	s.uploadMu.Lock()
-	delete(s.activePublishers, userID)
-	s.uploadMu.Unlock()
+
+func (c *claimSet) release(key string) {
+	c.mu.Lock()
+	delete(c.held, key)
+	c.mu.Unlock()
 }
 
 // OffsetMismatchError tells clients where to resume. It unwraps to a
@@ -154,7 +158,7 @@ func (s *Service) AppendChunk(ctx context.Context, actor Actor, id string, offse
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
 		return nil, apperr.Internal(err)
 	}
-	limit := s.cfg.ChunkSize
+	limit := s.cfg.Storage.ChunkSize
 	if rem := u.Size - offset; rem < limit {
 		limit = rem
 	}

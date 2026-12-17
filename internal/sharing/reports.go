@@ -17,6 +17,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/ids"
 	"github.com/mrRedSun/redrop/internal/notify"
+	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
@@ -53,18 +54,37 @@ type ReportInput struct {
 	Contact  string
 }
 
-// SetNotifier sets where new reports are announced. Call it before serving;
-// without it, nothing is sent.
-func (s *Service) SetNotifier(n notify.Notifier) { s.notifier = n }
-
 // ReportAnnouncer is the mail side of new-report announcements: the
 // batched report alerts (DESIGN.md "Email"). It gets the report ID only.
 type ReportAnnouncer interface {
 	Notify(reportID string)
 }
 
-// SetAlertNotifier wires the batched report alerts. Call it before serving.
-func (s *Service) SetAlertNotifier(a ReportAnnouncer) { s.alerts = a }
+// reportDesk is the intake side of abuse reports: the per-network rate
+// limit, the key that hashes a reporter's network, and the channels that
+// announce new reports (WithReportNotifier, WithReportAlerts).
+type reportDesk struct {
+	limiter  *security.Limiter // reports per client network
+	key      []byte            // keys the hash of a reporter's network
+	notifier notify.Notifier   // the webhook; notify.Discard without one
+	alerts   ReportAnnouncer   // batched report-alert emails; nil = none
+}
+
+func newReportDesk(lim *security.Limiters, perHour int, key []byte) *reportDesk {
+	return &reportDesk{
+		limiter:  lim.New(perHour, time.Hour, maxLimiterKeys, security.EvictOldest),
+		key:      key,
+		notifier: notify.Discard{},
+	}
+}
+
+// admit charges one report from network.
+func (d *reportDesk) admit(network string) error {
+	if !d.limiter.Allow(network) {
+		return apperr.RateLimited("Too many reports from your network. Try again later.").WithRetryAfter(d.limiter.Wait(network))
+	}
+	return nil
+}
 
 // SubmitReport files a visitor's report from the client network. Rate
 // limits, validation and the global cap answer the same whatever the URL
@@ -72,8 +92,8 @@ func (s *Service) SetAlertNotifier(a ReportAnnouncer) { s.alerts = a }
 // stored or dropped (an unknown link, a full artifact, or a duplicate from
 // the same network), so the form can't be used to find links.
 func (s *Service) SubmitReport(ctx context.Context, network string, in ReportInput) error {
-	if !s.reportLimiter.Allow(network) {
-		return apperr.RateLimited("Too many reports from your network. Try again later.").WithRetryAfter(s.reportLimiter.Wait(network))
+	if err := s.reports.admit(network); err != nil {
+		return err
 	}
 	slug, link, err := s.reportedLink(in.URL)
 	if err != nil {
@@ -92,7 +112,7 @@ func (s *Service) SubmitReport(ctx context.Context, network string, in ReportInp
 	}
 	if n, err := s.db.CountOpenReports(ctx, store.ReportVisitor); err != nil {
 		return apperr.Internal(err)
-	} else if n >= s.cfg.ReportsMaxOpen {
+	} else if n >= s.cfg.Abuse.ReportsMaxOpen {
 		return s.queueFull()
 	}
 	a, err := s.Lookup(ctx, slug)
@@ -109,24 +129,24 @@ func (s *Service) SubmitReport(ctx context.Context, network string, in ReportInp
 	if a.Status(time.Now()) != api.StatusActive {
 		return nil
 	}
-	r := &store.Report{ArtifactID: a.ID, OwnerID: a.UserID, URL: link, Category: in.Category, Details: details, Contact: contact, Network: s.networkKey(network)}
-	stored, err := s.db.AddVisitorReport(ctx, r, s.cfg.ReportsMaxOpen, s.cfg.ReportsMaxOpenPerArtifact)
+	r := &store.Report{ArtifactID: a.ID, OwnerID: a.UserID, URL: link, Category: in.Category, Details: details, Contact: contact, Network: s.reports.networkKey(network)}
+	stored, err := s.db.AddVisitorReport(ctx, r, s.cfg.Abuse.ReportsMaxOpen, s.cfg.Abuse.ReportsMaxOpenPerArtifact)
 	if err != nil {
 		return apperr.Internal(err)
 	}
 	if stored {
 		s.log.Info("abuse report", "report", r.ID, "id", a.ID, "category", r.Category)
-		s.announce(r, a.OwnerUsername)
+		s.reports.announce(r, a.OwnerUsername)
 	}
 	return nil
 }
 
 func (s *Service) queueFull() error {
 	msg := "This server isn't accepting reports right now."
-	if c, ok := strings.CutPrefix(s.cfg.AbuseContact, "mailto:"); ok {
+	if c, ok := strings.CutPrefix(s.cfg.Abuse.Contact, "mailto:"); ok {
 		msg += " Write to " + c + " instead."
-	} else if s.cfg.AbuseContact != "" {
-		msg += " Use " + s.cfg.AbuseContact + " instead."
+	} else if s.cfg.Abuse.Contact != "" {
+		msg += " Use " + s.cfg.Abuse.Contact + " instead."
 	}
 	return apperr.RateLimited("%s", msg)
 }
@@ -169,8 +189,8 @@ func (s *Service) reportedLink(raw string) (slug, link string, err error) {
 // networkKey is the keyed hash of a client network that a report keeps
 // while it is open, for the duplicate check. The address itself is never
 // stored.
-func (s *Service) networkKey(network string) string {
-	m := hmac.New(sha256.New, s.reportKey)
+func (d *reportDesk) networkKey(network string) string {
+	m := hmac.New(sha256.New, d.key)
 	m.Write([]byte(network))
 	return hex.EncodeToString(m.Sum(nil))
 }
@@ -178,19 +198,19 @@ func (s *Service) networkKey(network string) string {
 // announce sends the webhook notification of a stored report: category,
 // artifact ID and owner only. Report text, contacts, links and file names
 // are untrusted and never leave the server this way.
-func (s *Service) announce(r *store.Report, owner string) {
+func (d *reportDesk) announce(r *store.Report, owner string) {
 	title := "redrop: abuse report"
 	if r.Source == store.ReportSystem {
 		title = "redrop: upload flagged"
 	}
-	s.notifier.Notify(notify.Message{
+	d.notifier.Notify(notify.Message{
 		Level:   "warning",
 		Title:   title,
 		Message: fmt.Sprintf("Category %s, artifact %s, owner %s.", r.Category, r.ArtifactID, owner),
 		Key:     "redrop-report-" + r.ID,
 	})
-	if s.alerts != nil {
-		s.alerts.Notify(r.ID)
+	if d.alerts != nil {
+		d.alerts.Notify(r.ID)
 	}
 }
 
@@ -355,10 +375,8 @@ func (m *Moderation) SuspendReportedOwner(ctx context.Context, admin, id string)
 	}
 	// The suspension disables the owner directly in the store, so their
 	// tunnels are ended here rather than through the accounts service.
-	if m.s.tunnels != nil {
-		if r, err := m.s.db.ReportByID(ctx, id); err == nil {
-			m.s.tunnels.EndUser(r.OwnerID)
-		}
+	if r, err := m.s.db.ReportByID(ctx, id); err == nil {
+		m.s.tunnels.reg.EndUser(r.OwnerID)
 	}
 	m.s.log.Info("admin suspended reported owner", "admin", admin, "report", id, "detail", detail)
 	return m.report(ctx, id)

@@ -561,17 +561,28 @@ func (s *ArtifactRepo) HasDir(ctx context.Context, artifactID string, version in
 }
 
 // PurgeArtifacts deletes artifacts whose content retention has ended and
-// returns how many were removed.
-func (s *ArtifactRepo) PurgeArtifacts(ctx context.Context, expiredRetention, exhaustedWindow time.Duration) (int64, error) {
+// returns the IDs it removed, so callers can tell live state about them as
+// they do after an explicit delete.
+func (s *ArtifactRepo) PurgeArtifacts(ctx context.Context, expiredRetention, exhaustedWindow time.Duration) ([]string, error) {
 	n := now()
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM artifacts WHERE
+	rows, err := s.DB.QueryContext(ctx, `DELETE FROM artifacts WHERE
 		(expires_at IS NOT NULL AND expires_at + ? <= ?) OR
-		(exhausted_at IS NOT NULL AND max_views > 0 AND views >= max_views AND exhausted_at + ? <= ?)`,
+		(exhausted_at IS NOT NULL AND max_views > 0 AND views >= max_views AND exhausted_at + ? <= ?)
+		RETURNING id`,
 		int64(expiredRetention.Seconds()), n, int64(exhaustedWindow.Seconds()), n)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return res.RowsAffected()
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // ReferencedBlobs returns the set of blob hashes still referenced.

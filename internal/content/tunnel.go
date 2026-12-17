@@ -16,13 +16,6 @@ import (
 // viewer and misses; this file is what happens after the access check: the
 // same-site rule, the offline page, and handing the request to the proxy.
 
-// WithTunnels connects the handler to the registry of live tunnel
-// connections. Without it every tunnel is offline.
-func (h *Handler) WithTunnels(r *tunnel.Registry) *Handler {
-	h.tunnels = r
-	return h
-}
-
 // serveTunnel answers a tunnel's path for a visitor who passed the access
 // check: the viewer page for a top-level page load of a framed tunnel,
 // otherwise the app's answer through the tunnel.
@@ -47,7 +40,7 @@ func (h *ArtifactHandler) serveTunnel(w http.ResponseWriter, r *http.Request, a 
 // proxyTunnel forwards r through a's tunnel, or answers with the offline
 // page when its CLI isn't connected. The caller has checked access.
 func (h *ArtifactHandler) proxyTunnel(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
-	if h.tunnels == nil || !h.tunnels.Serve(w, r, h.tunnelVisit(r, a)) {
+	if !h.tunnels.Serve(w, r, h.tunnelVisit(r, a)) {
 		tunnel.OfflinePage(w, h.messagePage(r))
 	}
 }
@@ -55,7 +48,7 @@ func (h *ArtifactHandler) proxyTunnel(w http.ResponseWriter, r *http.Request, a 
 func (h *ArtifactHandler) tunnelVisit(r *http.Request, a *store.Artifact) tunnel.Visit {
 	return tunnel.Visit{
 		ArtifactID: a.ID, AccessGen: a.AccessGen, ClientIP: h.clients.IP(r), Proto: h.cfg.ContentURL.Scheme,
-		Reserved: h.reservedCookie, Strip: []string{h.cfg.ClientIPHeader, h.cfg.CountryHeader}, Page: h.messagePage(r),
+		Reserved: h.reservedCookie, Strip: []string{h.cfg.Clients.IPHeader, h.cfg.Clients.CountryHeader}, Page: h.messagePage(r),
 	}
 }
 

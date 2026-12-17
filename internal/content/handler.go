@@ -56,17 +56,17 @@ type ArtifactHandler struct {
 	misses  *security.TokenBucket
 	posts   *security.TokenBucket // viewer feedback posts per client
 	reviews *security.TokenBucket // review state reads and responses per client
-	tunnels *tunnel.Registry      // live tunnel connections (WithTunnels); nil = all offline
+	tunnels *tunnel.Registry      // live tunnel connections (DESIGN.md "Tunnels")
 }
 
-func New(sh *sharing.Service, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger, installers http.Handler, assets *ui.Assets) *Handler {
+func New(sh *sharing.Service, tunnels *tunnel.Registry, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger, installers http.Handler, assets *ui.Assets) *Handler {
 	p := newPages(cfg, assets)
 	return &Handler{
 		ArtifactHandler: &ArtifactHandler{
-			sharing: sh, cfg: cfg, hosts: hostclass.New(cfg.ContentHost()), clients: clients, log: log, pages: p,
-			misses:  security.NewTokenBucket(cfg.ContentMissBurst, cfg.ContentMissPerMinute, maxMissClients),
-			posts:   security.NewTokenBucket(cfg.FeedbackBurst, cfg.FeedbackPerMinute, maxMissClients),
-			reviews: security.NewTokenBucket(cfg.ReviewBurst, cfg.ReviewPerMinute, maxMissClients),
+			sharing: sh, tunnels: tunnels, cfg: cfg, hosts: hostclass.New(cfg.ContentHost()), clients: clients, log: log, pages: p,
+			misses:  security.NewTokenBucket(cfg.ContentMisses.Burst, cfg.ContentMisses.PerMinute, maxMissClients),
+			posts:   security.NewTokenBucket(cfg.Feedback.Burst, cfg.Feedback.PerMinute, maxMissClients),
+			reviews: security.NewTokenBucket(cfg.Review.Burst, cfg.Review.PerMinute, maxMissClients),
 		},
 		apex: &ApexHandler{cfg: cfg, pages: p, install: installers},
 	}
@@ -116,7 +116,7 @@ func (h *ArtifactHandler) miss(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ArtifactHandler) tooManyMisses(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Retry-After", strconv.Itoa((60+h.cfg.ContentMissPerMinute-1)/h.cfg.ContentMissPerMinute))
+	w.Header().Set("Retry-After", strconv.Itoa((60+h.cfg.ContentMisses.PerMinute-1)/h.cfg.ContentMisses.PerMinute))
 	h.message(w, r, http.StatusTooManyRequests, "Too many requests", "Too many links from your network did not work. Wait a minute and try again.")
 }
 

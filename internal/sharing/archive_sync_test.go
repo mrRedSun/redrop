@@ -136,7 +136,7 @@ func TestArchiveRepeatedDirectoriesAndPAXSite(t *testing.T) {
 	for _, format := range []tar.Format{tar.FormatGNU, tar.FormatPAX} {
 		t.Run(format.String(), func(t *testing.T) {
 			s, a := budgetService(t, 4<<20, 8<<20)
-			s.cfg.MaxFiles = 100
+			s.cfg.Storage.MaxFiles = 100
 			var headers []tar.Header
 			var bodies [][]byte
 			add := func(name string, body []byte) {

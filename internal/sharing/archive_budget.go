@@ -228,9 +228,9 @@ func tarPhysicalSize(field []byte) (int64, bool) {
 func (s *Service) archiveEntryLimit() int {
 	// The independent entry cap allows a directory per file and more, while
 	// preventing empty entries from scaling work with compressed input size.
-	return max(128, 4*s.cfg.MaxFiles)
+	return max(128, 4*s.cfg.Storage.MaxFiles)
 }
 func (s *Service) archiveReadLimit() int64 {
 	// 4 KiB per entry for headers/padding/metadata, plus 1 MiB slack.
-	return s.cfg.MaxVersionBytes + int64(s.archiveEntryLimit())*4096 + 1<<20
+	return s.cfg.Storage.MaxVersionBytes + int64(s.archiveEntryLimit())*4096 + 1<<20
 }

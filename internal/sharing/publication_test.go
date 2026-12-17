@@ -27,8 +27,8 @@ func uploadContent(t *testing.T, s *Service, a Actor, kind string, b []byte) Con
 	if err != nil {
 		t.Fatal(err)
 	}
-	for off := int64(0); off < int64(len(b)); off += s.cfg.ChunkSize {
-		end := min(off+s.cfg.ChunkSize, int64(len(b)))
+	for off := int64(0); off < int64(len(b)); off += s.cfg.Storage.ChunkSize {
+		end := min(off+s.cfg.Storage.ChunkSize, int64(len(b)))
 		if _, err := s.AppendChunk(ctx, a, u.ID, off, bytes.NewReader(b[off:end])); err != nil {
 			t.Fatal(err)
 		}
@@ -303,8 +303,8 @@ func TestSixMBPublishWithinTenMBQuota(t *testing.T) {
 	for _, kind := range []string{"file", "html", "bundle"} {
 		t.Run(kind, func(t *testing.T) {
 			s, a := budgetService(t, 10_000_000, 0)
-			s.cfg.MaxVersionBytes = 8 << 20
-			s.cfg.ChunkSize = 4 << 20
+			s.cfg.Storage.MaxVersionBytes = 8 << 20
+			s.cfg.Storage.ChunkSize = 4 << 20
 			body := data
 			if kind == "bundle" {
 				body = budgetArchive(t, []tar.Header{{Name: "index.html", Size: int64(len(data)), Mode: 0o600}}, [][]byte{data})

@@ -103,7 +103,7 @@ func (s *Service) materializeReview(ctx context.Context, f io.Reader, attempt *p
 	if guide == nil || diff == nil {
 		return nil, apperr.Invalid("a review needs both guide.json and change.diff")
 	}
-	if _, err := s.reviewGuides.load(ctx, guide.Blob, diff.Blob, s.readReviewMembers); err != nil {
+	if _, err := s.review.guides.load(ctx, guide.Blob, diff.Blob, s.readReviewMembers); err != nil {
 		return nil, err
 	}
 	return files, nil

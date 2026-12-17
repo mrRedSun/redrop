@@ -24,7 +24,7 @@ import (
 // paths answer as they would without the viewer; only real pages get it.
 func (h *ArtifactHandler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision) {
 	// A tunnel has no stored paths: the app answers every one, in the frame.
-	if !sharing.IsTunnel(a) {
+	if !sharing.KindOf(a).LiveApp() {
 		switch t := h.sharing.ResolvePath(r.Context(), a, snap, r.URL.Path); t.Kind {
 		case sharing.TargetRedirect:
 			redirect(w, r, withQuery(t.Location, r.URL.RawQuery), http.StatusMovedPermanently)

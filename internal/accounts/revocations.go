@@ -9,18 +9,12 @@ type Revocations interface {
 	EndToken(tokenID string)
 }
 
-// SetRevocations connects the service to whatever must hear about ended
-// access. Without it nothing is told.
-func (s *Service) SetRevocations(r Revocations) { s.revocations = r }
+// noRevocations is the default when nothing must hear about ended access.
+type noRevocations struct{}
 
-func (s *Service) userDisabled(userID string) {
-	if s.revocations != nil {
-		s.revocations.EndUser(userID)
-	}
-}
+func (noRevocations) EndUser(string)  {}
+func (noRevocations) EndToken(string) {}
 
-func (s *Service) tokenDeleted(tokenID string) {
-	if s.revocations != nil {
-		s.revocations.EndToken(tokenID)
-	}
-}
+func (s *Service) userDisabled(userID string) { s.revocations.EndUser(userID) }
+
+func (s *Service) tokenDeleted(tokenID string) { s.revocations.EndToken(tokenID) }

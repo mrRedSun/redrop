@@ -23,10 +23,13 @@ func (s *Service) Sweep(ctx context.Context) {
 	case <-ctx.Done():
 		return
 	}
-	if n, err := s.db.PurgeArtifacts(ctx, s.cfg.ExpiredRetention, s.cfg.ViewWindowLimited); err != nil {
+	if ids, err := s.db.PurgeArtifacts(ctx, s.cfg.Expiry.ExpiredRetention, s.cfg.Views.WindowLimited); err != nil {
 		s.log.Error("purge artifacts", "error", err)
-	} else if n > 0 {
-		s.log.Info("purged expired or used-up artifacts", "count", n)
+	} else if len(ids) > 0 {
+		s.log.Info("purged expired or used-up artifacts", "count", len(ids))
+		for _, id := range ids {
+			s.deleted(ctx, id)
+		}
 	}
 	if expired, err := s.db.ExpiredUploads(ctx); err != nil {
 		s.log.Error("expired uploads", "error", err)
