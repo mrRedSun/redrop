@@ -104,8 +104,13 @@ func TestAccessFlagsRefusalMatrix(t *testing.T) {
 					if rc.want != "" && !strings.Contains(err.Error(), rc.want) {
 						t.Errorf("%s: %q lacks %q", name, err, rc.want)
 					}
+					// Only a command with --no-password suggests it.
+					msg, hinted := strings.CutSuffix(err.Error(), noPasswordHint)
+					if hinted != c.hasNoPassword && rc.name == "empty --password" {
+						t.Errorf("%s: %q: --no-password hint %v, command has the flag %v", name, err, hinted, c.hasNoPassword)
+					}
 					if name != "tunnel" {
-						messages = append(messages, err.Error())
+						messages = append(messages, msg)
 					}
 				}
 			}
@@ -234,6 +239,15 @@ func TestAccessFlagsResolve(t *testing.T) {
 	}
 	if s, err = resolve(full, "--password", "pw"); err != nil || deref(s.Password) != "pw" {
 		t.Errorf("--password: %+v %v", s, err)
+	}
+
+	// An empty --password points to --no-password only where that flag exists.
+	if _, err = resolve(full, "--password", ""); err == nil || !strings.Contains(err.Error(), "--no-password") {
+		t.Errorf("set --password \"\": want a --no-password hint, got %v", err)
+	}
+	noRemove := accessCaps{Password: true, Once: true, MaxViews: true}
+	if _, err = resolve(noRemove, "--password", ""); err == nil || strings.Contains(err.Error(), "no-password") {
+		t.Errorf("share --password \"\": want an error without a --no-password hint, got %v", err)
 	}
 }
 

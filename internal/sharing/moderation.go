@@ -64,7 +64,7 @@ func (m *Moderation) Delete(ctx context.Context, admin, id string) error {
 		return mapStore(err)
 	}
 	m.s.log.Info("admin deleted artifact", "admin", admin, "id", id)
-	m.s.deleted(ctx, id)
+	m.s.deleted(id)
 	return nil
 }
 

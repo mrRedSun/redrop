@@ -166,6 +166,15 @@ func (s *Service) syncTunnel(ctx context.Context, id string) {
 	s.tunnels.reg.Update(id, why == "", a.AccessGen, a.ExpiresAt, why)
 }
 
+// endDeletedTunnel ends the connection of a tunnel whose row is already
+// deleted, under the same lock as syncTunnel so a sync that read the row
+// before the delete cannot apply it afterwards.
+func (s *Service) endDeletedTunnel(id string) {
+	s.tunnels.mu.Lock()
+	defer s.tunnels.mu.Unlock()
+	s.tunnels.reg.End(id, tunnel.WhyDeleted)
+}
+
 // tunnelOnline reports whether a is a connected tunnel.
 func (s *Service) tunnelOnline(a *store.Artifact) bool {
 	return KindOf(a).LiveApp() && s.tunnels.reg.Online(a.ID)
