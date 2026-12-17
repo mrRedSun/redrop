@@ -197,8 +197,17 @@ test.describe('configuration and exit codes', () => {
       return log.filter((r) => !r.path.startsWith('/_test/')).length
     }
 
-    const check = await cli.json<{ latest: string; update_available: boolean; updated: boolean }>(['self-update', '--check'], { bin: fresh('check'), env: api(env.releasesUrl) })
-    expect(check).toMatchObject({ latest: '9.9.9', update_available: true, updated: false })
+    type Check = { current: string; latest: string; update_available: boolean; main_build?: boolean; updated: boolean }
+    // CI stamps the image as a main build (X.Y.Z-main.N+sha), which tracks its
+    // server and only reports the latest release; a local build is "dev",
+    // which takes it.
+    const check = await cli.json<Check>(['self-update', '--check'], { bin: fresh('check'), env: api(env.releasesUrl) })
+    const mainBuild = /^\d+\.\d+\.\d+-main(\.\d+)?\+[0-9A-Za-z.-]+$/.test(check.current)
+    expect(check).toMatchObject({ latest: '9.9.9', update_available: !mainBuild, updated: false })
+    expect(check.main_build ?? false).toBe(mainBuild)
+    // A pinned version is an update for either stamp.
+    const pinned = await cli.json<Check>(['self-update', '--check', '--version', 'v9.9.9'], { bin: fresh('check-pinned'), env: api(env.releasesUrl) })
+    expect(pinned).toMatchObject({ latest: '9.9.9', update_available: true, updated: false })
 
     // A tampered SHA256SUMS: refused, and the binary is byte-for-byte what it was.
     const tampered = fresh('tampered')
