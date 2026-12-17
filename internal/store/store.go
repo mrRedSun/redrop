@@ -188,6 +188,25 @@ var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, sche
 
 var ErrNotFound = errors.New("not found")
 
+// SchemaTooNewError is returned by Open for a database written by a newer
+// redrop: its schema version is above every migration this build knows.
+// Opening it anyway could undo what the newer schema records (such as
+// administrator revocations) or serve review guides as plain bundles.
+type SchemaTooNewError struct {
+	Version   int // the database's schema version
+	Supported int // the newest schema version this build knows
+}
+
+func (e *SchemaTooNewError) Error() string {
+	return fmt.Sprintf("database schema version %d is newer than this redrop supports (%d): run the newer redrop release, or restore a backup taken before the upgrade", e.Version, e.Supported)
+}
+
+// Is makes errors.Is(err, ErrSchemaTooNew) match any SchemaTooNewError.
+func (e *SchemaTooNewError) Is(target error) bool { return target == ErrSchemaTooNew }
+
+// ErrSchemaTooNew matches every SchemaTooNewError.
+var ErrSchemaTooNew = errors.New("database schema is newer than this redrop supports")
+
 type Store struct {
 	DB *sql.DB
 	// newSlug mints artifact slugs; tests replace it to force collisions.
@@ -216,6 +235,9 @@ func (s *Store) migrate(ctx context.Context) error {
 	var v int
 	if err := s.DB.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 		return err
+	}
+	if v > len(migrations) {
+		return &SchemaTooNewError{Version: v, Supported: len(migrations)}
 	}
 	for i := v; i < len(migrations); i++ {
 		tx, err := s.DB.BeginTx(ctx, nil)

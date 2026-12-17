@@ -33,7 +33,9 @@ func (s *Service) Sweep(ctx context.Context) {
 	} else if len(expired) > 0 {
 		s.releaseExpiredUploads(ctx, expired)
 	}
-	s.db.Cleanup(ctx, viewRetention)
+	if err := s.db.Cleanup(ctx, viewRetention); err != nil {
+		s.log.Error("cleanup", "error", err)
+	}
 	s.live.prune()
 }
 

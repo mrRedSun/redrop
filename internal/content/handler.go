@@ -229,7 +229,7 @@ func (h *Handler) serveLink(w http.ResponseWriter, r *http.Request, slug string)
 	a, err := h.sharing.Lookup(r.Context(), slug)
 	switch {
 	case err != nil:
-		h.miss(w, r)
+		h.lookupFailed(w, r, err)
 	case reserved:
 		h.serveReserved(w, r, a)
 	default:
@@ -266,8 +266,9 @@ func (h *Handler) serveReserved(w http.ResponseWriter, r *http.Request, a *store
 // available artifact also spends miss budget, like every miss, so probing
 // with other methods costs what probing with GET does.
 func (h *Handler) otherMethod(w http.ResponseWriter, r *http.Request, slug string) {
-	a, d := h.lookup(r, slug)
+	a, d, ok := h.lookup(w, r, slug)
 	switch {
+	case !ok:
 	case d == sharing.ShowGone:
 		h.unavailableMethod(w, r)
 	case !sharing.IsTunnel(a):
@@ -412,13 +413,38 @@ func (h *Handler) decide(r *http.Request, a *store.Artifact) sharing.Decision {
 }
 
 // lookup resolves slug and decides access to it. A slug that doesn't resolve
-// is sharing.ShowGone, with a nil artifact.
-func (h *Handler) lookup(r *http.Request, slug string) (*store.Artifact, sharing.Decision) {
+// is sharing.ShowGone, with a nil artifact. When the lookup itself failed it
+// has answered the request (see lookupFailed) and reports false.
+func (h *Handler) lookup(w http.ResponseWriter, r *http.Request, slug string) (*store.Artifact, sharing.Decision, bool) {
 	a, err := h.sharing.Lookup(r.Context(), slug)
-	if err != nil {
-		return nil, sharing.ShowGone
+	switch {
+	case err == nil:
+		return a, h.decide(r, a), true
+	case apperr.Is(err, apperr.KindNotFound):
+		return nil, sharing.ShowGone, true
 	}
-	return a, h.decide(r, a)
+	h.unavailable(w, r, err)
+	return nil, sharing.ShowGone, false
+}
+
+// lookupFailed answers a request whose slug did not resolve: the uniform
+// miss when there is no such artifact, and unavailable when the lookup
+// itself failed.
+func (h *Handler) lookupFailed(w http.ResponseWriter, r *http.Request, err error) {
+	if apperr.Is(err, apperr.KindNotFound) {
+		h.miss(w, r)
+		return
+	}
+	h.unavailable(w, r, err)
+}
+
+// unavailable answers a request the server could not look up. It is the same
+// neutral page for every slug, so it tells nothing about the link, and it
+// spends no miss budget: visitors are not charged for the server's failure.
+// The log names neither the slug nor the host.
+func (h *Handler) unavailable(w http.ResponseWriter, r *http.Request, err error) {
+	h.log.Error("artifact lookup", "error", err)
+	h.message(w, r, http.StatusInternalServerError, "Something went wrong", "Please try again.")
 }
 
 // admit runs the gates for a request on a. It returns false when it has

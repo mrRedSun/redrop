@@ -70,6 +70,11 @@ func (s *Store) put(r io.Reader, limit int64, created map[string]struct{}) (stri
 	if err == nil && limit >= 0 && n > limit {
 		err = ErrTooLarge
 	}
+	if err == nil {
+		// The bytes reach the disk before the rename makes them visible
+		// under their hash, so a crash never leaves a torn blob there.
+		err = f.Sync()
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -78,13 +83,26 @@ func (s *Store) put(r io.Reader, limit int64, created map[string]struct{}) (stri
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
 	dst := s.path(sum)
-	if _, err := os.Stat(dst); err == nil {
+	info, err := os.Stat(dst)
+	if err == nil && info.Mode().IsRegular() && info.Size() == n {
 		now := time.Now()
 		os.Chtimes(dst, now, now) // protect from concurrent GC
 		return sum, n, nil
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-		return "", 0, err
+	existed := err == nil
+	// No blob yet, or one whose size does not match its hash (torn by a
+	// crash before writes were synced): install the synced copy over it.
+	// Rename replaces the target atomically, so readers see the old file
+	// or the new one, never a partial write.
+	dir := filepath.Dir(dst)
+	syncDirs := []string{dir}
+	if _, err := os.Stat(dir); err != nil {
+		// New fan-out directories must be durable too, or the blob could
+		// vanish with them after the database already references it.
+		syncDirs = append(syncDirs, filepath.Dir(dir), s.root)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", 0, err
+		}
 	}
 	if err := os.Chmod(tmp, 0o600); err != nil {
 		return "", 0, err
@@ -92,10 +110,28 @@ func (s *Store) put(r io.Reader, limit int64, created map[string]struct{}) (stri
 	if err := os.Rename(tmp, dst); err != nil {
 		return "", 0, err
 	}
-	if created != nil {
+	for _, d := range syncDirs {
+		if err := syncDir(d); err != nil {
+			return "", 0, err
+		}
+	}
+	if created != nil && !existed {
 		created[sum] = struct{}{}
 	}
 	return sum, n, nil
+}
+
+// syncDir makes a rename into dir durable.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	err = d.Sync()
+	if cerr := d.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // Remove deletes a known blob. Publication rollback holds the same exclusion

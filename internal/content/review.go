@@ -37,8 +37,10 @@ func isReviewPost(r *http.Request) bool {
 // budget. Then: origin, content type, access, the per-network limit, the
 // body, and access again once the body has arrived.
 func (h *Handler) reviewPost(w http.ResponseWriter, r *http.Request, slug string) {
-	a, d := h.lookup(r, slug)
+	a, d, ok := h.lookup(w, r, slug)
 	switch {
+	case !ok:
+		return
 	case d == sharing.ShowGone:
 		h.unavailableMethod(w, r)
 		return
@@ -69,7 +71,10 @@ func (h *Handler) reviewPost(w http.ResponseWriter, r *http.Request, slug string
 		return
 	}
 	// The body may have taken a while: decide again on the artifact as it is now.
-	if a, d = h.lookup(r, slug); d == sharing.ShowGone || d == sharing.ShowGate || !sharing.IsReview(a) {
+	if a, d, ok = h.lookup(w, r, slug); !ok {
+		return
+	}
+	if d == sharing.ShowGone || d == sharing.ShowGate || !sharing.IsReview(a) {
 		reviewAnswer(w, http.StatusForbidden, sharing.ReviewCodeAccess, "Your access to this page has ended. Reload it to continue.")
 		return
 	}

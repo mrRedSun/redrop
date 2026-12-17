@@ -169,7 +169,10 @@ type helperData struct{ App, Script string }
 // like any visit, so the helper is no free oracle and no key is ever stored
 // on a tunnel's origin.
 func (h *Handler) serveE2EHelper(w http.ResponseWriter, r *http.Request, slug string) {
-	a, d := h.lookup(r, slug)
+	a, d, ok := h.lookup(w, r, slug)
+	if !ok {
+		return
+	}
 	if d == sharing.ShowGone || !a.E2E || sharing.IsTunnel(a) {
 		h.miss(w, r)
 		return
