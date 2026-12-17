@@ -22,7 +22,7 @@ func TestFeedbackMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.Exec(strings.Join([]string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6}, ";\n") + `; PRAGMA user_version = 6;
+	if _, err := old.Exec(strings.Join(migrations[:6], ";\n") + `; PRAGMA user_version = 6;
 		INSERT INTO users (id, username, display_name, password_hash, role, quota_bytes, created_at) VALUES ('u', 'alice', '', '', 'admin', 0, 1);
 		INSERT INTO artifacts (id, slug, user_id, title, current_version, last_version, created_at, updated_at) VALUES ('a', 's', 'u', 'old', 2, 3, 1, 1);
 		INSERT INTO versions (artifact_id, number, kind, size, files, created_at) VALUES ('a', 2, 'html', 3, 1, 42);`); err != nil {

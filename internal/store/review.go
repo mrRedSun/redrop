@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mrRedSun/redrop/pkg/api"
+	"github.com/mrRedSun/redrop/internal/domain"
 )
 
 // Review rounds (DESIGN.md "Review guides"). Each version of a review
@@ -47,7 +47,7 @@ type ReviewPublish struct {
 type ReviewRound struct {
 	ArtifactID   string
 	Version      int
-	State        string // api.ReviewOpen, ReviewFinished or ReviewSuperseded
+	State        string // domain.ReviewOpen, ReviewFinished or ReviewSuperseded
 	LastSeq      int
 	EventBytes   int64
 	CreatedAt    time.Time
@@ -73,7 +73,7 @@ func ms(t time.Time) int64 { return t.UnixMilli() }
 func checkReviewClass(ctx context.Context, tx *sql.Tx, artifactID, kind string) error {
 	var mixed bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM versions WHERE artifact_id = ? AND (kind = ?) != ?)`,
-		artifactID, api.KindReview, kind == api.KindReview).Scan(&mixed); err != nil {
+		artifactID, domain.KindReview, kind == domain.KindReview).Scan(&mixed); err != nil {
 		return err
 	}
 	if mixed {
@@ -103,18 +103,18 @@ func prepareReviewVersion(ctx context.Context, tx *sql.Tx, artifactID string, gu
 		return err
 	}
 	switch {
-	case state == api.ReviewOpen && !guard.Supersede:
+	case state == domain.ReviewOpen && !guard.Supersede:
 		return ErrReviewOpen
-	case state == api.ReviewFinished && guard.Supersede:
+	case state == domain.ReviewFinished && guard.Supersede:
 		return ErrReviewFinished
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE review_rounds SET state = ?, superseded_at = ? WHERE artifact_id = ? AND state = ?`,
-		api.ReviewSuperseded, now(), artifactID, api.ReviewOpen)
+		domain.ReviewSuperseded, now(), artifactID, domain.ReviewOpen)
 	return err
 }
 
 func insertReviewRound(ctx context.Context, tx *sql.Tx, artifactID string, version int) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO review_rounds (artifact_id, version, state, created_at) VALUES (?,?,?,?)`, artifactID, version, api.ReviewOpen, now())
+	_, err := tx.ExecContext(ctx, `INSERT INTO review_rounds (artifact_id, version, state, created_at) VALUES (?,?,?,?)`, artifactID, version, domain.ReviewOpen, now())
 	return err
 }
 
@@ -123,7 +123,7 @@ func insertReviewRound(ctx context.Context, tx *sql.Tx, artifactID string, versi
 func checkRollback(ctx context.Context, tx *sql.Tx, artifactID string) error {
 	var open bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM review_rounds r JOIN artifacts a ON a.id = r.artifact_id
-		WHERE r.artifact_id = ? AND r.version = a.current_version AND r.state = ?)`, artifactID, api.ReviewOpen).Scan(&open); err != nil {
+		WHERE r.artifact_id = ? AND r.version = a.current_version AND r.state = ?)`, artifactID, domain.ReviewOpen).Scan(&open); err != nil {
 		return err
 	}
 	if open {
@@ -135,7 +135,7 @@ func checkRollback(ctx context.Context, tx *sql.Tx, artifactID string) error {
 const reviewRoundSelect = `SELECT artifact_id, version, state, last_seq, event_bytes, created_at, finished_at, superseded_at FROM review_rounds`
 
 // ReviewRound returns a retained version's round.
-func (s *Store) ReviewRound(ctx context.Context, artifactID string, version int) (*ReviewRound, error) {
+func (s *ReviewRepo) ReviewRound(ctx context.Context, artifactID string, version int) (*ReviewRound, error) {
 	var r ReviewRound
 	var created int64
 	var finished, superseded sql.NullInt64
@@ -149,7 +149,7 @@ func (s *Store) ReviewRound(ctx context.Context, artifactID string, version int)
 }
 
 // ReviewEvents returns up to limit events of a round after seq, in order.
-func (s *Store) ReviewEvents(ctx context.Context, artifactID string, version, after, limit int) ([]ReviewEvent, error) {
+func (s *ReviewRepo) ReviewEvents(ctx context.Context, artifactID string, version, after, limit int) ([]ReviewEvent, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT seq, event_id, request_hash, type, at, payload FROM review_events
 		WHERE artifact_id = ? AND version = ? AND seq > ? ORDER BY seq LIMIT ?`, artifactID, version, after, limit)
 	if err != nil {
@@ -189,7 +189,7 @@ type ReviewAppend struct {
 // revoked or expired and its access generation and current version are
 // unchanged, the round is open, and its last sequence number is the
 // expected one. The event gets the next sequence number.
-func (s *Store) AppendReviewEvent(ctx context.Context, e ReviewAppend) (int, error) {
+func (s *ReviewRepo) AppendReviewEvent(ctx context.Context, e ReviewAppend) (int, error) {
 	seq := 0
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		var gen, current, lastSeq int
@@ -207,7 +207,7 @@ func (s *Store) AppendReviewEvent(ctx context.Context, e ReviewAppend) (int, err
 			return ErrAccessChanged
 		case current != e.Version:
 			return ErrStaleVersion
-		case state != api.ReviewOpen:
+		case state != domain.ReviewOpen:
 			return ErrRoundClosed
 		case lastSeq != e.ExpectedSeq:
 			return ErrStaleState
@@ -224,7 +224,7 @@ func (s *Store) AppendReviewEvent(ctx context.Context, e ReviewAppend) (int, err
 		args := []any{seq, len(e.Payload)}
 		if e.Finishes {
 			set += `, state = ?, finished_at = ?`
-			args = append(args, api.ReviewFinished, e.At.Unix())
+			args = append(args, domain.ReviewFinished, e.At.Unix())
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE review_rounds SET `+set+` WHERE artifact_id = ? AND version = ?`, append(args, e.ArtifactID, e.Version)...)
 		return err
@@ -233,7 +233,7 @@ func (s *Store) AppendReviewEvent(ctx context.Context, e ReviewAppend) (int, err
 }
 
 // ReviewResolutions returns a round's resolved comments and when.
-func (s *Store) ReviewResolutions(ctx context.Context, artifactID string, version int) (map[string]time.Time, error) {
+func (s *ReviewRepo) ReviewResolutions(ctx context.Context, artifactID string, version int) (map[string]time.Time, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT comment_id, resolved_at FROM review_resolutions WHERE artifact_id = ? AND version = ?`, artifactID, version)
 	if err != nil {
 		return nil, err
@@ -253,14 +253,14 @@ func (s *Store) ReviewResolutions(ctx context.Context, artifactID string, versio
 
 // SetReviewResolution resolves a comment of a finished round, or clears its
 // resolution. It is idempotent: resolving again keeps the first time.
-func (s *Store) SetReviewResolution(ctx context.Context, artifactID string, version int, commentID string, resolved bool) (*time.Time, error) {
+func (s *ReviewRepo) SetReviewResolution(ctx context.Context, artifactID string, version int, commentID string, resolved bool) (*time.Time, error) {
 	var at *time.Time
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		var state string
 		if err := tx.QueryRowContext(ctx, `SELECT state FROM review_rounds WHERE artifact_id = ? AND version = ?`, artifactID, version).Scan(&state); err != nil {
 			return notFound(err)
 		}
-		if state != api.ReviewFinished {
+		if state != domain.ReviewFinished {
 			return ErrNotFinished
 		}
 		if !resolved {

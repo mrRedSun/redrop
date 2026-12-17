@@ -15,7 +15,7 @@ import (
 func TestE2EMigrationFromPreviousVersion(t *testing.T) {
 	const version = 9
 	prev := version - 1
-	if len(migrations) < version || migrations[version-1] != schemaV9 {
+	if len(migrations) < version || !strings.Contains(migrations[version-1], "ALTER TABLE artifacts ADD COLUMN e2e INTEGER") {
 		t.Fatal("end-to-end migration must stay at version 9")
 	}
 	path := filepath.Join(t.TempDir(), "migration.db")

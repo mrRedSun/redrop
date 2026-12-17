@@ -71,7 +71,7 @@ func directoryPageQuery(artifactID string, version int, dir string, hasAfter, af
 // existing primary key bounds the scan to the directory's descendants; no schema
 // change or new index is needed. limit includes the caller's optional one-row
 // lookahead to decide whether to issue a next-page cursor.
-func (s *Store) DirectoryPage(ctx context.Context, artifactID string, version int, dir string, after *DirectoryEntry, limit int) ([]DirectoryEntry, error) {
+func (s *ArtifactRepo) DirectoryPage(ctx context.Context, artifactID string, version int, dir string, after *DirectoryEntry, limit int) ([]DirectoryEntry, error) {
 	if limit < 1 {
 		return nil, errors.New("directory page limit must be positive")
 	}
@@ -100,7 +100,7 @@ func (s *Store) DirectoryPage(ctx context.Context, artifactID string, version in
 // name ASCII case-insensitively (SQLite's lower() folds ASCII only, so the
 // match is deterministic), or ErrNotFound. dir is "" or ends in "/", like
 // DirectoryPage's, and name holds no "/".
-func (s *Store) FileFold(ctx context.Context, artifactID string, version int, dir, name string) (*File, error) {
+func (s *ArtifactRepo) FileFold(ctx context.Context, artifactID string, version int, dir, name string) (*File, error) {
 	query := `SELECT path, blob, size, content_type FROM files
 		WHERE artifact_id = ?1 AND version = ?2 %RANGE% AND lower(substr(path, length(?3) + 1)) = lower(?4)
 		ORDER BY path COLLATE BINARY LIMIT 1`
@@ -116,7 +116,7 @@ func (s *Store) FileFold(ctx context.Context, artifactID string, version int, di
 
 // ImagePaths returns at most limit paths of a version's files with an image
 // content type, in bytewise path order.
-func (s *Store) ImagePaths(ctx context.Context, artifactID string, version, limit int) ([]string, error) {
+func (s *ArtifactRepo) ImagePaths(ctx context.Context, artifactID string, version, limit int) ([]string, error) {
 	if limit < 1 {
 		return nil, errors.New("image path limit must be positive")
 	}

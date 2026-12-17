@@ -70,31 +70,70 @@ func (s *Service) releaseExpiredUploads(ctx context.Context, expired []store.Exp
 	}
 }
 
-// CollectGarbage removes orphaned staging files and unreferenced blobs.
+// CollectGarbage removes orphaned staging files and unreferenced blobs. It
+// holds the publication slot only to read which blobs the database
+// references; the sweep over the blob store runs without it, so a large
+// store never makes publications wait for the walk.
+//
+// That is safe because of how the slot and the blob store work together:
+// while the slot is held no publication is in flight, so every blob not in
+// the snapshot is either garbage or written later by a publication that
+// starts after the snapshot. Such a publication installs new blobs with a
+// fresh modification time and refreshes the time of every blob it reuses
+// (blob.Store.put), and the sweep re-reads the time right before removing
+// (blob.Store.GCBefore). The cutoff is the snapshot time less blobGraceAge,
+// so the sweep only removes blobs nothing wrote or reused since well before
+// the snapshot.
 func (s *Service) CollectGarbage(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	s.removeOrphanedStaging(ctx)
+	s.blobs.CleanTmp(tmpRetention)
+	refs, cutoff, ok := s.blobSnapshot(ctx)
+	if !ok {
+		return
+	}
+	if s.afterBlobSnapshot != nil {
+		s.afterBlobSnapshot()
+	}
+	if n, freed, err := s.blobs.GCBefore(refs, cutoff); err != nil {
+		s.log.Error("blob gc", "error", err)
+	} else if n > 0 {
+		s.log.Info("removed unreferenced blobs", "count", n, "bytes", freed)
+	}
+}
+
+// blobSnapshot reads the referenced blobs while holding the publication
+// slot, and returns them with the sweep's cutoff. It reports false when ctx
+// ended first or the read failed (logged).
+func (s *Service) blobSnapshot(ctx context.Context) (map[string]struct{}, time.Time, bool) {
 	select {
 	case s.publication <- struct{}{}:
 		defer func() { <-s.publication }()
 	case <-ctx.Done():
-		return
+		return nil, time.Time{}, false
 	}
-	if entries, err := os.ReadDir(s.uploadDir); err == nil {
-		for _, e := range entries {
-			info, err := e.Info()
-			if err == nil && time.Since(info.ModTime()) > orphanUploadAge && !s.db.UploadExists(ctx, e.Name()) {
-				os.Remove(s.stagedPath(e.Name()))
-			}
-		}
-	}
-	s.blobs.CleanTmp(tmpRetention)
+	taken := time.Now()
 	refs, err := s.db.ReferencedBlobs(ctx)
 	if err != nil {
 		s.log.Error("blob gc", "error", err)
+		return nil, time.Time{}, false
+	}
+	return refs, taken.Add(-blobGraceAge), true
+}
+
+// removeOrphanedStaging removes staged upload files whose upload is gone.
+// Chunks write them without the publication slot, so it needs none either.
+func (s *Service) removeOrphanedStaging(ctx context.Context) {
+	entries, err := os.ReadDir(s.uploadDir)
+	if err != nil {
 		return
 	}
-	if n, freed, err := s.blobs.GC(refs, blobGraceAge); err != nil {
-		s.log.Error("blob gc", "error", err)
-	} else if n > 0 {
-		s.log.Info("removed unreferenced blobs", "count", n, "bytes", freed)
+	for _, e := range entries {
+		info, err := e.Info()
+		if err == nil && time.Since(info.ModTime()) > orphanUploadAge && !s.db.UploadExists(ctx, e.Name()) {
+			os.Remove(s.stagedPath(e.Name()))
+		}
 	}
 }

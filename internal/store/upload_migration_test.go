@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -12,7 +13,7 @@ func TestUploadBudgetMigration6FromMain5(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = old.Exec(schemaV1 + ";" + schemaV2 + ";" + schemaV3 + ";" + schemaV4 + ";" + schemaV5 + `;PRAGMA user_version=5;
+	_, err = old.Exec(strings.Join(migrations[:5], ";\n") + `;PRAGMA user_version=5;
  INSERT INTO users(id,username,quota_bytes,created_at,totp_last_step) VALUES('u','publisher',10000000,1,77);
  INSERT INTO artifacts(id,slug,user_id,created_at,updated_at,admin_revoked) VALUES('a','amber-otter-quilt-river','u',1,1,1);
  INSERT INTO uploads(id,user_id,size,received,created_at,expires_at) VALUES('up','u',64,32,unixepoch(),unixepoch()+72000);`)

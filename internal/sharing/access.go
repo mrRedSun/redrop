@@ -81,12 +81,13 @@ func (v Visitor) Label() string {
 	return browser
 }
 
-// Lookup finds an artifact by its secret slug.
+// Lookup finds an artifact by its secret slug for serving it. The artifact
+// lacks the totals over all retained versions (store.ArtifactForServing).
 func (s *Service) Lookup(ctx context.Context, slug string) (*store.Artifact, error) {
 	if !ids.ValidSlug(slug) {
 		return nil, apperr.NotFound("not found")
 	}
-	a, err := s.db.ArtifactBySlug(ctx, slug)
+	a, err := s.db.Artifacts().ArtifactForServing(ctx, slug)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, apperr.NotFound("not found")

@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // ErrTunnelLimit is returned when a user already keeps the most tunnels
@@ -19,7 +19,7 @@ func countTunnels(ctx context.Context, q interface {
 }, userID string) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM artifacts a JOIN versions v ON v.artifact_id = a.id AND v.number = a.current_version
-		WHERE a.user_id = ? AND v.kind = ?`, userID, api.KindTunnel).Scan(&n)
+		WHERE a.user_id = ? AND v.kind = ?`, userID, domain.KindTunnel).Scan(&n)
 	return n, err
 }
 
@@ -28,7 +28,7 @@ func countTunnels(ctx context.Context, q interface {
 // reserves no storage, so it needs no upload and no quota check; instead a
 // user may keep at most max tunnels. The count and the insert share one
 // transaction, so concurrent creations can't exceed it.
-func (s *Store) CreateTunnel(ctx context.Context, na *NewArtifact, max int) (string, error) {
+func (s *TunnelRepo) CreateTunnel(ctx context.Context, na *NewArtifact, max int) (string, error) {
 	id := ids.ID()
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		kept, err := countTunnels(ctx, tx, na.UserID)
@@ -50,7 +50,7 @@ func (s *Store) CreateTunnel(ctx context.Context, na *NewArtifact, max int) (str
 		}); err != nil {
 			return err
 		}
-		return insertVersion(ctx, tx, id, 1, &NewVersion{Kind: api.KindTunnel, TokenName: na.TokenName})
+		return insertVersion(ctx, tx, id, 1, &NewVersion{Kind: domain.KindTunnel, TokenName: na.TokenName})
 	})
 	return id, err
 }

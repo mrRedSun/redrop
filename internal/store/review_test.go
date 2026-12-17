@@ -11,7 +11,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/mrRedSun/redrop/pkg/api"
+	"github.com/mrRedSun/redrop/internal/domain"
 )
 
 func reviewStore(t *testing.T) (*Store, string) {
@@ -26,7 +26,7 @@ func reviewStore(t *testing.T) (*Store, string) {
 }
 
 func reviewVersion(guard *ReviewPublish) *NewVersion {
-	return &NewVersion{Kind: api.KindReview, Review: guard, Files: []File{{Path: "guide.json", Blob: "g", Size: 1, ContentType: "application/json"}}}
+	return &NewVersion{Kind: domain.KindReview, Review: guard, Files: []File{{Path: "guide.json", Blob: "g", Size: 1, ContentType: "application/json"}}}
 }
 
 func appendEvent(t *testing.T, db *Store, a *Artifact, version, expected int, id string, finishes bool) (int, error) {
@@ -45,11 +45,11 @@ func TestReviewRoundsFollowVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := db.ReviewRound(ctx, id, 1)
-	if err != nil || r.State != api.ReviewOpen || r.LastSeq != 0 {
+	if err != nil || r.State != domain.ReviewOpen || r.LastSeq != 0 {
 		t.Fatalf("first round: %+v %v", r, err)
 	}
 	// Both directions of the kind class, and the guard.
-	if _, err := db.AddVersion(ctx, id, user, &NewVersion{Kind: api.KindBundle}, 0, 0); !errors.Is(err, ErrReviewKind) {
+	if _, err := db.AddVersion(ctx, id, user, &NewVersion{Kind: domain.KindBundle}, 0, 0); !errors.Is(err, ErrReviewKind) {
 		t.Fatalf("a bundle on a review artifact: %v", err)
 	}
 	if _, err := db.AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 1}), 0, 0); !errors.Is(err, ErrReviewOpen) {
@@ -65,7 +65,7 @@ func TestReviewRoundsFollowVersions(t *testing.T) {
 	if err != nil || n != 2 {
 		t.Fatalf("supersede: %d %v", n, err)
 	}
-	if r, _ := db.ReviewRound(ctx, id, 1); r.State != api.ReviewSuperseded || r.SupersededAt == nil {
+	if r, _ := db.ReviewRound(ctx, id, 1); r.State != domain.ReviewSuperseded || r.SupersededAt == nil {
 		t.Fatalf("sealed round: %+v", r)
 	}
 	// Finish round 2, then supersede is refused and a plain publication works.
@@ -87,7 +87,7 @@ func TestReviewRoundsFollowVersions(t *testing.T) {
 		t.Fatalf("activating the current version is a no-op: %v", err)
 	}
 	// A non-review artifact can't take a review version.
-	other, err := db.CreateArtifact(ctx, &NewArtifact{UserID: user}, &NewVersion{Kind: api.KindHTML}, 0)
+	other, err := db.CreateArtifact(ctx, &NewArtifact{UserID: user}, &NewVersion{Kind: domain.KindHTML}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestAppendReviewEventChecksEverything(t *testing.T) {
 		t.Fatalf("after finish: %v", err)
 	}
 	r, _ := db.ReviewRound(ctx, id, 1)
-	if r.State != api.ReviewFinished || r.LastSeq != 2 || r.FinishedAt == nil || r.EventBytes == 0 {
+	if r.State != domain.ReviewFinished || r.LastSeq != 2 || r.FinishedAt == nil || r.EventBytes == 0 {
 		t.Fatalf("finished round: %+v", r)
 	}
 	events, err := db.ReviewEvents(ctx, id, 1, 1, 10)
@@ -234,7 +234,7 @@ func TestReviewMigration(t *testing.T) {
 	if _, err := db.AddVersion(ctx, "a", "u", reviewVersion(&ReviewPublish{ExpectCurrent: 1}), 0, 0); !errors.Is(err, ErrReviewKind) {
 		t.Fatalf("an old bundle became a review: %v", err)
 	}
-	if n, err := db.AddVersion(ctx, "a", "u", &NewVersion{Kind: api.KindBundle}, 0, 0); err != nil || n != 2 {
+	if n, err := db.AddVersion(ctx, "a", "u", &NewVersion{Kind: domain.KindBundle}, 0, 0); err != nil || n != 2 {
 		t.Fatalf("an old bundle's next version: %d %v", n, err)
 	}
 	if err := db.SetCurrentVersion(ctx, "a", 1); err != nil {

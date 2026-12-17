@@ -93,6 +93,14 @@ The janitor writes a consistent SQLite snapshot in `/data/backups` daily and
 keeps seven. These snapshots do not contain blobs or the signing secret, and
 they are on the same disk. They are not disaster recovery by themselves.
 
+A daily snapshot is for recovering from a damaged `redrop.db` against the
+blob store as it is now. It is not a point-in-time restore: blob garbage
+collection runs hourly and removes blobs no current file references (after a
+one-hour grace), so an older snapshot can name versions whose blobs are
+already gone. Those versions then fail to load. For point-in-time recovery,
+restore a whole-data-directory backup, which keeps the database and blobs
+consistent.
+
 For a simple consistent full backup with a short outage:
 
 1. Restrict the backup destination to the operator. It contains ordinary
@@ -131,6 +139,29 @@ restore the pre-upgrade backup for them. If the release requires a data
 restore, stop the server, preserve the failed-upgrade volume, and restore the
 pre-upgrade backup into a separate volume before starting the previous image.
 Never use `docker compose down -v` as an upgrade or rollback step.
+
+### Rollback across migrations
+
+Each schema migration is one file in `internal/store/migrations/`, and its
+number is the database's `PRAGMA user_version`. Releases that refuse a newer
+schema cannot run on a database a newer release migrated: restore the
+whole-data-directory backup taken before the upgrade. Older releases without
+that check start anyway and ignore what they do not know; the table says what
+that costs, for operators who must run one.
+
+| Version | Adds | An older binary on it |
+| --- | --- | --- |
+| 2 | `artifacts.info_button` | Ignores the per-artifact info button choice. |
+| 3 | Viewer access to older versions, version high-water mark, public notes | Serves artifacts without the viewer choices; can reuse a deleted version's number. |
+| 4 | `artifacts.admin_revoked` | Brings administrator-revoked artifacts back online. Delete or owner-revoke them first. |
+| 5 | `users.totp_last_step` | Accepts a used authenticator code again within its window. |
+| 6 | `uploads.materialized` | Loses unpacked-byte accounting for open uploads. |
+| 7 | Viewer feedback | Closes and hides comments; they stay stored. |
+| 8 | Abuse reports and audit log | Hides the abuse queue; revocations and suspensions made from it stay. |
+| 9 | End-to-end encryption markers | Serves encrypted artifacts as opaque ciphertext bundles; stops refusing plaintext for encrypted artifacts. |
+| 10 | Outbound mail queue, bounces, alert state | Stops sending mail; queued messages wait for the newer binary. |
+| 11 | `artifacts.browse_files` | Ignores the code browser switch. |
+| 12 | Review rounds, events and resolutions | Serves review links as plain bundles of their two files. Never point an older writable server at open review rounds. |
 
 ## Email
 

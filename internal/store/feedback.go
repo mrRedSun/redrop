@@ -32,7 +32,7 @@ var ErrFeedbackFull = errors.New("feedback limit reached")
 // AddComment stores c (its ID and creation time are set here) unless the
 // artifact already has max comments. The count and the insert share one
 // immediate transaction, so concurrent posts cannot pass the cap.
-func (s *Store) AddComment(ctx context.Context, c *Comment, max int) error {
+func (s *FeedbackRepo) AddComment(ctx context.Context, c *Comment, max int) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error {
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM feedback WHERE artifact_id = ?`, c.ArtifactID).Scan(&n); err != nil {
@@ -68,7 +68,7 @@ func scanComment(r scanner) (*Comment, error) {
 }
 
 // ListComments returns an artifact's comments, oldest first.
-func (s *Store) ListComments(ctx context.Context, artifactID string, f CommentFilter) ([]Comment, error) {
+func (s *FeedbackRepo) ListComments(ctx context.Context, artifactID string, f CommentFilter) ([]Comment, error) {
 	q := `SELECT ` + commentCols + ` FROM feedback WHERE artifact_id = ?`
 	args := []any{artifactID}
 	if f.Version > 0 {
@@ -95,7 +95,7 @@ func (s *Store) ListComments(ctx context.Context, artifactID string, f CommentFi
 
 // SetCommentResolved marks a comment of the artifact resolved (now) or open
 // again, and returns it. A comment of another artifact is ErrNotFound.
-func (s *Store) SetCommentResolved(ctx context.Context, artifactID, id string, resolved bool) (*Comment, error) {
+func (s *FeedbackRepo) SetCommentResolved(ctx context.Context, artifactID, id string, resolved bool) (*Comment, error) {
 	at := sql.NullInt64{}
 	if resolved {
 		at = sql.NullInt64{Int64: now(), Valid: true}
@@ -113,7 +113,7 @@ func (s *Store) SetCommentResolved(ctx context.Context, artifactID, id string, r
 }
 
 // DeleteComment deletes one comment of the artifact.
-func (s *Store) DeleteComment(ctx context.Context, artifactID, id string) error {
+func (s *FeedbackRepo) DeleteComment(ctx context.Context, artifactID, id string) error {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM feedback WHERE artifact_id = ? AND id = ?`, artifactID, id)
 	if err != nil {
 		return err
