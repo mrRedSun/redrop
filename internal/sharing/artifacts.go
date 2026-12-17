@@ -535,7 +535,7 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
 		return mapStore(err)
 	}
 	s.log.Info("artifact deleted", "id", a.ID, "user", actor.Username)
-	s.deleted(ctx, a.ID)
+	s.deleted(a.ID)
 	return nil
 }
 

@@ -261,6 +261,10 @@ type accessSettings struct {
 	Generated string
 }
 
+// noPasswordHint ends the empty --password refusal on commands that have
+// --no-password.
+const noPasswordHint = "; use --no-password to remove a password"
+
 // Resolve checks the access flags and returns their settings, reading a
 // password file and generating a password if asked. Every command refuses
 // the same combinations: more than one password source, an empty password or
@@ -304,7 +308,11 @@ func (f *accessFlags) Resolve(stdinContent bool) (accessSettings, error) {
 	switch {
 	case changed("password"):
 		if f.password == "" {
-			return s, withCode(exitUsage, "--password is empty; use --no-password to remove a password")
+			hint := ""
+			if f.flags.Lookup("no-password") != nil {
+				hint = noPasswordHint
+			}
+			return s, withCode(exitUsage, "--password is empty%s", hint)
 		}
 		s.Password = &f.password
 	case changed("password-file"):

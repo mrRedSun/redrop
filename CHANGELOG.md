@@ -18,6 +18,13 @@ release notes, generated from pull-request titles, are the uncurated list.
 - The CLI checks `--ttl`, `--password`, `--password-file`, `--password-generate`, `--once` and `--max-views` the same way in `share`, `set`, `review publish` and `tunnel`. Now refused everywhere: an empty password file (`review publish` accepted one), an empty `--password` (`set --password ""` used to remove the password; use `--no-password`), and `--once` together with `--max-views` even as `--max-views 1` (`share` allowed that). `redrop login` takes its server URL from the same flag, environment and saved-login order as every other command.
 - CLI exit codes are one table in the source, checked against the exit codes in `redrop guide`; the guide is now `cmd/redrop/guide.md`.
 
+### Fixed
+
+- The server refuses to open a SQLite database whose schema version is newer than the running binary (`ErrSchemaTooNew`) instead of running against it after a downgrade.
+- Blob writes fsync both the file and its directory, and a deduplicated blob whose size does not match is replaced atomically.
+- Content hosts answer a database lookup error with a neutral 500 that does not count against the miss-rate limits, and log 5xx responses as metadata only (`status`, `method`, `duration_ms`, `host_class`), without slugs or paths.
+- The periodic expiry sweep ends active tunnels, live streams and review long polls of the artifacts it purges.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

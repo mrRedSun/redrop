@@ -105,9 +105,10 @@ func (s *Service) changed(id string) {
 
 // deleted tells live state that artifact id is gone, whoever removed it (its
 // owner, an administrator, or the sweep): its tunnel connection ends, and
-// live streams and review long polls wake to find it missing.
-func (s *Service) deleted(ctx context.Context, id string) {
-	s.syncTunnel(ctx, id)
+// live streams and review long polls wake to find it missing. Every caller
+// has already deleted the row, so the tunnel ends without reading it back.
+func (s *Service) deleted(id string) {
+	s.endDeletedTunnel(id)
 	s.changed(id)
 }
 

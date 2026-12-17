@@ -28,7 +28,7 @@ func (s *Service) Sweep(ctx context.Context) {
 	} else if len(ids) > 0 {
 		s.log.Info("purged expired or used-up artifacts", "count", len(ids))
 		for _, id := range ids {
-			s.deleted(ctx, id)
+			s.deleted(id)
 		}
 	}
 	if expired, err := s.db.ExpiredUploads(ctx); err != nil {
