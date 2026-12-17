@@ -50,12 +50,16 @@ type Service struct {
 	// reservationSigner signs artifact IDs reserved for end-to-end shares.
 	reservationSigner *security.Signer
 
-	// publication serializes materialization, commit/rollback, and GC. Waiting
+	// publication serializes materialization, commit/rollback, and GC's
+	// reference snapshot (not its sweep: see CollectGarbage). Waiting
 	// requests do no decompression and can leave through their context.
 	publication      chan struct{}
 	uploadMu         sync.Mutex
 	activeUploads    map[string]bool // chunks/publication/expiry never overlap for one upload
 	activePublishers map[string]bool // user IDs with a publication running or waiting
+	// afterBlobSnapshot runs between CollectGarbage's snapshot and its
+	// sweep; tests use it to act while the sweep is pending. Nil otherwise.
+	afterBlobSnapshot func()
 
 	unlockLimiter   *security.Limiter // per client network + artifact
 	unlockIPLimiter *security.Limiter // per client network across artifacts

@@ -19,7 +19,7 @@ func TestViewerSettingsMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.Exec(schemaV1 + `; PRAGMA user_version = 1;
+	if _, err := old.Exec(migrations[0] + `; PRAGMA user_version = 1;
 		INSERT INTO users (id, username, display_name, password_hash, role, quota_bytes, created_at) VALUES ('u', 'alice', '', '', 'admin', 0, 1);
 		INSERT INTO artifacts (id, slug, user_id, title, current_version, created_at, updated_at) VALUES ('a', 's', 'u', 'old', 1, 1, 1);
 		INSERT INTO versions (artifact_id, number, kind, size, files, note, created_at) VALUES ('a', 1, 'html', 3, 1, 'private before', 42);`); err != nil {

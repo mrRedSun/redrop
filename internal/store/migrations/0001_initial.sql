@@ -1,3 +1,8 @@
+-- Schema version 1. Applied once, in order; never edit a released migration.
+--
+-- Initial schema: users, identities, one-time links, sessions, tokens,
+-- artifacts, versions, files, uploads and the access log.
+
 CREATE TABLE users (
     id            TEXT PRIMARY KEY,
     username      TEXT NOT NULL UNIQUE COLLATE NOCASE,

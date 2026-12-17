@@ -1,0 +1,355 @@
+-- index artifacts_user on artifacts
+CREATE INDEX artifacts_user ON artifacts(user_id, created_at)
+
+-- index audit_report on audit
+CREATE INDEX audit_report ON audit(report_id)
+
+-- index feedback_artifact on feedback
+CREATE INDEX feedback_artifact ON feedback(artifact_id, created_at)
+
+-- index files_blob on files
+CREATE INDEX files_blob ON files(blob)
+
+-- index mail_out_due on mail_out
+CREATE INDEX mail_out_due ON mail_out(status, next_at)
+
+-- index mail_sends_at on mail_sends
+CREATE INDEX mail_sends_at ON mail_sends(at)
+
+-- index reports_artifact on reports
+CREATE INDEX reports_artifact ON reports(artifact_id, status)
+
+-- index reports_status on reports
+CREATE INDEX reports_status ON reports(status, created_at)
+
+-- index sessions_user on sessions
+CREATE INDEX sessions_user ON sessions(user_id)
+
+-- index sqlite_autoindex_artifacts_1 on artifacts
+
+
+-- index sqlite_autoindex_artifacts_2 on artifacts
+
+
+-- index sqlite_autoindex_feedback_1 on feedback
+
+
+-- index sqlite_autoindex_files_1 on files
+
+
+-- index sqlite_autoindex_identities_1 on identities
+
+
+-- index sqlite_autoindex_identities_2 on identities
+
+
+-- index sqlite_autoindex_mail_alerts_1 on mail_alerts
+
+
+-- index sqlite_autoindex_mail_bounced_1 on mail_bounced
+
+
+-- index sqlite_autoindex_mail_out_1 on mail_out
+
+
+-- index sqlite_autoindex_mail_out_2 on mail_out
+
+
+-- index sqlite_autoindex_onetime_1 on onetime
+
+
+-- index sqlite_autoindex_onetime_2 on onetime
+
+
+-- index sqlite_autoindex_reports_1 on reports
+
+
+-- index sqlite_autoindex_review_events_1 on review_events
+
+
+-- index sqlite_autoindex_review_events_2 on review_events
+
+
+-- index sqlite_autoindex_review_resolutions_1 on review_resolutions
+
+
+-- index sqlite_autoindex_review_rounds_1 on review_rounds
+
+
+-- index sqlite_autoindex_sessions_1 on sessions
+
+
+-- index sqlite_autoindex_tokens_1 on tokens
+
+
+-- index sqlite_autoindex_tokens_2 on tokens
+
+
+-- index sqlite_autoindex_uploads_1 on uploads
+
+
+-- index sqlite_autoindex_users_1 on users
+
+
+-- index sqlite_autoindex_users_2 on users
+
+
+-- index sqlite_autoindex_versions_1 on versions
+
+
+-- index tokens_user on tokens
+CREATE INDEX tokens_user ON tokens(user_id)
+
+-- index views_artifact on views
+CREATE INDEX views_artifact ON views(artifact_id, at)
+
+-- table artifacts on artifacts
+CREATE TABLE artifacts (
+    id              TEXT PRIMARY KEY,
+    slug            TEXT NOT NULL UNIQUE,
+    user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_id        TEXT REFERENCES tokens(id) ON DELETE SET NULL,
+    token_name      TEXT NOT NULL DEFAULT '',
+    title           TEXT NOT NULL DEFAULT '',
+    current_version INTEGER NOT NULL DEFAULT 0,
+    password_hash   TEXT NOT NULL DEFAULT '',
+    max_views       INTEGER NOT NULL DEFAULT 0,
+    views           INTEGER NOT NULL DEFAULT 0,
+    previews        INTEGER NOT NULL DEFAULT 0,
+    access_gen      INTEGER NOT NULL DEFAULT 1,
+    revoked         INTEGER NOT NULL DEFAULT 0,
+    created_at      INTEGER NOT NULL,
+    updated_at      INTEGER NOT NULL,
+    expires_at      INTEGER,
+    exhausted_at    INTEGER,
+    last_viewed_at  INTEGER
+, info_button INTEGER, viewer_old_versions INTEGER NOT NULL DEFAULT 0, last_version INTEGER NOT NULL DEFAULT 0, admin_revoked INTEGER NOT NULL DEFAULT 0, feedback INTEGER NOT NULL DEFAULT 0, e2e INTEGER NOT NULL DEFAULT 0, e2e_key_check TEXT NOT NULL DEFAULT '', browse_files INTEGER NOT NULL DEFAULT 0)
+
+-- table audit on audit
+CREATE TABLE audit (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    at          INTEGER NOT NULL,
+    actor       TEXT NOT NULL,
+    action      TEXT NOT NULL,
+    report_id   TEXT NOT NULL DEFAULT '',
+    artifact_id TEXT NOT NULL DEFAULT '',
+    user_id     TEXT NOT NULL DEFAULT '',
+    detail      TEXT NOT NULL DEFAULT ''
+)
+
+-- table feedback on feedback
+CREATE TABLE feedback (
+    id           TEXT PRIMARY KEY,
+    artifact_id  TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+    version      INTEGER NOT NULL,
+    page         TEXT NOT NULL,
+    body         TEXT NOT NULL,
+    name         TEXT NOT NULL DEFAULT '',
+    quote_exact  TEXT NOT NULL DEFAULT '',
+    quote_prefix TEXT NOT NULL DEFAULT '',
+    quote_suffix TEXT NOT NULL DEFAULT '',
+    created_at   INTEGER NOT NULL,
+    resolved_at  INTEGER
+)
+
+-- table files on files
+CREATE TABLE files (
+    artifact_id  TEXT NOT NULL,
+    version      INTEGER NOT NULL,
+    path         TEXT NOT NULL,
+    blob         TEXT NOT NULL,
+    size         INTEGER NOT NULL,
+    content_type TEXT NOT NULL,
+    PRIMARY KEY (artifact_id, version, path),
+    FOREIGN KEY (artifact_id, version) REFERENCES versions(artifact_id, number) ON DELETE CASCADE
+)
+
+-- table identities on identities
+CREATE TABLE identities (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider   TEXT NOT NULL,
+    subject    TEXT NOT NULL,
+    email      TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    UNIQUE (provider, subject)
+)
+
+-- table mail_alerts on mail_alerts
+CREATE TABLE mail_alerts (
+    address TEXT PRIMARY KEY,
+    cursor INTEGER NOT NULL,
+    next_at INTEGER NOT NULL,
+    last_attempt INTEGER NOT NULL DEFAULT 0
+)
+
+-- table mail_bounced on mail_bounced
+CREATE TABLE mail_bounced (address TEXT PRIMARY KEY, at INTEGER NOT NULL)
+
+-- table mail_out on mail_out
+CREATE TABLE mail_out (
+    id TEXT PRIMARY KEY,
+    to_addr TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    invite_id TEXT UNIQUE REFERENCES onetime(id) ON DELETE CASCADE,
+    inviter TEXT NOT NULL DEFAULT '',
+    body BLOB NOT NULL DEFAULT X'',
+    status TEXT NOT NULL DEFAULT 'queued',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    next_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+)
+
+-- table mail_sends on mail_sends
+CREATE TABLE mail_sends (actor TEXT NOT NULL, at INTEGER NOT NULL)
+
+-- table onetime on onetime
+CREATE TABLE onetime (
+    id          TEXT PRIMARY KEY,
+    hash        TEXT NOT NULL UNIQUE,
+    purpose     TEXT NOT NULL, -- invite | reset | setup
+    user_id     TEXT REFERENCES users(id) ON DELETE CASCADE,
+    created_by  TEXT REFERENCES users(id) ON DELETE SET NULL,
+    role        TEXT NOT NULL DEFAULT 'user',
+    quota_bytes INTEGER NOT NULL DEFAULT 0,
+    clear_totp  INTEGER NOT NULL DEFAULT 0,
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL,
+    expires_at  INTEGER NOT NULL,
+    used_at     INTEGER,
+    used_by     TEXT REFERENCES users(id) ON DELETE SET NULL
+, email TEXT NOT NULL DEFAULT '')
+
+-- table reports on reports
+CREATE TABLE reports (
+    id          TEXT PRIMARY KEY,
+    source      TEXT NOT NULL,
+    artifact_id TEXT NOT NULL,
+    owner_id    TEXT NOT NULL,
+    version     INTEGER NOT NULL DEFAULT 0,
+    kind        TEXT NOT NULL DEFAULT '',
+    url         TEXT NOT NULL DEFAULT '',
+    category    TEXT NOT NULL,
+    details     TEXT NOT NULL DEFAULT '',
+    contact     TEXT NOT NULL DEFAULT '',
+    network     TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL DEFAULT 'open',
+    created_at  INTEGER NOT NULL,
+    closed_at   INTEGER,
+    closed_by   TEXT NOT NULL DEFAULT ''
+)
+
+-- table review_events on review_events
+CREATE TABLE review_events (
+    artifact_id  TEXT NOT NULL,
+    version      INTEGER NOT NULL,
+    seq          INTEGER NOT NULL,
+    event_id     TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    type         TEXT NOT NULL,
+    at           INTEGER NOT NULL,
+    payload      TEXT NOT NULL,
+    PRIMARY KEY (artifact_id, version, seq),
+    UNIQUE (artifact_id, version, event_id),
+    FOREIGN KEY (artifact_id, version) REFERENCES review_rounds(artifact_id, version) ON DELETE CASCADE
+)
+
+-- table review_resolutions on review_resolutions
+CREATE TABLE review_resolutions (
+    artifact_id TEXT NOT NULL,
+    version     INTEGER NOT NULL,
+    comment_id  TEXT NOT NULL,
+    resolved_at INTEGER NOT NULL,
+    PRIMARY KEY (artifact_id, version, comment_id),
+    FOREIGN KEY (artifact_id, version) REFERENCES review_rounds(artifact_id, version) ON DELETE CASCADE
+)
+
+-- table review_rounds on review_rounds
+CREATE TABLE review_rounds (
+    artifact_id   TEXT NOT NULL,
+    version       INTEGER NOT NULL,
+    state         TEXT NOT NULL DEFAULT 'open',
+    last_seq      INTEGER NOT NULL DEFAULT 0,
+    event_bytes   INTEGER NOT NULL DEFAULT 0,
+    created_at    INTEGER NOT NULL,
+    finished_at   INTEGER,
+    superseded_at INTEGER,
+    PRIMARY KEY (artifact_id, version),
+    FOREIGN KEY (artifact_id, version) REFERENCES versions(artifact_id, number) ON DELETE CASCADE
+)
+
+-- table sessions on sessions
+CREATE TABLE sessions (
+    hash         TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    method       TEXT NOT NULL,
+    created_at   INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    expires_at   INTEGER NOT NULL
+)
+
+-- table sqlite_sequence on sqlite_sequence
+CREATE TABLE sqlite_sequence(name,seq)
+
+-- table tokens on tokens
+CREATE TABLE tokens (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,
+    prefix       TEXT NOT NULL,
+    hash         TEXT NOT NULL UNIQUE,
+    created_at   INTEGER NOT NULL,
+    last_used_at INTEGER,
+    expires_at   INTEGER
+)
+
+-- table uploads on uploads
+CREATE TABLE uploads (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    size       INTEGER NOT NULL,
+    received   INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+, materialized INTEGER NOT NULL DEFAULT 0, artifact_id TEXT NOT NULL DEFAULT '', e2e INTEGER NOT NULL DEFAULT 0)
+
+-- table users on users
+CREATE TABLE users (
+    id            TEXT PRIMARY KEY,
+    username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    display_name  TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL DEFAULT '',
+    totp_secret   TEXT NOT NULL DEFAULT '',
+    totp_enabled  INTEGER NOT NULL DEFAULT 0,
+    role          TEXT NOT NULL DEFAULT 'user',
+    quota_bytes   INTEGER NOT NULL,
+    disabled      INTEGER NOT NULL DEFAULT 0,
+    created_at    INTEGER NOT NULL
+, totp_last_step INTEGER NOT NULL DEFAULT 0)
+
+-- table versions on versions
+CREATE TABLE versions (
+    artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+    number      INTEGER NOT NULL,
+    kind        TEXT NOT NULL,
+    size        INTEGER NOT NULL,
+    files       INTEGER NOT NULL,
+    entry       TEXT NOT NULL DEFAULT '',
+    spa         INTEGER NOT NULL DEFAULT 0,
+    note        TEXT NOT NULL DEFAULT '',
+    token_name  TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL, note_public INTEGER NOT NULL DEFAULT 0, e2e INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (artifact_id, number)
+)
+
+-- table views on views
+CREATE TABLE views (
+    artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+    at          INTEGER NOT NULL,
+    outcome     TEXT NOT NULL,
+    country     TEXT NOT NULL DEFAULT '',
+    client      TEXT NOT NULL DEFAULT ''
+)
+

@@ -69,7 +69,9 @@ func (m *Moderation) Delete(ctx context.Context, admin, id string) error {
 	return nil
 }
 
-// Stats summarizes server usage.
+// Stats summarizes server usage. StoredBytes comes from the blob store's
+// running total (blob.Store.Usage), so the request never walks the store
+// unless no measurement is recent.
 func (m *Moderation) Stats(ctx context.Context) (Stats, error) {
 	st, err := m.s.db.Stats(ctx)
 	if err != nil {

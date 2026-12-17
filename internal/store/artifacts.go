@@ -4,12 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 type Artifact struct {
@@ -48,8 +47,8 @@ type Artifact struct {
 	Files     int
 	Entry     string
 	SPA       bool
-	TotalSize int64
-	Versions  int
+	TotalSize int64 // all retained versions; zero from ArtifactForServing
+	Versions  int   // retained versions; zero from ArtifactForServing
 	// CurrentE2E: the current version is end-to-end encrypted.
 	CurrentE2E bool
 }
@@ -58,13 +57,13 @@ type Artifact struct {
 func (a *Artifact) Status(t time.Time) string {
 	switch {
 	case a.Revoked || a.AdminRevoked:
-		return api.StatusRevoked
+		return domain.StatusRevoked
 	case a.ExpiresAt != nil && !t.Before(*a.ExpiresAt):
-		return api.StatusExpired
+		return domain.StatusExpired
 	case a.MaxViews > 0 && a.Views >= a.MaxViews:
-		return api.StatusExhausted
+		return domain.StatusExhausted
 	}
-	return api.StatusActive
+	return domain.StatusActive
 }
 
 type File struct {
@@ -99,26 +98,47 @@ func (v *NewVersion) size() int64 {
 	return n
 }
 
-const artifactSelect = `SELECT a.id, a.slug, a.user_id, u.username, coalesce(a.token_id,''), a.token_name, a.title, a.current_version, a.password_hash,
+// artifactColumns are an artifact's own columns and its current version's.
+const artifactColumns = `SELECT a.id, a.slug, a.user_id, u.username, coalesce(a.token_id,''), a.token_name, a.title, a.current_version, a.password_hash,
 	a.max_views, a.views, a.previews, a.access_gen, a.revoked, a.admin_revoked, a.created_at, a.updated_at, a.expires_at, a.exhausted_at, a.last_viewed_at, a.info_button, a.viewer_old_versions, a.feedback, a.browse_files, a.last_version,
 	a.e2e, a.e2e_key_check,
-	coalesce(v.kind,''), coalesce(v.size,0), coalesce(v.files,0), coalesce(v.entry,''), coalesce(v.spa,0), coalesce(v.created_at,0), coalesce(v.e2e,0),
+	coalesce(v.kind,''), coalesce(v.size,0), coalesce(v.files,0), coalesce(v.entry,''), coalesce(v.spa,0), coalesce(v.created_at,0), coalesce(v.e2e,0)`
+
+// artifactAggregates are the owner-facing totals over every retained
+// version: two correlated subqueries per row.
+const artifactAggregates = `,
 	(SELECT coalesce(sum(size),0) FROM versions WHERE artifact_id = a.id),
-	(SELECT count(*) FROM versions WHERE artifact_id = a.id)
+	(SELECT count(*) FROM versions WHERE artifact_id = a.id)`
+
+const artifactFrom = `
 	FROM artifacts a JOIN users u ON u.id = a.user_id
 	LEFT JOIN versions v ON v.artifact_id = a.id AND v.number = a.current_version`
 
-func scanArtifact(r scanner) (*Artifact, error) {
+// artifactSelect reads full artifacts, totals included, for owners,
+// administrators and the CLI.
+const artifactSelect = artifactColumns + artifactAggregates + artifactFrom
+
+// servingSelect reads what serving a link needs: everything but the totals.
+const servingSelect = artifactColumns + artifactFrom
+
+func scanArtifact(r scanner) (*Artifact, error) { return scanArtifactRow(r, true) }
+
+// scanArtifactRow scans a row of artifactSelect, or of servingSelect when
+// aggregates is false (TotalSize and Versions stay zero).
+func scanArtifactRow(r scanner, aggregates bool) (*Artifact, error) {
 	var a Artifact
 	var created, updated int64
 	var published int64
 	var exp, exh, last sql.NullInt64
 	var info sql.NullBool
-	err := r.Scan(&a.ID, &a.Slug, &a.UserID, &a.OwnerUsername, &a.TokenID, &a.TokenName, &a.Title, &a.CurrentVersion, &a.PasswordHash,
+	dest := []any{&a.ID, &a.Slug, &a.UserID, &a.OwnerUsername, &a.TokenID, &a.TokenName, &a.Title, &a.CurrentVersion, &a.PasswordHash,
 		&a.MaxViews, &a.Views, &a.Previews, &a.AccessGen, &a.Revoked, &a.AdminRevoked, &created, &updated, &exp, &exh, &last, &info, &a.OldVersions, &a.Feedback, &a.BrowseFiles, &a.LastVersion,
 		&a.E2E, &a.E2EKeyCheck,
-		&a.Kind, &a.Size, &a.Files, &a.Entry, &a.SPA, &published, &a.CurrentE2E, &a.TotalSize, &a.Versions)
-	if err != nil {
+		&a.Kind, &a.Size, &a.Files, &a.Entry, &a.SPA, &published, &a.CurrentE2E}
+	if aggregates {
+		dest = append(dest, &a.TotalSize, &a.Versions)
+	}
+	if err := r.Scan(dest...); err != nil {
 		return nil, notFound(err)
 	}
 	if info.Valid {
@@ -129,12 +149,21 @@ func scanArtifact(r scanner) (*Artifact, error) {
 	return &a, nil
 }
 
-func (s *Store) ArtifactByID(ctx context.Context, id string) (*Artifact, error) {
+func (s *ArtifactRepo) ArtifactByID(ctx context.Context, id string) (*Artifact, error) {
 	return scanArtifact(s.DB.QueryRowContext(ctx, artifactSelect+` WHERE a.id = ?`, id))
 }
 
-func (s *Store) ArtifactBySlug(ctx context.Context, slug string) (*Artifact, error) {
+func (s *ArtifactRepo) ArtifactBySlug(ctx context.Context, slug string) (*Artifact, error) {
 	return scanArtifact(s.DB.QueryRowContext(ctx, artifactSelect+` WHERE a.slug = ?`, slug))
+}
+
+// ArtifactForServing is ArtifactBySlug for the content path, which runs on
+// every request to an artifact host: every field access decisions and
+// serving read, without the totals over all retained versions (TotalSize
+// and Versions are zero). Owner, administrator and CLI views use
+// ArtifactBySlug or ArtifactByID.
+func (s *ArtifactRepo) ArtifactForServing(ctx context.Context, slug string) (*Artifact, error) {
+	return scanArtifactRow(s.DB.QueryRowContext(ctx, servingSelect+` WHERE a.slug = ?`, slug), false)
 }
 
 type ListFilter struct {
@@ -143,7 +172,7 @@ type ListFilter struct {
 	Limit  int
 }
 
-func (s *Store) ListArtifacts(ctx context.Context, f ListFilter) ([]*Artifact, error) {
+func (s *ArtifactRepo) ListArtifacts(ctx context.Context, f ListFilter) ([]*Artifact, error) {
 	q := artifactSelect + ` WHERE 1=1`
 	var args []any
 	if f.UserID != "" {
@@ -213,42 +242,13 @@ type NewArtifact struct {
 	E2EKeyCheck  string // required with E2E
 }
 
-// ErrQuota is returned when a write would exceed a quota.
-var ErrQuota = errors.New("quota exceeded")
-
-// checkQuota verifies the user quota and the server total inside tx for a
-// pending change. User usage counts each open upload once, as the larger of
-// its staged and unpacked bytes, because both hold the same content; userBytes
-// replaces the usage of the upload named by replacing ("" for none). The
-// server total counts staged and unpacked bytes separately, because both are
-// on disk until the staged file is removed, and grows by totalAdd.
-func checkQuota(ctx context.Context, tx *sql.Tx, userID, replacing string, userBytes, totalAdd, maxTotal int64) error {
-	var used, quota, total int64
-	if err := tx.QueryRowContext(ctx, `SELECT quota_bytes FROM users WHERE id = ?`, userID).Scan(&quota); err != nil {
-		return err
-	}
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT coalesce(sum(v.size),0) FROM versions v JOIN artifacts a ON a.id = v.artifact_id WHERE a.user_id = ?) + (SELECT coalesce(sum(max(size, materialized)),0) FROM uploads WHERE user_id = ? AND id != ?)`, userID, userID, replacing).Scan(&used); err != nil {
-		return err
-	}
-	if quota > 0 && used+userBytes > quota {
-		return ErrQuota
-	}
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT coalesce(sum(size),0) FROM versions) + (SELECT coalesce(sum(size + materialized),0) FROM uploads)`).Scan(&total); err != nil {
-		return err
-	}
-	if maxTotal > 0 && total+totalAdd > maxTotal {
-		return ErrQuota
-	}
-	return nil
-}
-
 // ErrIDTaken means a reserved artifact ID is already in use.
 var ErrIDTaken = errors.New("artifact ID already in use")
 
 // ErrVersionTaken means a version could not get the number it expected.
 var ErrVersionTaken = errors.New("version number already taken")
 
-func (s *Store) CreateArtifact(ctx context.Context, na *NewArtifact, v *NewVersion, maxTotal int64) (string, error) {
+func (s *ArtifactRepo) CreateArtifact(ctx context.Context, na *NewArtifact, v *NewVersion, maxTotal int64) (string, error) {
 	id := na.ID
 	if id == "" {
 		id = ids.ID()
@@ -283,7 +283,7 @@ func (s *Store) CreateArtifact(ctx context.Context, na *NewArtifact, v *NewVersi
 		if err := insertVersion(ctx, tx, id, 1, v); err != nil {
 			return err
 		}
-		if v.Kind == api.KindReview {
+		if v.Kind == domain.KindReview {
 			return insertReviewRound(ctx, tx, id, 1)
 		}
 		return nil
@@ -292,7 +292,7 @@ func (s *Store) CreateArtifact(ctx context.Context, na *NewArtifact, v *NewVersi
 }
 
 // AddVersion appends a version and makes it current. keep > 0 prunes older versions.
-func (s *Store) AddVersion(ctx context.Context, artifactID, userID string, v *NewVersion, maxTotal int64, keep int) (int, error) {
+func (s *ArtifactRepo) AddVersion(ctx context.Context, artifactID, userID string, v *NewVersion, maxTotal int64, keep int) (int, error) {
 	var number int
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		if err := finishMaterialization(ctx, tx, userID, v.UploadID); err != nil {
@@ -311,7 +311,7 @@ func (s *Store) AddVersion(ctx context.Context, artifactID, userID string, v *Ne
 		if err := checkReviewClass(ctx, tx, artifactID, v.Kind); err != nil {
 			return err
 		}
-		if v.Kind == api.KindReview {
+		if v.Kind == domain.KindReview {
 			if err := prepareReviewVersion(ctx, tx, artifactID, v.Review); err != nil {
 				return err
 			}
@@ -319,7 +319,7 @@ func (s *Store) AddVersion(ctx context.Context, artifactID, userID string, v *Ne
 		if err := insertVersion(ctx, tx, artifactID, number, v); err != nil {
 			return err
 		}
-		if v.Kind == api.KindReview {
+		if v.Kind == domain.KindReview {
 			if err := insertReviewRound(ctx, tx, artifactID, number); err != nil {
 				return err
 			}
@@ -339,7 +339,7 @@ func (s *Store) AddVersion(ctx context.Context, artifactID, userID string, v *Ne
 
 // SetCurrentVersion makes a retained version current. It refuses to leave
 // an open review round (ErrReviewOpen): only a new version replaces one.
-func (s *Store) SetCurrentVersion(ctx context.Context, artifactID string, number int) error {
+func (s *ArtifactRepo) SetCurrentVersion(ctx context.Context, artifactID string, number int) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error {
 		var current int
 		var exists bool
@@ -379,7 +379,7 @@ type ArtifactUpdate struct {
 	BrowseFiles  *bool
 }
 
-func (s *Store) UpdateArtifact(ctx context.Context, id string, u ArtifactUpdate) error {
+func (s *ArtifactRepo) UpdateArtifact(ctx context.Context, id string, u ArtifactUpdate) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error {
 		set := []string{"updated_at = ?"}
 		args := []any{now()}
@@ -456,7 +456,7 @@ func (s *Store) UpdateArtifact(ctx context.Context, id string, u ArtifactUpdate)
 	})
 }
 
-func (s *Store) DeleteArtifact(ctx context.Context, id string) error {
+func (s *ArtifactRepo) DeleteArtifact(ctx context.Context, id string) error {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM artifacts WHERE id = ?`, id)
 	if err != nil {
 		return err
@@ -482,7 +482,7 @@ type VersionRow struct {
 }
 
 // VersionAt returns one version's row, or ErrNotFound when it is not retained.
-func (s *Store) VersionAt(ctx context.Context, artifactID string, number int) (VersionRow, error) {
+func (s *ArtifactRepo) VersionAt(ctx context.Context, artifactID string, number int) (VersionRow, error) {
 	var v VersionRow
 	var created int64
 	err := s.DB.QueryRowContext(ctx, `SELECT number, kind, size, files, entry, spa, note, note_public, token_name, created_at, e2e FROM versions WHERE artifact_id = ? AND number = ?`, artifactID, number).
@@ -494,7 +494,7 @@ func (s *Store) VersionAt(ctx context.Context, artifactID string, number int) (V
 	return v, nil
 }
 
-func (s *Store) ListVersions(ctx context.Context, artifactID string) ([]VersionRow, error) {
+func (s *ArtifactRepo) ListVersions(ctx context.Context, artifactID string) ([]VersionRow, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT number, kind, size, files, entry, spa, note, note_public, token_name, created_at, e2e FROM versions WHERE artifact_id = ? ORDER BY number DESC`, artifactID)
 	if err != nil {
 		return nil, err
@@ -513,7 +513,7 @@ func (s *Store) ListVersions(ctx context.Context, artifactID string) ([]VersionR
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteVersion(ctx context.Context, artifactID string, number int) error {
+func (s *ArtifactRepo) DeleteVersion(ctx context.Context, artifactID string, number int) error {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM versions WHERE artifact_id = ? AND number = ? AND number != (SELECT current_version FROM artifacts WHERE id = ?)`, artifactID, number, artifactID)
 	if err != nil {
 		return err
@@ -524,7 +524,7 @@ func (s *Store) DeleteVersion(ctx context.Context, artifactID string, number int
 	return nil
 }
 
-func (s *Store) ListFiles(ctx context.Context, artifactID string, version int) ([]File, error) {
+func (s *ArtifactRepo) ListFiles(ctx context.Context, artifactID string, version int) ([]File, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT path, blob, size, content_type FROM files WHERE artifact_id = ? AND version = ? ORDER BY path`, artifactID, version)
 	if err != nil {
 		return nil, err
@@ -541,7 +541,7 @@ func (s *Store) ListFiles(ctx context.Context, artifactID string, version int) (
 	return out, rows.Err()
 }
 
-func (s *Store) FileAt(ctx context.Context, artifactID string, version int, path string) (*File, error) {
+func (s *ArtifactRepo) FileAt(ctx context.Context, artifactID string, version int, path string) (*File, error) {
 	var f File
 	err := s.DB.QueryRowContext(ctx, `SELECT path, blob, size, content_type FROM files WHERE artifact_id = ? AND version = ? AND path = ?`, artifactID, version, path).
 		Scan(&f.Path, &f.Blob, &f.Size, &f.ContentType)
@@ -553,248 +553,16 @@ func (s *Store) FileAt(ctx context.Context, artifactID string, version int, path
 
 // HasDir reports whether any file of the version lives under dir, which
 // ends in "/". The match is exact and case-sensitive, like the paths.
-func (s *Store) HasDir(ctx context.Context, artifactID string, version int, dir string) (bool, error) {
+func (s *ArtifactRepo) HasDir(ctx context.Context, artifactID string, version int, dir string) (bool, error) {
 	var ok bool
 	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM files WHERE artifact_id = ? AND version = ? AND path >= ? AND path < ?)`,
 		artifactID, version, dir, directoryUpperBound(dir)).Scan(&ok)
 	return ok, err
 }
 
-// --- views ---
-
-const (
-	OutcomeView        = "view"
-	OutcomePreview     = "preview"
-	OutcomeDenied      = "denied"
-	OutcomeBadPassword = "bad_password"
-)
-
-// RecordView logs a visit outcome and, for views and link previews, updates
-// the artifact's counters, all in one transaction.
-func (s *Store) RecordView(ctx context.Context, artifactID, outcome, country, client string) error {
-	return s.Tx(ctx, func(tx *sql.Tx) error {
-		n := now()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO views (artifact_id, at, outcome, country, client) VALUES (?,?,?,?,?)`, artifactID, n, outcome, country, client); err != nil {
-			return err
-		}
-		var err error
-		switch outcome {
-		case OutcomeView:
-			_, err = tx.ExecContext(ctx, `UPDATE artifacts SET views = views + 1, last_viewed_at = ? WHERE id = ?`, n, artifactID)
-		case OutcomePreview:
-			_, err = tx.ExecContext(ctx, `UPDATE artifacts SET previews = previews + 1 WHERE id = ?`, artifactID)
-		}
-		return err
-	})
-}
-
-// ConsumeView atomically counts a view on a view-limited artifact; it returns
-// false when no views remain.
-func (s *Store) ConsumeView(ctx context.Context, artifactID, country, client string) (bool, error) {
-	ok := false
-	err := s.Tx(ctx, func(tx *sql.Tx) error {
-		n := now()
-		res, err := tx.ExecContext(ctx, `UPDATE artifacts SET views = views + 1, last_viewed_at = ? WHERE id = ? AND (max_views = 0 OR views < max_views)`, n, artifactID)
-		if err != nil {
-			return err
-		}
-		if c, _ := res.RowsAffected(); c == 0 {
-			return nil
-		}
-		ok = true
-		if _, err := tx.ExecContext(ctx, `UPDATE artifacts SET exhausted_at = ? WHERE id = ? AND max_views > 0 AND views >= max_views AND exhausted_at IS NULL`, n, artifactID); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO views (artifact_id, at, outcome, country, client) VALUES (?,?,?,?,?)`, artifactID, n, OutcomeView, country, client)
-		return err
-	})
-	return ok, err
-}
-
-type ViewRow struct {
-	At      time.Time
-	Outcome string
-	Country string
-	Client  string
-}
-
-func (s *Store) ListViews(ctx context.Context, artifactID string, limit int) ([]ViewRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT at, outcome, country, client FROM views WHERE artifact_id = ? ORDER BY at DESC, rowid DESC LIMIT ?`, artifactID, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []ViewRow
-	for rows.Next() {
-		var v ViewRow
-		var at int64
-		if err := rows.Scan(&at, &v.Outcome, &v.Country, &v.Client); err != nil {
-			return nil, err
-		}
-		v.At = ts(at)
-		out = append(out, v)
-	}
-	return out, rows.Err()
-}
-
-// RecentFailures counts bad-password attempts for an artifact since t.
-func (s *Store) RecentFailures(ctx context.Context, artifactID string, since time.Time) (int, error) {
-	var n int
-	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM views WHERE artifact_id = ? AND outcome = 'bad_password' AND at >= ?`, artifactID, since.Unix()).Scan(&n)
-	return n, err
-}
-
-// --- uploads ---
-
-type Upload struct {
-	ID           string
-	UserID       string
-	Size         int64
-	Received     int64
-	Materialized int64 // private in-flight or failed-cleanup reservation
-	ExpiresAt    time.Time
-	UploadTarget
-}
-
-// UploadTarget is what an upload was declared for when it started.
-type UploadTarget struct {
-	ArtifactID string // the artifact it is a new version of; "" when undeclared
-	E2E        bool   // end-to-end encrypted content
-}
-
-var ErrUploadLimit = errors.New("too many open uploads")
-
-func (s *Store) CreateUpload(ctx context.Context, userID string, size int64, target UploadTarget, ttl time.Duration, maxTotal int64, maxOpen int) (*Upload, error) {
-	n := now()
-	u := &Upload{ID: ids.Random(16), UserID: userID, Size: size, ExpiresAt: ts(n + int64(ttl/time.Second)), UploadTarget: target}
-	err := s.Tx(ctx, func(tx *sql.Tx) error {
-		var count int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM uploads WHERE user_id = ?`, userID).Scan(&count); err != nil {
-			return err
-		}
-		if count >= maxOpen {
-			return ErrUploadLimit
-		}
-		if err := checkQuota(ctx, tx, userID, "", size, size, maxTotal); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO uploads (id, user_id, size, created_at, expires_at, artifact_id, e2e) VALUES (?,?,?,?,?,?,?)`, u.ID, userID, size, n, u.ExpiresAt.Unix(), target.ArtifactID, target.E2E)
-		return err
-	})
-	return u, err
-}
-
-// ReserveMaterialization reserves each file's declared unpacked size before any
-// blob bytes are written. Upload bytes remain reserved until safely removed.
-func (s *Store) ReserveMaterialization(ctx context.Context, userID, id string, size, maxTotal int64) error {
-	return s.Tx(ctx, func(tx *sql.Tx) error {
-		var usage int64 // the upload's user usage after this reservation
-		if err := tx.QueryRowContext(ctx, `SELECT max(size, materialized + ?) FROM uploads WHERE id = ? AND user_id = ? AND expires_at > ?`, size, id, userID, now()).Scan(&usage); err != nil {
-			return notFound(err)
-		}
-		if err := checkQuota(ctx, tx, userID, id, usage, size, maxTotal); err != nil {
-			return err
-		}
-		res, err := tx.ExecContext(ctx, `UPDATE uploads SET materialized = materialized + ? WHERE id = ? AND user_id = ? AND expires_at > ?`, size, id, userID, now())
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n != 1 {
-			return ErrNotFound
-		}
-		return nil
-	})
-}
-
-func finishMaterialization(ctx context.Context, tx *sql.Tx, userID, id string) error {
-	if id == "" { // store callers without a filesystem upload
-		return nil
-	}
-	res, err := tx.ExecContext(ctx, `UPDATE uploads SET materialized = 0 WHERE id = ? AND user_id = ? AND expires_at > ?`, id, userID, now())
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		return ErrNotFound
-	}
-	return nil
-}
-
-// ResetMaterialization is called only after a failed attempt's blobs are removed.
-func (s *Store) ResetMaterialization(ctx context.Context, userID, id string) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE uploads SET materialized = 0 WHERE id = ? AND user_id = ?`, id, userID)
-	return err
-}
-
-func (s *Store) UploadByID(ctx context.Context, userID, id string) (*Upload, error) {
-	var u Upload
-	var exp int64
-	err := s.DB.QueryRowContext(ctx, `SELECT id, user_id, size, received, materialized, expires_at, artifact_id, e2e FROM uploads WHERE id = ? AND user_id = ? AND expires_at > ?`, id, userID, now()).
-		Scan(&u.ID, &u.UserID, &u.Size, &u.Received, &u.Materialized, &exp, &u.ArtifactID, &u.E2E)
-	if err != nil {
-		return nil, notFound(err)
-	}
-	u.ExpiresAt = ts(exp)
-	return &u, nil
-}
-
-func (s *Store) SetUploadReceived(ctx context.Context, id string, received int64, idle time.Duration) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE uploads SET received = ?, expires_at = CASE WHEN ? > received THEN ? ELSE expires_at END WHERE id = ?`, received, received, time.Now().Add(idle).Unix(), id)
-	return err
-}
-
-func (s *Store) DeleteUpload(ctx context.Context, id string) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM uploads WHERE id = ?`, id)
-	return err
-}
-
-// ExpiredUpload is an upload past its idle expiry. Materialized is nonzero
-// when a crashed or failed rollback may have left unpacked blobs behind.
-type ExpiredUpload struct {
-	ID           string
-	Materialized int64
-}
-
-// ExpiredUploads lists uploads whose idle expiry has passed.
-func (s *Store) ExpiredUploads(ctx context.Context) ([]ExpiredUpload, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, materialized FROM uploads WHERE expires_at <= ?`, now())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []ExpiredUpload
-	for rows.Next() {
-		var u ExpiredUpload
-		if err := rows.Scan(&u.ID, &u.Materialized); err != nil {
-			return nil, err
-		}
-		out = append(out, u)
-	}
-	return out, rows.Err()
-}
-
-// UploadExpired rechecks expiry after the service claims an idle upload, and
-// returns its unpacked-byte reservation. A chunk may have renewed it since the
-// maintenance candidate list was read.
-func (s *Store) UploadExpired(ctx context.Context, id string) (expired bool, materialized int64, err error) {
-	err = s.DB.QueryRowContext(ctx, `SELECT expires_at <= ?, materialized FROM uploads WHERE id = ?`, now(), id).Scan(&expired, &materialized)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, 0, nil
-	}
-	return expired, materialized, err
-}
-
-func (s *Store) UploadExists(ctx context.Context, id string) bool {
-	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM uploads WHERE id = ?`, id).Scan(&n)
-	return n > 0
-}
-
-// --- janitor ---
-
 // PurgeArtifacts deletes artifacts whose content retention has ended and
 // returns how many were removed.
-func (s *Store) PurgeArtifacts(ctx context.Context, expiredRetention, exhaustedWindow time.Duration) (int64, error) {
+func (s *ArtifactRepo) PurgeArtifacts(ctx context.Context, expiredRetention, exhaustedWindow time.Duration) (int64, error) {
 	n := now()
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM artifacts WHERE
 		(expires_at IS NOT NULL AND expires_at + ? <= ?) OR
@@ -806,29 +574,8 @@ func (s *Store) PurgeArtifacts(ctx context.Context, expiredRetention, exhaustedW
 	return res.RowsAffected()
 }
 
-// Cleanup deletes expired sessions, views older than viewRetention, and
-// expired unused one-time links other than invites. Every statement runs;
-// the failures are returned joined.
-func (s *Store) Cleanup(ctx context.Context, viewRetention time.Duration) error {
-	n := now()
-	var errs []error
-	for _, q := range []struct {
-		what, query string
-		arg         int64
-	}{
-		{"sessions", `DELETE FROM sessions WHERE expires_at <= ?`, n},
-		{"views", `DELETE FROM views WHERE at <= ?`, n - int64(viewRetention.Seconds())},
-		{"one-time links", `DELETE FROM onetime WHERE used_at IS NULL AND expires_at <= ? AND purpose != 'invite'`, n},
-	} {
-		if _, err := s.DB.ExecContext(ctx, q.query, q.arg); err != nil {
-			errs = append(errs, fmt.Errorf("clean up %s: %w", q.what, err))
-		}
-	}
-	return errors.Join(errs...)
-}
-
 // ReferencedBlobs returns the set of blob hashes still referenced.
-func (s *Store) ReferencedBlobs(ctx context.Context) (map[string]struct{}, error) {
+func (s *ArtifactRepo) ReferencedBlobs(ctx context.Context) (map[string]struct{}, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT blob FROM files`)
 	if err != nil {
 		return nil, err
@@ -850,7 +597,7 @@ const referenceBatch = 500
 
 // ReferencedBlobsAmong returns which of hashes some file still references.
 // Publication rollback uses it to look up only the blobs it created.
-func (s *Store) ReferencedBlobsAmong(ctx context.Context, hashes []string) (map[string]struct{}, error) {
+func (s *ArtifactRepo) ReferencedBlobsAmong(ctx context.Context, hashes []string) (map[string]struct{}, error) {
 	out := map[string]struct{}{}
 	for start := 0; start < len(hashes); start += referenceBatch {
 		batch := hashes[start:min(start+referenceBatch, len(hashes))]
@@ -879,23 +626,6 @@ func (s *Store) ReferencedBlobsAmong(ctx context.Context, hashes []string) (map[
 	return out, nil
 }
 
-type Stats struct {
-	Users, Artifacts, Active   int
-	LogicalBytes               int64
-	StagedBytes, ReservedBytes int64
-}
-
-func (s *Store) Stats(ctx context.Context) (Stats, error) {
-	var st Stats
-	n := now()
-	err := s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM artifacts),
-		(SELECT count(*) FROM artifacts WHERE revoked = 0 AND admin_revoked = 0 AND (expires_at IS NULL OR expires_at > ?) AND (max_views = 0 OR views < max_views)),
-		(SELECT coalesce(sum(size),0) FROM versions),
-		(SELECT coalesce(sum(received),0) FROM uploads),
-		(SELECT coalesce(sum(size + materialized),0) FROM uploads)`, n).Scan(&st.Users, &st.Artifacts, &st.Active, &st.LogicalBytes, &st.StagedBytes, &st.ReservedBytes)
-	return st, err
-}
-
 // slugAttempts bounds retries when a freshly minted slug is already taken.
 // With ~2^51.7 slugs a single collision is already improbable.
 const slugAttempts = 5
@@ -906,7 +636,7 @@ var ErrSlugExhausted = errors.New("could not mint a unique artifact slug")
 // withNewSlug runs exec with fresh slugs until it does not violate the slug
 // uniqueness constraint. SQLite rolls back only the failed statement, so the
 // surrounding transaction stays usable between attempts.
-func (s *Store) withNewSlug(exec func(slug string) error) error {
+func (s *conn) withNewSlug(exec func(slug string) error) error {
 	for range slugAttempts {
 		err := exec(s.newSlug())
 		if err == nil || !isSlugConflict(err) {

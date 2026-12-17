@@ -39,7 +39,7 @@ func scanUser(r scanner, extra ...any) (*User, error) {
 	return &u, nil
 }
 
-func (s *Store) CountUsers(ctx context.Context) (int, error) {
+func (s *UserRepo) CountUsers(ctx context.Context) (int, error) {
 	var n int
 	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM users`).Scan(&n)
 	return n, err
@@ -60,15 +60,15 @@ type execer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func (s *Store) UserByID(ctx context.Context, id string) (*User, error) {
+func (s *UserRepo) UserByID(ctx context.Context, id string) (*User, error) {
 	return scanUser(s.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, id))
 }
 
-func (s *Store) UserByUsername(ctx context.Context, username string) (*User, error) {
+func (s *UserRepo) UserByUsername(ctx context.Context, username string) (*User, error) {
 	return scanUser(s.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE username = ?`, username))
 }
 
-func (s *Store) UsernameTaken(ctx context.Context, username string) (bool, error) {
+func (s *UserRepo) UsernameTaken(ctx context.Context, username string) (bool, error) {
 	var n int
 	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE username = ?`, username).Scan(&n)
 	return n > 0, err
@@ -84,7 +84,7 @@ var ErrStale = errors.New("changed concurrently")
 // undo it (ErrStale). In the same transaction every other session of the
 // user ends and every API token is deleted; the deleted tokens' IDs are
 // returned so their long-lived connections can be ended.
-func (s *Store) ChangePassword(ctx context.Context, userID, old, next, keepSession string) ([]string, error) {
+func (s *UserRepo) ChangePassword(ctx context.Context, userID, old, next, keepSession string) ([]string, error) {
 	var tokens []string
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		var n int
@@ -130,7 +130,7 @@ func deleteUserTokens(ctx context.Context, tx *sql.Tx, userID string) ([]string,
 
 // SetTOTP stores an authenticator secret. Changing the secret forgets the
 // last accepted time step, which belonged to the old one.
-func (s *Store) SetTOTP(ctx context.Context, userID, secret string, enabled bool) error {
+func (s *UserRepo) SetTOTP(ctx context.Context, userID, secret string, enabled bool) error {
 	_, err := s.DB.ExecContext(ctx, `UPDATE users SET totp_last_step = CASE WHEN totp_secret = ? THEN totp_last_step ELSE 0 END,
 		totp_secret = ?, totp_enabled = ? WHERE id = ?`, secret, secret, enabled, userID)
 	return err
@@ -139,7 +139,7 @@ func (s *Store) SetTOTP(ctx context.Context, userID, secret string, enabled bool
 // UseTOTPStep records step as the user's last accepted authenticator time
 // step, if it is later than the one recorded. It reports whether it was, so
 // of two requests with the same code exactly one succeeds.
-func (s *Store) UseTOTPStep(ctx context.Context, userID string, step int64) (bool, error) {
+func (s *UserRepo) UseTOTPStep(ctx context.Context, userID string, step int64) (bool, error) {
 	res, err := s.DB.ExecContext(ctx, `UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step < ?`, step, userID, step)
 	if err != nil {
 		return false, err
@@ -149,7 +149,7 @@ func (s *Store) UseTOTPStep(ctx context.Context, userID string, step int64) (boo
 }
 
 // SetDisplayName changes a user's display name and nothing else.
-func (s *Store) SetDisplayName(ctx context.Context, userID, name string) error {
+func (s *UserRepo) SetDisplayName(ctx context.Context, userID, name string) error {
 	res, err := s.DB.ExecContext(ctx, `UPDATE users SET display_name = ? WHERE id = ?`, name, userID)
 	if err != nil {
 		return err
@@ -172,20 +172,20 @@ type UserChange struct {
 // ChangeUser writes only the fields set in ch and returns the user as
 // stored afterwards. A field it does not set is never written back from an
 // earlier read, so a concurrent change to it is kept.
-func (s *Store) ChangeUser(ctx context.Context, userID string, ch UserChange) (*User, error) {
+func (s *UserRepo) ChangeUser(ctx context.Context, userID string, ch UserChange) (*User, error) {
 	return scanUser(s.DB.QueryRowContext(ctx, `UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
 		quota_bytes = coalesce(?, quota_bytes), disabled = coalesce(?, disabled) WHERE id = ? RETURNING `+userCols,
 		ch.DisplayName, ch.Role, ch.QuotaBytes, ch.Disabled, userID))
 }
 
-func (s *Store) CountAdmins(ctx context.Context) (int, error) {
+func (s *UserRepo) CountAdmins(ctx context.Context) (int, error) {
 	var n int
 	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE role = 'admin' AND disabled = 0`).Scan(&n)
 	return n, err
 }
 
 // UsedBytes is the logical size of all retained versions owned by a user.
-func (s *Store) UsedBytes(ctx context.Context, userID string) (int64, error) {
+func (s *UserRepo) UsedBytes(ctx context.Context, userID string) (int64, error) {
 	var n int64
 	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(v.size),0) FROM versions v JOIN artifacts a ON a.id = v.artifact_id WHERE a.user_id = ?`, userID).Scan(&n)
 	return n, err
@@ -209,14 +209,14 @@ const usageJoin = ` LEFT JOIN (SELECT a.user_id, sum(v.size) AS used FROM versio
 	LEFT JOIN (SELECT user_id, count(*) AS n FROM artifacts GROUP BY user_id) ac ON ac.user_id = users.id`
 
 // UserUsage returns one user's usage.
-func (s *Store) UserUsage(ctx context.Context, userID string) (Usage, error) {
+func (s *UserRepo) UserUsage(ctx context.Context, userID string) (Usage, error) {
 	var u Usage
 	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(ub.used,0), coalesce(ac.n,0) FROM users`+usageJoin+` WHERE users.id = ?`, userID).Scan(&u.UsedBytes, &u.Artifacts)
 	return u, notFound(err)
 }
 
 // ListUsersWithUsage returns every user with usage in one query.
-func (s *Store) ListUsersWithUsage(ctx context.Context) ([]UserWithUsage, error) {
+func (s *UserRepo) ListUsersWithUsage(ctx context.Context) ([]UserWithUsage, error) {
 	cols := strings.ReplaceAll("users."+userCols, ", ", ", users.")
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+cols+`, coalesce(ub.used,0), coalesce(ac.n,0) FROM users`+usageJoin+` ORDER BY users.created_at`)
 	if err != nil {
@@ -246,7 +246,7 @@ type Identity struct {
 	CreatedAt time.Time
 }
 
-func (s *Store) IdentityBySubject(ctx context.Context, provider, subject string) (*Identity, error) {
+func (s *UserRepo) IdentityBySubject(ctx context.Context, provider, subject string) (*Identity, error) {
 	var i Identity
 	var created int64
 	err := s.DB.QueryRowContext(ctx, `SELECT id, user_id, provider, subject, email, created_at FROM identities WHERE provider = ? AND subject = ?`, provider, subject).
@@ -258,7 +258,7 @@ func (s *Store) IdentityBySubject(ctx context.Context, provider, subject string)
 	return &i, nil
 }
 
-func (s *Store) LinkIdentity(ctx context.Context, userID, provider, subject, email string) error {
+func (s *UserRepo) LinkIdentity(ctx context.Context, userID, provider, subject, email string) error {
 	return linkIdentity(ctx, s.DB, userID, provider, subject, email)
 }
 
@@ -268,7 +268,7 @@ func linkIdentity(ctx context.Context, q execer, userID, provider, subject, emai
 	return err
 }
 
-func (s *Store) ListIdentities(ctx context.Context, userID string) ([]Identity, error) {
+func (s *UserRepo) ListIdentities(ctx context.Context, userID string) ([]Identity, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, user_id, provider, subject, email, created_at FROM identities WHERE user_id = ? ORDER BY created_at`, userID)
 	if err != nil {
 		return nil, err
@@ -287,7 +287,7 @@ func (s *Store) ListIdentities(ctx context.Context, userID string) ([]Identity, 
 	return out, rows.Err()
 }
 
-func (s *Store) UnlinkIdentity(ctx context.Context, userID, id string) error {
+func (s *UserRepo) UnlinkIdentity(ctx context.Context, userID, id string) error {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM identities WHERE id = ? AND user_id = ?`, id, userID)
 	if err != nil {
 		return err
@@ -306,14 +306,14 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
-func (s *Store) CreateSession(ctx context.Context, hash, userID, method string, ttl time.Duration) error {
+func (s *UserRepo) CreateSession(ctx context.Context, hash, userID, method string, ttl time.Duration) error {
 	n := now()
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO sessions (hash, user_id, method, created_at, last_seen_at, expires_at) VALUES (?,?,?,?,?,?)`,
 		hash, userID, method, n, n, n+int64(ttl.Seconds()))
 	return err
 }
 
-func (s *Store) SessionByHash(ctx context.Context, hash string) (*Session, error) {
+func (s *UserRepo) SessionByHash(ctx context.Context, hash string) (*Session, error) {
 	var se Session
 	var exp int64
 	err := s.DB.QueryRowContext(ctx, `SELECT user_id, method, expires_at FROM sessions WHERE hash = ? AND expires_at > ?`, hash, now()).Scan(&se.UserID, &se.Method, &exp)
@@ -324,17 +324,17 @@ func (s *Store) SessionByHash(ctx context.Context, hash string) (*Session, error
 	return &se, nil
 }
 
-func (s *Store) TouchSession(ctx context.Context, hash string) {
+func (s *UserRepo) TouchSession(ctx context.Context, hash string) {
 	s.DB.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE hash = ? AND last_seen_at < ?`, now(), hash, now()-300)
 }
 
-func (s *Store) DeleteSession(ctx context.Context, hash string) error {
+func (s *UserRepo) DeleteSession(ctx context.Context, hash string) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE hash = ?`, hash)
 	return err
 }
 
 // DeleteUserSessions removes all sessions of a user except keepHash.
-func (s *Store) DeleteUserSessions(ctx context.Context, userID, keepHash string) error {
+func (s *UserRepo) DeleteUserSessions(ctx context.Context, userID, keepHash string) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND hash != ?`, userID, keepHash)
 	return err
 }
@@ -352,7 +352,7 @@ type Token struct {
 	Artifacts  int
 }
 
-func (s *Store) CreateToken(ctx context.Context, userID, name, prefix, hash string, expires *time.Time) (*Token, error) {
+func (s *UserRepo) CreateToken(ctx context.Context, userID, name, prefix, hash string, expires *time.Time) (*Token, error) {
 	t := &Token{ID: ids.ID(), UserID: userID, Name: name, Prefix: prefix, CreatedAt: time.Now().UTC().Truncate(time.Second), ExpiresAt: expires}
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO tokens (id, user_id, name, prefix, hash, created_at, expires_at) VALUES (?,?,?,?,?,?,?)`,
 		t.ID, userID, name, prefix, hash, t.CreatedAt.Unix(), nullTime(expires))
@@ -360,16 +360,16 @@ func (s *Store) CreateToken(ctx context.Context, userID, name, prefix, hash stri
 }
 
 // TokenByHash returns the unexpired token with this secret's hash.
-func (s *Store) TokenByHash(ctx context.Context, hash string) (*Token, error) {
+func (s *UserRepo) TokenByHash(ctx context.Context, hash string) (*Token, error) {
 	return s.tokenWhere(ctx, `hash = ?`, hash)
 }
 
 // TokenByID returns the unexpired token with this ID.
-func (s *Store) TokenByID(ctx context.Context, id string) (*Token, error) {
+func (s *UserRepo) TokenByID(ctx context.Context, id string) (*Token, error) {
 	return s.tokenWhere(ctx, `id = ?`, id)
 }
 
-func (s *Store) tokenWhere(ctx context.Context, cond string, arg any) (*Token, error) {
+func (s *UserRepo) tokenWhere(ctx context.Context, cond string, arg any) (*Token, error) {
 	var t Token
 	var created int64
 	var last, exp sql.NullInt64
@@ -385,11 +385,11 @@ func (s *Store) tokenWhere(ctx context.Context, cond string, arg any) (*Token, e
 	return &t, nil
 }
 
-func (s *Store) TouchToken(ctx context.Context, id string) {
+func (s *UserRepo) TouchToken(ctx context.Context, id string) {
 	s.DB.ExecContext(ctx, `UPDATE tokens SET last_used_at = ? WHERE id = ? AND coalesce(last_used_at,0) < ?`, now(), id, now()-60)
 }
 
-func (s *Store) ListTokens(ctx context.Context, userID string) ([]Token, error) {
+func (s *UserRepo) ListTokens(ctx context.Context, userID string) ([]Token, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT t.id, t.user_id, t.name, t.prefix, t.created_at, t.last_used_at, t.expires_at,
 		(SELECT count(*) FROM artifacts a WHERE a.token_id = t.id)
 		FROM tokens t WHERE t.user_id = ? ORDER BY t.created_at DESC`, userID)
@@ -411,7 +411,7 @@ func (s *Store) ListTokens(ctx context.Context, userID string) ([]Token, error) 
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteToken(ctx context.Context, userID, id string) error {
+func (s *UserRepo) DeleteToken(ctx context.Context, userID, id string) error {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM tokens WHERE id = ? AND user_id = ?`, id, userID)
 	if err != nil {
 		return err
