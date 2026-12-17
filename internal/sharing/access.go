@@ -88,9 +88,22 @@ func (s *Service) Lookup(ctx context.Context, slug string) (*store.Artifact, err
 	}
 	a, err := s.db.ArtifactBySlug(ctx, slug)
 	if err != nil {
-		return nil, apperr.NotFound("not found")
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, apperr.NotFound("not found")
+		}
+		// Not a miss: the database failed. Callers answer the same neutral
+		// error for every slug and spend no miss budget on it.
+		return nil, apperr.Internal(err)
 	}
 	return a, nil
+}
+
+// recordView writes the access log and counters. A failure is logged and
+// never refuses the visitor: the log is bookkeeping, not an access check.
+func (s *Service) recordView(ctx context.Context, artifactID, outcome string, v Visitor) {
+	if err := s.db.RecordView(ctx, artifactID, outcome, v.Country, v.Label()); err != nil {
+		s.log.Error("record view", "artifact", artifactID, "outcome", outcome, "error", err)
+	}
 }
 
 // Gated reports whether visitors must pass the Open/password page.
@@ -156,13 +169,13 @@ type Grant struct {
 // browser. It returns the new de-duplication cookie, or nil.
 func (s *Service) RecordView(ctx context.Context, a *store.Artifact, v Visitor, seen string) *Grant {
 	if v.IsLinkPreview() {
-		s.db.RecordView(ctx, a.ID, store.OutcomePreview, v.Country, v.Label())
+		s.recordView(ctx, a.ID, store.OutcomePreview, v)
 		return nil
 	}
 	if s.Seen(a, seen) {
 		return nil
 	}
-	s.db.RecordView(ctx, a.ID, store.OutcomeView, v.Country, v.Label())
+	s.recordView(ctx, a.ID, store.OutcomeView, v)
 	return &Grant{Value: s.seenSigner.Sign(a.ID, time.Now().Add(seenWindow)), TTL: seenWindow}
 }
 
@@ -176,7 +189,7 @@ func (s *Service) Seen(a *store.Artifact, seen string) bool {
 // RecordGateImpression logs link-preview fetches of gated links.
 func (s *Service) RecordGateImpression(ctx context.Context, a *store.Artifact, v Visitor) {
 	if v.IsLinkPreview() {
-		s.db.RecordView(ctx, a.ID, store.OutcomePreview, v.Country, v.Label())
+		s.recordView(ctx, a.ID, store.OutcomePreview, v)
 	}
 }
 
@@ -211,7 +224,7 @@ func (s *Service) Open(ctx context.Context, a *store.Artifact, v Visitor, passwo
 			return nil, locked(s.unlockBudget.Wait(a.ID))
 		}
 		if !s.checkPassword(a.PasswordHash, password) {
-			s.db.RecordView(ctx, a.ID, store.OutcomeBadPassword, v.Country, v.Label())
+			s.recordView(ctx, a.ID, store.OutcomeBadPassword, v)
 			return nil, apperr.Unauthorized("Wrong password.")
 		}
 		s.unlockBudget.Refund(a.ID)
@@ -227,7 +240,7 @@ func (s *Service) Open(ctx context.Context, a *store.Artifact, v Visitor, passwo
 			return nil, apperr.Gone("this link is no longer available")
 		}
 	} else {
-		s.db.RecordView(ctx, a.ID, store.OutcomeView, v.Country, v.Label())
+		s.recordView(ctx, a.ID, store.OutcomeView, v)
 	}
 	return &Grant{Value: s.accessSigner.Sign(grantPayload(a, "visit"), time.Now().Add(window)), TTL: window}, nil
 }

@@ -45,8 +45,10 @@ type feedbackRequest struct {
 // first: origin, content type, access, the per-client limit, the body.
 // Posting never records or consumes a view.
 func (h *Handler) feedback(w http.ResponseWriter, r *http.Request, slug string) {
-	a, d := h.lookup(r, slug)
+	a, d, ok := h.lookup(w, r, slug)
 	switch {
+	case !ok:
+		return
 	case d == sharing.ShowGone:
 		h.unavailableMethod(w, r)
 		return

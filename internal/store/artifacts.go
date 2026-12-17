@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -568,15 +569,23 @@ const (
 	OutcomeBadPassword = "bad_password"
 )
 
-func (s *Store) RecordView(ctx context.Context, artifactID, outcome, country, client string) {
-	n := now()
-	s.DB.ExecContext(ctx, `INSERT INTO views (artifact_id, at, outcome, country, client) VALUES (?,?,?,?,?)`, artifactID, n, outcome, country, client)
-	switch outcome {
-	case OutcomeView:
-		s.DB.ExecContext(ctx, `UPDATE artifacts SET views = views + 1, last_viewed_at = ? WHERE id = ?`, n, artifactID)
-	case OutcomePreview:
-		s.DB.ExecContext(ctx, `UPDATE artifacts SET previews = previews + 1 WHERE id = ?`, artifactID)
-	}
+// RecordView logs a visit outcome and, for views and link previews, updates
+// the artifact's counters, all in one transaction.
+func (s *Store) RecordView(ctx context.Context, artifactID, outcome, country, client string) error {
+	return s.Tx(ctx, func(tx *sql.Tx) error {
+		n := now()
+		if _, err := tx.ExecContext(ctx, `INSERT INTO views (artifact_id, at, outcome, country, client) VALUES (?,?,?,?,?)`, artifactID, n, outcome, country, client); err != nil {
+			return err
+		}
+		var err error
+		switch outcome {
+		case OutcomeView:
+			_, err = tx.ExecContext(ctx, `UPDATE artifacts SET views = views + 1, last_viewed_at = ? WHERE id = ?`, n, artifactID)
+		case OutcomePreview:
+			_, err = tx.ExecContext(ctx, `UPDATE artifacts SET previews = previews + 1 WHERE id = ?`, artifactID)
+		}
+		return err
+	})
 }
 
 // ConsumeView atomically counts a view on a view-limited artifact; it returns
@@ -797,11 +806,25 @@ func (s *Store) PurgeArtifacts(ctx context.Context, expiredRetention, exhaustedW
 	return res.RowsAffected()
 }
 
-func (s *Store) Cleanup(ctx context.Context, viewRetention time.Duration) {
+// Cleanup deletes expired sessions, views older than viewRetention, and
+// expired unused one-time links other than invites. Every statement runs;
+// the failures are returned joined.
+func (s *Store) Cleanup(ctx context.Context, viewRetention time.Duration) error {
 	n := now()
-	s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, n)
-	s.DB.ExecContext(ctx, `DELETE FROM views WHERE at <= ?`, n-int64(viewRetention.Seconds()))
-	s.DB.ExecContext(ctx, `DELETE FROM onetime WHERE used_at IS NULL AND expires_at <= ? AND purpose != 'invite'`, n)
+	var errs []error
+	for _, q := range []struct {
+		what, query string
+		arg         int64
+	}{
+		{"sessions", `DELETE FROM sessions WHERE expires_at <= ?`, n},
+		{"views", `DELETE FROM views WHERE at <= ?`, n - int64(viewRetention.Seconds())},
+		{"one-time links", `DELETE FROM onetime WHERE used_at IS NULL AND expires_at <= ? AND purpose != 'invite'`, n},
+	} {
+		if _, err := s.DB.ExecContext(ctx, q.query, q.arg); err != nil {
+			errs = append(errs, fmt.Errorf("clean up %s: %w", q.what, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // ReferencedBlobs returns the set of blob hashes still referenced.

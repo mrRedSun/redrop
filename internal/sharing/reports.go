@@ -97,6 +97,9 @@ func (s *Service) SubmitReport(ctx context.Context, network string, in ReportInp
 	}
 	a, err := s.Lookup(ctx, slug)
 	if err != nil {
+		if !apperr.Is(err, apperr.KindNotFound) {
+			return err // the database failed, whatever the link
+		}
 		return nil // unknown link: dropped, answered like a stored report
 	}
 	// Only artifacts the content host would serve can be reported: a revoked,

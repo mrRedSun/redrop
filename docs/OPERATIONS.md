@@ -124,7 +124,10 @@ docker compose exec redrop redrop-server healthcheck
 Check login, an existing shared link, an upload/update and any enabled mail,
 OIDC or tunnel flows. Review migrations and release notes first. To roll back,
 set the previous image reference and run `docker compose up -d`. Do not assume
-every older binary can use a newer schema. If the release requires a data
+every older binary can use a newer schema: releases from this one on refuse to
+start on a database whose schema version is newer than they know ("database
+schema version N is newer than this redrop supports"), and leave it untouched;
+restore the pre-upgrade backup for them. If the release requires a data
 restore, stop the server, preserve the failed-upgrade volume, and restore the
 pre-upgrade backup into a separate volume before starting the previous image.
 Never use `docker compose down -v` as an upgrade or rollback step.

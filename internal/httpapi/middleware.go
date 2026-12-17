@@ -287,7 +287,10 @@ func (a *API) securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// --- request logging (shared with the content transport) ---
+// --- request logging (app origin only) ---
+//
+// The content transport is not logged here: internal/app logs only its
+// server errors, without host, path or query (logContentFailures).
 
 type statusRecorder struct {
 	http.ResponseWriter
