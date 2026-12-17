@@ -1,11 +1,11 @@
 import path from 'node:path'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import type { Plugin, Rollup } from 'vite'
 import { ENTRIES, WORKERS } from './share/contract.gen.ts'
-import { assertShareGraph } from './scripts/share-graph.ts'
+import { assertMarketingSources, assertShareGraph, marketingSources } from './scripts/share-graph.ts'
 import { fontsOf } from './scripts/share-rules.ts'
 import type { AssetRecord, AssetType, Manifest } from './scripts/share-rules.ts'
 
@@ -70,10 +70,13 @@ function chunkRecord(chunk: Rollup.OutputChunk, type: AssetType): AssetRecord {
 const styleRecord = (fonts: string[]): AssetRecord => ({ type: 'style', imports: [], dynamicImports: [], css: [], workers: [], fonts })
 const fontRecord = (): AssetRecord => ({ type: 'font', imports: [], dynamicImports: [], css: [], workers: [], fonts: [] })
 
-// shareManifest writes manifest.json: entry names to entry chunks, and each
-// emitted file to its type and direct dependencies, a stylesheet's fonts
-// included. It also rejects any resolved module outside web/share and
-// web/shared, and any url() in a stylesheet that names no built font.
+// shareManifest writes manifest.json: entry names to entry chunks, workers to
+// their chunks, and each emitted file to its type and direct dependencies
+// (imports, lazy imports, stylesheets, workers and a stylesheet's fonts). It
+// also checks every chunk's modules against the entries that load it
+// (assertShareGraph), that the landing page's stylesheet scans every
+// component it bundles (assertMarketingSources), that a stylesheet's url()
+// names a built font, and that no unlisted asset type is emitted.
 function shareManifest(): Plugin {
   return {
     name: 'share-manifest',
@@ -86,7 +89,9 @@ function shareManifest(): Plugin {
     // (such as the card stylesheet shared by the page and gate entries) and
     // move that CSS onto their importers.
     generateBundle: { order: 'post', handler(_options, bundle) {
-      assertShareGraph(Object.values(bundle).filter(item => item.type === 'chunk'), root)
+      const chunks = Object.values(bundle).filter(item => item.type === 'chunk')
+      assertShareGraph(chunks, root)
+      assertMarketingSources(chunks, root, marketingSources(readFileSync(path.join(root, 'marketing/marketing.css'), 'utf8'), path.join(root, 'marketing')))
       const manifestEntries: Record<string, string> = {}
       const manifestWorkers: Record<string, string> = {}
       const assets: Record<string, AssetRecord> = {}
@@ -146,7 +151,20 @@ export default defineConfig({
         // The encrypted pages' guard is a chunk of its own, each entry's
         // first import, so it evaluates before any other chunk, the panel's
         // included (check-security.mjs).
-        manualChunks: id => (/[\\/]share[\\/]security-core[\\/](boot|guard)\.ts$/.test(id) ? 'guard' : undefined),
+        //
+        // The React pages' shared libraries get chunks named for what they
+        // hold, so the size report reads "react-vendor", "effect-vendor" and "ui-vendor"
+        // instead of the name of whichever component Rollup met first. Only
+        // review and marketing reach them (share-graph.ts, check-share.mjs).
+        // ui-vendor holds only what review itself may bundle, so the
+        // marketing-only Radix tabs primitives stay out of review's closure.
+        manualChunks: id => {
+          if (/[\\/]share[\\/]security-core[\\/](boot|guard)\.ts$/.test(id)) return 'guard'
+          if (/[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/.test(id)) return 'react-vendor'
+          if (/[\\/]node_modules[\\/]effect[\\/]/.test(id)) return 'effect-vendor'
+          if (/[\\/]node_modules[\\/](?:radix-ui|@radix-ui[\\/](?:react-slot|react-compose-refs|utils)|lucide-react|class-variance-authority|clsx|cn)[\\/]/.test(id)) return 'ui-vendor'
+          return undefined
+        },
       },
     },
   },

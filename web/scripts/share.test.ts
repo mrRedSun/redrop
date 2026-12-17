@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { test } from 'node:test'
 import { build } from 'vite'
 import { launchOptions } from './browser-launch.ts'
-import { assertShareGraph, assertShareModules, type GraphChunk } from './share-graph.ts'
+import { assertMarketingSources, assertShareGraph, assertShareModules, marketingSources, type GraphChunk } from './share-graph.ts'
 import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, fontsOf, lazyStyles, type AssetRecord, type Manifest } from './share-rules.ts'
 import { toggleTheme } from '../share/theme.ts'
 
@@ -129,6 +130,31 @@ test('the marketing entry keeps its own allowlist, and a chunk it shares with re
     ['review tabs', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('node_modules/@radix-ui/react-tabs/dist/index.mjs')] })]],
   ]
   for (const [name, chunks] of cases) assert.throws(() => assertShareGraph(chunks, root), /Forbidden share dependency/, name)
+})
+
+test('marketing.css must scan every component file the marketing chunks bundle', async () => {
+  const css = `@import "tailwindcss" source(none);
+@source "./";
+@source "../review/ui";
+@source "../src/components/ui/button.tsx";
+@source not "../review";
+@import "../shared/tokens.css";
+`
+  const sources = marketingSources(css, path.join(root, 'marketing'))
+  assert.deepEqual(sources, ['marketing', 'review/ui', 'src/components/ui/button.tsx'].map(source => path.join(root, source)))
+  const entry = (moduleIds: string[]) => [
+    chunk('assets/marketing-a.js', { isEntry: true, name: 'marketing', dynamicImports: ['assets/islands-b.js'], moduleIds: [at('marketing/entry.ts')] }),
+    chunk('assets/islands-b.js', { moduleIds }),
+    // A chunk only another entry loads is not the marketing page's to scan.
+    chunk('assets/page-c.js', { isEntry: true, name: 'page', moduleIds: [at('src/components/ui/card.tsx')] }),
+  ]
+  // Files, directories, and modules that are not components need no entry.
+  assertMarketingSources(entry([at('marketing/islands.tsx'), at('review/ui/review-embed.tsx'), at('src/components/ui/button.tsx'), at('src/lib/utils.ts'), at('node_modules/radix-ui/index.js'), '\0vite/preload-helper.js']), root, sources)
+  assert.throws(() => assertMarketingSources(entry([at('src/components/ui/card.tsx')]), root, sources), /src\/components\/ui\/card\.tsx/)
+  assert.throws(() => assertMarketingSources(entry([at('review/page.tsx')]), root, sources), /review\/page\.tsx/)
+  // The real stylesheet parses to a non-trivial list.
+  const real = marketingSources(await readFile(path.join(root, 'marketing/marketing.css'), 'utf8'), path.join(root, 'marketing'))
+  assert.ok(real.length > 5 && real.includes(path.join(root, 'src/components/ui/button.tsx')))
 })
 
 test('real bundler graph: a non-review entry that imports React fails, the review entry may', async () => {

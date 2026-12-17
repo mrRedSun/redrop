@@ -10,6 +10,7 @@ import (
 
 	"github.com/mrRedSun/redrop/internal/content/marketing"
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/humanize"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/webcontract"
 )
@@ -151,7 +152,7 @@ func marketingRows(d marketing.Dashboard) []marketingRow {
 	for _, a := range d.Artifacts {
 		row := marketingRow{
 			Title: a.Title, Status: a.Status, Kind: a.Kind, Views: strconv.Itoa(a.Views),
-			Expires: relativeTo(a.ExpiresAt, d.Now), Size: humanBytes(a.Size),
+			Expires: relativeTo(a.ExpiresAt, d.Now), Size: humanize.Bytes(a.Size),
 			Password: a.HasPassword, E2E: a.E2E,
 		}
 		if a.Kind == "tunnel" {

@@ -1,4 +1,4 @@
-/* Geist and Geist Mono, as on the dashboard (src/theme.css names them), from
+/* Geist and Geist Mono, as on the dashboard (shared/ui/tailwind-base.css names them), from
    the share build: the Latin subset of each variable font only, which covers
    every weight the page sets. The page policy's font-src lists exactly these
    two files; other text falls back to the system stacks. */

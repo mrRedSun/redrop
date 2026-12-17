@@ -130,13 +130,9 @@ export interface GraphChunk {
   readonly moduleIds: readonly string[]
 }
 
-// assertShareGraph checks each emitted chunk by the entries that load it,
-// statically or lazily. A chunk that any entry without a rule of its own or
-// any worker loads keeps the share allowlist. A chunk only React entries
-// load must pass the rule of every one of them: a chunk review shares with
-// marketing holds nothing review may not, so the review page never inherits
-// marketing or dashboard code.
-export function assertShareGraph(chunks: readonly GraphChunk[], root: string): void {
+// loadersOf maps each emitted chunk to the entries that load it, statically
+// or lazily.
+function loadersOf(chunks: readonly GraphChunk[]): Map<string, Set<string>> {
   const byFile = new Map(chunks.map(chunk => [chunk.fileName, chunk]))
   const loaders = new Map<string, Set<string>>()
   const visit = (file: string, entry: string) => {
@@ -149,6 +145,17 @@ export function assertShareGraph(chunks: readonly GraphChunk[], root: string): v
     for (const dep of [...chunk.imports, ...chunk.dynamicImports]) visit(dep, entry)
   }
   for (const chunk of chunks) if (chunk.isEntry) visit(chunk.fileName, chunk.name)
+  return loaders
+}
+
+// assertShareGraph checks each emitted chunk by the entries that load it,
+// statically or lazily. A chunk that any entry without a rule of its own or
+// any worker loads keeps the share allowlist. A chunk only React entries
+// load must pass the rule of every one of them: a chunk review shares with
+// marketing holds nothing review may not, so the review page never inherits
+// marketing or dashboard code.
+export function assertShareGraph(chunks: readonly GraphChunk[], root: string): void {
+  const loaders = loadersOf(chunks)
   for (const chunk of chunks) {
     const entries = [...(loaders.get(chunk.fileName) ?? [])]
     const rules = entries.map(entry => RULES[entry])
@@ -157,5 +164,39 @@ export function assertShareGraph(chunks: readonly GraphChunk[], root: string): v
       : shareRule
     const denied = entries.flatMap(entry => DENIED[entry] ?? [])
     assertModules(chunk.moduleIds, root, module => allowed(module) && !denied.some(deny => deny(module)), ` in ${chunk.fileName}`)
+  }
+}
+
+// marketingSources reads the paths a stylesheet's `@source` lines add to
+// Tailwind's scan (not `@source not`, not `source(none)`), as absolute paths
+// resolved from the stylesheet's directory. A path is a file or a directory.
+export function marketingSources(css: string, cssDir: string): string[] {
+  const sources: string[] = []
+  for (const match of css.matchAll(/^@source\s+(?!not\b)"([^"]+)"\s*;/gm)) sources.push(path.resolve(cssDir, match[1]!))
+  return sources
+}
+
+// assertMarketingSources checks that Tailwind scans every component file the
+// marketing page bundles. Tailwind only emits a utility class it finds in a
+// scanned file, so a component the islands import but marketing.css does not
+// list would render unstyled with nothing failing. Every .tsx module in a
+// chunk the marketing entry loads (the page's own, the review tour's and the
+// dashboard components') must be a listed file or inside a listed directory.
+export function assertMarketingSources(chunks: readonly GraphChunk[], root: string, sources: readonly string[]): void {
+  const loaders = loadersOf(chunks)
+  const unscanned = new Set<string>()
+  for (const chunk of chunks) {
+    if (!loaders.get(chunk.fileName)?.has('marketing')) continue
+    for (const id of chunk.moduleIds) {
+      if (id.startsWith('\0')) continue
+      const file = id.split('?')[0]!
+      if (!file.endsWith('.tsx') || file.includes(`${path.sep}node_modules${path.sep}`)) continue
+      if (!sources.some(source => file === source || file.startsWith(source + path.sep))) {
+        unscanned.add(path.relative(root, file).split(path.sep).join('/'))
+      }
+    }
+  }
+  if (unscanned.size) {
+    throw new Error(`Marketing bundles components its stylesheet does not scan; add each to the @source lines of marketing/marketing.css: ${[...unscanned].sort().join(', ')}`)
   }
 }

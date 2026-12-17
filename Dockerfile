@@ -27,14 +27,8 @@ FROM gobase AS cli
 ARG VERSION=dev
 ARG COMMIT=
 ARG DATE=
-RUN set -eu; mkdir -p /out/cli; \
-    for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do \
-      os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe; \
-      CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-        -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
-        -o "/out/cli/redrop-$os-$arch$ext" ./cmd/redrop; \
-    done; \
-    cd /out/cli && sha256sum redrop-* > SHA256SUMS
+COPY scripts/build-cli.sh ./scripts/build-cli.sh
+RUN VERSION="${VERSION}" COMMIT="${COMMIT}" DATE="${DATE}" scripts/build-cli.sh /out/cli
 
 # --- Server for the target platform ---
 FROM gobase AS server

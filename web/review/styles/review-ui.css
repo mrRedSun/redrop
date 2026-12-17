@@ -1,27 +1,12 @@
 /* The review tour's own styles, shared by the review page (review.css) and
    the tour embedded in the content apex's landing page (web/marketing):
-   the dark variant, the review color roles, guide Markdown, diff rows and
+   the review color roles, guide Markdown, diff rows and
    the tour's rail, stops and motion. The color roles are set on
    .review-scope, which the review page puts on <html> and an embedded tour
    on its own root, and every tour rule only matches inside it, at the
    specificity it would have unscoped, so nothing reaches the page around
    an embedded tour. Page-level rules (the document, focus rings, the frame
    and the sticky rail) are in review-page.css. */
-/* Dark when the reviewer picks it, or when the system does and they have not picked light. */
-@custom-variant dark {
-  &:where([data-theme="dark"], [data-theme="dark"] *) {
-    @slot;
-  }
-  @media (prefers-color-scheme: dark) {
-    &:where(
-      :root:not([data-theme="light"]),
-      :root:not([data-theme="light"]) *
-    ) {
-      @slot;
-    }
-  }
-}
-
 @theme inline {
   --color-addition: var(--ink-positive);
   --color-deletion: var(--ink-negative);
@@ -120,9 +105,21 @@
 
 /* Review roles use redrop's color scheme, including an explicit manual theme. */
 .review-scope {
-  --muted-foreground: color-mix(in oklab, var(--foreground) 74%, var(--background));
-  --ink-positive: color-mix(in oklab, var(--rd-syntax-addition) 77%, var(--foreground));
-  --ink-negative: color-mix(in oklab, var(--rd-syntax-deletion) 84%, var(--foreground));
+  --muted-foreground: color-mix(
+    in oklab,
+    var(--foreground) 74%,
+    var(--background)
+  );
+  --ink-positive: color-mix(
+    in oklab,
+    var(--rd-syntax-addition) 77%,
+    var(--foreground)
+  );
+  --ink-negative: color-mix(
+    in oklab,
+    var(--rd-syntax-deletion) 84%,
+    var(--foreground)
+  );
   --wash: color-mix(in oklab, var(--rd-link) 8%, var(--background));
   --track: color-mix(in oklab, var(--foreground) 15%, var(--background));
   --edge: color-mix(in oklab, var(--foreground) 25%, var(--background));
@@ -155,7 +152,7 @@
 :where(.review-scope) {
   button:not(:disabled),
   summary,
-  label:has(input[type='radio']) {
+  label:has(input[type="radio"]) {
     cursor: pointer;
   }
   #tour-heading {
@@ -222,7 +219,7 @@
     border-radius: 4px;
     transition: background 200ms;
   }
-  .meter span[data-filled='true'] {
+  .meter span[data-filled="true"] {
     background: var(--rd-link);
   }
   .decision-list li {
@@ -396,7 +393,7 @@
     display: none;
   }
   summary::before {
-    content: '';
+    content: "";
     width: 0.5rem;
     height: 0.5rem;
     flex: none;
@@ -426,11 +423,11 @@
   }
   tr:hover .gutter svg,
   .gutter:focus-visible svg,
-  .gutter[aria-pressed='true'] svg {
+  .gutter[aria-pressed="true"] svg {
     visibility: visible;
   }
   .gutter:focus-visible,
-  .gutter[aria-pressed='true'] {
+  .gutter[aria-pressed="true"] {
     background: var(--rd-link);
     color: var(--background);
     outline-offset: -2px;
@@ -479,12 +476,12 @@
   [data-choice] {
     --choice: var(--rd-link);
   }
-  [data-choice='looks-good'],
-  [data-choice='approve'] {
+  [data-choice="looks-good"],
+  [data-choice="approve"] {
     --choice: var(--ink-positive);
   }
-  [data-choice='needs-changes'],
-  [data-choice='request-changes'] {
+  [data-choice="needs-changes"],
+  [data-choice="request-changes"] {
     --choice: var(--ink-negative);
   }
   .verdict-options :is(button:not(:disabled), label):hover {
@@ -495,7 +492,7 @@
     width: 1rem;
     height: 1rem;
   }
-  .verdict-options [aria-pressed='true'],
+  .verdict-options [aria-pressed="true"],
   .verdict-options label:has(:checked),
   .stop-number[data-choice] {
     border-color: var(--choice);
@@ -585,7 +582,7 @@
     .agent-toggle {
       padding: 0;
     }
-    header button[data-variant='outline'] {
+    header button[data-variant="outline"] {
       padding-inline: 0.6rem;
     }
     .gutter {
@@ -606,7 +603,7 @@
       display: grid;
       gap: 0.5rem;
     }
-    .compact-form button[type='submit'] {
+    .compact-form button[type="submit"] {
       flex: 1;
     }
     .verdict-options {
@@ -671,7 +668,7 @@
     --travel: 14px;
     animation: arrive 220ms var(--ease);
   }
-  .tour-page[data-direction='back'] {
+  .tour-page[data-direction="back"] {
     --travel: -14px;
   }
   .appear {
@@ -681,8 +678,8 @@
   .check,
   .option-card input:checked,
   .progress strong,
-  .meter [data-filled='true'],
-  .verdict-options [aria-pressed='true'] svg {
+  .meter [data-filled="true"],
+  .verdict-options [aria-pressed="true"] svg {
     animation: confirm 220ms var(--ease);
   }
   /* Native disclosures and modal keep their layout until the closing transition ends. */

@@ -25,11 +25,8 @@
 @source "../src/features/artifacts/components/version-list.tsx";
 @source "../src/features/artifacts/components/status-badge.tsx";
 @source "../src/features/artifacts/components/e2e.tsx";
-@import "tw-animate-css";
-@import "../shared/tokens.css";
+@import "../shared/ui/tailwind-base.css";
 @import "../shared/ui/recipes.css";
-@import "../src/theme.gen.css";
-@import "../src/theme.css";
 @import "../review/styles/fonts.css";
 @import "../review/styles/review-ui.css";
 @import "../share/styles/panel.css";

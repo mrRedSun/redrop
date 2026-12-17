@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/humanize"
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
@@ -49,7 +50,7 @@ func (s *Service) CreateUpload(ctx context.Context, actor Actor, size int64, tar
 		}
 	}
 	if size > s.maxUploadBytes() {
-		return nil, apperr.TooLarge("upload exceeds the %s per-version limit", humanBytes(s.cfg.MaxVersionBytes))
+		return nil, apperr.TooLarge("upload exceeds the %s per-version limit", humanize.Bytes(s.cfg.MaxVersionBytes))
 	}
 	maxOpen := s.cfg.MaxOpenUploads
 	if maxOpen == 0 {

@@ -14,6 +14,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/blob"
 	"github.com/mrRedSun/redrop/internal/contenttype"
+	"github.com/mrRedSun/redrop/internal/humanize"
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
@@ -245,7 +246,7 @@ func bundleEntry(files []store.File, requested string) (string, error) {
 
 func (s *Service) blobErr(err error) error {
 	if errors.Is(err, blob.ErrTooLarge) {
-		return apperr.TooLarge("content exceeds the %s per-version limit", humanBytes(s.cfg.MaxVersionBytes))
+		return apperr.TooLarge("content exceeds the %s per-version limit", humanize.Bytes(s.cfg.MaxVersionBytes))
 	}
 	var app *apperr.Error
 	if errors.As(err, &app) {

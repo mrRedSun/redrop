@@ -43,7 +43,9 @@ const ContentType = "image/png"
 
 // The dashboard fixture: what the landing page's artifact list, info panel,
 // version list and comment thread show. Field names are the dashboard API's,
-// so the page's components read them as they read the API.
+// so the page's components read them as they read the API; wire_test.go checks
+// that the JSON decodes strictly into pkg/api's own types and that these
+// structs are subsets of them.
 type Dashboard struct {
 	Now       time.Time  `json:"now"` // every relative time on the page counts from here
 	Artifacts []Artifact `json:"artifacts"`

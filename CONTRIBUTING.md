@@ -64,8 +64,10 @@ starts or replaces the `redrop-dev` transient systemd service. It is a
 its header and defaults before using it. It writes outside the checkout and
 stops an existing service of the same name.
 
-Configure `REDROP_DEV_IP`, `REDROP_DEV_DATA` and `REDROP_DEV_CLI` to select its
-address and data/build paths. Content routing uses sslip.io. Do not point test
+Configure `REDROP_DEV_ROOT` (default `$HOME/redrop-dev`), `REDROP_DEV_DATA`,
+`REDROP_DEV_CLI`, `REDROP_DEV_BIN`, `REDROP_DEV_UNIT` and `REDROP_DEV_IP` to
+select its state paths, unit name and address. `scripts/e2e.sh` reads the same
+`REDROP_DEV_ROOT`. Content routing uses sslip.io. Do not point test
 scripts at someone else's server or production data. Prefer the isolated demo
 below for screenshots and a fresh instance for end-to-end tests.
 
@@ -128,8 +130,8 @@ share the frontend build directories.
 ### Browser setup
 
 The demo imports the same `web/scripts/browser-launch.ts` policy as the other
-browser tests. On CT 111 it automatically finds `chromium-sandboxed`. To select
-that wrapper explicitly:
+browser tests. It automatically uses a `chromium-sandboxed` wrapper on `PATH` when
+there is one. To select such a wrapper explicitly:
 
 ```sh
 CHROMIUM=/usr/local/bin/chromium-sandboxed ./scripts/demo.sh screenshots

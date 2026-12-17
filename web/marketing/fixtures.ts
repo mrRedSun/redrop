@@ -2,6 +2,9 @@
 // <script type="application/json"> elements from its fixtures
 // (internal/content/marketing). Decoding is strict about shape, so a fixture
 // that drifts from the components' row types fails here, not in a render.
+// The reader is hand-written so the lazy chunk does not carry the dashboard's
+// Effect Schemas; scripts/marketing-fixtures.test.ts holds its output to them,
+// and internal/content/marketing/wire_test.go holds the JSON to pkg/api.
 import type { ArtifactRow } from '@/features/artifacts/components/artifact-table'
 import type { CommentRow } from '@/features/artifacts/components/feedback-thread'
 import type { VersionRow } from '@/features/artifacts/components/version-list'
