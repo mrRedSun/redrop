@@ -45,4 +45,7 @@ cd /src/system-e2e
 project=main
 [ "$phase" = restarted ] && project=after-restart
 printf '\n== playwright (%s)\n' "$project"
+# Results land in a host directory (/results) that run.sh, running as another
+# uid, copies out and removes afterwards; leave them removable by it.
+umask 0000
 exec /src/web/node_modules/.bin/playwright test --project="$project" "$@"
