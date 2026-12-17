@@ -257,6 +257,12 @@ requirements. `scripts/e2e-upgrade.sh OLD_REF` checks encrypted-viewer upgrade
 and rollback in a persistent browser profile on disposable data. Its legacy
 worker fixture requires a compatible old ref; read the script's header.
 
+`system-e2e/run.sh` runs the candidate container image, hardened as in
+production, through those scripts (`--profile loopback`) and through a
+Playwright suite behind TLS-terminating Caddy with mail, a mock identity
+provider and a server restart (`--profile proxy`). It needs only Docker;
+CI runs both profiles on the scanned image. See `system-e2e/README.md`.
+
 Fuzz seed corpora run with `go test`. For a bounded fuzzing session, run one
 target at a time, for example:
 

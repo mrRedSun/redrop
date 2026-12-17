@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": false,
+    "paths": {
+      "@playwright/test": ["../web/node_modules/@playwright/test"],
+      "@types/node": ["../web/node_modules/@types/node"]
+    },
+    "typeRoots": ["../web/node_modules/@types"]
+  },
+  "include": ["playwright.config.ts", "helpers/**/*.ts", "tests/**/*.ts"]
+}
