@@ -14,13 +14,14 @@ export const manifest = JSON.parse(await readFile(new URL('manifest.json', dist)
 // plus 30 KiB per grammar; the Markdown parser and sanitizer at most 120 KiB.
 // The review page is a React app: React and the tour start at most 156 KiB
 // (about 138 KiB today; its contract decoders carry no Effect); what it loads on use (full-file diffs, the finish
-// recap) at most 20 KiB, and its two fonts at most 64 KiB (raw woff2).
+// recap) at most 20 KiB, and its three fonts (the doc-page template's Doc
+// Sans, roman and italic, and Doc Mono) at most 72 KiB (raw woff2).
 // The marketing page starts with at most 12 KiB of script (theme, copy
 // buttons, the hero's info panel); its lazy islands (React, the review tour
 // and the dashboard components) at most 162 KiB (about 144 KiB today); its one stylesheet, with
 // the tour's and the dashboard components' utilities, at most 28 KiB.
 export const BUDGET = {
-  script: 35 * 1024, style: 20 * 1024, media: 20 * 1024, reviewScript: 156 * 1024, reviewLazy: 20 * 1024, reviewFonts: 64 * 1024,
+  script: 35 * 1024, style: 20 * 1024, media: 20 * 1024, reviewScript: 156 * 1024, reviewLazy: 20 * 1024, reviewFonts: 72 * 1024,
   marketingScript: 12 * 1024, marketingLazy: 162 * 1024, marketingStyle: 28 * 1024,
   highlight: 100 * 1024, grammar: 30 * 1024, markdown: 120 * 1024,
 }

@@ -33,34 +33,36 @@ export function ReviewHeader({ onFinish, onOverview, agentOpen, onToggleAgent }:
   const finished = useReadOnly()
   return (
     <header className="sticky top-0 z-30 border-b bg-background">
-      <div className="frame flex min-h-16 items-center gap-1 sm:gap-3">
+      <div className="frame top">
         <button
           onClick={onOverview}
           aria-label="redrop overview"
-          className="flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight"
+          className="brand flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight"
         >
           <BrandMark className="size-8" />
           <span className="hidden min-[360px]:inline">redrop</span>
         </button>
-        <span className="hidden border-l pl-3 text-sm font-medium text-muted-foreground md:inline">Review guide</span>
-        <div className="ml-auto">
-          <SaveStatus />
+        <div className="top-bar flex min-w-0 items-center gap-1 sm:gap-3">
+          <span className="hidden text-sm font-medium text-muted-foreground md:inline">Review guide</span>
+          <div className="ml-auto">
+            <SaveStatus />
+          </div>
+          {demo && (
+            <Button
+              variant={agentOpen ? 'secondary' : 'ghost'}
+              aria-label="Agent view (demo)"
+              aria-pressed={agentOpen}
+              aria-controls="agent-view"
+              onClick={onToggleAgent}
+              className="agent-toggle"
+            >
+              <TerminalIcon />
+              <span className="hidden sm:inline">Agent view</span>
+            </Button>
+          )}
+          <ThemeToggle />
+          {!finished && <FinishButton onFinish={onFinish} />}
         </div>
-        {demo && (
-          <Button
-            variant={agentOpen ? 'secondary' : 'ghost'}
-            aria-label="Agent view (demo)"
-            aria-pressed={agentOpen}
-            aria-controls="agent-view"
-            onClick={onToggleAgent}
-            className="agent-toggle"
-          >
-            <TerminalIcon />
-            <span className="hidden sm:inline">Agent view</span>
-          </Button>
-        )}
-        <ThemeToggle />
-        {!finished && <FinishButton onFinish={onFinish} />}
       </div>
       <SaveStatus failureOnly />
       <RoundNotice />

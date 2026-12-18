@@ -4,22 +4,23 @@ import type { Question } from '../../contract/guide.ts'
 import { useAnswer } from '../../hooks/use-answer.ts'
 import { CommentComposer } from '../comments/comment-composer.tsx'
 import { MarkdownBlock } from '../markdown-block.tsx'
+import { TitleText } from '../page-title.tsx'
 
 function QuestionItem({ question, stopId }: { readonly question: Question; readonly stopId: string }) {
   const { answer, optionId, choose, hasOptions, readOnly, composer, edit, editLabel, clear, removeNote, error } =
     useAnswer(stopId, question)
   const heading = `question-${question.id}`
   return (
-    <li className="grid min-w-0 gap-3">
+    <li className="question grid min-w-0 gap-3">
       <h3 id={heading} tabIndex={-1} className="text-xl font-bold tracking-tight text-pretty">
-        {question.text}
+        <TitleText text={question.text} />
       </h3>
-      <div className="min-w-0">
+      <div className="question-context min-w-0">
         <h4 className="text-sm font-semibold">Context</h4>
         <MarkdownBlock source={question.context} className="mt-1 text-[0.9375rem] leading-6 text-muted-foreground" />
       </div>
       {hasOptions && (
-        <fieldset aria-labelledby={heading} className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <fieldset aria-labelledby={heading} className="options grid min-w-0 gap-3 sm:grid-cols-2">
           {question.options.map((option) => (
             <label key={option.id} className="option-card only:col-span-full">
               <input
@@ -85,7 +86,7 @@ function QuestionItem({ question, stopId }: { readonly question: Question; reado
 export function Questions({ questions, stopId }: { readonly questions: readonly Question[]; readonly stopId: string }) {
   if (!questions.length) return null
   return (
-    <ol aria-label="Decisions" className="grid min-w-0 gap-6 divide-y [&>li:not(:last-child)]:pb-6">
+    <ol aria-label="Decisions" className="questions grid min-w-0 gap-6 divide-y [&>li:not(:last-child)]:pb-6">
       {questions.map((question) => (
         <QuestionItem key={question.id} question={question} stopId={stopId} />
       ))}

@@ -8,11 +8,15 @@ EFF Large Wordlist for Passphrases
            https://creativecommons.org/licenses/by/3.0/us/
   Use:     artifact link words; redrop keeps only entries matching ^[a-z]{3,9}$.
 
-IBM Plex Sans and IBM Plex Mono
-  File:    internal/agentskill/skill/templates/doc-page.html (embedded as
-           base64 WOFF2 in @font-face rules; Latin subset of IBM Plex Sans
-           variable 400-700, Plex Sans Italic 400 and Plex Mono 400)
+IBM Plex Sans and IBM Plex Mono, as Doc Sans and Doc Mono
+  Files:   internal/agentskill/skill/templates/doc-page.html (embedded as
+           base64 WOFF2 in @font-face rules) and web/review/fonts/*.woff2
+  Changes: modified, subsetted versions: Latin subsets of IBM Plex Sans
+           variable 400-700, IBM Plex Sans Italic 400 and IBM Plex Mono 400,
+           renamed Doc Sans and Doc Mono (font names and CSS families) as
+           the Reserved Font Name requires
   Source:  https://github.com/IBM/plex
   Author:  Copyright 2017 IBM Corp., with Reserved Font Name "Plex"
   License: SIL Open Font License 1.1, https://openfontlicense.org
-  Use:     the agent skill's default document page template.
+  Use:     the agent skill's default document page template and the review
+           guide page.
