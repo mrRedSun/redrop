@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import type { Plugin, Rollup } from 'vite'
-import { ENTRIES, WORKERS } from './share/contract.gen.ts'
+import { ENTRIES, WORKERS } from '@redrop/design/contract'
 import { assertMarketingSources, assertShareGraph, marketingSources } from './scripts/share-graph.ts'
 import { fontsOf } from './scripts/share-rules.ts'
 import type { AssetRecord, AssetType, Manifest } from './scripts/share-rules.ts'
@@ -14,39 +14,39 @@ import type { AssetRecord, AssetType, Manifest } from './scripts/share-rules.ts'
 // startup (internal/content/ui). Two entries are React pages: the review
 // guide's page and the content apex's landing page, whose lazy islands
 // render the review tour and a few presentational dashboard components.
-// Only their own chunks may reach React, Effect Schema, the shared shadcn/ui
-// primitives (through the "@" alias) and Tailwind's reset, each within its
-// own allowlist, and a chunk they share passes both (scripts/share-graph.ts).
+// Only their own chunks may reach React, the shared @redrop/ui primitives
+// and Tailwind's reset, each within its own allowlist, and a chunk they
+// share passes both (scripts/share-graph.ts).
 const root = import.meta.dirname
 const outDir = path.resolve(root, '../internal/content/ui/dist')
 
-// Explicit entries, named as design/share-contract.json lists them. Go
-// selects one by name for each page kind.
+// Explicit entries, named as packages/design/specs/share-contract.json lists
+// them. Go selects one by name for each page kind.
 const entries: Record<(typeof ENTRIES)[number], string> = {
-  page: path.resolve(root, 'share/entries/page.ts'), // the content apex; its stylesheet styles every card page
-  gate: path.resolve(root, 'share/entries/gate.ts'), // the gate: fragment-preserving Open
-  frame: path.resolve(root, 'share/entries/frame.ts'), // the plaintext viewer page
-  file: path.resolve(root, 'share/entries/file.ts'), // the file page
+  page: path.resolve(root, 'packages/share-core/src/entries/page.ts'), // the content apex; its stylesheet styles every card page
+  gate: path.resolve(root, 'packages/share-core/src/entries/gate.ts'), // the gate: fragment-preserving Open
+  frame: path.resolve(root, 'packages/share-core/src/entries/frame.ts'), // the plaintext viewer page
+  file: path.resolve(root, 'packages/share-core/src/entries/file.ts'), // the file page
   // The end-to-end encrypted viewer page. Its worker, intake and helper are
   // classic scripts at stable URLs, built by scripts/build-security.ts.
-  encrypted: path.resolve(root, 'share/entries/encrypted.ts'),
-  browse: path.resolve(root, 'share/entries/browse.ts'), // the code browser
+  encrypted: path.resolve(root, 'packages/share-core/src/entries/encrypted.ts'),
+  browse: path.resolve(root, 'packages/share-core/src/entries/browse.ts'), // the code browser
   // The end-to-end encrypted code browser: the browse modules over a version
   // decrypted in the page, behind the same guard chunk as the viewer.
-  'encrypted-browse': path.resolve(root, 'share/entries/encrypted-browse.ts'),
+  'encrypted-browse': path.resolve(root, 'packages/share-core/src/entries/encrypted-browse.ts'),
   // A review guide's page: the React tour over the two review endpoints.
-  review: path.resolve(root, 'review/entry.tsx'),
+  review: path.resolve(root, 'packages/review/src/entry.tsx'),
   // The content apex's product landing page (REDROP_MARKETING_PAGE): a small
   // eager entry and one lazy chunk of live components on fixtures.
-  marketing: path.resolve(root, 'marketing/entry.ts'),
+  marketing: path.resolve(root, 'apps/marketing/src/entry.ts'),
 }
 
 // Dedicated module workers, built as separate inputs so their imports are
 // ordinary manifest chunks. Go names each in the page that starts it and
 // serves it with a policy listing exactly its own imports.
 const workers: Record<(typeof WORKERS)[number], string> = {
-  highlight: path.resolve(root, 'share/code/highlight-worker.ts'),
-  markdown: path.resolve(root, 'share/markdown/markdown-worker.ts'),
+  highlight: path.resolve(root, 'packages/share-core/src/code/highlight-worker.ts'),
+  markdown: path.resolve(root, 'packages/share-core/src/markdown/markdown-worker.ts'),
 }
 // The entries whose pages may start each worker: their worker-src.
 // The page passes each worker's URL from Go (data attributes), never
@@ -91,7 +91,7 @@ function shareManifest(): Plugin {
     generateBundle: { order: 'post', handler(_options, bundle) {
       const chunks = Object.values(bundle).filter(item => item.type === 'chunk')
       assertShareGraph(chunks, root)
-      assertMarketingSources(chunks, root, marketingSources(readFileSync(path.join(root, 'marketing/marketing.css'), 'utf8'), path.join(root, 'marketing')))
+      assertMarketingSources(chunks, root, marketingSources(readFileSync(path.join(root, 'apps/marketing/src/marketing.css'), 'utf8'), path.join(root, 'apps/marketing/src')))
       const manifestEntries: Record<string, string> = {}
       const manifestWorkers: Record<string, string> = {}
       const assets: Record<string, AssetRecord> = {}
@@ -128,9 +128,6 @@ export default defineConfig({
   base: './', // relative chunk imports
   publicDir: false,
   plugins: [react(), tailwindcss(), shareManifest()],
-  resolve: {
-    alias: { '@': path.resolve(root, 'src') },
-  },
   build: {
     outDir,
     emptyOutDir: false, // keep the tracked embed placeholder
@@ -159,7 +156,7 @@ export default defineConfig({
         // ui-vendor holds only what review itself may bundle, so the
         // marketing-only Radix tabs primitives stay out of review's closure.
         manualChunks: id => {
-          if (/[\\/]share[\\/]security-core[\\/](boot|guard)\.ts$/.test(id)) return 'guard'
+          if (/[\\/]packages[\\/]share-core[\\/]src[\\/]security-core[\\/](boot|guard)\.ts$/.test(id)) return 'guard'
           if (/[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/.test(id)) return 'react-vendor'
           if (/[\\/]node_modules[\\/](?:radix-ui|@radix-ui[\\/](?:react-slot|react-compose-refs|utils)|lucide-react|class-variance-authority|clsx|cn)[\\/]/.test(id)) return 'ui-vendor'
           return undefined

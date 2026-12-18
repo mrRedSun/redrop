@@ -1,0 +1,17 @@
+{
+  "name": "@redrop/ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./components/*": "./src/components/*.tsx",
+    "./ui/*": "./src/components/ui/*.tsx",
+    "./hooks/*": "./src/hooks/*.ts",
+    "./lib/utils": "./src/lib/utils.ts",
+    "./tailwind-base.css": "./src/styles/tailwind-base.css",
+    "./recipes.css": "./src/styles/recipes.css"
+  },
+  "dependencies": {
+    "@redrop/design": "*"
+  }
+}

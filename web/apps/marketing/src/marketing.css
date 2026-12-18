@@ -1,0 +1,42 @@
+/* The landing page's one stylesheet. Tailwind scans only this page, the
+   review tour's UI and the exact dashboard files the islands render, so the
+   utilities those components use are here and nothing else. Colors come
+   from redrop's generated tokens, as on the dashboard and the review page,
+   and html[data-theme] switches every component on the page at once. The
+   page's own layout is layout.css: .mk-* rules only, so it cannot restyle
+   a component it shows. */
+@import "tailwindcss" source(none);
+@source "./";
+@source "../../../packages/review/src/ui";
+@source "../../../packages/ui/src/components/ui/alert.tsx";
+@source "../../../packages/ui/src/components/ui/badge.tsx";
+@source "../../../packages/ui/src/components/ui/button.tsx";
+@source "../../../packages/ui/src/components/ui/empty.tsx";
+@source "../../../packages/ui/src/components/ui/input.tsx";
+@source "../../../packages/ui/src/components/ui/skeleton.tsx";
+@source "../../../packages/ui/src/components/ui/table.tsx";
+@source "../../../packages/ui/src/components/ui/tabs.tsx";
+@source "../../../packages/ui/src/components/ui/textarea.tsx";
+@source "../../../packages/ui/src/components/data-table.tsx";
+@source "../../../packages/ui/src/components/empty-state.tsx";
+@source "../../../packages/ui/src/components/status-badge.tsx";
+@source "../../../packages/artifact-views/src/artifact-table.tsx";
+@source "../../../packages/artifact-views/src/feedback-thread.tsx";
+@source "../../../packages/artifact-views/src/version-list.tsx";
+@source "../../../packages/artifact-views/src/status-badge.tsx";
+@source "../../../packages/artifact-views/src/e2e.tsx";
+@import "@redrop/ui/tailwind-base.css";
+@import "@redrop/ui/recipes.css";
+@import "@redrop/review/styles/fonts.css";
+@import "@redrop/review/styles/review-ui.css";
+@import "@redrop/share-core/styles/panel.css";
+@import "./layout.css";
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply font-sans;
+  }
+}

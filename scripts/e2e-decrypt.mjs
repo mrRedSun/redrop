@@ -15,10 +15,10 @@
 // for a password-protected or view-limited link. Exit codes: 0 ok, 1
 // failure (including a wrong key or damaged content), 2 usage.
 import { readFileSync } from 'node:fs'
-import { fileBinding, manifestBinding, openBytes } from '../web/share/security-core/decrypt.ts'
-import { splitFragment } from '../web/share/security-core/fragment.ts'
-import { importKey, keyCheck } from '../web/share/security-core/keys.ts'
-import { parseManifest, resolve } from '../web/share/security-core/manifest.ts'
+import { fileBinding, manifestBinding, openBytes } from '../web/packages/share-core/src/security-core/decrypt.ts'
+import { splitFragment } from '../web/packages/share-core/src/security-core/fragment.ts'
+import { importKey, keyCheck } from '../web/packages/share-core/src/security-core/keys.ts'
+import { parseManifest, resolve } from '../web/packages/share-core/src/security-core/manifest.ts'
 
 const arg = process.argv[2] ?? ''
 const link = readFileSync(0, 'utf8').trim()

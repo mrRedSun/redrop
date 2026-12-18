@@ -1,0 +1,17 @@
+{
+  "name": "@redrop/marketing",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./entry": "./src/entry.ts",
+    "./fixtures": "./src/fixtures.ts"
+  },
+  "dependencies": {
+    "@redrop/artifact-views": "*",
+    "@redrop/design": "*",
+    "@redrop/review": "*",
+    "@redrop/share-core": "*",
+    "@redrop/ui": "*"
+  }
+}

@@ -8,7 +8,7 @@ import { expect } from '@playwright/test'
 import { fixtureHosts, localContext, watchCSP } from './browser-harness.mjs'
 import { cssColor, oklchCSS } from './gen-tokens.mjs'
 
-const tokens = JSON.parse(await readFile(new URL('../design/tokens.json', import.meta.url), 'utf8'))
+const tokens = JSON.parse(await readFile(new URL('../packages/design/specs/tokens.json', import.meta.url), 'utf8'))
 const FIXTURES = ['login', 'gate', 'text', 'image', 'audio', 'frame']
 const WIDTHS = [1280, 320]
 const NARROW_SKIPPED = ['login', 'frame']

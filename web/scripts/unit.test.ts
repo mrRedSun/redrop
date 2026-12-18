@@ -31,12 +31,12 @@ Object.defineProperty(globalThis, 'location', { configurable: true, value: { ori
 
 // The shared script runner handles TypeScript; component checks also need JSX.
 const jsx = createJiti(import.meta.url, {
-  alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) },
+  alias: { '@': fileURLToPath(new URL('../apps/dashboard/src', import.meta.url)) },
   jsx: { runtime: 'automatic' },
 })
-const { CreatedInviteResult, InviteForm } = await jsx.import<typeof import('@/features/admin/components/create-invite-dialog')>('../src/features/admin/components/create-invite-dialog.tsx')
-const { Component: InvitesPage } = await jsx.import<typeof import('@/features/admin/pages/invites-page')>('../src/features/admin/pages/invites-page.tsx')
-const { TooltipProvider } = await jsx.import<typeof import('@/components/ui/tooltip')>('../src/components/ui/tooltip.tsx')
+const { CreatedInviteResult, InviteForm } = await jsx.import<typeof import('@/features/admin/components/create-invite-dialog')>('../apps/dashboard/src/features/admin/components/create-invite-dialog.tsx')
+const { Component: InvitesPage } = await jsx.import<typeof import('@/features/admin/pages/invites-page')>('../apps/dashboard/src/features/admin/pages/invites-page.tsx')
+const { TooltipProvider } = await jsx.import<typeof import('@redrop/ui/ui/tooltip')>('../packages/ui/src/components/ui/tooltip.tsx')
 
 function harness(respond: (path: string) => Response | 'offline') {
   const requests: Array<{ path: string; method: string; csrf: string | undefined; body: string | undefined }> = []

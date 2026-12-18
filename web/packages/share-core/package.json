@@ -1,0 +1,27 @@
+{
+  "name": "@redrop/share-core",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./lifecycle": "./src/lifecycle.ts",
+    "./routes": "./src/routes.ts",
+    "./theme": "./src/theme.ts",
+    "./test-dom": "./src/test-dom.ts",
+    "./panel": "./src/panel/index.ts",
+    "./preview/worker-job": "./src/preview/worker-job.ts",
+    "./code/highlight-client": "./src/code/highlight-client.ts",
+    "./code/highlight-protocol": "./src/code/highlight-protocol.ts",
+    "./code/highlight-adapter": "./src/code/highlight-adapter.ts",
+    "./code/highlight-worker": "./src/code/highlight-worker.ts",
+    "./code/languages": "./src/code/languages.ts",
+    "./markdown/render-client": "./src/markdown/render-client.ts",
+    "./markdown/parser": "./src/markdown/parser.ts",
+    "./markdown/markdown-worker": "./src/markdown/markdown-worker.ts",
+    "./styles/panel.css": "./src/styles/panel.css"
+  },
+  "dependencies": {
+    "@redrop/design": "*",
+    "@redrop/ui": "*"
+  }
+}

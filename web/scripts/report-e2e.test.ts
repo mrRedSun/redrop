@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Schema } from 'effect'
-import { ReportForm, ReportRequest, reportDefaults, toReportRequest } from '../src/features/reports/schemas'
+import { ReportForm, ReportRequest, reportDefaults, toReportRequest } from '@/features/reports/schemas'
 
 const slug = 'amber-otter-quilt-river'
 const fragment = '#k=report-test-key'

@@ -177,11 +177,11 @@ func TestSharedFixtures(t *testing.T) {
 // The sample guide of the demo is a real guide for PR #68: it must check
 // with every anchor, against the exact diff of 31ab7be..213b02c.
 func TestSampleGuide(t *testing.T) {
-	g, err := os.ReadFile("../../web/review/demo/public/guide.json")
+	g, err := os.ReadFile("../../web/packages/review/demo/public/guide.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := os.ReadFile("../../web/review/demo/public/change.diff")
+	d, err := os.ReadFile("../../web/packages/review/demo/public/change.diff")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,7 +16,7 @@ import { emit, isMain, web } from './generated-files.mjs'
 const FIXTURES = '../internal/content/marketing/fixtures/'
 export const OUTPUT = `${FIXTURES}replies.gen.json`
 
-const jiti = createJiti(import.meta.url, { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } })
+const jiti = createJiti(import.meta.url, { alias: { '@': fileURLToPath(new URL('../apps/dashboard/src', import.meta.url)) } })
 
 /** Every Markdown source the tour renders for this guide (ui/: MarkdownBlock callers). */
 function markdownSources(guide) {
@@ -31,11 +31,11 @@ function markdownSources(guide) {
 }
 
 export async function generate() {
-  const { loadReview } = await jiti.import('../review/guide/decode.ts')
-  const { sideSource } = await jiti.import('../review/render/highlight.ts')
-  const { languageForFilename } = await jiti.import('../share/code/languages.ts')
-  const { highlightSource, prepareHighlightLanguage } = await jiti.import('../share/code/highlight-adapter.ts')
-  const { parseMarkdown } = await jiti.import('../share/markdown/parser.ts')
+  const { loadReview } = await jiti.import('../packages/review/src/guide/decode.ts')
+  const { sideSource } = await jiti.import('../packages/review/src/render/highlight.ts')
+  const { languageForFilename } = await jiti.import('../packages/share-core/src/code/languages.ts')
+  const { highlightSource, prepareHighlightLanguage } = await jiti.import('../packages/share-core/src/code/highlight-adapter.ts')
+  const { parseMarkdown } = await jiti.import('../packages/share-core/src/markdown/parser.ts')
 
   const read = name => readFile(path.resolve(web, FIXTURES + name))
   const guideBytes = new Uint8Array(await read('guide.json'))

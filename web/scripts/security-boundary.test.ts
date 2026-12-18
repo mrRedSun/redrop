@@ -8,11 +8,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { assertSecurityModules } from './build-security.ts'
-import { PARAMS, PATHS, RESERVED_SEGMENT } from '../share/contract.gen.ts'
-import * as protocol from '../share/security-core/protocol.ts'
+import { PARAMS, PATHS, RESERVED_SEGMENT } from '@redrop/design/contract'
+import * as protocol from '../packages/share-core/src/security-core/protocol.ts'
 
 const web = path.resolve(import.meta.dirname, '..')
-const dir = path.join(web, 'share/security-core')
+const dir = path.join(web, 'packages/share-core/src/security-core')
 const modules = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && f !== 'test-seal.ts')
 const IMPORT = /^\s*(?:import|export)\b[^'"]*?from\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/gm
 const specifiers = (source: string) => [...source.matchAll(IMPORT)].map((m) => m[1] ?? m[2]!)
@@ -29,10 +29,10 @@ await test('security-core modules import only each other, statically', () => {
 })
 
 await test('the encrypted entries import the guard first; boot installs it synchronously', () => {
-  const entry = readFileSync(path.join(web, 'share/entries/encrypted.ts'), 'utf8')
+  const entry = readFileSync(path.join(web, 'packages/share-core/src/entries/encrypted.ts'), 'utf8')
   assert.equal(specifiers(entry)[0], '../security-core/boot.ts', 'boot.ts must be the first import')
   assert.doesNotMatch(entry, /\bimport\s*\(/, 'the encrypted entry loads nothing lazily')
-  const browse = readFileSync(path.join(web, 'share/entries/encrypted-browse.ts'), 'utf8')
+  const browse = readFileSync(path.join(web, 'packages/share-core/src/entries/encrypted-browse.ts'), 'utf8')
   assert.equal(specifiers(browse)[0], '../security-core/boot.ts', 'boot.ts must be the encrypted code browser\'s first import')
   const boot = readFileSync(path.join(dir, 'boot.ts'), 'utf8')
   assert.match(boot, /^export const guard: Guard \| null = installGuard\(window as unknown as GuardWindow\)$/m)
@@ -40,9 +40,16 @@ await test('the encrypted entries import the guard first; boot installs it synch
 })
 
 await test('the classic security scripts admit only security-core modules', () => {
-  const entry = 'share/entries/e2e-worker.ts'
-  assertSecurityModules([path.join(web, entry), path.join(web, 'share/security-core/worker.ts')], entry)
-  for (const forbidden of ['share/panel/index.ts', 'share/markdown/parser.ts', 'share/media/player.ts', 'src/main.tsx', 'node_modules/dompurify/dist/purify.es.mjs', 'share/entries/frame.ts']) {
+  const entry = 'packages/share-core/src/entries/e2e-worker.ts'
+  assertSecurityModules([path.join(web, entry), path.join(web, 'packages/share-core/src/security-core/worker.ts')], entry)
+  for (const forbidden of [
+    'packages/share-core/src/panel/index.ts',
+    'packages/share-core/src/markdown/parser.ts',
+    'packages/share-core/src/media/player.ts',
+    'apps/dashboard/src/main.tsx',
+    'node_modules/dompurify/dist/purify.es.mjs',
+    'packages/share-core/src/entries/frame.ts',
+  ]) {
     assert.throws(() => assertSecurityModules([path.join(web, forbidden)], entry), /Forbidden security-core dependency/, forbidden)
   }
   assert.throws(() => assertSecurityModules(['\0virtual'], entry), /virtual module/)

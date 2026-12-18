@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 import { gzipSync } from 'node:zlib'
-import { SECURITY_SCRIPTS } from '../share/contract.gen.ts'
+import { SECURITY_SCRIPTS } from '@redrop/design/contract'
 import { BUDGET, closure, dist, manifest } from './share-build.mjs'
 
 // The guard must never sit behind a lazy import.

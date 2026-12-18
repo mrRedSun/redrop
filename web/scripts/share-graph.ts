@@ -22,16 +22,20 @@ export const REVIEW_PACKAGES = new Set([
   '@noble/hashes',
 ])
 
-// Source the review entry may bundle besides share/ and shared/: the page
-// itself (never its demo) and the dashboard's shared shadcn/ui primitives.
-const REVIEW_SOURCE = [/^review\/(?!demo\/)/, /^src\/components\/ui\/[a-z-]+\.tsx$/, /^src\/lib\/utils\.ts$/]
+// Source the review entry may bundle besides share-core and design: the
+// review package itself (never its demo) and the shared @redrop/ui primitives.
+const REVIEW_SOURCE = [
+  /^packages\/review\/(?:src|styles)\//,
+  /^packages\/ui\/src\/components\/ui\/[a-z-]+\.tsx$/,
+  /^packages\/ui\/src\/lib\/utils\.ts$/,
+  /^packages\/ui\/src\/styles\/(?:tailwind-base|recipes)\.css$/,
+]
 
 // The marketing entry (the content apex's landing page) is the other React
-// page. Its lazy islands render the real review tour and the dashboard's
-// presentational artifact components from fixtures, so they may also bundle
-// the review page's packages, the Radix tabs primitive and its helpers, and
-// exactly these dashboard files: never the router, the atoms, the HTTP API
-// or any other dashboard module.
+// page. Its lazy islands render the real review tour and the presentational
+// artifact views from fixtures, so they may also bundle the review page's
+// packages, the Radix tabs primitive and its helpers, and exactly these
+// workspace files: never apps/dashboard, the router, the atoms or the HTTP API.
 export const MARKETING_PACKAGES = new Set([
   ...REVIEW_PACKAGES,
   '@radix-ui/react-tabs', '@radix-ui/react-roving-focus', '@radix-ui/react-collection', '@radix-ui/react-context',
@@ -40,15 +44,15 @@ export const MARKETING_PACKAGES = new Set([
   '@radix-ui/react-use-effect-event', '@radix-ui/react-use-is-hydrated', '@radix-ui/primitive',
 ])
 const MARKETING_SOURCE = [
-  /^marketing\//,
-  /^review\/(?!demo\/)/,
+  /^apps\/marketing\/src\//,
+  /^packages\/review\/(?:src|styles)\//,
   // The demo's in-memory stand-in for the review endpoints: the embedded tour's transport.
-  /^review\/demo\/demo-transport\.ts$/,
-  /^src\/components\/ui\/[a-z-]+\.tsx$/,
-  /^src\/lib\/(?:utils|format)\.ts$/,
-  /^src\/components\/(?:data-table|empty-state|status-badge)\.tsx$/,
-  /^src\/features\/artifacts\/model\.ts$/,
-  /^src\/features\/artifacts\/components\/(?:artifact-table|feedback-thread|version-list|status-badge|e2e)\.tsx$/,
+  /^packages\/review\/demo\/demo-transport\.ts$/,
+  /^packages\/ui\/src\/components\/ui\/[a-z-]+\.tsx$/,
+  /^packages\/ui\/src\/components\/(?:data-table|empty-state|status-badge)\.tsx$/,
+  /^packages\/ui\/src\/lib\/utils\.ts$/,
+  /^packages\/ui\/src\/styles\/(?:tailwind-base|recipes)\.css$/,
+  /^packages\/artifact-views\/src\//,
 ]
 
 // The preview parsers stay in the workers: no chunk the marketing page
@@ -83,7 +87,9 @@ type Rule = (module: string) => boolean
 
 const shareRule: Rule = module =>
   module === PRELOAD_HELPER || module === ROLLDOWN_RUNTIME ||
-  (module.startsWith('node_modules/') ? SHARE_PACKAGES.has(packageOf(module) ?? '') : module.startsWith('share/') || module.startsWith('shared/'))
+  (module.startsWith('node_modules/')
+    ? SHARE_PACKAGES.has(packageOf(module) ?? '')
+    : module.startsWith('packages/share-core/src/') || module.startsWith('packages/design/src/') || module === 'packages/ui/src/styles/recipes.css')
 
 const reviewRule: Rule = module =>
   shareRule(module) ||
@@ -208,6 +214,6 @@ export function assertMarketingSources(chunks: readonly GraphChunk[], root: stri
     }
   }
   if (unscanned.size) {
-    throw new Error(`Marketing bundles components its stylesheet does not scan; add each to the @source lines of marketing/marketing.css: ${[...unscanned].sort().join(', ')}`)
+    throw new Error(`Marketing bundles components its stylesheet does not scan; add each to the @source lines of apps/marketing/src/marketing.css: ${[...unscanned].sort().join(', ')}`)
   }
 }

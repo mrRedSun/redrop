@@ -590,8 +590,8 @@ await test('cancelling interrupts the upload: no further chunks are sent', { tim
 
 // ---- drop zone markup ----
 
-const jsx = createJiti(import.meta.url, { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) }, jsx: { runtime: 'automatic' } })
-const { DropZone } = await jsx.import<typeof import('@/features/artifacts/components/upload/drop-zone')>('../src/features/artifacts/components/upload/drop-zone.tsx')
+const jsx = createJiti(import.meta.url, { alias: { '@': fileURLToPath(new URL('../apps/dashboard/src', import.meta.url)) }, jsx: { runtime: 'automatic' } })
+const { DropZone } = await jsx.import<typeof import('@/features/artifacts/components/upload/drop-zone')>('../apps/dashboard/src/features/artifacts/components/upload/drop-zone.tsx')
 
 await test('drop zone: a labelled group with picker buttons; disabled with its reason for encrypted artifacts; errors described', () => {
   const html = renderToStaticMarkup(createElement(DropZone, { title: 'Drop here', hint: 'Any file', active: false, error: 'Nothing to publish', onFiles: () => undefined }))

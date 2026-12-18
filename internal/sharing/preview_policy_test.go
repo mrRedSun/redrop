@@ -13,7 +13,7 @@ import (
 // frontend is generated from, so a hand edit of either generated file fails
 // here as well as in npm run build.
 func TestSharePreviewPolicyMatchesSource(t *testing.T) {
-	raw, err := os.ReadFile("../../web/design/preview-policy.json")
+	raw, err := os.ReadFile("../../web/packages/design/specs/preview-policy.json")
 	if err != nil {
 		t.Fatal(err)
 	}

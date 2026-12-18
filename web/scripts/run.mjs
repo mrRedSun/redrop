@@ -22,7 +22,7 @@ if (name in harnesses) {
   await import(harnesses[name])
 } else if (name in aliased) {
   const jiti = createJiti(import.meta.url, {
-    alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) },
+    alias: { '@': fileURLToPath(new URL('../apps/dashboard/src', import.meta.url)) },
   })
   for (const entry of aliased[name]) await jiti.import(entry)
 } else {

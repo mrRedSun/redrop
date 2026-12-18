@@ -30,7 +30,7 @@ type corpus struct {
 }
 
 func TestSharedMaliciousCorpus(t *testing.T) {
-	raw, err := os.ReadFile("../../web/share/markdown/testdata/malicious-inputs.json")
+	raw, err := os.ReadFile("../../web/packages/share-core/src/markdown/testdata/malicious-inputs.json")
 	if err != nil {
 		t.Fatal(err)
 	}

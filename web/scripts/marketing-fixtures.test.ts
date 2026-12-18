@@ -15,8 +15,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Schema } from 'effect'
 import { Artifact, Comment, Version } from '@/features/artifacts/schemas'
-import { dashboardIsland } from '../marketing/fixtures.ts'
-import { testPage } from '../share/test-dom.ts'
+import { dashboardIsland } from '@redrop/marketing/fixtures'
+import { testPage } from '@redrop/share-core/test-dom'
 
 const fixture = JSON.parse(
   readFileSync(new URL('../../internal/content/marketing/fixtures/dashboard.json', import.meta.url), 'utf8'),

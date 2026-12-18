@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { generate, validate } from './gen-file-types.mjs'
-import { fileTypeForPath } from '../shared/file-types.ts'
-import { FALLBACK_TYPE, FOLDER_TYPE } from '../shared/file-types.gen.ts'
+import { fileTypeForPath } from '@redrop/design/file-types'
+import { FALLBACK_TYPE, FOLDER_TYPE } from '@redrop/design/file-types.gen'
 
-const source = JSON.parse(await readFile(new URL('../design/file-types.json', import.meta.url), 'utf8'))
-const icons = JSON.parse(await readFile(new URL('../design/icons.json', import.meta.url), 'utf8'))
+const source = JSON.parse(await readFile(new URL('../packages/design/specs/file-types.json', import.meta.url), 'utf8'))
+const icons = JSON.parse(await readFile(new URL('../packages/design/specs/icons.json', import.meta.url), 'utf8'))
 
 test('file type generated outputs match the source', async () => { await generate(true) })
 test('every source extension classifies identically, including uppercase and dotfiles', () => {

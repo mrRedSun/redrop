@@ -4,9 +4,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { formatBytes } from '@/lib/format'
+import { formatBytes } from '@redrop/artifact-views/format'
 
-const golden = JSON.parse(readFileSync(new URL('../design/byte-format.json', import.meta.url), 'utf8')) as {
+const golden = JSON.parse(readFileSync(new URL('../packages/design/specs/byte-format.json', import.meta.url), 'utf8')) as {
   cases: { bytes: number; text: string }[]
 }
 

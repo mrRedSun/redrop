@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
-import { ENTRIES, WORKERS } from '../share/contract.gen.ts'
+import { ENTRIES, WORKERS } from '@redrop/design/contract'
 import { BUDGET, closure, dist, lazyFiles, manifest, workerClosure } from './share-build.mjs'
 import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, lazyStyles, stylesOf } from './share-rules.ts'
 

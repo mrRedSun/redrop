@@ -6,7 +6,7 @@ import { build } from 'vite'
 import { launchOptions } from './browser-launch.ts'
 import { assertMarketingSources, assertShareGraph, assertShareModules, marketingSources, type GraphChunk } from './share-graph.ts'
 import { CLASSIC_FORBIDDEN, FORBIDDEN_STYLE, fontsOf, lazyStyles, type AssetRecord, type Manifest } from './share-rules.ts'
-import { toggleTheme } from '../share/theme.ts'
+import { toggleTheme } from '@redrop/share-core/theme'
 
 const root = path.resolve(import.meta.dirname, '..')
 test('share theme is origin-local DOM-only state with system fallback', () => {
@@ -17,9 +17,9 @@ test('share theme is origin-local DOM-only state with system fallback', () => {
   assert.equal(element.dataset.theme, 'dark')
 })
 
-test('resolved import policy allows share/shared only', () => {
-  assertShareModules([path.join(root, 'share/entries/page.ts'), path.join(root, 'shared/tokens.css')], root)
-  for (const file of ['src/main.tsx', 'src/api/redrop-api.ts', 'node_modules/react/index.js', 'node_modules/effect/dist/index.js', '../outside.ts']) {
+test('resolved import policy allows share-core/design only', () => {
+  assertShareModules([path.join(root, 'packages/share-core/src/entries/page.ts'), path.join(root, 'packages/design/src/tokens.css')], root)
+  for (const file of ['apps/dashboard/src/main.tsx', 'apps/dashboard/src/api/redrop-api.ts', 'node_modules/react/index.js', 'node_modules/effect/dist/index.js', '../outside.ts']) {
     assert.throws(() => assertShareModules([path.join(root, file)], root), /Forbidden share dependency/)
   }
 })
@@ -28,25 +28,25 @@ test('real bundler graph rejects static, lazy, re-export and transitive dashboar
   // A virtual fixture is resolved to plausible source filenames. No production
   // source or output is changed, and the bundler really resolves every edge.
   for (const source of [
-    'import "../src/forbidden.ts"',
-    'export * from "../src/forbidden.ts"',
-    'void import("../src/forbidden.ts")',
+    'import "../apps/dashboard/src/forbidden.ts"',
+    'export * from "../apps/dashboard/src/forbidden.ts"',
+    'void import("../apps/dashboard/src/forbidden.ts")',
     'import "./transitive.ts"',
   ]) {
     await assert.rejects(build({
       configFile: false, logLevel: 'silent',
-      build: { write: false, minify: false, rollupOptions: { input: path.join(root, 'share/fixture.ts') } },
+      build: { write: false, minify: false, rollupOptions: { input: path.join(root, 'packages/share-core/src/fixture.ts') } },
       plugins: [{
         name: 'share-boundary-fixture',
         resolveId(id) {
-          if (id.endsWith('/share/fixture.ts')) return id
-          if (id === './transitive.ts') return path.join(root, 'shared/transitive.ts')
-          if (id === '../src/forbidden.ts') return path.join(root, 'src/forbidden.ts')
+          if (id.endsWith('/packages/share-core/src/fixture.ts')) return id
+          if (id === './transitive.ts') return path.join(root, 'packages/design/src/transitive.ts')
+          if (id === '../apps/dashboard/src/forbidden.ts') return path.join(root, 'apps/dashboard/src/forbidden.ts')
         },
         load(id) {
-          if (id.endsWith('/share/fixture.ts')) return source
-          if (id.endsWith('/shared/transitive.ts')) return 'import "../src/forbidden.ts"'
-          if (id.endsWith('/src/forbidden.ts')) return 'console.log("forbidden"); export const value = 1'
+          if (id.endsWith('/packages/share-core/src/fixture.ts')) return source
+          if (id.endsWith('/packages/design/src/transitive.ts')) return 'import "../apps/dashboard/src/forbidden.ts"'
+          if (id.endsWith('/apps/dashboard/src/forbidden.ts')) return 'console.log("forbidden"); export const value = 1'
         },
         generateBundle() { assertShareModules([...this.getModuleIds()], root) },
       }],
@@ -62,17 +62,17 @@ const REACT = at('node_modules/react/cjs/react.production.js')
 
 test('React and the review source are allowed only in chunks the review entry alone loads', () => {
   const reviewOnly = [
-    chunk('assets/review-a.js', { isEntry: true, name: 'review', imports: ['assets/shared-b.js'], dynamicImports: ['assets/finish-c.js'], moduleIds: [at('review/entry.tsx'), REACT, at('node_modules/react-dom/client.js'), '\0rolldown/runtime.js'] }),
-    chunk('assets/finish-c.js', { moduleIds: [at('review/ui/finish/finish-dialog.tsx'), at('node_modules/@noble/hashes/sha2.js'), at('src/components/ui/button.tsx')] }),
-    chunk('assets/shared-b.js', { moduleIds: [at('share/lifecycle.ts')] }),
-    chunk('assets/page-d.js', { isEntry: true, name: 'page', imports: ['assets/shared-b.js'], moduleIds: [at('share/entries/page.ts')] }),
+    chunk('assets/review-a.js', { isEntry: true, name: 'review', imports: ['assets/shared-b.js'], dynamicImports: ['assets/finish-c.js'], moduleIds: [at('packages/review/src/entry.tsx'), REACT, at('node_modules/react-dom/client.js'), '\0rolldown/runtime.js'] }),
+    chunk('assets/finish-c.js', { moduleIds: [at('packages/review/src/ui/finish/finish-dialog.tsx'), at('node_modules/@noble/hashes/sha2.js'), at('packages/ui/src/components/ui/button.tsx')] }),
+    chunk('assets/shared-b.js', { moduleIds: [at('packages/share-core/src/lifecycle.ts')] }),
+    chunk('assets/page-d.js', { isEntry: true, name: 'page', imports: ['assets/shared-b.js'], moduleIds: [at('packages/share-core/src/entries/page.ts')] }),
   ]
   assertShareGraph(reviewOnly, root)
   const cases: [string, GraphChunk[]][] = [
     // A non-review entry pulling React in, statically or lazily.
-    ['page entry', [chunk('assets/page-a.js', { isEntry: true, name: 'page', moduleIds: [at('share/entries/page.ts'), REACT] })]],
+    ['page entry', [chunk('assets/page-a.js', { isEntry: true, name: 'page', moduleIds: [at('packages/share-core/src/entries/page.ts'), REACT] })]],
     ['page lazy chunk', [
-      chunk('assets/page-a.js', { isEntry: true, name: 'page', dynamicImports: ['assets/lazy-b.js'], moduleIds: [at('share/entries/page.ts')] }),
+      chunk('assets/page-a.js', { isEntry: true, name: 'page', dynamicImports: ['assets/lazy-b.js'], moduleIds: [at('packages/share-core/src/entries/page.ts')] }),
       chunk('assets/lazy-b.js', { moduleIds: [at('node_modules/effect/dist/Schema.js')] }),
     ]],
     // A chunk the review entry shares with another entry or a worker.
@@ -83,11 +83,11 @@ test('React and the review source are allowed only in chunks the review entry al
     ]],
     ['worker', [chunk('assets/markdown-worker-a.js', { isEntry: true, name: 'markdown-worker', moduleIds: [at('node_modules/react-dom/client.js')] })]],
     // Even the review entry keeps the dashboard and the demo out.
-    ['review dashboard', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('src/api/redrop-api.ts')] })]],
-    ['review demo', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('review/demo/demo-transport.ts')] })]],
+    ['review dashboard', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('apps/dashboard/src/api/redrop-api.ts')] })]],
+    ['review demo', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('packages/review/demo/demo-transport.ts')] })]],
     ['review package', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('node_modules/react-router/index.js')] })]],
     // Effect stays in the dashboard: the review contract decodes without it.
-    ['review Effect', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('review/entry.tsx'), at('node_modules/effect/dist/Schema.js')] })]],
+    ['review Effect', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('packages/review/src/entry.tsx'), at('node_modules/effect/dist/Schema.js')] })]],
     ['review Effect package', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('node_modules/@effect/platform-browser/dist/index.js')] })]],
   ]
   for (const [name, chunks] of cases) assert.throws(() => assertShareGraph(chunks, root), /Forbidden share dependency/, name)
@@ -95,41 +95,41 @@ test('React and the review source are allowed only in chunks the review entry al
 })
 
 test('the marketing entry keeps its own allowlist, and a chunk it shares with review passes both', () => {
-  const TABLE = at('src/features/artifacts/components/artifact-table.tsx')
+  const TABLE = at('packages/artifact-views/src/artifact-table.tsx')
   const marketing = (lazy: string[], more: Partial<GraphChunk> = {}) =>
-    chunk('assets/marketing-a.js', { isEntry: true, name: 'marketing', dynamicImports: lazy, moduleIds: [at('marketing/entry.ts'), at('share/panel/index.ts')], ...more })
+    chunk('assets/marketing-a.js', { isEntry: true, name: 'marketing', dynamicImports: lazy, moduleIds: [at('apps/marketing/src/entry.ts'), at('packages/share-core/src/panel/index.ts')], ...more })
   assertShareGraph([
     marketing(['assets/islands-b.js']),
-    chunk('assets/islands-b.js', { imports: ['assets/tour-c.js'], moduleIds: [at('marketing/islands.tsx'), TABLE, at('src/features/artifacts/model.ts'), at('src/components/data-table.tsx'), at('node_modules/@radix-ui/react-tabs/dist/index.mjs'), at('review/demo/demo-transport.ts')] }),
-    chunk('assets/tour-c.js', { moduleIds: [at('review/ui/review-embed.tsx'), REACT, at('review/contract/decoder.ts'), at('share/markdown/render-client.ts'), at('node_modules/dompurify/dist/purify.es.mjs')] }),
-    chunk('assets/review-d.js', { isEntry: true, name: 'review', imports: ['assets/tour-c.js'], moduleIds: [at('review/entry.tsx')] }),
+    chunk('assets/islands-b.js', { imports: ['assets/tour-c.js'], moduleIds: [at('apps/marketing/src/islands.tsx'), TABLE, at('packages/artifact-views/src/model.ts'), at('packages/ui/src/components/data-table.tsx'), at('node_modules/@radix-ui/react-tabs/dist/index.mjs'), at('packages/review/demo/demo-transport.ts')] }),
+    chunk('assets/tour-c.js', { moduleIds: [at('packages/review/src/ui/review-embed.tsx'), REACT, at('packages/review/src/contract/decoder.ts'), at('packages/share-core/src/markdown/render-client.ts'), at('node_modules/dompurify/dist/purify.es.mjs')] }),
+    chunk('assets/review-d.js', { isEntry: true, name: 'review', imports: ['assets/tour-c.js'], moduleIds: [at('packages/review/src/entry.tsx')] }),
   ], root)
   const cases: [string, GraphChunk[]][] = [
-    // A dashboard module in a chunk the review page also loads: review never inherits it.
-    ['dashboard module reaching review', [
+    // An artifact-views module in a chunk the review page also loads: review never inherits it.
+    ['artifact-views module reaching review', [
       marketing(['assets/islands-b.js']),
-      chunk('assets/islands-b.js', { imports: ['assets/shared-c.js'], moduleIds: [at('marketing/islands.tsx')] }),
+      chunk('assets/islands-b.js', { imports: ['assets/shared-c.js'], moduleIds: [at('apps/marketing/src/islands.tsx')] }),
       chunk('assets/shared-c.js', { moduleIds: [REACT, TABLE] }),
-      chunk('assets/review-d.js', { isEntry: true, name: 'review', imports: ['assets/shared-c.js'], moduleIds: [at('review/entry.tsx')] }),
+      chunk('assets/review-d.js', { isEntry: true, name: 'review', imports: ['assets/shared-c.js'], moduleIds: [at('packages/review/src/entry.tsx')] }),
     ]],
     ['marketing source reaching review', [
       marketing([], { imports: ['assets/shared-c.js'] }),
-      chunk('assets/shared-c.js', { moduleIds: [at('marketing/fixtures.ts')] }),
-      chunk('assets/review-d.js', { isEntry: true, name: 'review', imports: ['assets/shared-c.js'], moduleIds: [at('review/entry.tsx')] }),
+      chunk('assets/shared-c.js', { moduleIds: [at('apps/marketing/src/fixtures.ts')] }),
+      chunk('assets/review-d.js', { isEntry: true, name: 'review', imports: ['assets/shared-c.js'], moduleIds: [at('packages/review/src/entry.tsx')] }),
     ]],
-    ['router', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('node_modules/react-router/dist/index.mjs')] })]],
-    ['atom bindings', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('node_modules/@effect/atom-react/dist/index.js')] })]],
-    ['Effect', [marketing(['assets/islands-b.js']), chunk('assets/islands-b.js', { moduleIds: [at('marketing/islands.tsx'), at('node_modules/effect/dist/Schema.js')] })]],
-    ['atoms', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('src/features/artifacts/atoms.ts')] })]],
-    ['HTTP API', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('src/api/redrop-api.ts')] })]],
-    ['other dashboard component', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('src/features/artifacts/components/link-actions.tsx')] })]],
+    ['router', [marketing([], { moduleIds: [at('apps/marketing/src/entry.ts'), at('node_modules/react-router/dist/index.mjs')] })]],
+    ['atom bindings', [marketing([], { moduleIds: [at('apps/marketing/src/entry.ts'), at('node_modules/@effect/atom-react/dist/index.js')] })]],
+    ['Effect', [marketing(['assets/islands-b.js']), chunk('assets/islands-b.js', { moduleIds: [at('apps/marketing/src/islands.tsx'), at('node_modules/effect/dist/Schema.js')] })]],
+    ['atoms', [marketing([], { moduleIds: [at('apps/marketing/src/entry.ts'), at('apps/dashboard/src/features/artifacts/atoms.ts')] })]],
+    ['HTTP API', [marketing([], { moduleIds: [at('apps/marketing/src/entry.ts'), at('apps/dashboard/src/api/redrop-api.ts')] })]],
+    ['other dashboard component', [marketing([], { moduleIds: [at('apps/marketing/src/entry.ts'), at('apps/dashboard/src/features/artifacts/components/link-actions.tsx')] })]],
     // The parsers stay in the workers, even in a chunk marketing shares with one.
     ['parser in a shared chunk', [
       marketing([], { imports: ['assets/shared-c.js'] }),
       chunk('assets/shared-c.js', { moduleIds: [at('node_modules/markdown-it/index.mjs')] }),
-      chunk('assets/markdown-worker-e.js', { isEntry: true, name: 'markdown-worker', imports: ['assets/shared-c.js'], moduleIds: [at('share/markdown/markdown-worker.ts')] }),
+      chunk('assets/markdown-worker-e.js', { isEntry: true, name: 'markdown-worker', imports: ['assets/shared-c.js'], moduleIds: [at('packages/share-core/src/markdown/markdown-worker.ts')] }),
     ]],
-    ['highlighter', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('node_modules/highlight.js/lib/core.js')] })]],
+    ['highlighter', [marketing([], { moduleIds: [at('apps/marketing/src/entry.ts'), at('node_modules/highlight.js/lib/core.js')] })]],
     // Review's own rule still refuses the marketing additions.
     ['review tabs', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('node_modules/@radix-ui/react-tabs/dist/index.mjs')] })]],
   ]
@@ -139,40 +139,40 @@ test('the marketing entry keeps its own allowlist, and a chunk it shares with re
 test('marketing.css must scan every component file the marketing chunks bundle', async () => {
   const css = `@import "tailwindcss" source(none);
 @source "./";
-@source "../review/ui";
-@source "../src/components/ui/button.tsx";
-@source not "../review";
-@import "../shared/tokens.css";
+@source "../../../packages/review/src/ui";
+@source "../../../packages/ui/src/components/ui/button.tsx";
+@source not "../../../packages/review";
+@import "@redrop/design/tokens.css";
 `
-  const sources = marketingSources(css, path.join(root, 'marketing'))
-  assert.deepEqual(sources, ['marketing', 'review/ui', 'src/components/ui/button.tsx'].map(source => path.join(root, source)))
+  const sources = marketingSources(css, path.join(root, 'apps/marketing/src'))
+  assert.deepEqual(sources, ['apps/marketing/src', 'packages/review/src/ui', 'packages/ui/src/components/ui/button.tsx'].map(source => path.join(root, source)))
   const entry = (moduleIds: string[]) => [
-    chunk('assets/marketing-a.js', { isEntry: true, name: 'marketing', dynamicImports: ['assets/islands-b.js'], moduleIds: [at('marketing/entry.ts')] }),
+    chunk('assets/marketing-a.js', { isEntry: true, name: 'marketing', dynamicImports: ['assets/islands-b.js'], moduleIds: [at('apps/marketing/src/entry.ts')] }),
     chunk('assets/islands-b.js', { moduleIds }),
     // A chunk only another entry loads is not the marketing page's to scan.
-    chunk('assets/page-c.js', { isEntry: true, name: 'page', moduleIds: [at('src/components/ui/card.tsx')] }),
+    chunk('assets/page-c.js', { isEntry: true, name: 'page', moduleIds: [at('packages/ui/src/components/ui/card.tsx')] }),
   ]
   // Files, directories, and modules that are not components need no entry.
-  assertMarketingSources(entry([at('marketing/islands.tsx'), at('review/ui/review-embed.tsx'), at('src/components/ui/button.tsx'), at('src/lib/utils.ts'), at('node_modules/radix-ui/index.js'), '\0vite/preload-helper.js']), root, sources)
-  assert.throws(() => assertMarketingSources(entry([at('src/components/ui/card.tsx')]), root, sources), /src\/components\/ui\/card\.tsx/)
-  assert.throws(() => assertMarketingSources(entry([at('review/page.tsx')]), root, sources), /review\/page\.tsx/)
+  assertMarketingSources(entry([at('apps/marketing/src/islands.tsx'), at('packages/review/src/ui/review-embed.tsx'), at('packages/ui/src/components/ui/button.tsx'), at('packages/ui/src/lib/utils.ts'), at('node_modules/radix-ui/index.js'), '\0vite/preload-helper.js']), root, sources)
+  assert.throws(() => assertMarketingSources(entry([at('packages/ui/src/components/ui/card.tsx')]), root, sources), /packages\/ui\/src\/components\/ui\/card\.tsx/)
+  assert.throws(() => assertMarketingSources(entry([at('packages/review/src/page.tsx')]), root, sources), /packages\/review\/src\/page\.tsx/)
   // The real stylesheet parses to a non-trivial list.
-  const real = marketingSources(await readFile(path.join(root, 'marketing/marketing.css'), 'utf8'), path.join(root, 'marketing'))
-  assert.ok(real.length > 5 && real.includes(path.join(root, 'src/components/ui/button.tsx')))
+  const real = marketingSources(await readFile(path.join(root, 'apps/marketing/src/marketing.css'), 'utf8'), path.join(root, 'apps/marketing/src'))
+  assert.ok(real.length > 5 && real.includes(path.join(root, 'packages/ui/src/components/ui/button.tsx')))
 })
 
 test('real bundler graph: a non-review entry that imports React fails, the review entry may', async () => {
   const fixture = (pageSource: string) => build({
     configFile: false, logLevel: 'silent',
-    build: { write: false, minify: false, rollupOptions: { input: { page: path.join(root, 'share/fixture.ts'), review: path.join(root, 'review/fixture.ts') } } },
+    build: { write: false, minify: false, rollupOptions: { input: { page: path.join(root, 'packages/share-core/src/fixture.ts'), review: path.join(root, 'packages/review/src/fixture.ts') } } },
     plugins: [{
       name: 'share-graph-fixture',
       resolveId(id) {
-        if (id.endsWith('/share/fixture.ts') || id.endsWith('/review/fixture.ts')) return id
+        if (id.endsWith('/packages/share-core/src/fixture.ts') || id.endsWith('/packages/review/src/fixture.ts')) return id
       },
       load(id) {
-        if (id.endsWith('/share/fixture.ts')) return pageSource
-        if (id.endsWith('/review/fixture.ts')) return 'import { createElement } from "react"; console.log(createElement("p"))'
+        if (id.endsWith('/packages/share-core/src/fixture.ts')) return pageSource
+        if (id.endsWith('/packages/review/src/fixture.ts')) return 'import { createElement } from "react"; console.log(createElement("p"))'
       },
       generateBundle(_options, bundle) {
         assertShareGraph(Object.values(bundle).filter(item => item.type === 'chunk'), root)
@@ -185,21 +185,21 @@ test('real bundler graph: a non-review entry that imports React fails, the revie
   }
 })
 
-test('real bundler graph: a dashboard module the marketing islands share with review fails the build', async () => {
-  // Both entries load the same dashboard component, so the bundler puts it in
+test('real bundler graph: an artifact-views module the marketing islands share with review fails the build', async () => {
+  // Both entries load the same artifact-views module, so the bundler puts it in
   // a chunk both load; review's rule refuses it. Loaded by marketing alone, it passes.
   const fixture = (reviewSource: string) => build({
     configFile: false, logLevel: 'silent',
-    build: { write: false, minify: false, rollupOptions: { input: { marketing: path.join(root, 'marketing/fixture.ts'), review: path.join(root, 'review/fixture.ts') } } },
+    build: { write: false, minify: false, rollupOptions: { input: { marketing: path.join(root, 'apps/marketing/src/fixture.ts'), review: path.join(root, 'packages/review/src/fixture.ts') } } },
     plugins: [{
       name: 'share-graph-marketing-fixture',
       resolveId(id) {
-        if (id.endsWith('/marketing/fixture.ts') || id.endsWith('/review/fixture.ts')) return id
-        if (id === './dashboard.ts') return path.join(root, 'src/features/artifacts/model.ts')
+        if (id.endsWith('/apps/marketing/src/fixture.ts') || id.endsWith('/packages/review/src/fixture.ts')) return id
+        if (id === './dashboard.ts') return path.join(root, 'packages/artifact-views/src/model.ts')
       },
       load(id) {
-        if (id.endsWith('/marketing/fixture.ts')) return 'import { statusLabel } from "./dashboard.ts"; console.log(statusLabel)'
-        if (id.endsWith('/review/fixture.ts')) return reviewSource
+        if (id.endsWith('/apps/marketing/src/fixture.ts')) return 'import { statusLabel } from "./dashboard.ts"; console.log(statusLabel)'
+        if (id.endsWith('/packages/review/src/fixture.ts')) return reviewSource
       },
       generateBundle(_options, bundle) {
         assertShareGraph(Object.values(bundle).filter(item => item.type === 'chunk'), root)
