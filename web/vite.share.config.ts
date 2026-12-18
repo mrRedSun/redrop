@@ -153,7 +153,7 @@ export default defineConfig({
         // included (check-security.mjs).
         //
         // The React pages' shared libraries get chunks named for what they
-        // hold, so the size report reads "react-vendor", "effect-vendor" and "ui-vendor"
+        // hold, so the size report reads "react-vendor" and "ui-vendor"
         // instead of the name of whichever component Rollup met first. Only
         // review and marketing reach them (share-graph.ts, check-share.mjs).
         // ui-vendor holds only what review itself may bundle, so the
@@ -161,7 +161,6 @@ export default defineConfig({
         manualChunks: id => {
           if (/[\\/]share[\\/]security-core[\\/](boot|guard)\.ts$/.test(id)) return 'guard'
           if (/[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/.test(id)) return 'react-vendor'
-          if (/[\\/]node_modules[\\/]effect[\\/]/.test(id)) return 'effect-vendor'
           if (/[\\/]node_modules[\\/](?:radix-ui|@radix-ui[\\/](?:react-slot|react-compose-refs|utils)|lucide-react|class-variance-authority|clsx|cn)[\\/]/.test(id)) return 'ui-vendor'
           return undefined
         },

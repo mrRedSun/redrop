@@ -1,5 +1,6 @@
 // Entry for the unit runner (scripts/run.mjs): one import per review guide
 // test module (web/review).
+import '../review/contract/decoder.test.ts'
 import '../review/contract/fixtures.test.ts'
 import '../review/diff/parse.test.ts'
 import '../review/diff/selection.test.ts'

@@ -323,14 +323,14 @@ pages (`review` and `marketing`), or any worker, loads may hold only
 `web/share/`, `web/shared/` and the pinned preview packages. A chunk only
 the review entry loads may also hold `web/review/` (never its demo), the
 dashboard's shadcn/ui primitives (`src/components/ui/`, `src/lib/utils.ts`)
-and the review page's packages: React, react-dom, Effect, lucide-react,
+and the review page's packages: React, react-dom, lucide-react,
 the Radix slot and the class helpers, and `@noble/hashes`. A chunk only the
 marketing entry loads may hold those, `web/marketing/`, the demo's
 in-memory review transport, the Radix tabs primitive and exactly the
 presentational dashboard files its islands render (`model.ts`,
 `artifact-table`, `feedback-thread`, `version-list`, the status badges,
 `data-table`, `empty-state`, `format.ts`), and never the router, the atom
-bindings, `atoms.ts` or the HTTP API. A chunk both React pages load must
+bindings, `atoms.ts`, the HTTP API or Effect. A chunk both React pages load must
 pass both rules, so the review page never inherits marketing or dashboard
 code, and no chunk the marketing page loads may hold a preview parser. The
 check runs on the emitted chunks, so a non-React entry that pulls React in,
@@ -338,8 +338,8 @@ statically, lazily or through a shared chunk, fails the build.
 `check-share.mjs` lets only chunks no other entry or worker loads hold
 React's inert strings (its error-page link, the `react-dom` version check,
 XML namespaces) and Tailwind's license banner in their stylesheet, and
-gives the React pages budgets of their own: review 170 KiB of startup JS
-and 20 KiB lazy; marketing 12 KiB of startup JS, 185 KiB lazy and 28 KiB of
+gives the React pages budgets of their own: review 156 KiB of startup JS
+and 20 KiB lazy; marketing 12 KiB of startup JS, 162 KiB lazy and 28 KiB of
 CSS.
 
 Each enhancement mounts on one redrop-owned part of the page, decodes the
@@ -2585,8 +2585,8 @@ the browser, with the Agent view (the committed events as `redrop review
 wait` reads them), simulated failures and a reset. The production entry has
 none of these, and no reopen.
 
-**Size.** Gzip bytes of the cold closure: about 159 KiB of startup JS
-(React and react-dom, Effect Schema for the contract, the tour, the
+**Size.** Gzip bytes of the cold closure: about 138 KiB of startup JS
+(React and react-dom, the contract's dependency-free decoders, the tour, the
 Markdown sanitizer, the preview clients) and 17 KiB of CSS. Full-file diffs
 and the finish dialog load lazily, about 3 KiB. The guide's Markdown and
 highlighting run in the shared preview workers, which load on first use.

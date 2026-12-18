@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Result } from 'effect'
 import { decodeGuide, formatPath, loadReview, loadReviewText } from './decode.ts'
 import { tinyDiffText, tinyGuideText, tinyGuideValue } from '../testdata/fixtures.ts'
 
 function problemsOf(value: unknown) {
   const result = decodeGuide(JSON.stringify(value))
-  assert.ok(Result.isFailure(result), 'expected the guide to be refused')
-  return result.failure
+  assert.ok(!result.ok, 'expected the guide to be refused')
+  return result.error
 }
 
 await test('the tiny guide decodes with its stable ids', () => {
   const result = decodeGuide(tinyGuideText)
-  assert.ok(Result.isSuccess(result))
-  assert.deepEqual(result.success.stops.map(stop => stop.id), ['default-name', 'docs'])
-  assert.equal(result.success.stops[0]!.questions[0]!.id, 'spaces')
+  assert.ok(result.ok)
+  assert.deepEqual(result.value.stops.map(stop => stop.id), ['default-name', 'docs'])
+  assert.equal(result.value.stops[0]!.questions[0]!.id, 'spaces')
 })
 
 await test('invalid JSON, duplicate names, lone surrogates and oversized guides are refused before decoding', () => {
@@ -26,8 +25,8 @@ await test('invalid JSON, duplicate names, lone surrogates and oversized guides 
     [' '.repeat(1024 * 1024 + 1), /larger than/],
   ] as const) {
     const result = decodeGuide(text)
-    assert.ok(Result.isFailure(result), text.slice(0, 40))
-    assert.match(result.failure[0]!.message, pattern)
+    assert.ok(!result.ok, text.slice(0, 40))
+    assert.match(result.error[0]!.message, pattern)
   }
 })
 
@@ -63,7 +62,7 @@ await test('ids must be unique, stops non-empty and excerpts bounded', () => {
 await test('lengths count code points, as the server does', () => {
   const fits = tinyGuideValue()
   fits.title = '\u{1F600}'.repeat(200)
-  assert.ok(Result.isSuccess(decodeGuide(JSON.stringify(fits))))
+  assert.ok(decodeGuide(JSON.stringify(fits)).ok)
   const over = tinyGuideValue()
   over.title = '\u{1F600}'.repeat(201)
   assert.match(problemsOf(over)[0]!.message, /at most 200 characters/)
@@ -78,7 +77,7 @@ await test('timestamps and commit ids are checked, optional labels may be absent
   delete minimal.repository
   delete minimal.author
   delete (minimal.base as Record<string, unknown>).sha
-  assert.ok(Result.isSuccess(decodeGuide(JSON.stringify(minimal))))
+  assert.ok(decodeGuide(JSON.stringify(minimal)).ok)
 })
 
 await test('loading reports guide and diff problems together, by file', () => {
@@ -100,8 +99,8 @@ await test('loading decodes UTF-8 with errors fatal and binds the digest', () =>
 
 await test('paths format as JSON paths', () => {
   assert.equal(formatPath(['stops', 2, 'excerpts', 0, 'end']), 'stops[2].excerpts[0].end')
-  assert.equal(formatPath([{ key: 'title' }]), 'title')
-  assert.equal(formatPath(undefined), '')
+  assert.equal(formatPath(['title']), 'title')
+  assert.equal(formatPath([]), '')
 })
 
 await test('a valid guide loads into a review model', () => {

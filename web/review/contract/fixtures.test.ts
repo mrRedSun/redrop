@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { Result } from 'effect'
 import { decodeReviewEvent, decodeStateResponse } from './events.ts'
 import { REVIEW_LIMITS } from './limits.ts'
 import { parseStrictJson } from './strict-json.ts'
@@ -83,9 +82,9 @@ const events = JSON.parse(readShared('events.json')) as EventFixtures
 for (const c of events.cases) {
   await test(`shared event fixture: ${c.name}`, () => {
     const decoded = decodeReviewEvent(c.event)
-    assert.equal(Result.isSuccess(decoded), c.ok)
-    if (!Result.isSuccess(decoded)) return
-    for (const [key, want] of Object.entries(c.want ?? {})) assert.equal((decoded.success as Record<string, unknown>)[key], want, key)
+    assert.equal(decoded.ok, c.ok, decoded.ok ? '' : JSON.stringify(decoded.error))
+    if (!decoded.ok) return
+    for (const [key, want] of Object.entries(c.want ?? {})) assert.equal((decoded.value as Record<string, unknown>)[key], want, key)
   })
 }
 
@@ -93,9 +92,9 @@ for (const c of events.cases) {
 // (internal/app TestReviewBidiMarksAreRemoved): the server removes them, and the page loads it.
 await test('the server state after bidirectional marks loads', () => {
   const state = decodeStateResponse(JSON.parse(readShared('state-bidi.json')))
-  assert.ok(Result.isSuccess(state), String(Result.isFailure(state) && state.failure))
-  assert.equal(state.success.review.comments[0]!.body, 'looks fine ok')
-  assert.equal(state.success.review.answers[0]!.name, 'Sam')
+  assert.ok(state.ok, state.ok ? '' : JSON.stringify(state.error))
+  assert.equal(state.value.review.comments[0]!.body, 'looks fine ok')
+  assert.equal(state.value.review.answers[0]!.name, 'Sam')
 })
 
 // A state stored before the server removed the marks still loads, its text sanitised.
@@ -106,10 +105,10 @@ await test('a state with bidirectional marks in its text loads sanitised', () =>
     .replace('"body":"Yes."', '"body":"\\u061c"')
   assert.notEqual(marked, readShared('state-bidi.json'))
   const state = decodeStateResponse(JSON.parse(marked))
-  assert.ok(Result.isSuccess(state), String(Result.isFailure(state) && state.failure))
-  assert.equal(state.success.review.comments[0]!.body, 'looks fine ok')
-  assert.equal(state.success.review.comments[0]!.name, 'Sam')
-  assert.equal(state.success.review.answers[0]!.body, '\ufffd')
+  assert.ok(state.ok, state.ok ? '' : JSON.stringify(state.error))
+  assert.equal(state.value.review.comments[0]!.body, 'looks fine ok')
+  assert.equal(state.value.review.comments[0]!.name, 'Sam')
+  assert.equal(state.value.review.answers[0]!.body, '\ufffd')
 })
 
 // A duplicate member name is quoted cleaned and at most 64 characters long, as Go quotes it.

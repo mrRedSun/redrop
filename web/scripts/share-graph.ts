@@ -11,12 +11,11 @@ export const SHARE_PACKAGES = new Set([
 ])
 
 // The review entry is a React page. Its own chunks may also bundle React,
-// Effect (Schema, the guide and event contract), the icons, the shadcn/ui
-// primitives' helpers and the digest check's hash. No chunk another entry or
-// a worker loads may hold any of them.
+// the icons, the shadcn/ui primitives' helpers and the digest check's hash.
+// No chunk another entry or a worker loads may hold any of them. The guide
+// and event contract decode with review/contract/decoder.ts, not Effect.
 export const REVIEW_PACKAGES = new Set([
   'react', 'react-dom', 'scheduler',
-  'effect',
   'lucide-react',
   'radix-ui', '@radix-ui/react-slot', '@radix-ui/react-compose-refs', '@radix-ui/utils',
   'class-variance-authority', 'clsx', 'cn',
@@ -99,9 +98,21 @@ const marketingRule: Rule = module =>
 // and every worker (workers are entries of their own), keeps shareRule.
 export const RULES: Readonly<Record<string, Rule>> = { review: reviewRule, marketing: marketingRule }
 
-// What no chunk an entry loads may hold, even one it shares: the marketing
-// page never carries the preview parsers.
-const DENIED: Readonly<Record<string, Rule>> = { marketing: module => PREVIEW_PARSERS.has(packageOf(module) ?? '') }
+// Effect is the dashboard's runtime only. Neither React page may bundle it or
+// one of its @effect/* packages, even through a chunk shared with the
+// dashboard's components.
+const isEffect = (module: string): boolean => {
+  const name = packageOf(module) ?? ''
+  return name === 'effect' || name.startsWith('@effect/')
+}
+
+// What no chunk an entry loads may hold, even one it shares: neither React
+// page carries Effect, and the marketing page never carries the preview
+// parsers.
+const DENIED: Readonly<Record<string, Rule>> = {
+  review: isEffect,
+  marketing: module => isEffect(module) || PREVIEW_PARSERS.has(packageOf(module) ?? ''),
+}
 
 function assertModules(ids: Iterable<string>, root: string, allowed: Rule, where: string): void {
   const forbidden = new Set<string>()

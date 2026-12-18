@@ -6,7 +6,6 @@
 // browser's localStorage, with simulated latency and an occasional failure
 // so every save state can be seen. Storage that throws (a private window,
 // blocked site data) degrades to memory for this page load.
-import { Result } from 'effect'
 import {
   decodeCommittedEvent, type CommittedEvent, type ReviewEvent, type ReviewEventRequest, type ReviewProjection,
 } from '../contract/events.ts'
@@ -100,8 +99,8 @@ export function createDemoTransport(options: DemoTransportOptions): DemoTranspor
       for (const item of value) {
         const decoded = decodeCommittedEvent(item)
         // Unreadable stored data is dropped rather than trusted.
-        if (Result.isFailure(decoded) || decoded.success.seq !== log.length + 1) return []
-        log.push(decoded.success)
+        if (!decoded.ok || decoded.value.seq !== log.length + 1) return []
+        log.push(decoded.value)
       }
       return log
     } catch {

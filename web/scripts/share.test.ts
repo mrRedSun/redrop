@@ -60,10 +60,10 @@ const chunk = (fileName: string, more: Partial<GraphChunk> = {}): GraphChunk => 
 const at = (file: string) => path.join(root, file)
 const REACT = at('node_modules/react/cjs/react.production.js')
 
-test('React, Effect and the review source are allowed only in chunks the review entry alone loads', () => {
+test('React and the review source are allowed only in chunks the review entry alone loads', () => {
   const reviewOnly = [
     chunk('assets/review-a.js', { isEntry: true, name: 'review', imports: ['assets/shared-b.js'], dynamicImports: ['assets/finish-c.js'], moduleIds: [at('review/entry.tsx'), REACT, at('node_modules/react-dom/client.js'), '\0rolldown/runtime.js'] }),
-    chunk('assets/finish-c.js', { moduleIds: [at('review/ui/finish/finish-dialog.tsx'), at('node_modules/effect/dist/Schema.js'), at('src/components/ui/button.tsx')] }),
+    chunk('assets/finish-c.js', { moduleIds: [at('review/ui/finish/finish-dialog.tsx'), at('node_modules/@noble/hashes/sha2.js'), at('src/components/ui/button.tsx')] }),
     chunk('assets/shared-b.js', { moduleIds: [at('share/lifecycle.ts')] }),
     chunk('assets/page-d.js', { isEntry: true, name: 'page', imports: ['assets/shared-b.js'], moduleIds: [at('share/entries/page.ts')] }),
   ]
@@ -86,6 +86,9 @@ test('React, Effect and the review source are allowed only in chunks the review 
     ['review dashboard', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('src/api/redrop-api.ts')] })]],
     ['review demo', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('review/demo/demo-transport.ts')] })]],
     ['review package', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('node_modules/react-router/index.js')] })]],
+    // Effect stays in the dashboard: the review contract decodes without it.
+    ['review Effect', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('review/entry.tsx'), at('node_modules/effect/dist/Schema.js')] })]],
+    ['review Effect package', [chunk('assets/review-a.js', { isEntry: true, name: 'review', moduleIds: [at('node_modules/@effect/platform-browser/dist/index.js')] })]],
   ]
   for (const [name, chunks] of cases) assert.throws(() => assertShareGraph(chunks, root), /Forbidden share dependency/, name)
   assert.throws(() => assertShareGraph([chunk('assets/page-a.js', { isEntry: true, name: 'page', moduleIds: ['\0virtual:other'] })], root), /virtual virtual:other/)
@@ -98,7 +101,7 @@ test('the marketing entry keeps its own allowlist, and a chunk it shares with re
   assertShareGraph([
     marketing(['assets/islands-b.js']),
     chunk('assets/islands-b.js', { imports: ['assets/tour-c.js'], moduleIds: [at('marketing/islands.tsx'), TABLE, at('src/features/artifacts/model.ts'), at('src/components/data-table.tsx'), at('node_modules/@radix-ui/react-tabs/dist/index.mjs'), at('review/demo/demo-transport.ts')] }),
-    chunk('assets/tour-c.js', { moduleIds: [at('review/ui/review-embed.tsx'), REACT, at('node_modules/effect/dist/Schema.js'), at('share/markdown/render-client.ts'), at('node_modules/dompurify/dist/purify.es.mjs')] }),
+    chunk('assets/tour-c.js', { moduleIds: [at('review/ui/review-embed.tsx'), REACT, at('review/contract/decoder.ts'), at('share/markdown/render-client.ts'), at('node_modules/dompurify/dist/purify.es.mjs')] }),
     chunk('assets/review-d.js', { isEntry: true, name: 'review', imports: ['assets/tour-c.js'], moduleIds: [at('review/entry.tsx')] }),
   ], root)
   const cases: [string, GraphChunk[]][] = [
@@ -116,6 +119,7 @@ test('the marketing entry keeps its own allowlist, and a chunk it shares with re
     ]],
     ['router', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('node_modules/react-router/dist/index.mjs')] })]],
     ['atom bindings', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('node_modules/@effect/atom-react/dist/index.js')] })]],
+    ['Effect', [marketing(['assets/islands-b.js']), chunk('assets/islands-b.js', { moduleIds: [at('marketing/islands.tsx'), at('node_modules/effect/dist/Schema.js')] })]],
     ['atoms', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('src/features/artifacts/atoms.ts')] })]],
     ['HTTP API', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('src/api/redrop-api.ts')] })]],
     ['other dashboard component', [marketing([], { moduleIds: [at('marketing/entry.ts'), at('src/features/artifacts/components/link-actions.tsx')] })]],
