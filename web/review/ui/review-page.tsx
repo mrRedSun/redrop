@@ -55,19 +55,19 @@ export function ReviewPage() {
           if (!agentOpen) window.scrollTo({ top: 0 })
         }}
       />
-      <div className="frame pb-16">
+      <div className="frame page">
         {agentOpen && <AgentPanel onClose={() => setAgentOpen(false)} />}
         <div className={current ? 'workspace' : undefined}>
           {current && (
             <aside aria-label="Tour" className="rail">
               <Progress />
-              <details key={current.stop.id} className="lg:hidden">
+              <details key={current.stop.id} className="rail-compact min-[1080px]:hidden">
                 <summary>{current.stop.title}</summary>
                 <StopList tour={tour} />
               </details>
-              <div className="hidden lg:block">
+              <div className="hidden min-[1080px]:block">
                 <StopList tour={tour} />
-                <p className="mt-5 text-sm text-muted-foreground">
+                <p className="keys mt-5 text-sm text-muted-foreground">
                   <kbd>J</kbd> Next <kbd className="ml-2">K</kbd> Back
                 </p>
               </div>

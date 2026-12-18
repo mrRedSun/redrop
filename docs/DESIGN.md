@@ -194,8 +194,10 @@ converting to sRGB. The dashboard bundles Geist and Geist Mono
 focus outline (`.rd-focus`, the shared `--rd-ring`) on buttons and inputs,
 and its class-based theme provider. Share pages and emails keep their
 system font stacks, except the review page, which loads the Latin subsets
-of the same two fonts from the share build ("Share build assets"). Share
-pages follow the system
+of IBM Plex Sans and IBM Plex Mono, the agent skill's doc-page template's
+fonts, from the share build, and the landing page, which loads Geist and
+Geist Mono the same way ("Share build assets"). Share pages follow the
+system
 color scheme without JavaScript; explicit `.light`/`.dark` or
 `data-theme="light"`/`"dark"` overrides apply only to the redrop document.
 The panel and file/media pages use the same neutral colors, with named link
@@ -254,14 +256,17 @@ that only a stylesheet names, and they name nothing.
   preload helper never injects a stylesheet at run time; the build check
   rejects one that does, and stylesheets that reference anything remote,
   protocol-relative or imported.
-* Only the review stylesheet names fonts: Geist and Geist Mono, the Latin
-  subset of each variable font (one file each covers every weight the page
-  sets; other scripts fall back to the system stacks). The build records
-  every `url()` in a stylesheet as a font dependency and fails on any that
-  is not a woff2 file it emitted beside the stylesheet; `check-share.mjs`
-  checks that no other entry reaches a font and keeps both within 64 KiB.
-  The review page's `font-src` lists exactly those two URLs; no other
-  profile has `font-src`.
+* Only the review and landing stylesheets name fonts. The review page's are
+  the doc-page template's: IBM Plex Sans (variable 400-700, and italic 400)
+  and IBM Plex Mono 400, Latin subsets (`web/review/fonts/`, SIL Open Font
+  License); the landing page's are Geist and Geist Mono, the Latin subset of
+  each variable font. Other scripts fall back to the system stacks. The
+  build records every `url()` in a stylesheet as a font dependency and fails
+  on any that is not a woff2 file it emitted beside the stylesheet;
+  `check-share.mjs` checks which fonts each of the two stylesheets names,
+  that no other entry reaches a font, and keeps the review page's three
+  within 72 KiB. Each page's `font-src` lists exactly the URLs its
+  stylesheet names; no other profile has `font-src`.
 * Only an entry that starts workers gets `worker-src`: each worker's exact
   URL and its static imports, which browsers fetch with the page's policy
   as worker requests. A worker's own response replaces `default-src 'none'`
@@ -361,7 +366,7 @@ these profiles (`internal/content/csp.go`); `<o>` is the page's origin and
 | Plain frame | plaintext viewer page | `script-src` the frame entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src` the enabled feedback and live endpoints, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Encrypted frame | end-to-end encrypted viewer page | `script-src` the encrypted entry and its imports, `style-src` the viewer stylesheet, `img-src 'self'`, `frame-src 'self' https:`, `connect-src <o>/__redrop/v/` plus feedback when enabled, `worker-src <o>/__redrop/e2e-sw.js`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Code browser | `/__redrop/browse/` views | `script-src` the browse entry, its imports and lazy sanitizer chunk, `style-src` the browse stylesheet, `img-src 'self'`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/__redrop/browse/ <o>/__redrop/source/` plus feedback when enabled, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self' <app>` |
-| Review | a review guide's `/` | `script-src` the review entry, its imports and lazy chunks, `style-src` the review stylesheet, `font-src` exactly the two fonts it names, `img-src` exactly the three redrop icons under `<o>/__redrop/`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/change.diff <o>/guide.json` plus, on the current round's page only, `<o>/__redrop/review/events <o>/__redrop/review/state`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
+| Review | a review guide's `/` | `script-src` the review entry, its imports and lazy chunks, `style-src` the review stylesheet, `font-src` exactly the three fonts it names, `img-src` exactly the three redrop icons under `<o>/__redrop/`, `worker-src` the `highlight` and `markdown` workers and their static imports, `connect-src <o>/change.diff <o>/guide.json` plus, on the current round's page only, `<o>/__redrop/review/events <o>/__redrop/review/state`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Marketing | the content apex's `/` with `REDROP_MARKETING_PAGE=true` | `script-src` the marketing entry, its imports and its lazy islands chunk, `style-src` the marketing stylesheet, `font-src` exactly the two fonts it names, `img-src` exactly the apex's `/apple-touch-icon.png`, `/favicon.ico` and `/favicon.svg`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 | Intake/helper | `<app>/e/<slug>`, `<o>/__redrop/e2e-intake` | `script-src` its one script, `style-src` the card stylesheet (`<app>/e2e/intake.css` on the app origin), `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` |
 
@@ -2529,8 +2534,9 @@ database with open review rounds. A CLI older than this release has no
 ### The page
 
 The link's `/` is the share build's `review` entry (`web/review/`: React,
-the dashboard's shadcn/ui primitives, Tailwind, and the dashboard's Geist
-and Geist Mono, whose Latin woff2 files the share build serves). The server
+the dashboard's shadcn/ui primitives, Tailwind, and the doc-page template's
+design: its colors, type scale, spacing and IBM Plex fonts, whose Latin
+woff2 files the share build serves). The server
 renders a fallback and an empty `#review` whose data attributes carry, never
 as inline JSON: `data-version` (the version shown), `data-current` (the
 artifact's current version), `data-guide-etag` and `data-diff-etag` (the

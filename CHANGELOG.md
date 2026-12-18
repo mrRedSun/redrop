@@ -15,6 +15,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Changed
 
+- Review guides use the doc-page template's design: IBM Plex Sans and Mono (served by the share build, no external requests), its colors in both themes, its spacing scale and hairline rows, and one reading column with the stop list in the left track. Page titles step down the heading scale by length, so a long merge request title takes three or four lines instead of a screenful, and identifiers in titles are set in mono and no longer break mid-word.
 - The CLI checks `--ttl`, `--password`, `--password-file`, `--password-generate`, `--once` and `--max-views` the same way in `share`, `set`, `review publish` and `tunnel`. Now refused everywhere: an empty password file (`review publish` accepted one), an empty `--password` (`set --password ""` used to remove the password; use `--no-password`), and `--once` together with `--max-views` even as `--max-views 1` (`share` allowed that). `redrop login` takes its server URL from the same flag, environment and saved-login order as every other command.
 - CLI exit codes are one table in the source, checked against the exit codes in `redrop guide`; the guide is now `cmd/redrop/guide.md`.
 - `docs/CLI.md` is generated from `cmd/redrop/guide.md`, so it is the same reference `redrop guide` prints, exit codes included; a test fails when they differ.

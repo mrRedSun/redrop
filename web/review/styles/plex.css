@@ -1,0 +1,27 @@
+/* IBM Plex Sans (variable 400-700, italic 400) and IBM Plex Mono 400, the
+   doc-page template's fonts under the same family names, from the share
+   build: Latin subsets only (SIL Open Font License 1.1, review/fonts/OFL.txt).
+   The page policy's font-src lists exactly these three files; other text
+   falls back to the system stacks. The landing page (web/marketing) keeps
+   Geist (fonts.css). */
+@font-face {
+  font-family: "Plex Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/plex-sans-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Plex Sans";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/plex-sans-latin-400-italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/plex-mono-latin-400-normal.woff2") format("woff2");
+}

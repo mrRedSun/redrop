@@ -1,7 +1,9 @@
-/* Geist and Geist Mono, as on the dashboard (shared/ui/tailwind-base.css names them), from
-   the share build: the Latin subset of each variable font only, which covers
-   every weight the page sets. The page policy's font-src lists exactly these
-   two files; other text falls back to the system stacks. */
+/* Geist and Geist Mono, as on the dashboard (shared/ui/tailwind-base.css
+   names them), for the landing page's embedded tour (marketing/marketing.css),
+   from the share build: the Latin subset of each variable font only, which
+   covers every weight it sets. That page's font-src lists exactly these two
+   files; other text falls back to the system stacks. The review page itself
+   is set in the doc-page template's IBM Plex (plex.css). */
 @font-face {
   font-family: "Geist Variable";
   font-style: normal;

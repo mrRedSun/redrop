@@ -6,6 +6,7 @@ import { useReviewEnvironment, useSessionSnapshot } from '../../hooks/review-con
 import { useDisclosure } from '../../hooks/use-identity.ts'
 import type { Tour } from '../../hooks/use-tour.ts'
 import { MarkdownBlock } from '../markdown-block.tsx'
+import { PageTitle } from '../page-title.tsx'
 import { Progress } from './progress.tsx'
 import { StopList } from './stop-list.tsx'
 import { FinishedBanner } from '../finish/finished-banner.tsx'
@@ -24,22 +25,20 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
   const refs = [guide.base, guide.head]
   return (
     <article className="launch" aria-labelledby="tour-heading">
-      <section className="launch-copy">
+      <section className="launch-copy hero">
         {state.finished ? (
           <FinishedBanner />
         ) : (
           <>
-            <p className="flex items-center gap-2 text-sm font-semibold text-link">
+            <p className="eyebrow flex items-center gap-2 text-sm font-semibold text-link">
               <GitPullRequestIcon className="size-5 shrink-0" aria-hidden />
               {guide.title}
             </p>
-            <h1 id="tour-heading" tabIndex={-1} className="headline">
-              {guide.tldr}
-            </h1>
-            {purpose && <MarkdownBlock source={purpose} className="text-lg leading-7 text-muted-foreground" />}
+            <PageTitle text={guide.tldr} />
+            {purpose && <MarkdownBlock source={purpose} className="lede text-lg leading-7 text-muted-foreground" />}
           </>
         )}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+        <div className="meta flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <span className="font-mono">{refs.map((ref) => ref.sha?.slice(0, 7) ?? ref.label).join(' → ')}</span>
           <span>{plural(diff.files.length, 'file')}</span>
           <span className="font-mono">
@@ -49,7 +48,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
         </div>
         <Progress />
         {!state.finished && (
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="actions flex flex-wrap items-center gap-4">
             <Button
               className="primary-action"
               onClick={() => (next ? tour.goTo({ kind: 'stop', index: next.index }) : onFinish())}
@@ -62,7 +61,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
             </span>
           </div>
         )}
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <p className="note flex items-center gap-2 text-sm text-muted-foreground">
           <HardDriveIcon className="size-4 shrink-0" aria-hidden />
           {disclosure}
         </p>
@@ -71,7 +70,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
             Unresolved code references: {review.unresolved}
           </p>
         )}
-        <details className="border-t">
+        <details className="about border-t">
           <summary>
             About this change{outside.length > 0 && ` · ${plural(outside.length, 'file')} outside the tour`}
           </summary>
@@ -101,7 +100,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
           </div>
         </details>
       </section>
-      <section className="min-w-0">
+      <section className="decisions min-w-0">
         <h2 className="mb-3 text-xl font-bold tracking-tight">
           {guide.stops.some((s) => s.questions.length) ? 'Your decisions' : 'Review stops'}
         </h2>

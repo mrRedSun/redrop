@@ -65,7 +65,7 @@ function FileRow({ entry, stopId }: { readonly entry: ResolvedStopFile; readonly
 export function StopFiles({ files, stopId }: { readonly files: readonly ResolvedStopFile[]; readonly stopId: string }) {
   if (files.length === 0) return null
   return (
-    <details>
+    <details className="stop-files">
       <summary>Full diffs ({files.length})</summary>
       <ul className="divide-y overflow-hidden rounded-lg border bg-card">
         {files.map(entry => <FileRow key={entry.entry.path} entry={entry} stopId={stopId} />)}
