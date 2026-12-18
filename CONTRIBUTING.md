@@ -41,7 +41,7 @@ The Dockerfile and release workflow show the version-stamping flags.
 | Path | Owns |
 | --- | --- |
 | `cmd/redrop-server` | Server entrypoint, invite/reset/mail commands, OpenAPI and asset validation |
-| `cmd/redrop`, `pkg/client`, `pkg/api` | CLI, Go client and JSON wire types |
+| `cmd/redrop`, `internal/client`, `pkg/api` | CLI, its API client, and the public JSON wire types (`pkg/api` is the only importable package) |
 | `internal/agentskill` | The agent skill embedded in the CLI (`skill/`) and its installer |
 | `internal/cliconfig` | CLI config file, flag/environment/login precedence and the end-to-end key store |
 | `internal/accounts`, `internal/sharing` | Account and artifact business rules |
@@ -286,8 +286,9 @@ go test ./internal/sharing -run '^$' -fuzz FuzzTextPreview -fuzztime 30s -parall
 | `web/design/file-types.json` | `npm run gen:file-types` | `npm run check:file-types` |
 | `web/emails` and design tokens | `npm run gen:emails` | Regenerate and check `git diff --exit-code -- internal/mail/templates` from the root |
 | Go API definitions | `npm run gen:api` | Review the OpenAPI diff and run the contract check |
+| `cmd/redrop/guide.md` (`docs/CLI.md`) | `go generate ./cmd/redrop` (from the root) | `go test ./cmd/redrop -run TestCLIDocIsGenerated` |
 
-Run npm commands from `web/`. `check:generated` groups the token, policy,
+Run npm commands from `web/`. Never edit `docs/CLI.md` by hand. `check:generated` groups the token, policy,
 contract and file-type drift checks. `npm run build` validates the share asset
 manifest, dependency graph and security boundaries. Generated CSS, Go/TS
 contracts and mail templates are checked in; embedded bundles are not.

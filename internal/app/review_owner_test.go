@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/review"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // The owner's review API (DESIGN.md "Review guides", "Owner API").

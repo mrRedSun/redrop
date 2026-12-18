@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // ownIcon is a stand-in for an artifact's own favicon.ico.

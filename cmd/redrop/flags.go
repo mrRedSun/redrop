@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/mrRedSun/redrop/pkg/client"
+	"github.com/mrRedSun/redrop/internal/client"
 )
 
 func generatePassword() string {

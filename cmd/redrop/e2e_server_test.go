@@ -17,11 +17,11 @@ import (
 	"testing"
 
 	"github.com/mrRedSun/redrop/internal/app"
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/config"
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/internal/e2e"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // CLI tests of end-to-end links against a real server that records every

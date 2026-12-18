@@ -1452,7 +1452,7 @@ segment  = AES-256-GCM ciphertext of up to 65536 plaintext bytes, then its 16-by
   encrypted. A key on this machine outranks the server: when the full link
   given or the key store has a key for the artifact, `update` and `watch`
   take the encrypted path whatever the flags, and if the server says the
-  artifact is not end-to-end encrypted they exit 1 with nothing sent. In `pkg/client`, a plaintext `Update`, `UpdateWithOptions`
+  artifact is not end-to-end encrypted they exit 1 with nothing sent. In `internal/client`, a plaintext `Update`, `UpdateWithOptions`
   or `UpdateDigest` reads the artifact after preparing the source and
   before uploading or applying settings, and stops with
   `ErrEncryptedArtifact`.
@@ -2019,7 +2019,7 @@ no drop zone; nothing is stored differently.
 
 Markdown is rendered **in the CLI's publishing client, before upload**, not by
 HTTP handlers or content serving. The CLI is also the agents' interface. Both
-`Share` and `Update` use `pkg/client.Prepare`, which calls the client-only
+`Share` and `Update` use `internal/client.Prepare`, which calls the client-only
 `internal/markdown` renderer and creates a normal bundle. No wire fields,
 server dependencies, migrations, or artifact-origin changes are required. Stored
 bytes are served unchanged. A version pins the rendered result, so rollback does
@@ -2418,7 +2418,7 @@ writes; other users' artifacts are `404`, other kinds `409 not_review`):
 ### CLI
 
 `redrop review schema|instructions|check` work offline. `publish`, `status`,
-`read` and `resolve` are described in [`CLI.md`](CLI.md#review-guides).
+`read` and `resolve` are described in [`CLI.md`](CLI.md#review-guides-a-human-decision-on-a-diff).
 `wait` pins the round at start and prints each committed event once, in
 order; with `--json` one line per event:
 
@@ -2808,12 +2808,12 @@ before anything changes ("pass `--config` with the real file"), so a linked
 target never keeps an old token while the command reports success. Setting
 `REDROP_TOKEN` for the installer (`curl … | REDROP_TOKEN=… sh`) also logs in;
 the dashboard shows that one-line command when a token is created. Every command
-supports `--json`; exit codes are stable (see `redrop guide`). The Go package `pkg/client` is the same client as a library.
+supports `--json`; exit codes are stable (see `redrop guide`). The CLI's API client lives in the internal Go package `internal/client`; `pkg/api` holds the public JSON wire types.
 
 ### Directory uploads
 
 Every directory bundle (ordinary or Markdown) is packed by one walk,
-`bundleWalk` in `pkg/client/bundle.go`. The watch content digest
+`bundleWalk` in `internal/client/bundle.go`. The watch content digest
 (`hashTree`) and the watch directory registration use the same walk, and the
 watch event filter uses its skip predicate, so they always agree on which
 files count.

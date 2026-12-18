@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/mrRedSun/redrop/pkg/client"
+	"github.com/mrRedSun/redrop/internal/client"
 )
 
 const testServer = "https://redrop.example.com"

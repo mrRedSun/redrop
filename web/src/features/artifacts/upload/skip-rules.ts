@@ -1,5 +1,5 @@
 /**
- * The CLI's folder-upload skip rule (`skipEntry` in pkg/client/bundle.go,
+ * The CLI's folder-upload skip rule (`skipEntry` in internal/client/bundle.go,
  * DESIGN.md "Directory uploads"), for paths relative to the picked folder.
  * Editor, VCS and dependency entries are dropped silently and counted;
  * conventional secret files and folders are dropped with a warning. The web

@@ -1,6 +1,6 @@
 /**
  * A streaming tar writer for bundles, laid out like the CLI's packer
- * (`addBundleFile` in pkg/client/bundle.go): one regular-file entry per
+ * (`addBundleFile` in internal/client/bundle.go): one regular-file entry per
  * file, mode 0644, uid/gid 0, mtime 0, no directory or link entries, then
  * two zero blocks. A path that fits ustar (ASCII, name <= 100 bytes or
  * split at a slash into prefix <= 155 and name <= 100) gets a plain ustar

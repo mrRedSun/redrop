@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/e2e"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 func TestTunnelE2ERefusedByServer(t *testing.T) {

@@ -7,7 +7,7 @@ import type { Report } from './progress'
 import type { Plan } from './selection'
 
 /**
- * The resumable upload protocol, as the CLI drives it (pkg/client
+ * The resumable upload protocol, as the CLI drives it (internal/client
  * UploadFileFor and publish; DESIGN.md "Uploads"): declare the size, PUT
  * chunks sequentially at the server's chunk size, and after a network
  * error, a conflict (409) or a server error ask the server how much it

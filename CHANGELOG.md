@@ -17,6 +17,8 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 - The CLI checks `--ttl`, `--password`, `--password-file`, `--password-generate`, `--once` and `--max-views` the same way in `share`, `set`, `review publish` and `tunnel`. Now refused everywhere: an empty password file (`review publish` accepted one), an empty `--password` (`set --password ""` used to remove the password; use `--no-password`), and `--once` together with `--max-views` even as `--max-views 1` (`share` allowed that). `redrop login` takes its server URL from the same flag, environment and saved-login order as every other command.
 - CLI exit codes are one table in the source, checked against the exit codes in `redrop guide`; the guide is now `cmd/redrop/guide.md`.
+- `docs/CLI.md` is generated from `cmd/redrop/guide.md`, so it is the same reference `redrop guide` prints, exit codes included; a test fails when they differ.
+- The Go API client moved from `pkg/client` to `internal/client`, so other Go modules can no longer import it. `pkg/api`, the JSON wire types, stays public and imports no internal package.
 - Schema migration 13 stores each artifact's class in `artifacts.kind` (`plain`, `e2e`, `review` or `tunnel`), backfilled from existing versions. New tunnels no longer get a placeholder version row; tunnels created earlier keep theirs and work as before. Rolling back to a release before this one needs the backup taken before the upgrade (see docs/OPERATIONS.md).
 
 ### Fixed

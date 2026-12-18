@@ -101,7 +101,7 @@ not encrypted, and this does not protect against a compromised live server.
 private review page: stops in reading order, excerpts from the diff, and
 questions with a recommended answer. `redrop review wait ID --json` prints each
 answer as the reviewer saves it, so the agent can carry on. Review guides are
-inspired by T3 Code. [Commands and the guide format](docs/CLI.md#review-guides)
+inspired by T3 Code. [Commands and the guide format](docs/CLI.md#review-guides-a-human-decision-on-a-diff)
 
 ### Feedback and administration
 
