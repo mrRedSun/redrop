@@ -24,11 +24,11 @@ func TestSweepReleasesSafeUploadsWhenBlobGCFails(t *testing.T) {
 	s.log = slog.New(slog.NewTextHandler(&logs, nil))
 	newUpload := func() string {
 		t.Helper()
-		u, err := s.CreateUpload(ctx, actor, 100, UploadTarget{})
+		u, err := s.Uploads().CreateUpload(ctx, actor, 100, UploadTarget{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.AppendChunk(ctx, actor, u.ID, 0, strings.NewReader("data")); err != nil {
+		if _, err := s.Uploads().AppendChunk(ctx, actor, u.ID, 0, strings.NewReader("data")); err != nil {
 			t.Fatal(err)
 		}
 		return u.ID
@@ -57,7 +57,7 @@ func TestSweepReleasesSafeUploadsWhenBlobGCFails(t *testing.T) {
 	if err := os.Rename(root, offline); err != nil {
 		t.Fatal(err)
 	}
-	s.Sweep(ctx)
+	s.Maintenance().Sweep(ctx)
 	if !strings.Contains(logs.String(), "expired upload blobs") {
 		t.Errorf("GC failure was not logged: %s", logs.String())
 	}
@@ -87,7 +87,7 @@ func TestSweepReleasesSafeUploadsWhenBlobGCFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.releaseUpload(active)
-	s.Sweep(ctx)
+	s.Maintenance().Sweep(ctx)
 	for _, id := range []string{safe, materialized, active} {
 		if s.db.Uploads().UploadExists(ctx, id) {
 			t.Errorf("recovered GC retained expired upload %s", id)
@@ -108,7 +108,7 @@ func TestSweepReleasesSafeUploadsWhenBlobGCFails(t *testing.T) {
 func TestSweepReleasesSafeUploadsWhenReferenceLookupFails(t *testing.T) {
 	s, actor := budgetService(t, 10000, 10000)
 	ctx := context.Background()
-	u, err := s.CreateUpload(ctx, actor, 100, UploadTarget{})
+	u, err := s.Uploads().CreateUpload(ctx, actor, 100, UploadTarget{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestSweepReleasesSafeUploadsWhenReferenceLookupFails(t *testing.T) {
 	if _, err := s.db.DB.Exec(`ALTER TABLE files RENAME TO offline_files`); err != nil {
 		t.Fatal(err)
 	}
-	s.Sweep(ctx)
+	s.Maintenance().Sweep(ctx)
 	if s.db.Uploads().UploadExists(ctx, u.ID) {
 		t.Fatal("reference lookup failure retained zero-materialized expired upload")
 	}
@@ -127,7 +127,7 @@ func TestSweepReleasesSafeUploadsWhenReferenceLookupFails(t *testing.T) {
 func TestSweepRetainsUploadWhenStagingRemovalFails(t *testing.T) {
 	s, actor := budgetService(t, 10000, 10000)
 	ctx := context.Background()
-	u, err := s.CreateUpload(ctx, actor, 100, UploadTarget{})
+	u, err := s.Uploads().CreateUpload(ctx, actor, 100, UploadTarget{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestSweepRetainsUploadWhenStagingRemovalFails(t *testing.T) {
 	if _, err := s.db.DB.Exec(`UPDATE uploads SET expires_at = 1 WHERE id = ?`, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	s.Sweep(ctx)
+	s.Maintenance().Sweep(ctx)
 	if !s.db.Uploads().UploadExists(ctx, u.ID) {
 		t.Fatal("failed staging removal released upload reservation")
 	}
@@ -183,12 +183,12 @@ func TestSweepNotifiesPurgedArtifacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := s.OpenLiveStream(&store.Artifact{ID: id, UserID: actor.UserID}, "client")
+	st, err := s.Live().OpenLiveStream(&store.Artifact{ID: id, UserID: actor.UserID}, "client")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	s.Sweep(ctx)
+	s.Maintenance().Sweep(ctx)
 	if _, err := s.db.Artifacts().ArtifactByID(ctx, id); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("expired artifact not purged: %v", err)
 	}

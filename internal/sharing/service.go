@@ -33,8 +33,79 @@ type Actor struct {
 }
 
 // Service is the sharing domain: uploads, publication, artifact lifecycle
-// and the access rules of shared links. Self-contained subsystems hang off
-// it as narrow components, each with its own state and lifecycle:
+// and the access rules of shared links. Its public API is split into
+// capability sub-services, each a narrow view of one shared core; a
+// transport takes only the ones it uses:
+//
+//   - Artifacts: an owner's artifacts, versions and publication
+//   - Uploads: resumable uploads and their background checks
+//   - Access: the link's access decision, gates, views and viewer frame
+//   - Files: stored files as viewers reach them, previews and listings
+//   - Feedback: viewer comments
+//   - Reviews: review rounds, for the reviewer and the owner
+//   - Reports: abuse-report intake
+//   - Tunnels: creating and connecting tunnels
+//   - Live: live reload leases and streams
+//   - Moderation: the administrators' metadata-only view
+//   - Maintenance: retention sweeps and blob garbage collection
+//
+// Close stops every background goroutine the core's components own.
+type Service struct{ *core }
+
+// Artifacts returns the owner artifact operations.
+func (s *Service) Artifacts() *Artifacts { return &Artifacts{core: s.core, pub: publisher{s.core}} }
+
+// Uploads returns the upload operations.
+func (s *Service) Uploads() *Uploads { return &Uploads{s.core} }
+
+// Access returns the link access rules.
+func (s *Service) Access() *Access { return &Access{s.core} }
+
+// Files returns viewer file access and previews.
+func (s *Service) Files() *Files { return &Files{s.core} }
+
+// Feedback returns viewer comments.
+func (s *Service) Feedback() *Feedback { return &Feedback{s.core} }
+
+// Reviews returns review rounds.
+func (s *Service) Reviews() *Reviews { return &Reviews{s.core} }
+
+// Reports returns abuse-report intake.
+func (s *Service) Reports() *Reports { return &Reports{s.core} }
+
+// Tunnels returns tunnel creation and connection checks.
+func (s *Service) Tunnels() *Tunnels { return &Tunnels{s.core} }
+
+// Live returns live reload leases and streams.
+func (s *Service) Live() *Live { return &Live{s.core} }
+
+// Maintenance returns the janitor's sweeps.
+func (s *Service) Maintenance() *Maintenance { return &Maintenance{s.core} }
+
+// The capability sub-services. Each is a view of the one core and holds
+// nothing else, so any number of them may exist.
+type (
+	Artifacts struct {
+		*core
+		pub publisher
+	}
+	Uploads     struct{ *core }
+	Access      struct{ *core }
+	Files       struct{ *core }
+	Feedback    struct{ *core }
+	Reviews     struct{ *core }
+	Reports     struct{ *core }
+	Tunnels     struct{ *core }
+	Live        struct{ *core }
+	Maintenance struct{ *core }
+	// publisher is Artifacts' publication pipeline: the publication slot,
+	// materializing an upload and checking a review's members.
+	publisher struct{ *core }
+)
+
+// core is the state every sub-service shares and the helpers more than one
+// of them uses. Self-contained subsystems hang off it as narrow components,
+// each with its own state and lifecycle:
 //
 //   - sign: one HMAC signer per purpose (signers.go)
 //   - unlock: password-gate rate limits (unlock.go)
@@ -45,7 +116,7 @@ type Actor struct {
 //   - tunnels: the link to live tunnel connections (tunnels.go)
 //
 // Close stops every background goroutine they own.
-type Service struct {
+type core struct {
 	db        *store.Store
 	blobs     *blob.Store
 	cfg       *config.Config
@@ -73,19 +144,19 @@ type Service struct {
 }
 
 // Option wires an optional collaborator at construction.
-type Option func(*Service)
+type Option func(*core)
 
 // WithTunnels connects the service to the live tunnel connections, so
 // changes to a tunnel reach its connection and listings show whether it is
 // online. Without it, tunnels are always offline.
-func WithTunnels(t Tunnels) Option { return func(s *Service) { s.tunnels.reg = t } }
+func WithTunnels(t TunnelRegistry) Option { return func(s *core) { s.tunnels.reg = t } }
 
 // WithReportNotifier announces new reports through n (the webhook).
 // Without it, nothing is sent.
-func WithReportNotifier(n notify.Notifier) Option { return func(s *Service) { s.reports.notifier = n } }
+func WithReportNotifier(n notify.Notifier) Option { return func(s *core) { s.reports.notifier = n } }
 
 // WithReportAlerts wires the batched report-alert emails.
-func WithReportAlerts(a ReportAnnouncer) Option { return func(s *Service) { s.reports.alerts = a } }
+func WithReportAlerts(a ReportAnnouncer) Option { return func(s *core) { s.reports.alerts = a } }
 
 // maxLimiterKeys bounds each unlock limiter's table (about 10 MiB when
 // full). The per-network tables evict their oldest entry when full: the
@@ -96,7 +167,7 @@ const maxLimiterKeys = 50_000
 
 func New(db *store.Store, blobs *blob.Store, cfg *config.Config, secret []byte, log *slog.Logger, opts ...Option) (*Service, error) {
 	lim := security.NewLimiters(time.Now)
-	s := &Service{
+	s := &core{
 		db: db, blobs: blobs, cfg: cfg, log: log,
 		uploadDir:   filepath.Join(cfg.DataDir, "uploads"),
 		now:         time.Now,
@@ -113,11 +184,11 @@ func New(db *store.Store, blobs *blob.Store, cfg *config.Config, secret []byte, 
 		o(s)
 	}
 	if err := os.MkdirAll(s.uploadDir, 0o700); err != nil {
-		s.Close()
+		(&Service{s}).Close()
 		return nil, err
 	}
-	s.scans = startScanQueue(s.log, s.checkUpload)
-	return s, nil
+	s.scans = startScanQueue(s.log, (&Uploads{s}).checkUpload)
+	return &Service{s}, nil
 }
 
 // Close stops the background work of every component: the upload-check

@@ -76,9 +76,10 @@ type fixture struct {
 	assets  *ui.Assets
 	sharing *sharing.Service
 	h       *Handler
-	// current is the handler a browser fixture serves; start replaces it
-	// while requests are in flight.
-	current atomic.Pointer[Handler]
+	// current is the handler a browser fixture serves, and currentSharing
+	// its service; start replaces both while requests are in flight.
+	current        atomic.Pointer[Handler]
+	currentSharing atomic.Pointer[sharing.Service]
 }
 
 // newFixture starts a handler on empty state with one owner, serving the
@@ -117,6 +118,7 @@ func (f *fixture) start() {
 	tunnels := tunnel.New(f.cfg.Tunnels, log)
 	f.t.Cleanup(tunnels.Close)
 	f.h = New(sh, tunnels, f.cfg, &netutil.ClientResolver{}, log, http.NotFoundHandler(), f.assets)
+	f.currentSharing.Store(sh)
 	f.current.Store(f.h)
 }
 

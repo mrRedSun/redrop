@@ -25,7 +25,9 @@ const routeTestContent = "<!doctype html><p>owner preview bytes</p>"
 // reservedRouteFixture exercises the real handler and services without
 // opening a listening socket: one framed page per state an artifact link can
 // be in, keyed by that state.
-func reservedRouteFixture(t *testing.T) (*Handler, *store.Store, map[string]*store.Artifact) {
+// reservedRouteFixture returns the handler, its store, one artifact per
+// state, and the service, for the owner operations a test performs.
+func reservedRouteFixture(t *testing.T) (*Handler, *store.Store, map[string]*store.Artifact, *sharing.Service) {
 	t.Helper()
 	f := newFixture(t, uitest.Assets(t))
 	ctx := context.Background()
@@ -44,7 +46,7 @@ func reservedRouteFixture(t *testing.T) (*Handler, *store.Store, map[string]*sto
 	for state := range artifacts {
 		artifacts[state] = f.artifact(state)
 	}
-	return f.h, f.db, artifacts
+	return f.h, f.db, artifacts, f.sharing
 }
 
 func reservedRequest(h *Handler, a *store.Artifact, method, target, body, site string) *httptest.ResponseRecorder {
@@ -71,7 +73,7 @@ func sameReservedResponse(t *testing.T, got, want *httptest.ResponseRecorder) {
 }
 
 func TestReservedRoutesUnavailableUniform(t *testing.T) {
-	h, _, artifacts := reservedRouteFixture(t)
+	h, _, artifacts, _ := reservedRouteFixture(t)
 	// Every dynamic route, malformed version form and unknown reserved path
 	// must be the ordinary miss. Static assets intentionally remain available.
 	paths := []string{
@@ -134,7 +136,7 @@ func TestReservedRoutesUnavailableUniform(t *testing.T) {
 }
 
 func TestReservedRouteMissBudget(t *testing.T) {
-	h, _, artifacts := reservedRouteFixture(t)
+	h, _, artifacts, _ := reservedRouteFixture(t)
 	for _, p := range []string{webcontract.ReservedPrefix, webcontract.ReservedPrefix + "missing", webcontract.ReservedPrefix + "preview?t=invalid", webcontract.ReservedPrefix + "open", webcontract.ReservedPrefix + "v/1/", webcontract.ReservedPrefix + "v/01/", webcontract.ReservedPrefix + "browse/", webcontract.ReservedPrefix + "source/index.html?redrop-version=1"} {
 		for _, state := range []string{"unknown", "expired", "revoked", "exhausted"} {
 			t.Run(p+"/"+state, func(t *testing.T) {
@@ -154,7 +156,7 @@ func TestReservedRouteMissBudget(t *testing.T) {
 }
 
 func TestInvalidPreviewIsUniformMiss(t *testing.T) {
-	h, _, artifacts := reservedRouteFixture(t)
+	h, _, artifacts, _ := reservedRouteFixture(t)
 	signer := security.NewSigner([]byte(testSecret), "preview")
 	active := artifacts["active"]
 	payload := fmt.Sprintf("%s|%d", active.ID, active.AccessGen)
@@ -178,9 +180,9 @@ func TestInvalidPreviewIsUniformMiss(t *testing.T) {
 }
 
 func TestOwnerPreviewExpiredContent(t *testing.T) {
-	h, db, artifacts := reservedRouteFixture(t)
+	h, db, artifacts, sh := reservedRouteFixture(t)
 	a := artifacts["expired"]
-	link, err := h.sharing.Preview(context.Background(), sharing.Actor{UserID: "owner"}, a.ID)
+	link, err := sh.Artifacts().Preview(context.Background(), sharing.Actor{UserID: "owner"}, a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

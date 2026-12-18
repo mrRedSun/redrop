@@ -72,7 +72,7 @@ func TestBrowseListingVectors(t *testing.T) {
 			want := expandListingNames(t, v.Entries)
 			cursor := ""
 			for _, p := range v.Pages {
-				page, err := s.ListDirPage(ctx, snap, v.Dir, cursor)
+				page, err := s.Files().ListDirPage(ctx, snap, v.Dir, cursor)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -108,7 +108,7 @@ func TestBrowseListingVectors(t *testing.T) {
 				}
 				cursor = page.NextCursor
 			}
-			readme, err := s.ReadmeFile(ctx, snap, v.Dir)
+			readme, err := s.Files().ReadmeFile(ctx, snap, v.Dir)
 			if err != nil {
 				t.Fatal(err)
 			}

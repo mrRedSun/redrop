@@ -183,7 +183,7 @@ func New(cfg *config.Config, log *slog.Logger, opts Options) (_ *App, err error)
 	contentH := logContentFailures(hosts, log, content.New(sh, tunnels, cfg, clients, log, installers, assets))
 	return &App{
 		cfg: cfg, log: log, db: db, Accounts: acc, Sharing: sh, API: api, Tunnels: tunnels,
-		janitor: janitor.New(sh, db, cfg.DataDir, log), mail: mailQueue,
+		janitor: janitor.New(sh.Maintenance(), db, cfg.DataDir, log), mail: mailQueue,
 		handler: hostRouter(hosts, contentH, api.Handler()),
 		closers: cl,
 	}, nil
@@ -273,8 +273,8 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	// Live reload streams never end on their own: end them when shutdown
 	// starts, or Shutdown would wait for them until its timeout.
-	srv.RegisterOnShutdown(a.Sharing.EndLiveStreams)
-	srv.RegisterOnShutdown(a.Sharing.EndReviewWaits)
+	srv.RegisterOnShutdown(a.Sharing.Live().EndLiveStreams)
+	srv.RegisterOnShutdown(a.Sharing.Reviews().EndReviewWaits)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	a.log.Info("redrop listening", "addr", a.cfg.Listen, "public_url", a.cfg.PublicOrigin(), "content_url", a.cfg.ContentURL.String(), "version", httpapi.Version)

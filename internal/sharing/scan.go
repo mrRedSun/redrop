@@ -114,7 +114,7 @@ func (q *scanQueue) close() {
 // checkUpload scans a committed version of artifactID and stores a system
 // report for each finding. Any failure is logged and ignored. It runs under
 // its own deadline, detached from the publishing request.
-func (s *Service) checkUpload(ctx context.Context, artifactID string, version int, files []store.File) {
+func (s *Uploads) checkUpload(ctx context.Context, artifactID string, version int, files []store.File) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scanTimeout)
 	defer cancel()
 	a, err := s.db.Artifacts().ArtifactByID(ctx, artifactID)

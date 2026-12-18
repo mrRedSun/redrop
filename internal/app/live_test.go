@@ -428,7 +428,7 @@ func TestLiveStreamEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	observer, err := h.app.Sharing.OpenLiveStream(record, "release-observer")
+	observer, err := h.app.Sharing.Live().OpenLiveStream(record, "release-observer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +463,7 @@ func TestLiveStreamEvents(t *testing.T) {
 
 	// Graceful shutdown asks for exactly one delayed reconnect. A dropped
 	// connection without this event must not trigger automatic requests.
-	h.app.Sharing.EndLiveStreams()
+	h.app.Sharing.Live().EndLiveStreams()
 	if ev, ok := s.next(t); !ok || ev.Event != "end" || ev.Data != `{"reconnect":true}` {
 		t.Fatalf("shutdown reconnect event: %+v (open=%v)", ev, ok)
 	}

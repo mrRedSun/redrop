@@ -12,10 +12,10 @@ import (
 
 func testService() *Service {
 	secret := []byte("0123456789abcdef0123456789abcdef")
-	return &Service{
+	return &Service{&core{
 		cfg:  &config.Config{Expiry: config.Expiry{ExpiredRetention: 72 * time.Hour}, Views: config.Views{WindowLimited: time.Hour}},
 		sign: newSigners(secret),
-	}
+	}}
 }
 
 // TestDecide covers the gate matrix: lifecycle × gating × presented grants.
@@ -64,7 +64,7 @@ func TestDecide(t *testing.T) {
 	}
 	for _, c := range cases {
 		a := c.a
-		if got := s.Decide(&a, c.g, now); got != c.want {
+		if got := s.Access().Decide(&a, c.g, now); got != c.want {
 			t.Errorf("%s: Decide = %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -74,11 +74,11 @@ func TestRedeemPreviewBindsGeneration(t *testing.T) {
 	s := testService()
 	a := store.Artifact{ID: "a1", AccessGen: 2}
 	tok := s.sign.preview.Sign(previewTokenPayload(&a), time.Now().Add(time.Minute))
-	if _, ok := s.RedeemPreview(&a, tok); !ok {
+	if _, ok := s.Access().RedeemPreview(&a, tok); !ok {
 		t.Fatal("valid preview token rejected")
 	}
 	a.AccessGen++ // link rotated or revoked
-	if _, ok := s.RedeemPreview(&a, tok); ok {
+	if _, ok := s.Access().RedeemPreview(&a, tok); ok {
 		t.Fatal("preview token survived an access generation bump")
 	}
 }

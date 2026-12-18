@@ -245,7 +245,7 @@ func (s *previewScan) finish() (PreviewSummary, error) {
 // PreviewText reads the SSR source prefix. Authorization and snapshot selection
 // belong to the caller, as for OpenBlob; this helper never resolves a path or
 // falls back to a bundle's entry/SPA page.
-func (s *Service) PreviewText(ctx context.Context, f *store.File) (TextPreviewResult, error) {
+func (s *Files) PreviewText(ctx context.Context, f *store.File) (TextPreviewResult, error) {
 	fh, err := s.OpenBlob(f)
 	if err != nil {
 		return TextPreviewResult{}, err
@@ -259,7 +259,7 @@ func (s *Service) PreviewText(ctx context.Context, f *store.File) (TextPreviewRe
 // (internal/content) owns authorization, snapshot/ETag checks and headers, and
 // must abort its response on an error or PreviewBinary summary rather than
 // complete it.
-func (s *Service) StreamSourceText(ctx context.Context, f *store.File, emit func(string) error) (PreviewSummary, error) {
+func (s *Files) StreamSourceText(ctx context.Context, f *store.File, emit func(string) error) (PreviewSummary, error) {
 	fh, err := s.OpenBlob(f)
 	if err != nil {
 		return PreviewSummary{}, err

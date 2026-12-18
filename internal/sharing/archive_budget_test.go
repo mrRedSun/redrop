@@ -41,7 +41,7 @@ func (r *heldChunkReader) Read(p []byte) (int, error) {
 func TestUploadExpiryWaitsForActiveChunk(t *testing.T) {
 	s, a := budgetService(t, 100, 100)
 	ctx := context.Background()
-	up, err := s.CreateUpload(ctx, a, 100, UploadTarget{})
+	up, err := s.Uploads().CreateUpload(ctx, a, 100, UploadTarget{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,23 +50,23 @@ func TestUploadExpiryWaitsForActiveChunk(t *testing.T) {
 	release := func() { once.Do(func() { close(r.release) }) }
 	defer release()
 	done := make(chan error, 1)
-	go func() { _, err := s.AppendChunk(ctx, a, up.ID, 0, r); done <- err }()
+	go func() { _, err := s.Uploads().AppendChunk(ctx, a, up.ID, 0, r); done <- err }()
 	select {
 	case <-r.started:
 	case <-time.After(30 * time.Second):
 		t.Fatal("chunk did not begin")
 	}
-	if _, err := s.AppendChunk(ctx, a, up.ID, 0, strings.NewReader("y")); !apperr.Is(err, apperr.KindConflict) {
+	if _, err := s.Uploads().AppendChunk(ctx, a, up.ID, 0, strings.NewReader("y")); !apperr.Is(err, apperr.KindConflict) {
 		t.Errorf("concurrent chunk was not refused: %v", err)
 	}
 	if _, err := s.db.DB.Exec(`UPDATE uploads SET expires_at=1 WHERE id=?`, up.ID); err != nil {
 		t.Fatal(err)
 	}
-	s.Sweep(ctx)
+	s.Maintenance().Sweep(ctx)
 	if !s.db.Uploads().UploadExists(ctx, up.ID) {
 		t.Error("expiry released disk budget while a chunk still held its file open")
 	}
-	if _, err := s.CreateUpload(ctx, a, 1, UploadTarget{}); err == nil {
+	if _, err := s.Uploads().CreateUpload(ctx, a, 1, UploadTarget{}); err == nil {
 		t.Error("active upload reservation was released")
 	}
 	release()
@@ -78,7 +78,7 @@ func TestUploadExpiryWaitsForActiveChunk(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("chunk did not finish")
 	}
-	s.Sweep(ctx)
+	s.Maintenance().Sweep(ctx)
 	if !s.db.Uploads().UploadExists(ctx, up.ID) {
 		t.Fatal("renewed upload was discarded")
 	}
@@ -95,7 +95,7 @@ func TestArchiveCancellation(t *testing.T) {
 		} else {
 			cancel()
 		}
-		_, err := s.extractBundle(r, &publication{s: s, ctx: ctx, actor: a, created: make(map[string]struct{})}, s.bundleExtraction(false))
+		_, err := s.Artifacts().pub.extractBundle(r, &publication{s: s.core, ctx: ctx, actor: a, created: make(map[string]struct{})}, s.Artifacts().pub.bundleExtraction(false))
 		cancel()
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("midstream=%v: cancellation lost: %v", mid, err)
@@ -182,7 +182,7 @@ func TestArchiveFramingCannotHideEntries(t *testing.T) {
 			zw.Write(raw)
 			zw.Close()
 			c := budgetContent(t, s, a, out.Bytes())
-			if _, err := s.Create(context.Background(), a, c, Settings{}); err == nil {
+			if _, err := s.Artifacts().Create(context.Background(), a, c, Settings{}); err == nil {
 				t.Fatal("forged physical size hid archive entries")
 			}
 		})
@@ -215,7 +215,7 @@ func TestArchiveReplayCannotReleaseFailedCleanupBudget(t *testing.T) {
 	if _, err := s.db.DB.Exec(`UPDATE uploads SET materialized=4 WHERE id=?`, c.UploadID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Create(ctx, a, c, Settings{}); !apperr.Is(err, apperr.KindConflict) {
+	if _, err := s.Artifacts().Create(ctx, a, c, Settings{}); !apperr.Is(err, apperr.KindConflict) {
 		t.Fatalf("retained failed-cleanup reservation replay: %v", err)
 	}
 	up, err := s.db.Uploads().UploadByID(ctx, a.UserID, c.UploadID)
@@ -258,7 +258,7 @@ func TestArchiveWorkBudget(t *testing.T) {
 				attempts = 2
 			}
 			for i := range attempts {
-				_, err := s.Create(context.Background(), a, c, Settings{})
+				_, err := s.Artifacts().Create(context.Background(), a, c, Settings{})
 				if i > 0 {
 					// A rejected upload is released, so a replay does no archive work.
 					if !apperr.Is(err, apperr.KindNotFound) {

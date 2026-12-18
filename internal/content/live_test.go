@@ -38,21 +38,21 @@ func (w *deadlineStream) Flush() {
 func TestLiveEndKeepsFinalWriteBounded(t *testing.T) {
 	for _, reason := range []string{"shutdown", "release", "lapsed lease"} {
 		t.Run(reason, func(t *testing.T) {
-			h, _, artifacts := reservedRouteFixture(t)
+			h, _, artifacts, sh := reservedRouteFixture(t)
 			a := artifacts["active"]
 			actor := sharing.Actor{UserID: a.UserID}
 			ctx := context.Background()
 			const session = "watch-session-0001"
-			if _, err := h.sharing.HoldLive(ctx, actor, a.ID, session); err != nil {
+			if _, err := sh.Live().HoldLive(ctx, actor, a.ID, session); err != nil {
 				t.Fatal(err)
 			}
 			w := &deadlineStream{ResponseRecorder: httptest.NewRecorder()}
 			w.onFlush = func() {
 				switch reason {
 				case "shutdown":
-					h.sharing.EndLiveStreams()
+					sh.Live().EndLiveStreams()
 				case "release":
-					if err := h.sharing.ReleaseLive(ctx, actor, a.ID, session); err != nil {
+					if err := sh.Live().ReleaseLive(ctx, actor, a.ID, session); err != nil {
 						t.Fatal(err)
 					}
 				case "lapsed lease":
@@ -60,11 +60,11 @@ func TestLiveEndKeepsFinalWriteBounded(t *testing.T) {
 					// drives the same access/lease recheck as a keep-alive.
 					// Exact expiry boundaries are tested with sharing's fake clock.
 					h.cfg.Live.Lease = -time.Minute
-					if _, err := h.sharing.HoldLive(ctx, actor, a.ID, session); err != nil {
+					if _, err := sh.Live().HoldLive(ctx, actor, a.ID, session); err != nil {
 						t.Fatal(err)
 					}
 					title := "Still accessible, no longer live"
-					if _, err := h.sharing.Update(ctx, actor, a.ID, sharing.Patch{Title: &title}); err != nil {
+					if _, err := sh.Artifacts().Update(ctx, actor, a.ID, sharing.Patch{Title: &title}); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -110,12 +110,12 @@ func (w *flushSteps) Flush() {
 // transient failure, and the next recheck decides. A deleted artifact still
 // ends it.
 func TestLiveRecheckSurvivesTransientLookupError(t *testing.T) {
-	h, db, artifacts := reservedRouteFixture(t)
+	h, db, artifacts, sh := reservedRouteFixture(t)
 	h.cfg.Live.KeepAlive = 5 * time.Millisecond
 	a := artifacts["active"]
 	actor := sharing.Actor{UserID: a.UserID}
 	ctx := context.Background()
-	if _, err := h.sharing.HoldLive(ctx, actor, a.ID, "watch-session-0001"); err != nil {
+	if _, err := sh.Live().HoldLive(ctx, actor, a.ID, "watch-session-0001"); err != nil {
 		t.Fatal(err)
 	}
 	const keepAlive, end = ": keep-alive\n\n", "event: end\ndata: {}\n\n"
@@ -134,7 +134,7 @@ func TestLiveRecheckSurvivesTransientLookupError(t *testing.T) {
 			if _, err := db.DB.Exec(`ALTER TABLE artifacts_unavailable RENAME TO artifacts`); err != nil {
 				t.Error(err)
 			}
-			if err := h.sharing.Delete(ctx, actor, a.ID); err != nil {
+			if err := sh.Artifacts().Delete(ctx, actor, a.ID); err != nil {
 				t.Error(err)
 			}
 		},

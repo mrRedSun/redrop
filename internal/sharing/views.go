@@ -126,7 +126,7 @@ type Stats struct {
 	MaxVersionBytes int64
 }
 
-func (s *Service) meta(a *store.Artifact, now time.Time) ArtifactMeta {
+func (s *core) meta(a *store.Artifact, now time.Time) ArtifactMeta {
 	status := a.Status(now)
 	return ArtifactMeta{
 		ID: a.ID, Title: a.Title, Kind: a.Kind, Status: status,
@@ -138,7 +138,7 @@ func (s *Service) meta(a *store.Artifact, now time.Time) ArtifactMeta {
 	}
 }
 
-func (s *Service) infoButton(a *store.Artifact) bool {
+func (s *core) infoButton(a *store.Artifact) bool {
 	if a.InfoButton != nil {
 		return *a.InfoButton
 	}
@@ -178,7 +178,7 @@ type Revision struct {
 }
 
 // ViewerInfo returns the info panel contents for shown, a version of a.
-func (s *Service) ViewerInfo(ctx context.Context, a *store.Artifact, shown Snapshot) ViewerInfo {
+func (s *Access) ViewerInfo(ctx context.Context, a *store.Artifact, shown Snapshot) ViewerInfo {
 	info := ViewerInfo{
 		Title: a.Title, Version: shown.Version, Published: shown.Published, ExpiresAt: a.ExpiresAt,
 		Password: a.PasswordHash != "", Size: shown.Size, Files: shown.Files,
@@ -205,7 +205,7 @@ func (s *Service) ViewerInfo(ctx context.Context, a *store.Artifact, shown Snaps
 	return info
 }
 
-func (s *Service) ownerView(a *store.Artifact) Artifact {
+func (s *core) ownerView(a *store.Artifact) Artifact {
 	out := Artifact{ArtifactMeta: s.meta(a, time.Now()), URL: s.cfg.ArtifactURL(a.Slug), E2EKeyCheck: a.E2EKeyCheck, NextVersion: a.LastVersion + 1}
 	if KindOf(a).Encrypted() {
 		out.E2ELink = s.cfg.E2ELink(a.Slug)
@@ -213,12 +213,12 @@ func (s *Service) ownerView(a *store.Artifact) Artifact {
 	return out
 }
 
-func (s *Service) adminView(a *store.Artifact) AdminArtifact {
+func (s *core) adminView(a *store.Artifact) AdminArtifact {
 	return AdminArtifact{ArtifactMeta: s.meta(a, time.Now()), OwnerUsername: a.OwnerUsername}
 }
 
 // purgeAt returns when an expired or used-up artifact's content is deleted.
-func (s *Service) purgeAt(a *store.Artifact, status string) *time.Time {
+func (s *core) purgeAt(a *store.Artifact, status string) *time.Time {
 	var t time.Time
 	switch {
 	case status == api.StatusExpired && a.ExpiresAt != nil:
@@ -256,6 +256,6 @@ func viewsView(rows []store.ViewRow) []View {
 	return out
 }
 
-func (s *Service) uploadView(u *store.Upload) *Upload {
+func (s *core) uploadView(u *store.Upload) *Upload {
 	return &Upload{ID: u.ID, Size: u.Size, Received: u.Received, ChunkSize: s.cfg.Storage.ChunkSize, ExpiresAt: u.ExpiresAt}
 }

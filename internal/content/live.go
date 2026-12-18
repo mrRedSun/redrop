@@ -36,23 +36,23 @@ type liveEvent struct {
 }
 
 // live answers GET /__redrop/live for a. The access check is the content's
-// (sharing.Decide), with the visitor's grants as sent on this request; it is
-// repeated, against a fresh read of the artifact, on every keep-alive and
-// every change, so a revoked link, a changed password, an expired visit
-// grant or a lapsed lease ends the stream. Nothing here records or consumes
-// a view.
+// (sharing.Access.Decide), with the visitor's grants as sent on this
+// request; it is repeated, against a fresh read of the artifact, on every
+// keep-alive and every change, so a revoked link, a changed password, an
+// expired visit grant or a lapsed lease ends the stream. Nothing here
+// records or consumes a view.
 func (h *ArtifactHandler) live(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	slug := a.Slug
 	allowed := func(a *store.Artifact) bool {
 		d := h.decide(r, a)
-		return (d == sharing.Serve || d == sharing.ServeOwnerPreview) && h.sharing.Live(a)
+		return (d == sharing.Serve || d == sharing.ServeOwnerPreview) && h.reload.Enabled(a)
 	}
 	site := r.Header.Get("Sec-Fetch-Site")
 	if r.Method != http.MethodGet || (site != "" && site != "same-origin") || !allowed(a) {
 		h.miss(w, r)
 		return
 	}
-	st, err := h.sharing.OpenLiveStream(a, h.clients.Network(r))
+	st, err := h.reload.OpenLiveStream(a, h.clients.Network(r))
 	if err != nil {
 		if !errors.Is(err, sharing.ErrLiveBusy) {
 			h.log.Error("open live stream", "error", err)
@@ -101,7 +101,7 @@ func (h *ArtifactHandler) live(w http.ResponseWriter, r *http.Request, a *store.
 	// neither the slug nor the host.
 	recheck := func() (string, bool) {
 		const end = "event: end\ndata: {}\n\n"
-		a, err := h.sharing.Lookup(r.Context(), slug)
+		a, err := h.access.Lookup(r.Context(), slug)
 		switch {
 		case apperr.Is(err, apperr.KindNotFound):
 			return end, false

@@ -54,7 +54,7 @@ func directoryScope(snap Snapshot, dir string) string {
 // directory returns an empty page; the transport decides how to present its
 // uniform miss. An entry whose name ValidatePreviewPath rejects is still listed,
 // so the transport links such an entry to raw content only.
-func (s *Service) ListDirPage(ctx context.Context, snap Snapshot, dir, cursor string) (DirectoryPage, error) {
+func (s *Files) ListDirPage(ctx context.Context, snap Snapshot, dir, cursor string) (DirectoryPage, error) {
 	if snap.E2E {
 		return DirectoryPage{}, apperr.NotFound("not found")
 	}

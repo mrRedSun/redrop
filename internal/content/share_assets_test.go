@@ -10,7 +10,7 @@ import (
 )
 
 func TestShareAssetDispatch(t *testing.T) {
-	h, db, artifacts := reservedRouteFixture(t)
+	h, db, artifacts, _ := reservedRouteFixture(t)
 	entry := h.pages.assets.Entry("page")
 	for _, state := range []string{"active", "expired", "revoked", "exhausted", "unknown"} {
 		a := artifacts[state]
@@ -52,7 +52,7 @@ func TestShareAssetDispatch(t *testing.T) {
 // not found page, never the installers' mux, whose path cleaning would
 // redirect them to an asset.
 func TestApexReservedMisses(t *testing.T) {
-	h, _, _ := reservedRouteFixture(t)
+	h, _, _, _ := reservedRouteFixture(t)
 	want := httptest.NewRecorder()
 	h.setHeaders(want)
 	h.pages.notFound(want, "https://usercontent.example")
@@ -72,7 +72,7 @@ func TestApexReservedMisses(t *testing.T) {
 }
 
 func TestShareManifestPolicyAndTags(t *testing.T) {
-	h, _, _ := reservedRouteFixture(t)
+	h, _, _, _ := reservedRouteFixture(t)
 	w := httptest.NewRecorder()
 	h.pages.apex(w)
 	csp := w.Header().Get("Content-Security-Policy")

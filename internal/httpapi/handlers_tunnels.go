@@ -18,7 +18,7 @@ func (a *API) createTunnel(c fuego.ContextWithBody[api.CreateTunnelRequest]) (ap
 	if err != nil {
 		return api.Artifact{}, err
 	}
-	m, err := a.sharing.CreateTunnel(c.Context(), actorFrom(c.Context()), sharing.TunnelSettings{
+	m, err := a.tunnelOps.CreateTunnel(c.Context(), actorFrom(c.Context()), sharing.TunnelSettings{
 		Title: body.Title, TTL: body.TTL, Password: body.Password, InfoButton: body.InfoButton, Feedback: body.Feedback,
 	})
 	if err != nil {
@@ -32,7 +32,7 @@ func (a *API) createTunnel(c fuego.ContextWithBody[api.CreateTunnelRequest]) (ap
 // problem; after it, the registry serves the connection until it ends and
 // the WebSocket is closed with the reason.
 func (a *API) connectTunnel(w http.ResponseWriter, r *http.Request) {
-	owner, err := a.sharing.TunnelOwner(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.Header.Get(api.TunnelSessionHeader))
+	owner, err := a.tunnelOps.TunnelOwner(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.Header.Get(api.TunnelSessionHeader))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -67,7 +67,7 @@ func (a *API) recheckTunnel(r *http.Request, before tunnel.Owner) (tunnel.Owner,
 		return tunnel.Owner{}, apperr.Unauthorized("the API token changed while connecting")
 	}
 	ctx := a.withCaller(r.Context(), p, tokenOnly)
-	return a.sharing.TunnelOwner(ctx, actorFrom(ctx), before.ArtifactID, before.Client)
+	return a.tunnelOps.TunnelOwner(ctx, actorFrom(ctx), before.ArtifactID, before.Client)
 }
 
 func (h adminAPI) listTunnels(c fuego.ContextNoBody) (api.TunnelList, error) {

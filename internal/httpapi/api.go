@@ -36,19 +36,38 @@ var (
 const MinCLIVersion = "0.0.0"
 
 type API struct {
-	accounts *accounts.Service
-	sharing  *sharing.Service
-	admin    adminAPI
-	cfg      *config.Config
-	clients  *netutil.ClientResolver
-	log      *slog.Logger
-	cookies  cookies
-	server   *fuego.Server
-	tunnels  *tunnel.Registry // live tunnel connections
+	accounts  *accounts.Service
+	owner     ownerAPI
+	uploads   uploadAPI
+	reviews   reviewAPI
+	live      liveAPI
+	tunnelOps tunnelService
+	reports   reportIntake
+	admin     adminAPI
+	cfg       *config.Config
+	clients   *netutil.ClientResolver
+	log       *slog.Logger
+	cookies   cookies
+	server    *fuego.Server
+	tunnels   *tunnel.Registry // live tunnel connections
 }
 
 func New(acc *accounts.Service, sh *sharing.Service, tunnels *tunnel.Registry, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger) *API {
-	a := &API{accounts: acc, sharing: sh, tunnels: tunnels, admin: adminAPI{users: acc.Administration(), moderation: sh.Moderation()}, cfg: cfg, clients: clients, log: log, cookies: cookies{insecure: cfg.Insecure}}
+	a := &API{
+		accounts:  acc,
+		owner:     ownerAPI{artifacts: sh.Artifacts(), feedback: sh.Feedback()},
+		uploads:   uploadAPI{uploads: sh.Uploads()},
+		reviews:   reviewAPI{reviews: sh.Reviews()},
+		live:      liveAPI{live: sh.Live()},
+		tunnelOps: sh.Tunnels(),
+		reports:   sh.Reports(),
+		admin:     adminAPI{users: acc.Administration(), moderation: sh.Moderation()},
+		tunnels:   tunnels,
+		cfg:       cfg,
+		clients:   clients,
+		log:       log,
+		cookies:   cookies{insecure: cfg.Insecure},
+	}
 	a.server = fuego.NewServer(
 		fuego.WithoutStartupMessages(),
 		// Fuego's access log writes raw paths, which can hold one-time

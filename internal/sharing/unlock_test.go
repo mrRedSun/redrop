@@ -75,7 +75,7 @@ func TestUnlockBudgetHoldsUnderConcurrency(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range n {
 		wg.Go(func() {
-			_, err := s.Open(context.Background(), a, Visitor{Network: fmt.Sprintf("2001:db8:%x::/64", i+1)}, "wrong")
+			_, err := s.Access().Open(context.Background(), a, Visitor{Network: fmt.Sprintf("2001:db8:%x::/64", i+1)}, "wrong")
 			finished.Add(1)
 			results <- err
 		})
@@ -104,7 +104,7 @@ func TestUnlockBudgetHoldsUnderConcurrency(t *testing.T) {
 	}
 	// The link is now locked for an hour, also for the right password.
 	s.unlock.checkPassword = func(string, string) bool { return true }
-	if _, err := s.Open(context.Background(), a, Visitor{Network: "198.51.100.1"}, "right"); !apperr.Is(err, apperr.KindRateLimited) {
+	if _, err := s.Access().Open(context.Background(), a, Visitor{Network: "198.51.100.1"}, "right"); !apperr.Is(err, apperr.KindRateLimited) {
 		t.Fatalf("right password after the budget was spent: %v", err)
 	}
 }
@@ -115,7 +115,7 @@ func TestUnlockBudgetCountsOnlyFailures(t *testing.T) {
 	s, a := newStoreService(t)
 	s.unlock.checkPassword = func(string, string) bool { return true }
 	for i := range lockThreshold * 2 {
-		if _, err := s.Open(context.Background(), a, Visitor{Network: fmt.Sprintf("198.51.%d.%d", i/250, i%250+1)}, "right"); err != nil {
+		if _, err := s.Access().Open(context.Background(), a, Visitor{Network: fmt.Sprintf("198.51.%d.%d", i/250, i%250+1)}, "right"); err != nil {
 			t.Fatalf("right password %d: %v", i+1, err)
 		}
 	}

@@ -21,9 +21,9 @@ import (
 // defaultTunnelTitle names a tunnel created without a title.
 const defaultTunnelTitle = "Tunnel"
 
-// Tunnels is what the service needs of the live tunnel connections
+// TunnelRegistry is what the service needs of the live tunnel connections
 // (tunnel.Registry): their state, and ending or updating them.
-type Tunnels interface {
+type TunnelRegistry interface {
 	Online(artifactID string) bool
 	Update(artifactID string, live bool, gen int, expires *time.Time, why string)
 	End(artifactID, why string) bool
@@ -42,7 +42,7 @@ func (noTunnels) Connected() []tunnel.Info                     { return nil }
 
 // tunnelLink reports access changes to the live tunnel connections.
 type tunnelLink struct {
-	reg Tunnels
+	reg TunnelRegistry
 	mu  sync.Mutex // orders syncTunnel's read-then-apply (see there)
 }
 
@@ -57,7 +57,7 @@ type TunnelSettings struct {
 
 // CreateTunnel creates a tunnel artifact. It stores no content, so it takes
 // no upload and no quota.
-func (s *Service) CreateTunnel(ctx context.Context, actor Actor, set TunnelSettings) (Artifact, error) {
+func (s *Tunnels) CreateTunnel(ctx context.Context, actor Actor, set TunnelSettings) (Artifact, error) {
 	if !s.cfg.Tunnels.Enabled() {
 		return Artifact{}, apperr.Forbidden("tunnels are turned off on this server")
 	}
@@ -90,7 +90,7 @@ func (s *Service) CreateTunnel(ctx context.Context, actor Actor, set TunnelSetti
 // TunnelOwner checks that actor may connect tunnel id now and returns what
 // the registry needs: the artifact must be the actor's tunnel, and its link
 // live. client is the CLI's session value.
-func (s *Service) TunnelOwner(ctx context.Context, actor Actor, id, client string) (tunnel.Owner, error) {
+func (s *Tunnels) TunnelOwner(ctx context.Context, actor Actor, id, client string) (tunnel.Owner, error) {
 	if !s.cfg.Tunnels.Enabled() {
 		return tunnel.Owner{}, apperr.Forbidden("tunnels are turned off on this server")
 	}
@@ -142,7 +142,7 @@ func errTunnelVersions() error {
 // and access generation are updated. Each call reads the committed row and
 // applies it under one lock, so of two changes racing, the one applied last
 // is the newest state, never an older expiry read before the other commit.
-func (s *Service) syncTunnel(ctx context.Context, id string) {
+func (s *core) syncTunnel(ctx context.Context, id string) {
 	s.tunnels.mu.Lock()
 	defer s.tunnels.mu.Unlock()
 	a, err := s.db.Artifacts().ArtifactByID(ctx, id)
@@ -169,14 +169,14 @@ func (s *Service) syncTunnel(ctx context.Context, id string) {
 // endDeletedTunnel ends the connection of a tunnel whose row is already
 // deleted, under the same lock as syncTunnel so a sync that read the row
 // before the delete cannot apply it afterwards.
-func (s *Service) endDeletedTunnel(id string) {
+func (s *core) endDeletedTunnel(id string) {
 	s.tunnels.mu.Lock()
 	defer s.tunnels.mu.Unlock()
 	s.tunnels.reg.End(id, tunnel.WhyDeleted)
 }
 
 // tunnelOnline reports whether a is a connected tunnel.
-func (s *Service) tunnelOnline(a *store.Artifact) bool {
+func (s *core) tunnelOnline(a *store.Artifact) bool {
 	return KindOf(a).LiveApp() && s.tunnels.reg.Online(a.ID)
 }
 
@@ -195,9 +195,9 @@ type AdminTunnel struct {
 // Tunnels lists the connected tunnels.
 func (m *Moderation) Tunnels(ctx context.Context) ([]AdminTunnel, error) {
 	out := []AdminTunnel{}
-	for _, t := range m.s.tunnels.reg.Connected() {
+	for _, t := range m.tunnels.reg.Connected() {
 		row := AdminTunnel{ID: t.ArtifactID, OwnerUsername: t.Username, TokenName: t.TokenName, ConnectedAt: t.ConnectedAt, Streams: t.Streams, BytesThisHour: t.BytesThisHour}
-		if a, err := m.s.db.Artifacts().ArtifactByID(ctx, t.ArtifactID); err == nil {
+		if a, err := m.db.Artifacts().ArtifactByID(ctx, t.ArtifactID); err == nil {
 			row.Title, row.OwnerUsername = a.Title, a.OwnerUsername
 		}
 		out = append(out, row)
@@ -208,9 +208,9 @@ func (m *Moderation) Tunnels(ctx context.Context) ([]AdminTunnel, error) {
 // EndTunnel ends a tunnel's connection. The CLI exits; the owner may start
 // it again. To keep it off, revoke it.
 func (m *Moderation) EndTunnel(ctx context.Context, admin, id string) error {
-	if !m.s.tunnels.reg.End(id, tunnel.WhyAdmin) {
+	if !m.tunnels.reg.End(id, tunnel.WhyAdmin) {
 		return apperr.NotFound("no tunnel with this ID is connected")
 	}
-	m.s.log.Info("admin ended tunnel", "admin", admin, "id", id)
+	m.log.Info("admin ended tunnel", "admin", admin, "id", id)
 	return nil
 }

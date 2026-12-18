@@ -23,13 +23,13 @@ import (
 func uploadContent(t *testing.T, s *Service, a Actor, kind string, b []byte) Content {
 	t.Helper()
 	ctx := context.Background()
-	u, err := s.CreateUpload(ctx, a, int64(len(b)), UploadTarget{})
+	u, err := s.Uploads().CreateUpload(ctx, a, int64(len(b)), UploadTarget{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for off := int64(0); off < int64(len(b)); off += s.cfg.Storage.ChunkSize {
 		end := min(off+s.cfg.Storage.ChunkSize, int64(len(b)))
-		if _, err := s.AppendChunk(ctx, a, u.ID, off, bytes.NewReader(b[off:end])); err != nil {
+		if _, err := s.Uploads().AppendChunk(ctx, a, u.ID, off, bytes.NewReader(b[off:end])); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,14 +63,14 @@ func TestPublicationOneTurnPerAccount(t *testing.T) {
 	b := addUser(t, s, "v", 10000)
 	ctx := context.Background()
 	upload := func(actor Actor) string {
-		u, err := s.CreateUpload(ctx, actor, 0, UploadTarget{})
+		u, err := s.Uploads().CreateUpload(ctx, actor, 0, UploadTarget{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return u.ID
 	}
 	first, second, other := upload(a), upload(a), upload(b)
-	running, err := s.beginPublication(ctx, a, first)
+	running, err := s.Artifacts().pub.beginPublication(ctx, a, first)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestPublicationOneTurnPerAccount(t *testing.T) {
 	// waiting for the slot.
 	done := make(chan error, 1)
 	go func() {
-		p, err := s.beginPublication(ctx, a, second)
+		p, err := s.Artifacts().pub.beginPublication(ctx, a, second)
 		if err == nil {
 			p.finish(nil)
 		}
@@ -100,7 +100,7 @@ func TestPublicationOneTurnPerAccount(t *testing.T) {
 	assertReleased(t, s, second, false) // a busy refusal keeps the upload for a retry
 
 	// Another account may wait for the slot, but only until its context ends.
-	queued, err := s.beginPublication(ctx, b, other)
+	queued, err := s.Artifacts().pub.beginPublication(ctx, b, other)
 	if err != nil {
 		t.Fatalf("other account refused: %v", err)
 	}
@@ -114,7 +114,7 @@ func TestPublicationOneTurnPerAccount(t *testing.T) {
 	assertReleased(t, s, other, false)
 
 	running.finish(nil)
-	again, err := s.beginPublication(ctx, a, second)
+	again, err := s.Artifacts().pub.beginPublication(ctx, a, second)
 	if err != nil {
 		t.Fatalf("account turn not released: %v", err)
 	}
@@ -176,44 +176,44 @@ func TestRejectedPublicationReleasesUpload(t *testing.T) {
 	}{
 		{"truncated body", func(t *testing.T, s *Service, a Actor) (Content, error) {
 			c := budgetContent(t, s, a, truncatedBundle(t))
-			_, err := s.Create(context.Background(), a, c, Settings{})
+			_, err := s.Artifacts().Create(context.Background(), a, c, Settings{})
 			return c, err
 		}, apperr.KindInvalid, "corrupt bundle archive"},
 		{"corrupt deflate block in body", func(t *testing.T, s *Service, a Actor) (Content, error) {
 			c := budgetContent(t, s, a, corruptDeflateBundle(t))
-			_, err := s.Create(context.Background(), a, c, Settings{})
+			_, err := s.Artifacts().Create(context.Background(), a, c, Settings{})
 			return c, err
 		}, apperr.KindInvalid, "corrupt bundle archive"},
 		{"missing entry", func(t *testing.T, s *Service, a Actor) (Content, error) {
 			c := budgetContent(t, s, a, site(t))
 			c.Entry = "missing.html"
-			_, err := s.Create(context.Background(), a, c, Settings{})
+			_, err := s.Artifacts().Create(context.Background(), a, c, Settings{})
 			return c, err
 		}, apperr.KindInvalid, ""},
 		{"corrupt archive", func(t *testing.T, s *Service, a Actor) (Content, error) {
 			c := budgetContent(t, s, a, []byte("not gzip"))
-			_, err := s.Create(context.Background(), a, c, Settings{})
+			_, err := s.Artifacts().Create(context.Background(), a, c, Settings{})
 			return c, err
 		}, apperr.KindInvalid, ""},
 		{"checksum mismatch", func(t *testing.T, s *Service, a Actor) (Content, error) {
 			c := budgetContent(t, s, a, site(t))
 			c.SHA256 = hex.EncodeToString(make([]byte, 32))
-			_, err := s.Create(context.Background(), a, c, Settings{})
+			_, err := s.Artifacts().Create(context.Background(), a, c, Settings{})
 			return c, err
 		}, apperr.KindInvalid, ""},
 		{"quota", func(t *testing.T, s *Service, a Actor) (Content, error) {
 			c := budgetContent(t, s, a, budgetArchive(t, []tar.Header{{Name: "index.html", Size: 8192, Mode: 0o600}}, [][]byte{bytes.Repeat([]byte{'x'}, 8192)}))
-			_, err := s.Create(context.Background(), a, c, Settings{})
+			_, err := s.Artifacts().Create(context.Background(), a, c, Settings{})
 			return c, err
 		}, apperr.KindTooLarge, ""},
 		{"invalid ttl", func(t *testing.T, s *Service, a Actor) (Content, error) {
 			c := budgetContent(t, s, a, site(t))
-			_, err := s.Create(context.Background(), a, c, Settings{TTL: "soon"})
+			_, err := s.Artifacts().Create(context.Background(), a, c, Settings{TTL: "soon"})
 			return c, err
 		}, apperr.KindInvalid, ""},
 		{"unknown artifact", func(t *testing.T, s *Service, a Actor) (Content, error) {
 			c := budgetContent(t, s, a, site(t))
-			_, err := s.AddVersion(context.Background(), a, "missing", c)
+			_, err := s.Artifacts().AddVersion(context.Background(), a, "missing", c)
 			return c, err
 		}, apperr.KindNotFound, ""},
 	} {
@@ -239,11 +239,11 @@ func TestPublicationKeepsUploadAfterCancellationOrConflict(t *testing.T) {
 	ctx := context.Background()
 	t.Run("incomplete", func(t *testing.T) {
 		s, a := budgetService(t, 10000, 10000)
-		u, err := s.CreateUpload(ctx, a, 10, UploadTarget{})
+		u, err := s.Uploads().CreateUpload(ctx, a, 10, UploadTarget{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = s.Create(ctx, a, Content{UploadID: u.ID, Kind: "html"}, Settings{})
+		_, err = s.Artifacts().Create(ctx, a, Content{UploadID: u.ID, Kind: "html"}, Settings{})
 		if apperr.KindOf(err) != apperr.KindConflict {
 			t.Fatalf("incomplete upload: %v, want conflict", err)
 		}
@@ -257,7 +257,7 @@ func TestPublicationKeepsUploadAfterCancellationOrConflict(t *testing.T) {
 		if err := os.RemoveAll(s.blobs.TempDir()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Create(ctx, a, c, Settings{}); apperr.KindOf(err) != apperr.KindInternal {
+		if _, err := s.Artifacts().Create(ctx, a, c, Settings{}); apperr.KindOf(err) != apperr.KindInternal {
 			t.Fatalf("blob store failure: %v, want internal", err)
 		}
 		assertReleased(t, s, c.UploadID, false)
@@ -269,7 +269,7 @@ func TestPublicationKeepsUploadAfterCancellationOrConflict(t *testing.T) {
 		defer func() { <-s.publication }()
 		short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
 		defer cancel()
-		if _, err := s.Create(short, a, c, Settings{}); apperr.KindOf(err) != apperr.KindInternal {
+		if _, err := s.Artifacts().Create(short, a, c, Settings{}); apperr.KindOf(err) != apperr.KindInternal {
 			t.Fatalf("cancelled publication: %v, want internal", err)
 		}
 		assertReleased(t, s, c.UploadID, false)
@@ -284,11 +284,11 @@ func TestBadEntriesDoNotExhaustUploadSessions(t *testing.T) {
 	for i := range 8 {
 		c := budgetContent(t, s, a, packed)
 		c.Entry = "missing.html"
-		if _, err := s.Create(ctx, a, c, Settings{}); apperr.KindOf(err) != apperr.KindInvalid {
+		if _, err := s.Artifacts().Create(ctx, a, c, Settings{}); apperr.KindOf(err) != apperr.KindInvalid {
 			t.Fatalf("bad entry %d: %v", i, err)
 		}
 	}
-	if _, err := s.Create(ctx, a, budgetContent(t, s, a, packed), Settings{}); err != nil {
+	if _, err := s.Artifacts().Create(ctx, a, budgetContent(t, s, a, packed), Settings{}); err != nil {
 		t.Fatalf("valid share after 8 bad entries: %v", err)
 	}
 }
@@ -309,7 +309,7 @@ func TestSixMBPublishWithinTenMBQuota(t *testing.T) {
 			if kind == "bundle" {
 				body = budgetArchive(t, []tar.Header{{Name: "index.html", Size: int64(len(data)), Mode: 0o600}}, [][]byte{data})
 			}
-			art, err := s.Create(context.Background(), a, uploadContent(t, s, a, kind, body), Settings{})
+			art, err := s.Artifacts().Create(context.Background(), a, uploadContent(t, s, a, kind, body), Settings{})
 			if err != nil {
 				t.Fatalf("6 MB %s with 0 used of a 10 MB quota: %v", kind, err)
 			}

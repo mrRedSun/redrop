@@ -59,7 +59,7 @@ func (h *ArtifactHandler) serveE2E(w http.ResponseWriter, r *http.Request, a *st
 // one while the owner lets viewers open them. A top-level page load goes to
 // the viewer form of the page.
 func (h *ArtifactHandler) serveE2EVersion(w http.ResponseWriter, r *http.Request, a *store.Artifact, n int, num, rest, sub string) {
-	snap, err := h.sharing.SelectVersion(r.Context(), a, n)
+	snap, err := h.access.SelectVersion(r.Context(), a, n)
 	if err != nil {
 		h.miss(w, r)
 		return
@@ -78,7 +78,7 @@ func (h *ArtifactHandler) serveE2EVersion(w http.ResponseWriter, r *http.Request
 		redirect(w, r, withQuery((&url.URL{Path: "/" + sub}).EscapedPath(), q.Encode()), http.StatusSeeOther)
 		return
 	}
-	f := h.sharing.E2EObject(r.Context(), snap, sub)
+	f := h.files.E2EObject(r.Context(), snap, sub)
 	if f == nil {
 		h.notFound(w, r)
 		return
@@ -109,15 +109,15 @@ func (h *ArtifactHandler) e2eViewer(w http.ResponseWriter, r *http.Request, a *s
 	page := withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo, webcontract.ParamE2E)
 	data := viewerData{
 		FrameSrc: selfRef(versionBase(snap.Version) + page),
-		Panel:    !direct && h.sharing.InfoShown(a),
+		Panel:    !direct && h.access.InfoShown(a),
 		E2E:      &e2eViewerData{Artifact: a.ID, Version: snap.Version, Current: a.CurrentVersion, KeyCheck: a.E2EKeyCheck, BrowseFiles: a.BrowseFiles},
 	}
-	info := h.sharing.ViewerInfo(r.Context(), a, snap)
+	info := h.access.ViewerInfo(r.Context(), a, snap)
 	data.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
 	data.Info = panelFor(info, r.URL)
 	data.Info.E2E, data.Info.Download = true, snap.Kind == api.KindFile
 	data.Info.Browse = e2eBrowseHref(a, snap.Version)
-	data.Info.Feedback = data.Panel && h.sharing.FeedbackOpen(a)
+	data.Info.Feedback = data.Panel && h.comments.FeedbackOpen(a)
 	self := h.selfOrigin(a)
 	// The reporter shares the artifact's address, never its decryption key.
 	data.Info.Report = h.pages.reportLink(self + "/")

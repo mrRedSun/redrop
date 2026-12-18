@@ -16,10 +16,10 @@ import (
 
 const uploadTTL = time.Hour // renewed after each successful nonempty chunk
 
-func (s *Service) stagedPath(id string) string { return filepath.Join(s.uploadDir, id) }
+func (s *core) stagedPath(id string) string { return filepath.Join(s.uploadDir, id) }
 
 // maxUploadBytes allows archive overhead on top of the content limit.
-func (s *Service) maxUploadBytes() int64 {
+func (s *Uploads) maxUploadBytes() int64 {
 	return s.cfg.Storage.MaxVersionBytes + s.cfg.Storage.MaxVersionBytes/10 + 10<<20
 }
 
@@ -37,7 +37,7 @@ type UploadTarget struct {
 // declared for an end-to-end encrypted artifact must be declared encrypted,
 // and the reverse, so plaintext meant for such an artifact is refused
 // before any byte of it arrives (DESIGN.md "End-to-end encrypted links").
-func (s *Service) CreateUpload(ctx context.Context, actor Actor, size int64, target UploadTarget) (*Upload, error) {
+func (s *Uploads) CreateUpload(ctx context.Context, actor Actor, size int64, target UploadTarget) (*Upload, error) {
 	if size < 0 {
 		return nil, apperr.Invalid("size must be >= 0")
 	}
@@ -70,7 +70,7 @@ func (s *Service) CreateUpload(ctx context.Context, actor Actor, size int64, tar
 	return s.uploadView(u), nil
 }
 
-func (s *Service) GetUpload(ctx context.Context, actor Actor, id string) (*Upload, error) {
+func (s *Uploads) GetUpload(ctx context.Context, actor Actor, id string) (*Upload, error) {
 	u, err := s.db.Uploads().UploadByID(ctx, actor.UserID, id)
 	if err != nil {
 		return nil, apperr.NotFound("upload not found or expired")
@@ -81,14 +81,14 @@ func (s *Service) GetUpload(ctx context.Context, actor Actor, id string) (*Uploa
 // claimUpload prevents expiry from unlinking a file while a slow chunk still
 // holds it open. Such bytes remain reserved until that request ends. It also
 // prevents simultaneous chunks or publication of a changing staged file.
-func (s *Service) claimUpload(id string) bool { return s.uploads.busy.claim(id) }
-func (s *Service) releaseUpload(id string)    { s.uploads.busy.release(id) }
+func (s *core) claimUpload(id string) bool { return s.uploads.busy.claim(id) }
+func (s *core) releaseUpload(id string)    { s.uploads.busy.release(id) }
 
 // claimPublisher gives each account at most one publication running or
 // waiting for the service-wide slot, so the wait of every other account is
 // bounded by one attempt per active account.
-func (s *Service) claimPublisher(userID string) bool { return s.uploads.publishers.claim(userID) }
-func (s *Service) releasePublisher(userID string)    { s.uploads.publishers.release(userID) }
+func (s *core) claimPublisher(userID string) bool { return s.uploads.publishers.claim(userID) }
+func (s *core) releasePublisher(userID string)    { s.uploads.publishers.release(userID) }
 
 // uploadClaims marks uploads with a chunk, publication or expiry running
 // (busy), and accounts with a publication running or waiting (publishers).
@@ -134,7 +134,7 @@ func (e *OffsetMismatchError) Error() string {
 func (e *OffsetMismatchError) Unwrap() error { return apperr.Conflict("%s", e.Error()) }
 
 // AppendChunk writes body at offset, which must equal the bytes received so far.
-func (s *Service) AppendChunk(ctx context.Context, actor Actor, id string, offset int64, body io.Reader) (*Upload, error) {
+func (s *Uploads) AppendChunk(ctx context.Context, actor Actor, id string, offset int64, body io.Reader) (*Upload, error) {
 	if !s.claimUpload(id) {
 		return nil, apperr.Conflict("upload is already in use; retry from its reported offset")
 	}
@@ -183,7 +183,7 @@ func (s *Service) AppendChunk(ctx context.Context, actor Actor, id string, offse
 }
 
 // discardUpload removes a consumed or abandoned upload.
-func (s *Service) discardUpload(ctx context.Context, id string) {
+func (s *core) discardUpload(ctx context.Context, id string) {
 	if err := os.Remove(s.stagedPath(id)); err != nil && !os.IsNotExist(err) {
 		s.log.Error("remove upload", "id", id, "error", err)
 		return // retain the reservation until bytes are reclaimed

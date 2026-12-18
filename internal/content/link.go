@@ -56,7 +56,7 @@ func (h *ArtifactHandler) unavailableMethod(w http.ResponseWriter, r *http.Reque
 // once per browser per window ("seen"). Gated links count at Open.
 func (h *ArtifactHandler) countView(w http.ResponseWriter, r *http.Request, a *store.Artifact, d sharing.Decision) {
 	if d == sharing.Serve && !sharing.Gated(a) && r.Method == http.MethodGet && topLevelLoad(r) {
-		if g := h.sharing.RecordView(r.Context(), a, h.visitor(r), h.cookieValue(r, cookieSeen)); g != nil {
+		if g := h.access.RecordView(r.Context(), a, h.visitor(r), h.cookieValue(r, cookieSeen)); g != nil {
 			h.setCookie(w, cookieSeen, g, false)
 		}
 	}
@@ -91,7 +91,7 @@ func (h *ArtifactHandler) serve(w http.ResponseWriter, r *http.Request, a *store
 		h.serveTunnel(w, r, a, snap, d, direct)
 		return
 	}
-	if h.sharing.Mode(a, snap) == sharing.ModeEncrypted {
+	if h.access.Mode(a, snap) == sharing.ModeEncrypted {
 		h.serveE2E(w, r, a, snap, d, direct)
 		return
 	}
@@ -99,7 +99,7 @@ func (h *ArtifactHandler) serve(w http.ResponseWriter, r *http.Request, a *store
 	switch {
 	case h.getsViewer(w, r, a, snap, direct):
 		h.viewer(w, r, a, snap, d)
-	case old && h.sharing.Mode(a, snap) == sharing.ModeFilePage && r.URL.Path == "/":
+	case old && h.access.Mode(a, snap) == sharing.ModeFilePage && r.URL.Path == "/":
 		h.countView(w, r, a, d)
 		h.serveContent(w, r, a, snap, versionBase(snap.Version), "/", direct)
 	case old:
@@ -164,7 +164,7 @@ func (h *ArtifactHandler) serveOldVersion(w http.ResponseWriter, r *http.Request
 		h.serveE2EVersion(w, r, a, n, num, rest, sub)
 		return
 	}
-	snap, err := h.sharing.OldVersion(r.Context(), a, n)
+	snap, err := h.access.OldVersion(r.Context(), a, n)
 	if err != nil {
 		h.miss(w, r)
 		return
@@ -199,7 +199,7 @@ func (h *ArtifactHandler) directView(w http.ResponseWriter, r *http.Request, a *
 	switch r.URL.Query().Get(webcontract.ParamInfo) {
 	case "0":
 		if choose {
-			h.setCookie(w, cookieDirect, h.sharing.DirectChoice(a), false)
+			h.setCookie(w, cookieDirect, h.access.DirectChoice(a), false)
 		}
 		return true
 	case "1":
@@ -208,7 +208,7 @@ func (h *ArtifactHandler) directView(w http.ResponseWriter, r *http.Request, a *
 		}
 		return false
 	}
-	return h.sharing.Direct(a, h.cookieValue(r, cookieDirect))
+	return h.access.Direct(a, h.cookieValue(r, cookieDirect))
 }
 
 // getsViewer reports whether this request for snap gets the viewer page: a
@@ -216,7 +216,7 @@ func (h *ArtifactHandler) directView(w http.ResponseWriter, r *http.Request, a *
 // also the one place that marks framed responses as varying with
 // Sec-Fetch-Dest, since the same URL is content for frames.
 func (h *ArtifactHandler) getsViewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, direct bool) bool {
-	if h.sharing.Mode(a, snap) != sharing.ModeFramed {
+	if h.access.Mode(a, snap) != sharing.ModeFramed {
 		return false
 	}
 	w.Header().Add("Vary", "Sec-Fetch-Dest")
@@ -259,7 +259,7 @@ func (h *ArtifactHandler) selectVersion(ctx context.Context, a *store.Artifact, 
 	if !ok {
 		return sharing.Snapshot{}, sharing.ErrVersionUnavailable
 	}
-	return h.sharing.SelectVersion(ctx, a, n)
+	return h.access.SelectVersion(ctx, a, n)
 }
 
 func withQuery(p, rawQuery string) string {
@@ -278,22 +278,22 @@ func versionBase(n int) string { return webcontract.VersionsPath + strconv.Itoa(
 // files are served ("" for the current version); direct leaves the info
 // panel off the file page.
 func (h *ArtifactHandler) serveContent(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, base, p string, direct bool) {
-	t := h.sharing.ResolvePath(r.Context(), a, snap, p)
+	t := h.files.ResolvePath(r.Context(), a, snap, p)
 	switch t.Kind {
 	case sharing.TargetFile:
 		h.sendFile(w, r, t.File, r.URL.Query().Has("download"))
 	case sharing.TargetViewer:
 		var info *sharing.ViewerInfo
-		if !direct && h.sharing.InfoShown(a) {
-			v := h.sharing.ViewerInfo(r.Context(), a, snap)
+		if !direct && h.access.InfoShown(a) {
+			v := h.access.ViewerInfo(r.Context(), a, snap)
 			info = &v
 		}
 		h.pages.fileViewer(w, h.selfOrigin(a), h.fileData(r.Context(), fileInput{
 			File: t.File, Base: base, Browse: h.browseLink(r.Context(), a, snap, t.File.Path),
-			Info: info, Feedback: info != nil && h.sharing.FeedbackOpen(a), Report: h.reportLink(a, r),
+			Info: info, Feedback: info != nil && h.comments.FeedbackOpen(a), Report: h.reportLink(a, r),
 		}))
 	case sharing.TargetListing:
-		entries, more := h.sharing.ListDir(r.Context(), snap, t.Dir)
+		entries, more := h.files.ListDir(r.Context(), snap, t.Dir)
 		h.pages.listing(w, h.selfOrigin(a), t.Dir, entries, more, h.browseLink(r.Context(), a, snap, t.Dir))
 	case sharing.TargetRedirect:
 		redirect(w, r, base+t.Location, http.StatusMovedPermanently)
@@ -308,7 +308,7 @@ func (h *ArtifactHandler) reportLink(a *store.Artifact, r *http.Request) string 
 }
 
 func (h *ArtifactHandler) sendFile(w http.ResponseWriter, r *http.Request, f *store.File, download bool) {
-	fh, err := h.sharing.OpenBlob(f)
+	fh, err := h.files.OpenBlob(f)
 	if err != nil {
 		h.message(w, r, http.StatusInternalServerError, "Content unavailable", "The stored content could not be read.")
 		return
@@ -326,7 +326,7 @@ func (h *ArtifactHandler) sendFile(w http.ResponseWriter, r *http.Request, f *st
 }
 
 func (h *ArtifactHandler) preview(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
-	g, ok := h.sharing.RedeemPreview(a, r.URL.Query().Get("t"))
+	g, ok := h.access.RedeemPreview(a, r.URL.Query().Get("t"))
 	if !ok {
 		h.miss(w, r)
 		return
@@ -338,7 +338,7 @@ func (h *ArtifactHandler) preview(w http.ResponseWriter, r *http.Request, a *sto
 func (h *ArtifactHandler) open(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	// Open creates a new visit, so existing grants cannot revive an unavailable
 	// link. Apply service policy before redirects, origin checks or form errors.
-	if h.sharing.Decide(a, sharing.Grants{}, time.Now()) == sharing.ShowGone {
+	if h.access.Decide(a, sharing.Grants{}, time.Now()) == sharing.ShowGone {
 		h.miss(w, r)
 		return
 	}
@@ -356,7 +356,7 @@ func (h *ArtifactHandler) open(w http.ResponseWriter, r *http.Request, a *store.
 		return
 	}
 	next := safeNext(r.PostForm.Get("next"))
-	g, err := h.sharing.Open(r.Context(), a, h.visitor(r), r.PostForm.Get("password"))
+	g, err := h.access.Open(r.Context(), a, h.visitor(r), r.PostForm.Get("password"))
 	if err != nil {
 		switch e := apperr.As(err); e.Kind {
 		case apperr.KindGone:
@@ -390,9 +390,9 @@ func (h *ArtifactHandler) open(w http.ResponseWriter, r *http.Request, a *store.
 func (h *ArtifactHandler) favicon(w http.ResponseWriter, r *http.Request, slug string) {
 	grants, seen := h.grants(r), h.cookieValue(r, cookieSeen)
 	if slug != "" && (grants.Visit != "" || grants.Preview != "" || seen != "") {
-		if a, err := h.sharing.Lookup(r.Context(), slug); err == nil {
-			d := h.sharing.Decide(a, grants, time.Now())
-			proven := d == sharing.ServeOwnerPreview || (d == sharing.Serve && (sharing.Gated(a) || h.sharing.Seen(a, seen)))
+		if a, err := h.access.Lookup(r.Context(), slug); err == nil {
+			d := h.access.Decide(a, grants, time.Now())
+			proven := d == sharing.ServeOwnerPreview || (d == sharing.Serve && (sharing.Gated(a) || h.access.Seen(a, seen)))
 			if proven && sharing.KindOf(a).LiveApp() {
 				// The app's own icon, when its tunnel is connected, under
 				// the same rules as the tunnel's other paths.
@@ -400,7 +400,7 @@ func (h *ArtifactHandler) favicon(w http.ResponseWriter, r *http.Request, slug s
 					return
 				}
 			} else if proven {
-				if t := h.sharing.ResolvePath(r.Context(), a, sharing.CurrentSnapshot(a), r.URL.Path); t.Kind == sharing.TargetFile {
+				if t := h.files.ResolvePath(r.Context(), a, sharing.CurrentSnapshot(a), r.URL.Path); t.Kind == sharing.TargetFile {
 					h.sendFile(w, r, t.File, false)
 					return
 				}

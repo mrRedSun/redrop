@@ -40,7 +40,7 @@ type Reservation struct {
 }
 
 // Reserve mints an artifact ID for the actor's next end-to-end share.
-func (s *Service) Reserve(actor Actor) Reservation {
+func (s *Artifacts) Reserve(actor Actor) Reservation {
 	id := ids.ID()
 	exp := time.Now().Add(reservationTTL)
 	return Reservation{ID: id, Token: s.sign.reservation.Sign(reservationPayload(actor.UserID, id), exp), ExpiresAt: exp.UTC()}
@@ -50,7 +50,7 @@ func reservationPayload(userID, id string) string { return userID + "|" + id }
 
 // reservedID returns the artifact ID a reservation token holds for the
 // actor, or an error for a forged, expired or someone else's token.
-func (s *Service) reservedID(actor Actor, token string) (string, error) {
+func (s *publisher) reservedID(actor Actor, token string) (string, error) {
 	p, ok := s.sign.reservation.Verify(token)
 	user, id, cut := strings.Cut(p, "|")
 	if !ok || !cut || user != actor.UserID || id == "" {
@@ -145,7 +145,7 @@ func e2eFiles(files []store.File) error {
 
 // E2EObject returns a stored ciphertext object of snap by its stored name
 // (the manifest or an object name), or nil.
-func (s *Service) E2EObject(ctx context.Context, snap Snapshot, name string) *store.File {
+func (s *Files) E2EObject(ctx context.Context, snap Snapshot, name string) *store.File {
 	if !snap.E2E || (name != e2e.ManifestPath && !e2e.ValidObjectName(name)) {
 		return nil
 	}

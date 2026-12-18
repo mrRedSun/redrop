@@ -16,7 +16,7 @@ const (
 )
 
 // Sweep purges expired or used-up artifacts, expired uploads, and old logs.
-func (s *Service) Sweep(ctx context.Context) {
+func (s *Maintenance) Sweep(ctx context.Context) {
 	select {
 	case s.publication <- struct{}{}:
 		defer func() { <-s.publication }()
@@ -46,7 +46,7 @@ func (s *Service) Sweep(ctx context.Context) {
 // an upload with unpacked bytes (a crashed or failed rollback) may have left
 // blobs behind; those are reclaimed by a full GC first, and kept while it
 // fails. Uploads without unpacked bytes never wait for that GC.
-func (s *Service) releaseExpiredUploads(ctx context.Context, expired []store.ExpiredUpload) {
+func (s *Maintenance) releaseExpiredUploads(ctx context.Context, expired []store.ExpiredUpload) {
 	needGC := false
 	for _, u := range expired {
 		needGC = needGC || u.Materialized != 0
@@ -87,7 +87,7 @@ func (s *Service) releaseExpiredUploads(ctx context.Context, expired []store.Exp
 // (blob.Store.GCBefore). The cutoff is the snapshot time less blobGraceAge,
 // so the sweep only removes blobs nothing wrote or reused since well before
 // the snapshot.
-func (s *Service) CollectGarbage(ctx context.Context) {
+func (s *Maintenance) CollectGarbage(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
@@ -110,7 +110,7 @@ func (s *Service) CollectGarbage(ctx context.Context) {
 // blobSnapshot reads the referenced blobs while holding the publication
 // slot, and returns them with the sweep's cutoff. It reports false when ctx
 // ended first or the read failed (logged).
-func (s *Service) blobSnapshot(ctx context.Context) (map[string]struct{}, time.Time, bool) {
+func (s *Maintenance) blobSnapshot(ctx context.Context) (map[string]struct{}, time.Time, bool) {
 	select {
 	case s.publication <- struct{}{}:
 		defer func() { <-s.publication }()
@@ -128,7 +128,7 @@ func (s *Service) blobSnapshot(ctx context.Context) (map[string]struct{}, time.T
 
 // removeOrphanedStaging removes staged upload files whose upload is gone.
 // Chunks write them without the publication slot, so it needs none either.
-func (s *Service) removeOrphanedStaging(ctx context.Context) {
+func (s *Maintenance) removeOrphanedStaging(ctx context.Context) {
 	entries, err := os.ReadDir(s.uploadDir)
 	if err != nil {
 		return

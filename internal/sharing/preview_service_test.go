@@ -25,7 +25,7 @@ func TestPreviewTextService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Service{blobs: bs}
+	s := &Service{&core{blobs: bs}}
 	ssr := DefaultSharePreviewPolicy().SSR
 	for _, tt := range []struct {
 		name, source, want string
@@ -40,7 +40,7 @@ func TestPreviewTextService(t *testing.T) {
 		{"SSR line cap", strings.Repeat("a\n", ssr.Lines+1), strings.Repeat("a\n", ssr.Lines), PreviewText, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := s.PreviewText(context.Background(), previewBlob(t, s, tt.source))
+			got, err := s.Files().PreviewText(context.Background(), previewBlob(t, s, tt.source))
 			if err != nil {
 				t.Fatal(err)
 			}

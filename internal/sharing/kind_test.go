@@ -85,23 +85,23 @@ func TestArtifactKindCheckPatch(t *testing.T) {
 func TestArtifactKindServingAndViews(t *testing.T) {
 	public, _ := url.Parse("https://redrop.example.com")
 	content, _ := url.Parse("https://usercontent.example")
-	s := &Service{cfg: &config.Config{PublicURL: public, ContentURL: content, InfoButtonDefault: true}, tunnels: &tunnelLink{reg: noTunnels{}}}
+	s := &Service{&core{cfg: &config.Config{PublicURL: public, ContentURL: content, InfoButtonDefault: true}, tunnels: &tunnelLink{reg: noTunnels{}}}}
 	mode := map[ArtifactKind]Mode{ArtifactPlain: ModeFramed, ArtifactE2E: ModeEncrypted, ArtifactReview: ModeReview, ArtifactTunnel: ModeFramed}
 	for _, c := range kindCases {
 		a := c.a
 		a.Feedback = true
 		snap := CurrentSnapshot(&a)
-		if got := s.Mode(&a, snap); got != mode[c.kind] {
+		if got := s.Access().Mode(&a, snap); got != mode[c.kind] {
 			t.Errorf("%s: mode %v, want %v", c.name, got, mode[c.kind])
 		}
-		if got := s.BrowseOpen(context.Background(), &a, snap); got != c.kind.ServesPaths() {
+		if got := s.Files().BrowseOpen(context.Background(), &a, snap); got != c.kind.ServesPaths() {
 			t.Errorf("%s: BrowseOpen %v", c.name, got)
 		}
-		if got := s.FeedbackOpen(&a); got != c.kind.TakesFeedback() {
+		if got := s.Feedback().FeedbackOpen(&a); got != c.kind.TakesFeedback() {
 			t.Errorf("%s: FeedbackOpen %v", c.name, got)
 		}
 		if !c.kind.ServesPaths() {
-			if got := s.ResolvePath(context.Background(), &a, snap, "/index.html"); got.Kind != TargetNotFound {
+			if got := s.Files().ResolvePath(context.Background(), &a, snap, "/index.html"); got.Kind != TargetNotFound {
 				t.Errorf("%s: a stored path resolved: %+v", c.name, got)
 			}
 		}

@@ -37,11 +37,11 @@ func TestListDirPage(t *testing.T) {
 	cursor := ""
 	var cursors []string
 	for _, count := range []int{200, 200, 10} {
-		page, err := s.ListDirPage(ctx, snap, "", cursor)
+		page, err := s.Files().ListDirPage(ctx, snap, "", cursor)
 		if err != nil || len(page.Entries) != count {
 			t.Fatalf("page count=%d: %d entries, %v", count, len(page.Entries), err)
 		}
-		again, err := s.ListDirPage(ctx, snap, "", cursor)
+		again, err := s.Files().ListDirPage(ctx, snap, "", cursor)
 		if err != nil || !reflect.DeepEqual(again, page) {
 			t.Fatalf("unstable cursor page: %v", err)
 		}
@@ -57,36 +57,36 @@ func TestListDirPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := s.ListDirPage(ctx, Snapshot{ArtifactID: id2, Version: 1}, "", "")
+	page, err := s.Files().ListDirPage(ctx, Snapshot{ArtifactID: id2, Version: 1}, "", "")
 	if err != nil || len(page.Entries) != 200 || page.NextCursor != "" {
 		t.Fatalf("exact page: %d entries, cursor=%q err=%v", len(page.Entries), page.NextCursor, err)
 	}
 
-	page, err = s.ListDirPage(ctx, snap, "directory-000/", "")
+	page, err = s.Files().ListDirPage(ctx, snap, "directory-000/", "")
 	if err != nil || !reflect.DeepEqual(page.Entries, []DirEntry{{Name: "deep", IsDir: true}, {Name: "two.txt", Size: 2}}) {
 		t.Fatalf("non-immediate entries: %+v %v", page, err)
 	}
-	page, err = s.ListDirPage(ctx, snap, "missing/", "")
+	page, err = s.Files().ListDirPage(ctx, snap, "missing/", "")
 	if err != nil || len(page.Entries) != 0 {
 		t.Fatalf("missing directory: %+v %v", page, err)
 	}
 
 	// A cursor is tied to the exact snapshot and directory, not a bearer grant.
 	for _, changed := range []Snapshot{{ArtifactID: id, Version: 2}, {ArtifactID: "another", Version: 1}} {
-		if _, err := s.ListDirPage(ctx, changed, "", cursors[0]); !errors.Is(err, ErrDirectoryCursor) {
+		if _, err := s.Files().ListDirPage(ctx, changed, "", cursors[0]); !errors.Is(err, ErrDirectoryCursor) {
 			t.Fatalf("cross-snapshot cursor accepted: %v", err)
 		}
 	}
-	if _, err := s.ListDirPage(ctx, snap, "directory-000/", cursors[0]); !errors.Is(err, ErrDirectoryCursor) {
+	if _, err := s.Files().ListDirPage(ctx, snap, "directory-000/", cursors[0]); !errors.Is(err, ErrDirectoryCursor) {
 		t.Fatalf("cross-directory cursor accepted: %v", err)
 	}
 	for _, dir := range []string{"directory-000", "../", "/", "//other.example/", "a//", "__redrop/", "a\\b/"} {
-		if _, err := s.ListDirPage(ctx, snap, dir, ""); !errors.Is(err, ErrPreviewPath) {
+		if _, err := s.Files().ListDirPage(ctx, snap, dir, ""); !errors.Is(err, ErrPreviewPath) {
 			t.Errorf("invalid dir %q: %v", dir, err)
 		}
 	}
 	for _, cursor := range []string{"!", "e30", strings.Repeat("a", 16385), cursors[0] + "=", base64.RawURLEncoding.EncodeToString([]byte(`{"scope":"x","name":"a","dir":true}`))} {
-		if _, err := s.ListDirPage(ctx, snap, "", cursor); !errors.Is(err, ErrDirectoryCursor) {
+		if _, err := s.Files().ListDirPage(ctx, snap, "", cursor); !errors.Is(err, ErrDirectoryCursor) {
 			t.Errorf("invalid cursor accepted: %v", err)
 		}
 	}
@@ -94,7 +94,7 @@ func TestListDirPage(t *testing.T) {
 	for _, name := range []string{"", "x/y", "x\\y", "a\x00", strings.Repeat("x", 1025)} {
 		key.Name = name
 		b, _ := json.Marshal(key)
-		if _, err := s.ListDirPage(ctx, snap, "", base64.RawURLEncoding.EncodeToString(b)); !errors.Is(err, ErrDirectoryCursor) {
+		if _, err := s.Files().ListDirPage(ctx, snap, "", base64.RawURLEncoding.EncodeToString(b)); !errors.Is(err, ErrDirectoryCursor) {
 			t.Errorf("invalid cursor name %q: %v", name, err)
 		}
 	}
@@ -103,24 +103,24 @@ func TestListDirPage(t *testing.T) {
 		`{"scope":"` + key.Scope + `","name":"x","dir":true} {}`,
 		`{"scope":"` + key.Scope + `","name":"x","name":"y","dir":true}`,
 	} {
-		if _, err := s.ListDirPage(ctx, snap, "", base64.RawURLEncoding.EncodeToString([]byte(data))); !errors.Is(err, ErrDirectoryCursor) {
+		if _, err := s.Files().ListDirPage(ctx, snap, "", base64.RawURLEncoding.EncodeToString([]byte(data))); !errors.Is(err, ErrDirectoryCursor) {
 			t.Fatalf("noncanonical cursor accepted: %v", err)
 		}
 	}
 	encrypted := snap
 	encrypted.E2E = true
-	if _, err := s.ListDirPage(ctx, encrypted, "", ""); err == nil {
+	if _, err := s.Files().ListDirPage(ctx, encrypted, "", ""); err == nil {
 		t.Fatal("listed encrypted snapshot")
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := s.ListDirPage(cancelled, snap, "", ""); err == nil {
+	if _, err := s.Files().ListDirPage(cancelled, snap, "", ""); err == nil {
 		t.Fatal("cancellation swallowed")
 	}
 	if _, err := s.db.DB.Exec(`DROP TABLE files`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ListDirPage(ctx, snap, "", ""); err == nil {
+	if _, err := s.Files().ListDirPage(ctx, snap, "", ""); err == nil {
 		t.Fatal("storage failure swallowed")
 	}
 }
@@ -139,11 +139,11 @@ func TestListDirPageCursorAllowsUnusualStoredNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap := Snapshot{ArtifactID: id, Version: 1}
-	first, err := s.ListDirPage(context.Background(), snap, "", "")
+	first, err := s.Files().ListDirPage(context.Background(), snap, "", "")
 	if err != nil || first.NextCursor == "" {
 		t.Fatalf("first page: %v", err)
 	}
-	second, err := s.ListDirPage(context.Background(), snap, "", first.NextCursor)
+	second, err := s.Files().ListDirPage(context.Background(), snap, "", first.NextCursor)
 	if err != nil || len(second.Entries) != 1 || second.Entries[0].Name != "z-last" {
 		t.Fatalf("second page: %+v %v", second, err)
 	}

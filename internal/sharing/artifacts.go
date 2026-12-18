@@ -70,7 +70,7 @@ type Patch struct {
 // --- validation and policy ---
 
 // expiry resolves a TTL string against server policy.
-func (s *Service) expiry(ttl string) (*time.Time, error) {
+func (s *core) expiry(ttl string) (*time.Time, error) {
 	d, never := s.cfg.Expiry.DefaultTTL, s.cfg.Expiry.DefaultNever
 	if strings.TrimSpace(ttl) != "" {
 		var err error
@@ -117,7 +117,7 @@ func hashArtifactPassword(pw string) (string, error) {
 // materialize verifies a completed upload and stores it as version files.
 // It returns the version and a suggested title.
 // target is the artifact the version is for, nil for a new artifact.
-func (s *Service) materialize(ctx context.Context, actor Actor, c Content, target *store.Artifact, attempt *publication) (*store.NewVersion, string, error) {
+func (s *publisher) materialize(ctx context.Context, actor Actor, c Content, target *store.Artifact, attempt *publication) (*store.NewVersion, string, error) {
 	up, err := s.db.Uploads().UploadByID(ctx, actor.UserID, c.UploadID)
 	if err != nil {
 		return nil, "", apperr.NotFound("upload not found or expired")
@@ -244,7 +244,7 @@ func bundleEntry(files []store.File, requested string) (string, error) {
 	return "", nil
 }
 
-func (s *Service) blobErr(err error) error {
+func (s *publisher) blobErr(err error) error {
 	if errors.Is(err, blob.ErrTooLarge) {
 		return apperr.TooLarge("content exceeds the %s per-version limit", humanize.Bytes(s.cfg.Storage.MaxVersionBytes))
 	}
@@ -255,7 +255,7 @@ func (s *Service) blobErr(err error) error {
 	return apperr.Internal(err)
 }
 
-func (s *Service) blobTitle(sum string) string {
+func (s *publisher) blobTitle(sum string) string {
 	f, err := s.blobs.Open(sum)
 	if err != nil {
 		return ""
@@ -269,7 +269,7 @@ func (s *Service) blobTitle(sum string) string {
 
 // Create publishes an upload as a new artifact, then queues the upload
 // checks on it (they never change the result or delay it).
-func (s *Service) Create(ctx context.Context, actor Actor, c Content, set Settings) (Artifact, error) {
+func (s *Artifacts) Create(ctx context.Context, actor Actor, c Content, set Settings) (Artifact, error) {
 	a, v, err := s.create(ctx, actor, c, set)
 	if err == nil {
 		s.scans.offer(a.ID, a.Version, v.Files)
@@ -279,8 +279,8 @@ func (s *Service) Create(ctx context.Context, actor Actor, c Content, set Settin
 
 // create publishes an upload as a new artifact. Every error after the
 // publication begins, including invalid settings, goes through its finish.
-func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settings) (_ Artifact, _ *store.NewVersion, err error) {
-	attempt, err := s.beginPublication(ctx, actor, c.UploadID)
+func (s *Artifacts) create(ctx context.Context, actor Actor, c Content, set Settings) (_ Artifact, _ *store.NewVersion, err error) {
+	attempt, err := s.pub.beginPublication(ctx, actor, c.UploadID)
 	if err != nil {
 		return Artifact{}, nil, err
 	}
@@ -315,7 +315,7 @@ func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settin
 		if c.E2E.Version != 1 {
 			return Artifact{}, nil, apperr.Invalid("a new artifact's content is version 1")
 		}
-		if reserved, err = s.reservedID(actor, c.E2E.Reservation); err != nil {
+		if reserved, err = s.pub.reservedID(actor, c.E2E.Reservation); err != nil {
 			return Artifact{}, nil, err
 		}
 		keyCheck = c.E2E.KeyCheck
@@ -323,7 +323,7 @@ func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settin
 	if err := attempt.admit(); err != nil {
 		return Artifact{}, nil, err
 	}
-	v, title, err := s.materialize(ctx, actor, c, nil, attempt)
+	v, title, err := s.pub.materialize(ctx, actor, c, nil, attempt)
 	if err != nil {
 		return Artifact{}, nil, err
 	}
@@ -346,7 +346,7 @@ func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settin
 
 // owned loads an artifact that belongs to the actor. Other users' artifacts
 // are reported as not found so IDs cannot be probed.
-func (s *Service) owned(ctx context.Context, actor Actor, id string) (*store.Artifact, error) {
+func (s *core) owned(ctx context.Context, actor Actor, id string) (*store.Artifact, error) {
 	a, err := s.db.Artifacts().ArtifactByID(ctx, id)
 	if err != nil || a.UserID != actor.UserID {
 		return nil, apperr.NotFound("artifact not found")
@@ -355,7 +355,7 @@ func (s *Service) owned(ctx context.Context, actor Actor, id string) (*store.Art
 }
 
 // reload returns the owner view of an artifact after a change.
-func (s *Service) reload(ctx context.Context, id string) (Artifact, error) {
+func (s *core) reload(ctx context.Context, id string) (Artifact, error) {
 	a, err := s.db.Artifacts().ArtifactByID(ctx, id)
 	if err != nil {
 		return Artifact{}, mapStore(err)
@@ -363,7 +363,7 @@ func (s *Service) reload(ctx context.Context, id string) (Artifact, error) {
 	return s.ownerView(a), nil
 }
 
-func (s *Service) Get(ctx context.Context, actor Actor, id string) (Artifact, error) {
+func (s *Artifacts) Get(ctx context.Context, actor Actor, id string) (Artifact, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return Artifact{}, err
@@ -372,7 +372,7 @@ func (s *Service) Get(ctx context.Context, actor Actor, id string) (Artifact, er
 }
 
 // List returns the actor's artifacts, optionally filtered by status and query.
-func (s *Service) List(ctx context.Context, actor Actor, query, status string) ([]Artifact, error) {
+func (s *Artifacts) List(ctx context.Context, actor Actor, query, status string) ([]Artifact, error) {
 	rows, err := s.list(ctx, store.ListFilter{UserID: actor.UserID, Query: strings.TrimSpace(query)}, status)
 	if err != nil {
 		return nil, err
@@ -384,7 +384,7 @@ func (s *Service) List(ctx context.Context, actor Actor, query, status string) (
 	return out, nil
 }
 
-func (s *Service) list(ctx context.Context, f store.ListFilter, status string) ([]*store.Artifact, error) {
+func (s *core) list(ctx context.Context, f store.ListFilter, status string) ([]*store.Artifact, error) {
 	all, err := s.db.Artifacts().ListArtifacts(ctx, f)
 	if err != nil {
 		return nil, apperr.Internal(err)
@@ -405,7 +405,7 @@ func (s *Service) list(ctx context.Context, f store.ListFilter, status string) (
 // AddVersion publishes an upload as the new current version (same link),
 // then queues the upload checks on it (they never change the result or
 // delay it).
-func (s *Service) AddVersion(ctx context.Context, actor Actor, id string, c Content) (Artifact, error) {
+func (s *Artifacts) AddVersion(ctx context.Context, actor Actor, id string, c Content) (Artifact, error) {
 	a, v, err := s.addVersion(ctx, actor, id, c)
 	if err == nil {
 		s.scans.offer(a.ID, a.Version, v.Files)
@@ -413,8 +413,8 @@ func (s *Service) AddVersion(ctx context.Context, actor Actor, id string, c Cont
 	return a, err
 }
 
-func (s *Service) addVersion(ctx context.Context, actor Actor, id string, c Content) (_ Artifact, _ *store.NewVersion, err error) {
-	attempt, err := s.beginPublication(ctx, actor, c.UploadID)
+func (s *Artifacts) addVersion(ctx context.Context, actor Actor, id string, c Content) (_ Artifact, _ *store.NewVersion, err error) {
+	attempt, err := s.pub.beginPublication(ctx, actor, c.UploadID)
 	if err != nil {
 		return Artifact{}, nil, err
 	}
@@ -432,7 +432,7 @@ func (s *Service) addVersion(ctx context.Context, actor Actor, id string, c Cont
 	if err := checkE2EVersion(a, c); err != nil {
 		return Artifact{}, nil, err
 	}
-	if err := s.preflightReviewVersion(ctx, a, c); err != nil {
+	if err := s.pub.preflightReviewVersion(ctx, a, c); err != nil {
 		return Artifact{}, nil, err
 	}
 	if c.E2E != nil {
@@ -447,7 +447,7 @@ func (s *Service) addVersion(ctx context.Context, actor Actor, id string, c Cont
 	if err := attempt.admit(); err != nil {
 		return Artifact{}, nil, err
 	}
-	v, _, err := s.materialize(ctx, actor, c, a, attempt)
+	v, _, err := s.pub.materialize(ctx, actor, c, a, attempt)
 	if err != nil {
 		return Artifact{}, nil, err
 	}
@@ -463,7 +463,7 @@ func (s *Service) addVersion(ctx context.Context, actor Actor, id string, c Cont
 }
 
 // Update applies a settings patch.
-func (s *Service) Update(ctx context.Context, actor Actor, id string, p Patch) (Artifact, error) {
+func (s *Artifacts) Update(ctx context.Context, actor Actor, id string, p Patch) (Artifact, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return Artifact{}, err
@@ -513,7 +513,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, p Patch) (
 }
 
 // Rotate replaces the secret link; the old URL stops working.
-func (s *Service) Rotate(ctx context.Context, actor Actor, id string) (Artifact, error) {
+func (s *Artifacts) Rotate(ctx context.Context, actor Actor, id string) (Artifact, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return Artifact{}, err
@@ -526,7 +526,7 @@ func (s *Service) Rotate(ctx context.Context, actor Actor, id string) (Artifact,
 	return s.reload(ctx, a.ID)
 }
 
-func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
+func (s *Artifacts) Delete(ctx context.Context, actor Actor, id string) error {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return err
@@ -545,7 +545,7 @@ type PreviewLink struct {
 	ExpiresAt time.Time
 }
 
-func (s *Service) Preview(ctx context.Context, actor Actor, id string) (PreviewLink, error) {
+func (s *Artifacts) Preview(ctx context.Context, actor Actor, id string) (PreviewLink, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return PreviewLink{}, err
@@ -555,7 +555,7 @@ func (s *Service) Preview(ctx context.Context, actor Actor, id string) (PreviewL
 	return PreviewLink{URL: s.cfg.ArtifactURL(a.Slug) + api.ReservedPrefix + "/preview?t=" + tok, ExpiresAt: exp.UTC()}, nil
 }
 
-func (s *Service) Versions(ctx context.Context, actor Actor, id string) ([]Version, error) {
+func (s *Artifacts) Versions(ctx context.Context, actor Actor, id string) ([]Version, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -567,7 +567,7 @@ func (s *Service) Versions(ctx context.Context, actor Actor, id string) ([]Versi
 	return versionsView(a.CurrentVersion, rows), nil
 }
 
-func (s *Service) ActivateVersion(ctx context.Context, actor Actor, id string, number int) (Artifact, error) {
+func (s *Artifacts) ActivateVersion(ctx context.Context, actor Actor, id string, number int) (Artifact, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return Artifact{}, err
@@ -582,7 +582,7 @@ func (s *Service) ActivateVersion(ctx context.Context, actor Actor, id string, n
 	return s.reload(ctx, a.ID)
 }
 
-func (s *Service) DeleteVersion(ctx context.Context, actor Actor, id string, number int) error {
+func (s *Artifacts) DeleteVersion(ctx context.Context, actor Actor, id string, number int) error {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return err
@@ -597,7 +597,7 @@ func (s *Service) DeleteVersion(ctx context.Context, actor Actor, id string, num
 }
 
 // Files lists a version's files (0 = current version).
-func (s *Service) Files(ctx context.Context, actor Actor, id string, version int) (FileList, error) {
+func (s *Artifacts) Files(ctx context.Context, actor Actor, id string, version int) (FileList, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return FileList{}, err
@@ -614,7 +614,7 @@ func (s *Service) Files(ctx context.Context, actor Actor, id string, version int
 
 const viewLogLimit = 200
 
-func (s *Service) Views(ctx context.Context, actor Actor, id string) ([]View, error) {
+func (s *Artifacts) Views(ctx context.Context, actor Actor, id string) ([]View, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return nil, err

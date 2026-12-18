@@ -52,7 +52,7 @@ func (h *ArtifactHandler) feedback(w http.ResponseWriter, r *http.Request, slug 
 	case d == sharing.ShowGone:
 		h.unavailableMethod(w, r)
 		return
-	case !h.sharing.FeedbackOpen(a):
+	case !h.comments.FeedbackOpen(a):
 		methodNotAllowed(w)
 		return
 	case !sameOriginPost(r, h.selfOrigin(a)):
@@ -78,7 +78,7 @@ func (h *ArtifactHandler) feedback(w http.ResponseWriter, r *http.Request, slug 
 	if q := req.Quote; q != nil {
 		post.Quote = &sharing.TextQuote{Exact: q.Exact, Prefix: q.Prefix, Suffix: q.Suffix}
 	}
-	if err := h.sharing.PostFeedback(r.Context(), a, post); err != nil {
+	if err := h.comments.PostFeedback(r.Context(), a, post); err != nil {
 		switch e := apperr.As(err); e.Kind {
 		case apperr.KindInvalid:
 			feedbackAnswer(w, http.StatusBadRequest, "invalid", e.Msg)

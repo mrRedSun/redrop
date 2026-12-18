@@ -11,7 +11,7 @@ import (
 
 func TestFeedbackOpen(t *testing.T) {
 	on, off := true, false
-	s := &Service{cfg: &config.Config{InfoButtonDefault: true}}
+	s := &Service{&core{cfg: &config.Config{InfoButtonDefault: true}}}
 	for _, tc := range []struct {
 		name     string
 		a        store.Artifact
@@ -25,7 +25,7 @@ func TestFeedbackOpen(t *testing.T) {
 		{"on, info default off", store.Artifact{Feedback: true}, false, false},
 	} {
 		s.cfg.InfoButtonDefault = tc.defaultI
-		if got := s.FeedbackOpen(&tc.a); got != tc.want {
+		if got := s.Feedback().FeedbackOpen(&tc.a); got != tc.want {
 			t.Errorf("%s: open = %v, want %v", tc.name, got, tc.want)
 		}
 	}

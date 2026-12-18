@@ -91,7 +91,7 @@ func (d *reportDesk) admit(network string) error {
 // names; past them the answer is always success, whether the report was
 // stored or dropped (an unknown link, a full artifact, or a duplicate from
 // the same network), so the form can't be used to find links.
-func (s *Service) SubmitReport(ctx context.Context, network string, in ReportInput) error {
+func (s *Reports) SubmitReport(ctx context.Context, network string, in ReportInput) error {
 	if err := s.reports.admit(network); err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func (s *Service) SubmitReport(ctx context.Context, network string, in ReportInp
 	} else if n >= s.cfg.Abuse.ReportsMaxOpen {
 		return s.queueFull()
 	}
-	a, err := s.Lookup(ctx, slug)
+	a, err := s.lookup(ctx, slug)
 	if err != nil {
 		if !apperr.Is(err, apperr.KindNotFound) {
 			return err // the database failed, whatever the link
@@ -141,7 +141,7 @@ func (s *Service) SubmitReport(ctx context.Context, network string, in ReportInp
 	return nil
 }
 
-func (s *Service) queueFull() error {
+func (s *Reports) queueFull() error {
 	msg := "This server isn't accepting reports right now."
 	if c, ok := strings.CutPrefix(s.cfg.Abuse.Contact, "mailto:"); ok {
 		msg += " Write to " + c + " instead."
@@ -154,7 +154,7 @@ func (s *Service) queueFull() error {
 // reportedLink checks content-host and configured app-origin intake URLs by
 // syntax only. Content URLs keep their path and query, without a fragment;
 // intake URLs become canonical content URLs, without a query or fragment.
-func (s *Service) reportedLink(raw string) (slug, link string, err error) {
+func (s *Reports) reportedLink(raw string) (slug, link string, err error) {
 	bad := apperr.Invalid("Enter the address of a page shared from this server, like %s.", s.cfg.ArtifactURL("amber-otter-quilt-river"))
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > maxReportURL {
@@ -280,7 +280,7 @@ func (m *Moderation) Reports(ctx context.Context, status, source string, page in
 	if page < 1 {
 		page = 1
 	}
-	rows, total, err := m.s.db.Reports().ListReports(ctx, status, source, maxReportList, (page-1)*maxReportList)
+	rows, total, err := m.db.Reports().ListReports(ctx, status, source, maxReportList, (page-1)*maxReportList)
 	if err != nil {
 		return ReportListPage{}, apperr.Internal(err)
 	}
@@ -297,11 +297,11 @@ func (m *Moderation) reportViews(ctx context.Context, rows []store.Report) ([]Ad
 		artifactIDs = append(artifactIDs, r.ArtifactID)
 	}
 	slices.Sort(artifactIDs)
-	arts, err := m.s.db.Reports().ArtifactsByIDs(ctx, slices.Compact(artifactIDs))
+	arts, err := m.db.Reports().ArtifactsByIDs(ctx, slices.Compact(artifactIDs))
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	hist, err := m.s.db.Reports().AuditFor(ctx, rows)
+	hist, err := m.db.Reports().AuditFor(ctx, rows)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
@@ -311,7 +311,7 @@ func (m *Moderation) reportViews(ctx context.Context, rows []store.Report) ([]Ad
 			Version: r.Version, Status: r.Status, CreatedAt: r.CreatedAt, ClosedAt: r.ClosedAt, ClosedBy: r.ClosedBy,
 			ArtifactID: r.ArtifactID, OwnerUsername: r.OwnerUsername, OwnerSuspended: r.OwnerDisabled, History: []AuditEntry{}}
 		if a, ok := arts[r.ArtifactID]; ok {
-			av := m.s.adminView(a)
+			av := m.adminView(a)
 			v.Artifact = &av
 		}
 		for _, e := range hist[r.ID] {
@@ -323,7 +323,7 @@ func (m *Moderation) reportViews(ctx context.Context, rows []store.Report) ([]Ad
 }
 
 func (m *Moderation) report(ctx context.Context, id string) (AdminReport, error) {
-	r, err := m.s.db.Reports().ReportByID(ctx, id)
+	r, err := m.db.Reports().ReportByID(ctx, id)
 	if err != nil {
 		return AdminReport{}, reportErr(err)
 	}
@@ -339,28 +339,28 @@ func (m *Moderation) SetReportStatus(ctx context.Context, admin, id, status stri
 	if status != store.ReportOpen && status != store.ReportResolved && status != store.ReportDismissed {
 		return AdminReport{}, apperr.Invalid("status must be open, resolved or dismissed")
 	}
-	if err := m.s.db.Reports().SetReportStatus(ctx, id, status, admin); err != nil {
+	if err := m.db.Reports().SetReportStatus(ctx, id, status, admin); err != nil {
 		return AdminReport{}, reportErr(err)
 	}
-	m.s.log.Info("admin changed report", "admin", admin, "report", id, "status", status)
+	m.log.Info("admin changed report", "admin", admin, "report", id, "status", status)
 	return m.report(ctx, id)
 }
 
 // RevokeReported revokes the reported artifact as an administrator (the
 // owner can't undo it) and resolves its open reports.
 func (m *Moderation) RevokeReported(ctx context.Context, admin, id string) (AdminReport, error) {
-	r, err := m.s.db.Reports().ReportByID(ctx, id)
+	r, err := m.db.Reports().ReportByID(ctx, id)
 	if err != nil {
 		return AdminReport{}, reportErr(err)
 	}
-	detail, err := m.s.db.Reports().RevokeReported(ctx, id, admin)
+	detail, err := m.db.Reports().RevokeReported(ctx, id, admin)
 	if err != nil {
 		return AdminReport{}, reportErr(err)
 	}
 	// The queue revokes straight in the store, so the registry hears about
 	// it here rather than through syncTunnel.
-	m.s.syncTunnel(ctx, r.ArtifactID)
-	m.s.log.Info("admin revoked reported artifact", "admin", admin, "report", id, "detail", detail)
+	m.syncTunnel(ctx, r.ArtifactID)
+	m.log.Info("admin revoked reported artifact", "admin", admin, "report", id, "detail", detail)
 	return m.report(ctx, id)
 }
 
@@ -369,16 +369,16 @@ func (m *Moderation) RevokeReported(ctx context.Context, admin, id string) (Admi
 // it owns is revoked as an administrator, and their open reports are
 // resolved. Administrator accounts are refused.
 func (m *Moderation) SuspendReportedOwner(ctx context.Context, admin, id string) (AdminReport, error) {
-	detail, err := m.s.db.Reports().SuspendReported(ctx, id, admin)
+	detail, err := m.db.Reports().SuspendReported(ctx, id, admin)
 	if err != nil {
 		return AdminReport{}, reportErr(err)
 	}
 	// The suspension disables the owner directly in the store, so their
 	// tunnels are ended here rather than through the accounts service.
-	if r, err := m.s.db.Reports().ReportByID(ctx, id); err == nil {
-		m.s.tunnels.reg.EndUser(r.OwnerID)
+	if r, err := m.db.Reports().ReportByID(ctx, id); err == nil {
+		m.tunnels.reg.EndUser(r.OwnerID)
 	}
-	m.s.log.Info("admin suspended reported owner", "admin", admin, "report", id, "detail", detail)
+	m.log.Info("admin suspended reported owner", "admin", admin, "report", id, "detail", detail)
 	return m.report(ctx, id)
 }
 

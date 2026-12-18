@@ -48,22 +48,22 @@ func TestLiveOwnerLeaseAdmission(t *testing.T) {
 			firstArtifact = id
 		}
 		for j := range 8 {
-			if _, err := s.HoldLive(ctx, first, id, fmt.Sprintf("session-%016d", j)); err != nil {
+			if _, err := s.Live().HoldLive(ctx, first, id, fmt.Sprintf("session-%016d", j)); err != nil {
 				t.Fatalf("lease %d: %v", i*8+j, err)
 			}
 		}
 	}
-	if _, err := s.HoldLive(ctx, first, artifact(first), "session-overflow"); apperr.KindOf(err) != apperr.KindConflict || !strings.Contains(err.Error(), "32") {
+	if _, err := s.Live().HoldLive(ctx, first, artifact(first), "session-overflow"); apperr.KindOf(err) != apperr.KindConflict || !strings.Contains(err.Error(), "32") {
 		t.Errorf("33rd owner lease: %v, want conflict explaining the 32-session limit", err)
 	}
-	if _, err := s.HoldLive(ctx, first, firstArtifact, "session-0000000000000000"); err != nil {
+	if _, err := s.Live().HoldLive(ctx, first, firstArtifact, "session-0000000000000000"); err != nil {
 		t.Errorf("renew at owner capacity: %v", err)
 	}
 	secondArtifact := artifact(second)
-	if _, err := s.HoldLive(ctx, first, secondArtifact, "session-not-owned"); apperr.KindOf(err) != apperr.KindNotFound {
+	if _, err := s.Live().HoldLive(ctx, first, secondArtifact, "session-not-owned"); apperr.KindOf(err) != apperr.KindNotFound {
 		t.Fatalf("other owner's artifact: %v", err)
 	}
-	if _, err := s.HoldLive(ctx, second, secondArtifact, "session-admitted"); err != nil {
+	if _, err := s.Live().HoldLive(ctx, second, secondArtifact, "session-admitted"); err != nil {
 		t.Errorf("second owner's lease: %v", err)
 	}
 }
@@ -72,22 +72,22 @@ func TestLiveOwnerStreamAdmission(t *testing.T) {
 	for _, limit := range []int{1, 2, 3, 4, 5, 11, 1000} {
 		t.Run(fmt.Sprint(limit), func(t *testing.T) {
 			h, _ := newTestHub(limit, limit)
-			s := &Service{live: h}
+			s := &Service{&core{live: h}}
 			share := max(1, limit/4)
 			for i := range share {
-				st, err := s.OpenLiveStream(&store.Artifact{ID: fmt.Sprint(i), UserID: "first"}, fmt.Sprint(i))
+				st, err := s.Live().OpenLiveStream(&store.Artifact{ID: fmt.Sprint(i), UserID: "first"}, fmt.Sprint(i))
 				if err != nil {
 					t.Fatal(err)
 				}
 				t.Cleanup(st.Close)
 			}
-			if st, err := s.OpenLiveStream(&store.Artifact{ID: "extra", UserID: "first"}, "extra"); !errors.Is(err, ErrLiveBusy) {
+			if st, err := s.Live().OpenLiveStream(&store.Artifact{ID: "extra", UserID: "first"}, "extra"); !errors.Is(err, ErrLiveBusy) {
 				if st != nil {
 					t.Cleanup(st.Close)
 				}
 				t.Errorf("owner stream %d: %v, want busy", share+1, err)
 			}
-			st, err := s.OpenLiveStream(&store.Artifact{ID: "other", UserID: "second"}, "other")
+			st, err := s.Live().OpenLiveStream(&store.Artifact{ID: "other", UserID: "second"}, "other")
 			if limit == 1 {
 				if !errors.Is(err, ErrLiveBusy) {
 					t.Fatalf("server-wide limit: %v", err)

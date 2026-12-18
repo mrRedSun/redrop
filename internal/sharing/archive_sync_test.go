@@ -118,7 +118,7 @@ func TestArchiveCounterDesyncRejected(t *testing.T) {
 				parts = append(parts, rawTarBlock(fmt.Sprintf("d%03d/", i), '5', 0))
 			}
 			c := budgetContent(t, s, a, gzipBytes(t, rawArchive(parts...)))
-			_, err := s.Create(context.Background(), a, c, Settings{})
+			_, err := s.Artifacts().Create(context.Background(), a, c, Settings{})
 			want := "inconsistent entry framing"
 			if tc.name == "control" {
 				want = "more than 128 archive entries"
@@ -158,7 +158,7 @@ func TestArchiveRepeatedDirectoriesAndPAXSite(t *testing.T) {
 				add(fmt.Sprintf("./d%d/", i), nil)
 				add(fmt.Sprintf("./d%d/f", i), []byte("x"))
 			}
-			art, err := s.Create(context.Background(), a, budgetContent(t, s, a, budgetArchive(t, headers, bodies)), Settings{})
+			art, err := s.Artifacts().Create(context.Background(), a, budgetContent(t, s, a, budgetArchive(t, headers, bodies)), Settings{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -172,7 +172,7 @@ func TestArchiveRepeatedDirectoriesAndPAXSite(t *testing.T) {
 func TestArchiveDirectoryNamesAreNotValidated(t *testing.T) {
 	s, a := budgetService(t, 4<<20, 8<<20)
 	raw := rawArchive(rawTarBlock("caf\xe9/", '5', 0), rawTarBlock("index.html", '0', 2), rawTarPad([]byte("ok")))
-	if _, err := s.Create(context.Background(), a, budgetContent(t, s, a, gzipBytes(t, raw)), Settings{}); err != nil {
+	if _, err := s.Artifacts().Create(context.Background(), a, budgetContent(t, s, a, gzipBytes(t, raw)), Settings{}); err != nil {
 		t.Fatalf("Latin-1 empty directory, accepted on main: %v", err)
 	}
 }
@@ -187,7 +187,7 @@ func TestArchiveFileDirectoryCollision(t *testing.T) {
 				headers = append(headers, tar.Header{Name: n, Size: 1, Mode: 0o644})
 				bodies = append(bodies, []byte("x"))
 			}
-			_, err := s.Create(context.Background(), a, budgetContent(t, s, a, budgetArchive(t, headers, bodies)), Settings{})
+			_, err := s.Artifacts().Create(context.Background(), a, budgetContent(t, s, a, budgetArchive(t, headers, bodies)), Settings{})
 			if !apperr.Is(err, apperr.KindInvalid) || !strings.Contains(err.Error(), "both a file and a directory") {
 				t.Fatalf("%v, want a file/directory collision", err)
 			}
@@ -195,7 +195,7 @@ func TestArchiveFileDirectoryCollision(t *testing.T) {
 	}
 	s, a := budgetService(t, 4<<20, 8<<20)
 	headers := []tar.Header{{Name: "a-b", Size: 1, Mode: 0o644}, {Name: "a/b", Size: 1, Mode: 0o644}, {Name: "a.b", Size: 1, Mode: 0o644}}
-	if _, err := s.Create(context.Background(), a, budgetContent(t, s, a, budgetArchive(t, headers, [][]byte{{1}, {2}, {3}})), Settings{}); err != nil {
+	if _, err := s.Artifacts().Create(context.Background(), a, budgetContent(t, s, a, budgetArchive(t, headers, [][]byte{{1}, {2}, {3}})), Settings{}); err != nil {
 		t.Fatalf("siblings sharing a prefix: %v", err)
 	}
 }

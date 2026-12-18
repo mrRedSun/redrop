@@ -16,7 +16,7 @@ import (
 func TestReportedLinkE2E(t *testing.T) {
 	public, _ := url.Parse("https://app.example:8443")
 	content, _ := url.Parse("https://usercontent.example:9443")
-	s := &Service{cfg: &config.Config{PublicURL: public, ContentURL: content}}
+	s := &Service{&core{cfg: &config.Config{PublicURL: public, ContentURL: content}}}
 	const slug = "amber-otter-quilt-river"
 	const fragment = "#k=report-test-key"
 	for _, tc := range []struct{ path, slug string }{
@@ -27,7 +27,7 @@ func TestReportedLinkE2E(t *testing.T) {
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			for _, hash := range []string{"", fragment} {
-				gotSlug, link, err := s.reportedLink(s.cfg.PublicOrigin() + tc.path + hash)
+				gotSlug, link, err := s.Reports().reportedLink(s.cfg.PublicOrigin() + tc.path + hash)
 				if err != nil {
 					t.Fatal("configured app intake URL rejected")
 				}
@@ -57,7 +57,7 @@ func TestReportedLinkE2E(t *testing.T) {
 		"oversized URL":     s.cfg.PublicOrigin() + "/e/" + slug + "?" + strings.Repeat("x", maxReportURL),
 	} {
 		t.Run(name, func(t *testing.T) {
-			gotSlug, link, err := s.reportedLink(raw + fragment)
+			gotSlug, link, err := s.Reports().reportedLink(raw + fragment)
 			if err == nil {
 				t.Fatal("invalid intake URL accepted")
 			}
@@ -84,7 +84,7 @@ func TestSubmitReportE2EStoresKeylessURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, link := range []string{s.cfg.E2ELink(a.Slug), s.cfg.E2ELink(a.Slug) + "/", s.cfg.ArtifactURL(a.Slug)} {
-		if err := s.SubmitReport(ctx, fmt.Sprintf("192.0.2.%d", i+1), ReportInput{URL: link + "#k=report-test-key", Category: CategoryPhishing}); err != nil {
+		if err := s.Reports().SubmitReport(ctx, fmt.Sprintf("192.0.2.%d", i+1), ReportInput{URL: link + "#k=report-test-key", Category: CategoryPhishing}); err != nil {
 			t.Fatal("e2e report rejected")
 		}
 	}

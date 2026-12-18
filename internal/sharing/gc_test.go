@@ -43,7 +43,7 @@ func TestCollectGarbageSweepsOutsidePublicationSlot(t *testing.T) {
 	s, a := budgetService(t, 2<<20, 4<<20)
 	ctx := context.Background()
 	body := []byte("published page")
-	if _, err := s.Create(ctx, a, budgetContent(t, s, a, budgetArchive(t, []tar.Header{{Name: "index.html", Size: int64(len(body)), Mode: 0o600}}, [][]byte{body})), Settings{}); err != nil {
+	if _, err := s.Artifacts().Create(ctx, a, budgetContent(t, s, a, budgetArchive(t, []tar.Header{{Name: "index.html", Size: int64(len(body)), Mode: 0o600}}, [][]byte{body})), Settings{}); err != nil {
 		t.Fatal(err)
 	}
 	refs, err := s.db.Artifacts().ReferencedBlobs(ctx)
@@ -78,7 +78,7 @@ func TestCollectGarbageSweepsOutsidePublicationSlot(t *testing.T) {
 	}
 	done := make(chan struct{})
 	go func() {
-		s.CollectGarbage(ctx)
+		s.Maintenance().CollectGarbage(ctx)
 		close(done)
 	}()
 	select {
@@ -110,7 +110,7 @@ func TestCollectGarbageSweepsOutsidePublicationSlot(t *testing.T) {
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
 	s.afterBlobSnapshot = func() { t.Error("cancelled collection swept") }
-	s.CollectGarbage(cctx)
+	s.Maintenance().CollectGarbage(cctx)
 }
 
 // While a publication holds the slot, the snapshot waits for it (and gives
@@ -123,5 +123,5 @@ func TestCollectGarbageSnapshotWaitsForPublication(t *testing.T) {
 	s.afterBlobSnapshot = func() { t.Error("snapshot taken during a publication") }
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	s.CollectGarbage(ctx)
+	s.Maintenance().CollectGarbage(ctx)
 }
