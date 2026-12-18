@@ -52,7 +52,7 @@ jobs:
         timeout-minutes: 5
         run: |
           shellcheck scripts/release-prep.sh scripts/release/*.sh
-          shellcheck system-e2e/run.sh system-e2e/runner/suite.sh system-e2e/runner/proxy-suite.sh system-e2e/certs/gen.sh
+          shellcheck system-e2e/run.sh system-e2e/runner/suite.sh system-e2e/runner/proxy-suite.sh system-e2e/runner/upgrade-suite.sh system-e2e/certs/gen.sh
           node --test scripts/release/*.test.mjs
       - name: Typecheck the full-system end-to-end suite
         timeout-minutes: 5
@@ -178,11 +178,21 @@ jobs:
           REDROP_IMAGE: redrop:scan
           SYSE2E_RESULTS_DIR: ${{ runner.temp }}/system-e2e-results
         run: ./system-e2e/run.sh --profile proxy --no-build
-      - name: Upload the proxy run's failure artifacts
+      # The previous release (v0.2.0) seeded on a fresh volume, the same
+      # volume upgraded to this image (Chromium checks, then the encrypted
+      # viewer in Firefox and WebKit), and a refused start on a database
+      # copy with a newer schema version that must stay byte-identical.
+      - name: Full-system end-to-end checks (upgrade and rollback refusal)
+        timeout-minutes: 30
+        env:
+          REDROP_IMAGE: redrop:scan
+          SYSE2E_RESULTS_DIR: ${{ runner.temp }}/system-e2e-results
+        run: ./system-e2e/run.sh --profile upgrade --no-build
+      - name: Upload the proxy or upgrade run's failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: system-e2e-proxy-results
+          name: system-e2e-results
           path: ${{ runner.temp }}/system-e2e-results
           if-no-files-found: ignore
           retention-days: 3
