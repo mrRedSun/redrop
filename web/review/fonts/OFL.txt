@@ -1,4 +1,6 @@
-IBM Plex Sans and IBM Plex Mono (Latin subsets, as in the doc-page template):
+Doc Sans and Doc Mono, the fonts in this directory and in the doc-page
+template, are modified, subsetted versions of IBM Plex Sans and IBM Plex
+Mono (Latin subsets), renamed as the Reserved Font Name requires.
 Copyright 2017 IBM Corp. with Reserved Font Name "Plex"
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

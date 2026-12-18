@@ -3,7 +3,7 @@
    from the share build: the Latin subset of each variable font only, which
    covers every weight it sets. That page's font-src lists exactly these two
    files; other text falls back to the system stacks. The review page itself
-   is set in the doc-page template's IBM Plex (plex.css). */
+   is set in the doc-page template's Doc Sans and Doc Mono (doc-fonts.css). */
 @font-face {
   font-family: "Geist Variable";
   font-style: normal;

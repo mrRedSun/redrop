@@ -193,10 +193,10 @@ converting to sRGB. The dashboard bundles Geist and Geist Mono
 (`@fontsource-variable`), served from its own origin. It keeps redrop's
 focus outline (`.rd-focus`, the shared `--rd-ring`) on buttons and inputs,
 and its class-based theme provider. Share pages and emails keep their
-system font stacks, except the review page, which loads the Latin subsets
-of IBM Plex Sans and IBM Plex Mono, the agent skill's doc-page template's
-fonts, from the share build, and the landing page, which loads Geist and
-Geist Mono the same way ("Share build assets"). Share pages follow the
+system font stacks, except the review page, which loads Doc Sans and Doc
+Mono (renamed Latin subsets of IBM Plex Sans and IBM Plex Mono), the agent
+skill's doc-page template's fonts, from the share build, and the landing
+page, which loads Geist and Geist Mono the same way ("Share build assets"). Share pages follow the
 system
 color scheme without JavaScript; explicit `.light`/`.dark` or
 `data-theme="light"`/`"dark"` overrides apply only to the redrop document.
@@ -257,10 +257,11 @@ that only a stylesheet names, and they name nothing.
   rejects one that does, and stylesheets that reference anything remote,
   protocol-relative or imported.
 * Only the review and landing stylesheets name fonts. The review page's are
-  the doc-page template's: IBM Plex Sans (variable 400-700, and italic 400)
-  and IBM Plex Mono 400, Latin subsets (`web/review/fonts/`, SIL Open Font
-  License); the landing page's are Geist and Geist Mono, the Latin subset of
-  each variable font. Other scripts fall back to the system stacks. The
+  the doc-page template's: Doc Sans (variable 400-700, and italic 400) and
+  Doc Mono 400, modified Latin subsets of IBM Plex Sans and IBM Plex Mono
+  renamed because "Plex" is a Reserved Font Name (`web/review/fonts/`, SIL
+  Open Font License); the landing page's are Geist and Geist Mono, the
+  Latin subset of each variable font. Other scripts fall back to the system stacks. The
   build records every `url()` in a stylesheet as a font dependency and fails
   on any that is not a woff2 file it emitted beside the stylesheet;
   `check-share.mjs` checks which fonts each of the two stylesheets names,
@@ -2535,8 +2536,8 @@ database with open review rounds. A CLI older than this release has no
 
 The link's `/` is the share build's `review` entry (`web/review/`: React,
 the dashboard's shadcn/ui primitives, Tailwind, and the doc-page template's
-design: its colors, type scale, spacing and IBM Plex fonts, whose Latin
-woff2 files the share build serves). The server
+design: its colors, type scale, spacing and Doc Sans and Doc Mono fonts,
+whose Latin woff2 files the share build serves). The server
 renders a fallback and an empty `#review` whose data attributes carry, never
 as inline JSON: `data-version` (the version shown), `data-current` (the
 artifact's current version), `data-guide-etag` and `data-diff-etag` (the

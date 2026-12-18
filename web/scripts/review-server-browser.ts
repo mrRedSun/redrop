@@ -1,7 +1,7 @@
 // The review page in Chromium against the real server (internal/app
 // TestReviewBrowser starts it and passes a JSON file of links): the
 // embedded share build under the page's strict policy, the HTTP transport,
-// and the reviewer's flow at desktop and phone sizes, set in IBM Plex. It also checks that a
+// and the reviewer's flow at desktop and phone sizes, set in Doc Sans and Doc Mono. It also checks that a
 // second tab gets the stale-state message, that a revoked link stops
 // writes, and the no-JavaScript fallback. Any policy violation, page error
 // or unexpected console error fails it. The Go test then checks the events
@@ -60,8 +60,8 @@ async function clean({ page, errors }: Watched, name: string): Promise<void> {
   assert.deepEqual(errors, [], `${name}: errors`)
 }
 
-/** Text and code are set in the share build's Plex Sans and Plex Mono, loaded under the page policy. */
-async function usesPlex(page: Page, label: string): Promise<void> {
+/** Text and code are set in the share build's Doc Sans and Doc Mono, loaded under the page policy. */
+async function usesDocFonts(page: Page, label: string): Promise<void> {
   const fonts = await page.evaluate(async () => {
     await document.fonts.ready
     const family = (selector: string) => getComputedStyle(document.querySelector(selector)!).fontFamily
@@ -71,10 +71,10 @@ async function usesPlex(page: Page, label: string): Promise<void> {
       loaded: [...document.fonts].filter(face => face.status === 'loaded').map(face => face.family.replaceAll('"', '')).sort(),
     }
   })
-  assert.match(fonts.body, /^"Plex Sans",/, `${label}: body font`)
-  assert.match(fonts.code, /^"Plex Mono",/, `${label}: code font`)
+  assert.match(fonts.body, /^"Doc Sans",/, `${label}: body font`)
+  assert.match(fonts.code, /^"Doc Mono",/, `${label}: code font`)
   // The italic face loads only where italic text shows (highlighted comments).
-  assert.deepEqual([...new Set(fonts.loaded)], ['Plex Mono', 'Plex Sans'], `${label}: loaded fonts`)
+  assert.deepEqual([...new Set(fonts.loaded)], ['Doc Mono', 'Doc Sans'], `${label}: loaded fonts`)
 }
 
 async function shot(page: Page, name: string): Promise<void> {
@@ -102,7 +102,7 @@ async function respond(page: Page, label: string, touch: boolean): Promise<void>
   // Guide Markdown and highlighted code come from the share build's workers.
   await page.locator('.review-prose li').first().waitFor()
   await page.locator('table [class^="syntax-"]').first().waitFor()
-  await usesPlex(page, label)
+  await usesDocFonts(page, label)
   const gutter = page.getByRole('button', { name: /^Comment on / }).first()
   if (touch) await gutter.tap()
   else await gutter.click()

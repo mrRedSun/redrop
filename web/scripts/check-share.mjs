@@ -158,12 +158,12 @@ const marketingOnly = new Set([...marketingAll].filter(file => !otherPages.has(f
 for (const file of closure(manifest.entries.review, true)) assert.equal(marketingOnly.has(file), false, `review loads marketing chunk ${file}`)
 report.push(`highlight worker ${highlightCore} (grammars ${Math.min(...grammars.map(g => gzip[g]))}-${Math.max(...grammars.map(g => gzip[g]))} each), Markdown worker and sanitizer ${markdownTotal}`)
 // Fonts belong to the review page and the marketing page only, emitted once
-// each: the review page names the Latin subsets of IBM Plex Sans (roman and
-// italic) and IBM Plex Mono, the doc-page template's fonts; the marketing
+// each: the review page names Doc Sans (roman and italic) and Doc Mono, the
+// doc-page template's fonts (renamed Latin subsets of IBM Plex); the marketing
 // page names Geist and Geist Mono. The review fonts have their own budget in
 // raw bytes (woff2 is already compressed).
 const FONTS = {
-  review: ['assets/plex-mono-latin-400-normal', 'assets/plex-sans-latin-400-italic', 'assets/plex-sans-latin-wght-normal'],
+  review: ['assets/doc-mono-latin-400-normal', 'assets/doc-sans-latin-400-italic', 'assets/doc-sans-latin-wght-normal'],
   marketing: ['assets/geist-latin-wght-normal', 'assets/geist-mono-latin-wght-normal'],
 }
 const fonts = Object.keys(manifest.assets).filter(file => manifest.assets[file].type === 'font').sort()
