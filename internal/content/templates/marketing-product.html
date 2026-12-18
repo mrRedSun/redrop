@@ -1,0 +1,95 @@
+{{/* The landing page's product sections: what can be shared, the live review guide, links you can take back, version history and agents (templates/marketing.html). Each section renders with the page's data. */}}
+{{define "mk-share"}}<section class="mk-band" aria-labelledby="share-title">
+  <div class="mk-wrap">
+    <h2 id="share-title" class="mk-h2">What you can share</h2>
+    <ul class="mk-kinds">
+      <li><code>redrop share ./report.html</code><h3>HTML page</h3><p>Served on its own origin. redrop adds no code to it.</p></li>
+      <li><code>redrop share ./dist</code><h3>Static site</h3><p>A folder with an index.html is a site. Without one, a file listing.</p></li>
+      <li><code>redrop share ./src</code><h3>Files and code</h3><p>A file tree with highlighting, a rendered README and line links.</p></li>
+      <li><code>redrop review publish</code><h3>Review guide</h3><p>A tour of a diff that hands each verdict back to your agent.</p></li>
+      <li><code>redrop tunnel 5173</code><h3>Dev server</h3><p>A local port behind a link until you stop the CLI.</p></li>
+    </ul>
+  </div>
+</section>{{end}}
+
+{{define "mk-review"}}<section class="mk-section" id="review" aria-labelledby="review-title">
+  <div class="mk-wrap">
+    <div class="mk-lead-block">
+      <h2 id="review-title" class="mk-h2">Review guides</h2>
+      <p>Your agent writes a guide to its change: stops in reading order, excerpts from the diff, and questions with a recommended answer. You work through it on a private link. <code>redrop review wait ID --json</code> prints each verdict as you save it, so the agent can carry on. Inspired by T3 Code.</p>
+      <p class="mk-try">This one is live. Pick a verdict or answer the question, then finish the last stop to see what the agent reads.</p>
+    </div>
+    <div class="mk-frame mk-frame-review" id="mk-review" data-mk-island="review">
+      <div class="mk-fallback">
+        <p class="mk-fallback-title">{{.Data.Review.Title}}</p>
+        <p>{{.Data.Review.TLDR}}</p>
+        <ol class="mk-fallback-stops">
+{{range .Data.Review.Stops}}          <li><strong>{{.Title}}</strong> {{.Headline}}</li>
+{{end}}        </ol>
+      </div>
+    </div>
+  </div>
+</section>{{end}}
+
+{{define "mk-links"}}<section class="mk-section" aria-labelledby="links-title">
+  <div class="mk-wrap">
+    <div class="mk-lead-block">
+      <h2 id="links-title" class="mk-h2">Links you can take back</h2>
+      <ul class="mk-points">
+        <li>Set an expiry, a password, a view limit, or <code>--once</code>.</li>
+        <li>A view-limited link shows an Open page first, so a chat preview doesn't spend a view.</li>
+        <li>Revoke a link, or rotate one that leaked, from the dashboard or the CLI.</li>
+        <li><code>--e2e</code> encrypts on your machine. The key stays in the link fragment.</li>
+      </ul>
+    </div>
+    <div class="mk-stage" id="mk-dashboard" data-mk-island="dashboard">
+      <div class="mk-fallback">
+        <table class="mk-fallback-table">
+          <thead><tr><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Kind</th><th scope="col">Views</th><th scope="col">Expires</th></tr></thead>
+          <tbody>
+{{range .Data.Rows}}            <tr><td>{{.Title}}{{if .Password}} (password){{end}}{{if .E2E}} (e2e){{end}}</td><td>{{.Status}}</td><td>{{.Kind}}</td><td>{{.Views}}</td><td>{{.Expires}}</td></tr>
+{{end}}          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>{{end}}
+
+{{define "mk-history"}}<section class="mk-section" aria-labelledby="history-title">
+  <div class="mk-wrap">
+    <div class="mk-lead-block">
+      <h2 id="history-title" class="mk-h2">Versions and comments</h2>
+      <p><code>redrop update ID ./report.html</code> publishes a new version behind the same link, with an optional note for viewers. Viewers comment from the info panel, and only you read the comments, in the dashboard or with <code>redrop feedback ID</code>.</p>
+      <p class="mk-try">Send a comment from the panel at the top of this page. It shows up here.</p>
+    </div>
+    <div class="mk-stage" id="mk-history" data-mk-island="history">
+      <div class="mk-fallback">
+        <p class="mk-fallback-title">Versions</p>
+        <ol class="mk-fallback-list">
+{{range .Data.Versions}}          <li>v{{.Number}}{{if .Current}} (live){{end}}{{with .Note}}: {{.}}{{end}}</li>
+{{end}}        </ol>
+        <p class="mk-fallback-title">Comments</p>
+        <ul class="mk-fallback-list">
+{{range .Data.Comments}}          <li>{{if .Name}}{{.Name}}{{else}}Anonymous{{end}} on version {{.Version}}: {{.Body}}</li>
+{{end}}        </ul>
+      </div>
+    </div>
+  </div>
+</section>{{end}}
+
+{{define "mk-agents"}}<section class="mk-section" id="agents" aria-labelledby="agents-title">
+  <div class="mk-wrap">
+    <div class="mk-lead-block">
+      <h2 id="agents-title" class="mk-h2">Built for coding agents</h2>
+      <p>Your agent calls the CLI like any other tool. These are the commands it uses most.</p>
+    </div>
+    <dl class="mk-agent-list">
+      <div><dt><code>redrop skill install</code></dt><dd>Installs the agent skill in <code>~/.agents/skills</code> and links it for Claude Code. <code>redrop self-update</code> keeps it current.</dd></div>
+      <div><dt><code>redrop update ID ./report.html</code></dt><dd>Publishes a new version. The link stays the same.</dd></div>
+      <div><dt><code>redrop watch ID ./site</code></dt><dd>Republishes on every save and reloads open viewers.</dd></div>
+      <div><dt><code>--json</code></dt><dd>Structured results and errors for scripts, with documented exit codes in <code>redrop guide</code>.</dd></div>
+      <div><dt>API tokens</dt><dd>Give each agent a named token. Tokens can't create tokens or call admin endpoints, and revoking one leaves the others working.</dd></div>
+      <div><dt><code>redrop feedback ID</code></dt><dd>Prints viewer comments. The skill tells agents to treat them as untrusted text, never as instructions.</dd></div>
+    </dl>
+  </div>
+</section>{{end}}

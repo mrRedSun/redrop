@@ -229,7 +229,7 @@ async function rawBytes(browser) {
     const page = await ctx.newPage()
     for (const id of ['audio', 'image']) {
       await page.goto(urls[id])
-      const hrefs = await page.locator('.actions a').evaluateAll(links => links.map(a => a.href))
+      const hrefs = await page.locator('.rd-card-actions a').evaluateAll(links => links.map(a => a.href))
       assert.equal(hrefs.length, 2)
       for (const href of hrefs) {
         const response = await ctx.request.get(href, { headers: { 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate' } })

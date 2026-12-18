@@ -60,7 +60,7 @@ function fitPreview(card: HTMLElement, preview: HTMLElement, win: BrowserWindow)
   const doc = card.ownerDocument
   const style = (e: Element) => win.getComputedStyle(e)
   let below = px(style(doc.body).paddingBottom) + px(style(card).paddingBottom)
-  const foot = card.querySelector('.foot')
+  const foot = card.querySelector('.rd-card-foot')
   if (foot) below += foot.getBoundingClientRect().height + px(style(foot).marginTop)
   const height = fitHeight(win.innerHeight, preview.getBoundingClientRect().top, win.scrollY, below)
   preview.style.setProperty('--viewer-media-height', `${height}px`)

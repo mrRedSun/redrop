@@ -101,18 +101,18 @@ pre keeps every byte of whitespace. */}}
   data-loaded-lines="{{len .Lines}}"{{if .Complete}} data-complete{{end}}{{if .Type.Prose}} data-prose{{end}}>
 <header class="rd-file-head">
 <h1 id="rd-doc-title" class="rd-doc-title">{{template "icon" .Type.Icon}}{{baseName .Name}}</h1>
-<p class="meta">{{.Type.Label}} · {{bytes .Size}}
+<p class="rd-card-meta">{{.Type.Label}} · {{bytes .Size}}
   {{- if eq .State "text"}} · {{if .Truncated}}first {{len .Lines}} lines shown
   {{- else}}{{len .Lines}} line{{if ne (len .Lines) 1}}s{{end}}{{end}}{{end}}</p>
-<div class="actions rd-file-actions" data-file-actions>
+<div class="rd-card-actions rd-file-actions" data-file-actions>
   {{- with .Markdown}}
   <nav class="rd-switch" aria-label="Markdown view">
     <a href="{{.RenderedHref}}"{{if .Rendered}} aria-current="page"{{end}}>Rendered</a>
     <a href="{{.SourceHref}}"{{if not .Rendered}} aria-current="page"{{end}}>Source</a>
   </nav>
   {{- end}}
-  <a class="btn secondary" href="{{.Raw}}">Open raw</a>
-  <a class="btn rd-button" href="{{.Download}}">Download</a>
+  <a class="rd-button rd-button-secondary" href="{{.Raw}}">Open raw</a>
+  <a class="rd-button" href="{{.Download}}">Download</a>
 </div>
 </header>
 <p class="rd-status" id="rd-status" role="status" aria-live="polite"></p>
@@ -137,7 +137,7 @@ pre keeps every byte of whitespace. */}}
 {{- template "document-start" .}}
 {{- with .Data}}
 {{template "version-notice" .Notice}}
-<main class="card wide rd-browse" data-browse data-version="{{.Version}}" data-page="{{.Page}}"
+<main class="rd-card rd-card-wide rd-browse" data-browse data-version="{{.Version}}" data-page="{{.Page}}"
   {{- if .Pin}} data-pin{{end}}
   {{- with .Highlight}} data-highlight-worker="{{.}}"{{end}}
   {{- with .Markdown}} data-markdown-worker="{{.}}"{{end}}>

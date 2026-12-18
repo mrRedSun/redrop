@@ -1,0 +1,65 @@
+/* Page-wide tokens, the body and shared wrappers. */
+
+html {
+  scroll-padding-top: 1.5rem;
+}
+body.mk {
+  --mk-wrap: 75rem;
+  --mk-gutter: 1.5rem;
+  --mk-hairline: var(--border);
+  --mk-tone: color-mix(in oklab, var(--foreground) 3%, var(--background));
+  --mk-soft: color-mix(in oklab, var(--foreground) 66%, var(--background));
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 1rem;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+.mk :focus-visible {
+  outline: 2px solid var(--rd-link);
+  outline-offset: 2px;
+}
+.mk-off {
+  display: none;
+}
+.mk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mk-skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--foreground);
+  color: var(--background);
+}
+.mk-skip:focus {
+  top: 1rem;
+}
+.mk-wrap {
+  width: min(100% - 2 * var(--mk-gutter), var(--mk-wrap));
+  margin-inline: auto;
+}
+.mk code,
+.mk-code {
+  font-family: var(--font-mono);
+}
+.mk-lead-block code,
+.mk-points code,
+.mk-claims code,
+.mk-agent-list dd code,
+.mk-steps code,
+.mk-note code {
+  font-size: 0.875em;
+  padding: 0.05em 0.3em;
+  border-radius: 0.3em;
+  background: var(--muted);
+}

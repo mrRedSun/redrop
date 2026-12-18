@@ -25,7 +25,7 @@ function fixtureURL(urls, name) {
 function surfaceOf(name, js) {
   if (name === 'frame') return { selector: '.rd-panel', role: 'popover' }
   if (name === 'login') return js ? { selector: '[data-slot=card]', role: 'card' } : { selector: 'body', role: 'background' }
-  return { selector: '.card', role: 'card' }
+  return { selector: '.rd-card', role: 'card' }
 }
 
 // Page-specific behaviour that must work before a screenshot is useful.
