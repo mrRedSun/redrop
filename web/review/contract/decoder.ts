@@ -115,6 +115,11 @@ export function array<T>(item: Decoder<T>, bounds: { readonly min?: number; read
       issues.push({ path, message: `Expected an array, found ${describe(input)}` })
       return INVALID
     }
+    // Bound the work before decoding: an oversized array fails on its length alone.
+    if (bounds.max !== undefined && input.length > bounds.max) {
+      issues.push({ path, message: `Expected at most ${bounds.max} items, found ${input.length}` })
+      return INVALID
+    }
     const out: T[] = []
     let ok = true
     input.forEach((element, index) => {
@@ -125,10 +130,6 @@ export function array<T>(item: Decoder<T>, bounds: { readonly min?: number; read
     if (!ok) return INVALID
     if (bounds.min !== undefined && out.length < bounds.min) {
       issues.push({ path, message: `Expected at least ${bounds.min} ${bounds.min === 1 ? 'item' : 'items'}` })
-      return INVALID
-    }
-    if (bounds.max !== undefined && out.length > bounds.max) {
-      issues.push({ path, message: `Expected at most ${bounds.max} items, found ${out.length}` })
       return INVALID
     }
     return out

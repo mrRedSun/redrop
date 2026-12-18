@@ -20,6 +20,7 @@ test('component schemas become readonly TypeScript types', () => {
       },
     },
     'unknown-interface': { description: 'unknown-interface schema' },
+    Maybe: { type: 'object', nullable: true, properties: { id: { type: 'string' } } },
   }))
   assert.match(out, /export interface Item \{\n {2}\/\*\* Stable id \*\/\n {2}readonly id: string\n/)
   assert.match(out, /readonly size\?: number\n/)
@@ -29,6 +30,7 @@ test('component schemas become readonly TypeScript types', () => {
   assert.match(out, /readonly at\?: string \| null\n/)
   assert.match(out, /readonly extra\?: \{\n {4}readonly \[key: string\]: unknown\n {2}\} \| null\n/)
   assert.match(out, /export type UnknownInterface = unknown\n/)
+  assert.match(out, /export type Maybe = \{\n {2}readonly id\?: string\n\} \| null\n/)
   assert.match(out, /readonly "unknown-interface": UnknownInterface\n/)
 })
 

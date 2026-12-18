@@ -106,7 +106,7 @@ export function generate(spec) {
   if (new Set(names.values()).size !== names.size) throw new Error(`${SOURCE}: two schema names map to one TypeScript name`)
   const blocks = Object.entries(schemas).map(([name, schema]) => {
     const type = typeOf(schema, names, name)
-    const declaration = type.startsWith('{\n') ? `export interface ${names.get(name)} ${type}` : `export type ${names.get(name)} = ${type}`
+    const declaration = type.startsWith('{\n') && type.endsWith('}') ? `export interface ${names.get(name)} ${type}` : `export type ${names.get(name)} = ${type}`
     return `${doc(schema, '')}${declaration}`
   })
   const map = [...names].map(([name, type]) => `  readonly ${propertyKey(name)}: ${type}`).join('\n')

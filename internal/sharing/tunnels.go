@@ -15,8 +15,9 @@ import (
 
 // Tunnels (DESIGN.md "Tunnels") are artifacts of class tunnel: no stored
 // version (tunnels from before schema 13 keep one with no files), served
-// live by the owner's `redrop tunnel` through the connection registry. This file holds their rules; everything else (links,
-// gates, revocation, deletion) is the artifact code they share.
+// live by the owner's `redrop tunnel` through the connection registry.
+// This file holds their rules; everything else (links, gates, revocation,
+// deletion) is the artifact code they share.
 
 // defaultTunnelTitle names a tunnel created without a title.
 const defaultTunnelTitle = "Tunnel"
