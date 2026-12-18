@@ -2992,9 +2992,11 @@ link of the same shape as an artifact link. It answers issue #25.
   dashboard. It uses the same code paths as other artifacts: slug lookup,
   `sharing.Decide`, the gate and `Open`, the identical miss, the view log,
   owner preview, rotation and deletion. There is no second access check.
-  * The kind lives where every kind lives, on the version row. A tunnel has
-    exactly one version, kind `tunnel`, with no files and zero bytes. No
-    migration is needed.
+  * The class lives on the artifact row (`artifacts.kind = 'tunnel'`, schema
+    13). A tunnel has no version row; its version number stays 1, the one
+    revision its viewer comments and info panel name. Tunnels created before
+    schema 13 keep their one version of kind `tunnel`, with no files and
+    zero bytes.
   * Refused for tunnels, with `400`: a view limit (`max_views`, `--once`),
     older versions, the SPA flag, new versions, activating or deleting a
     version, and a live reload lease (`redrop watch`). They don't fit a

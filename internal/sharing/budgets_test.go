@@ -121,7 +121,7 @@ func TestUploadIdleExpiryAndStats(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Sweep(ctx)
-	if s.db.UploadExists(ctx, u.ID) {
+	if s.db.Uploads().UploadExists(ctx, u.ID) {
 		t.Error("expired upload reservation retained")
 	}
 	if _, err := s.CreateUpload(ctx, a, 10000, UploadTarget{}); err != nil {
@@ -158,7 +158,7 @@ func TestPublicationKeepsDeduplicatedBlob(t *testing.T) {
 	if _, err := s.Create(ctx, a, good, Settings{}); err != nil {
 		t.Fatal(err)
 	}
-	if s.db.UploadExists(ctx, good.UploadID) {
+	if s.db.Uploads().UploadExists(ctx, good.UploadID) {
 		t.Fatal("commit retained upload reservation")
 	}
 	bad := budgetContent(t, s, a, packed)

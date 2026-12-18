@@ -46,7 +46,7 @@ func TestCollectGarbageSweepsOutsidePublicationSlot(t *testing.T) {
 	if _, err := s.Create(ctx, a, budgetContent(t, s, a, budgetArchive(t, []tar.Header{{Name: "index.html", Size: int64(len(body)), Mode: 0o600}}, [][]byte{body})), Settings{}); err != nil {
 		t.Fatal(err)
 	}
-	refs, err := s.db.ReferencedBlobs(ctx)
+	refs, err := s.db.Artifacts().ReferencedBlobs(ctx)
 	if err != nil || len(refs) != 1 {
 		t.Fatalf("references = %v, %v", refs, err)
 	}

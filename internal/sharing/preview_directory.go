@@ -71,7 +71,7 @@ func (s *Service) ListDirPage(ctx context.Context, snap Snapshot, dir, cursor st
 	}
 	pageSize := DefaultSharePreviewPolicy().DirectoryEntries
 	// One lookahead row decides whether a next page exists.
-	rows, err := s.db.DirectoryPage(ctx, snap.ArtifactID, snap.Version, dir, after, pageSize+1)
+	rows, err := s.db.Artifacts().DirectoryPage(ctx, snap.ArtifactID, snap.Version, dir, after, pageSize+1)
 	if err != nil {
 		return DirectoryPage{}, mapStore(err)
 	}

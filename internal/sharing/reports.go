@@ -110,7 +110,7 @@ func (s *Service) SubmitReport(ctx context.Context, network string, in ReportInp
 	if utf8.RuneCountInString(contact) > maxReportContact {
 		return apperr.Invalid("The contact can have up to %d characters.", maxReportContact)
 	}
-	if n, err := s.db.CountOpenReports(ctx, store.ReportVisitor); err != nil {
+	if n, err := s.db.Reports().CountOpenReports(ctx, store.ReportVisitor); err != nil {
 		return apperr.Internal(err)
 	} else if n >= s.cfg.Abuse.ReportsMaxOpen {
 		return s.queueFull()
@@ -130,7 +130,7 @@ func (s *Service) SubmitReport(ctx context.Context, network string, in ReportInp
 		return nil
 	}
 	r := &store.Report{ArtifactID: a.ID, OwnerID: a.UserID, URL: link, Category: in.Category, Details: details, Contact: contact, Network: s.reports.networkKey(network)}
-	stored, err := s.db.AddVisitorReport(ctx, r, s.cfg.Abuse.ReportsMaxOpen, s.cfg.Abuse.ReportsMaxOpenPerArtifact)
+	stored, err := s.db.Reports().AddVisitorReport(ctx, r, s.cfg.Abuse.ReportsMaxOpen, s.cfg.Abuse.ReportsMaxOpenPerArtifact)
 	if err != nil {
 		return apperr.Internal(err)
 	}
@@ -280,7 +280,7 @@ func (m *Moderation) Reports(ctx context.Context, status, source string, page in
 	if page < 1 {
 		page = 1
 	}
-	rows, total, err := m.s.db.ListReports(ctx, status, source, maxReportList, (page-1)*maxReportList)
+	rows, total, err := m.s.db.Reports().ListReports(ctx, status, source, maxReportList, (page-1)*maxReportList)
 	if err != nil {
 		return ReportListPage{}, apperr.Internal(err)
 	}
@@ -297,11 +297,11 @@ func (m *Moderation) reportViews(ctx context.Context, rows []store.Report) ([]Ad
 		artifactIDs = append(artifactIDs, r.ArtifactID)
 	}
 	slices.Sort(artifactIDs)
-	arts, err := m.s.db.ArtifactsByIDs(ctx, slices.Compact(artifactIDs))
+	arts, err := m.s.db.Reports().ArtifactsByIDs(ctx, slices.Compact(artifactIDs))
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	hist, err := m.s.db.AuditFor(ctx, rows)
+	hist, err := m.s.db.Reports().AuditFor(ctx, rows)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
@@ -323,7 +323,7 @@ func (m *Moderation) reportViews(ctx context.Context, rows []store.Report) ([]Ad
 }
 
 func (m *Moderation) report(ctx context.Context, id string) (AdminReport, error) {
-	r, err := m.s.db.ReportByID(ctx, id)
+	r, err := m.s.db.Reports().ReportByID(ctx, id)
 	if err != nil {
 		return AdminReport{}, reportErr(err)
 	}
@@ -339,7 +339,7 @@ func (m *Moderation) SetReportStatus(ctx context.Context, admin, id, status stri
 	if status != store.ReportOpen && status != store.ReportResolved && status != store.ReportDismissed {
 		return AdminReport{}, apperr.Invalid("status must be open, resolved or dismissed")
 	}
-	if err := m.s.db.SetReportStatus(ctx, id, status, admin); err != nil {
+	if err := m.s.db.Reports().SetReportStatus(ctx, id, status, admin); err != nil {
 		return AdminReport{}, reportErr(err)
 	}
 	m.s.log.Info("admin changed report", "admin", admin, "report", id, "status", status)
@@ -349,11 +349,11 @@ func (m *Moderation) SetReportStatus(ctx context.Context, admin, id, status stri
 // RevokeReported revokes the reported artifact as an administrator (the
 // owner can't undo it) and resolves its open reports.
 func (m *Moderation) RevokeReported(ctx context.Context, admin, id string) (AdminReport, error) {
-	r, err := m.s.db.ReportByID(ctx, id)
+	r, err := m.s.db.Reports().ReportByID(ctx, id)
 	if err != nil {
 		return AdminReport{}, reportErr(err)
 	}
-	detail, err := m.s.db.RevokeReported(ctx, id, admin)
+	detail, err := m.s.db.Reports().RevokeReported(ctx, id, admin)
 	if err != nil {
 		return AdminReport{}, reportErr(err)
 	}
@@ -369,13 +369,13 @@ func (m *Moderation) RevokeReported(ctx context.Context, admin, id string) (Admi
 // it owns is revoked as an administrator, and their open reports are
 // resolved. Administrator accounts are refused.
 func (m *Moderation) SuspendReportedOwner(ctx context.Context, admin, id string) (AdminReport, error) {
-	detail, err := m.s.db.SuspendReported(ctx, id, admin)
+	detail, err := m.s.db.Reports().SuspendReported(ctx, id, admin)
 	if err != nil {
 		return AdminReport{}, reportErr(err)
 	}
 	// The suspension disables the owner directly in the store, so their
 	// tunnels are ended here rather than through the accounts service.
-	if r, err := m.s.db.ReportByID(ctx, id); err == nil {
+	if r, err := m.s.db.Reports().ReportByID(ctx, id); err == nil {
 		m.s.tunnels.reg.EndUser(r.OwnerID)
 	}
 	m.s.log.Info("admin suspended reported owner", "admin", admin, "report", id, "detail", detail)

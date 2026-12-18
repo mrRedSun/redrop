@@ -18,6 +18,16 @@ const (
 	KindTunnel = "tunnel"
 )
 
+// Artifact classes, as stored in artifacts.kind. A class decides which rules
+// apply to an artifact; every one of its versions has it.
+const (
+	ClassPlain  = "plain"
+	ClassE2E    = "e2e"
+	ClassReview = "review"
+	// ClassTunnel artifacts created at schema 13 or later have no versions.
+	ClassTunnel = "tunnel"
+)
+
 // Artifact lifecycle statuses, computed from an artifact's row.
 const (
 	StatusActive    = "active"

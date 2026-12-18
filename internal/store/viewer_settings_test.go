@@ -32,7 +32,7 @@ func TestViewerSettingsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.ArtifactByID(ctx, "a")
+	a, err := db.Artifacts().ArtifactByID(ctx, "a")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,32 +41,32 @@ func TestViewerSettingsMigration(t *testing.T) {
 	}
 
 	off := false
-	id, err := db.CreateArtifact(ctx, &NewArtifact{UserID: "u", InfoButton: &off}, &NewVersion{Kind: "html"}, 0)
+	id, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: "u", InfoButton: &off}, &NewVersion{Kind: "html"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := db.ArtifactByID(ctx, id); b.InfoButton == nil || *b.InfoButton {
+	if b, _ := db.Artifacts().ArtifactByID(ctx, id); b.InfoButton == nil || *b.InfoButton {
 		t.Fatalf("created with off: %v", b.InfoButton)
 	}
 	on := true
-	if err := db.UpdateArtifact(ctx, "a", ArtifactUpdate{InfoButton: &on}); err != nil {
+	if err := db.Artifacts().UpdateArtifact(ctx, "a", ArtifactUpdate{InfoButton: &on}); err != nil {
 		t.Fatal(err)
 	}
-	if a, _ = db.ArtifactByID(ctx, "a"); a.InfoButton == nil || !*a.InfoButton {
+	if a, _ = db.Artifacts().ArtifactByID(ctx, "a"); a.InfoButton == nil || !*a.InfoButton {
 		t.Fatalf("updated to on: %v", a.InfoButton)
 	}
-	if err := db.UpdateArtifact(ctx, "a", ArtifactUpdate{OldVersions: &on}); err != nil {
+	if err := db.Artifacts().UpdateArtifact(ctx, "a", ArtifactUpdate{OldVersions: &on}); err != nil {
 		t.Fatal(err)
 	}
-	if a, _ = db.ArtifactByID(ctx, "a"); !a.OldVersions {
+	if a, _ = db.Artifacts().ArtifactByID(ctx, "a"); !a.OldVersions {
 		t.Fatal("old versions not enabled")
 	}
 	// The migrated artifact continues numbering after its existing version.
-	if n, err := db.AddVersion(ctx, "a", "u", &NewVersion{Kind: "html", Note: "public now"}, 0, 0); err != nil || n != 2 {
+	if n, err := db.Artifacts().AddVersion(ctx, "a", "u", &NewVersion{Kind: "html", Note: "public now"}, 0, 0); err != nil || n != 2 {
 		t.Fatalf("AddVersion after migration = %d, %v", n, err)
 	}
 	// Notes written before viewers could see them stay private; new ones are public.
-	rows, err := db.ListVersions(ctx, "a")
+	rows, err := db.Artifacts().ListVersions(ctx, "a")
 	if err != nil || len(rows) != 2 || rows[0].NotePublic != true || rows[1].NotePublic != false || rows[1].Note != "private before" {
 		t.Fatalf("note visibility after migration: %+v %v", rows, err)
 	}
@@ -85,22 +85,22 @@ func TestVersionNumbersNeverReused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := db.CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, &NewVersion{Kind: "html"}, 0)
+	id, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, &NewVersion{Kind: "html"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for want := 2; want <= 3; want++ {
-		if n, _ := db.AddVersion(ctx, id, u.ID, &NewVersion{Kind: "html"}, 0, 0); n != want {
+		if n, _ := db.Artifacts().AddVersion(ctx, id, u.ID, &NewVersion{Kind: "html"}, 0, 0); n != want {
 			t.Fatalf("version %d, want %d", n, want)
 		}
 	}
-	if err := db.SetCurrentVersion(ctx, id, 2); err != nil {
+	if err := db.Artifacts().SetCurrentVersion(ctx, id, 2); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.DeleteVersion(ctx, id, 3); err != nil {
+	if err := db.Artifacts().DeleteVersion(ctx, id, 3); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := db.AddVersion(ctx, id, u.ID, &NewVersion{Kind: "html"}, 0, 0); err != nil || n != 4 {
+	if n, err := db.Artifacts().AddVersion(ctx, id, u.ID, &NewVersion{Kind: "html"}, 0, 0); err != nil || n != 4 {
 		t.Fatalf("after deleting v3, next version = %d (%v), want 4", n, err)
 	}
 }
@@ -137,30 +137,30 @@ func TestBrowseFilesMigration(t *testing.T) {
 	if err := db.DB.QueryRow("PRAGMA user_version").Scan(&v); err != nil || v != len(migrations) {
 		t.Fatalf("user_version %d, %v", v, err)
 	}
-	if a, err := db.ArtifactByID(ctx, "a"); err != nil || a.BrowseFiles {
+	if a, err := db.Artifacts().ArtifactByID(ctx, "a"); err != nil || a.BrowseFiles {
 		t.Fatalf("migrated artifact: browse files %v, %v", a.BrowseFiles, err)
 	}
-	id, err := db.CreateArtifact(ctx, &NewArtifact{UserID: "u", BrowseFiles: true}, &NewVersion{Kind: "bundle", Entry: "index.html"}, 0)
+	id, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: "u", BrowseFiles: true}, &NewVersion{Kind: "bundle", Entry: "index.html"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := db.ArtifactByID(ctx, id); !b.BrowseFiles {
+	if b, _ := db.Artifacts().ArtifactByID(ctx, id); !b.BrowseFiles {
 		t.Fatal("created with browse files on: stored off")
 	}
 	on, off := true, false
 	for _, want := range []*bool{&on, &off} {
-		if err := db.UpdateArtifact(ctx, "a", ArtifactUpdate{BrowseFiles: want}); err != nil {
+		if err := db.Artifacts().UpdateArtifact(ctx, "a", ArtifactUpdate{BrowseFiles: want}); err != nil {
 			t.Fatal(err)
 		}
-		if a, _ := db.ArtifactByID(ctx, "a"); a.BrowseFiles != *want {
+		if a, _ := db.Artifacts().ArtifactByID(ctx, "a"); a.BrowseFiles != *want {
 			t.Fatalf("updated to %v: stored %v", *want, a.BrowseFiles)
 		}
 	}
 	// An update that leaves it out keeps it.
-	if err := db.UpdateArtifact(ctx, id, ArtifactUpdate{Feedback: &on}); err != nil {
+	if err := db.Artifacts().UpdateArtifact(ctx, id, ArtifactUpdate{Feedback: &on}); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := db.ArtifactByID(ctx, id); !b.BrowseFiles {
+	if b, _ := db.Artifacts().ArtifactByID(ctx, id); !b.BrowseFiles {
 		t.Fatal("an unrelated update cleared browse files")
 	}
 }

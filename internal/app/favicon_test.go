@@ -208,7 +208,7 @@ func TestFaviconUnknownAndExpiredSlugs(t *testing.T) {
 	expired := f.share(true, client.PublishOptions{})
 	past := time.Now().Add(-time.Minute)
 	pp := &past
-	if err := f.h.app.db.UpdateArtifact(context.Background(), expired.ID, store.ArtifactUpdate{ExpiresAt: &pp}); err != nil {
+	if err := f.h.app.db.Artifacts().UpdateArtifact(context.Background(), expired.ID, store.ArtifactUpdate{ExpiresAt: &pp}); err != nil {
 		t.Fatal(err)
 	}
 	expectStatus(t, f.h.content("GET", expired.URL, "/", nil, ""), 404, "expired page")
@@ -271,7 +271,7 @@ func TestFaviconSpendsNoMissBudget(t *testing.T) {
 	expired := f.share(true, client.PublishOptions{})
 	past := time.Now().Add(-time.Minute)
 	pp := &past
-	if err := f.h.app.db.UpdateArtifact(context.Background(), expired.ID, store.ArtifactUpdate{ExpiresAt: &pp}); err != nil {
+	if err := f.h.app.db.Artifacts().UpdateArtifact(context.Background(), expired.ID, store.ArtifactUpdate{ExpiresAt: &pp}); err != nil {
 		t.Fatal(err)
 	}
 	from := map[string]string{"X-Forwarded-For": "192.0.2.30"}

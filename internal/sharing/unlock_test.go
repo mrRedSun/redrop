@@ -38,19 +38,19 @@ func newStoreService(t *testing.T) (*Service, *store.Artifact) {
 	}
 	t.Cleanup(s.Close)
 	o := &store.OneTime{Purpose: store.PurposeInvite, Role: "user", ExpiresAt: time.Now().Add(time.Hour)}
-	if err := db.CreateOneTime(ctx, o, "invite-hash"); err != nil {
+	if err := db.OneTime().CreateOneTime(ctx, o, "invite-hash"); err != nil {
 		t.Fatal(err)
 	}
-	u, err := db.RedeemAccountLink(ctx, o, "invite-hash", "owner", "owner", "", 1<<30, "", "", "")
+	u, err := db.OneTime().RedeemAccountLink(ctx, o, "invite-hash", "owner", "owner", "", 1<<30, "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := db.CreateArtifact(ctx, &store.NewArtifact{UserID: u.ID, Title: "t", PasswordHash: "stored-hash"},
+	id, err := db.Artifacts().CreateArtifact(ctx, &store.NewArtifact{UserID: u.ID, Title: "t", PasswordHash: "stored-hash"},
 		&store.NewVersion{Kind: "html", Entry: "index.html", Files: []store.File{{Path: "index.html", Blob: "b", Size: 1, ContentType: "text/html"}}}, 1<<40)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := db.ArtifactByID(ctx, id)
+	a, err := db.Artifacts().ArtifactByID(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}

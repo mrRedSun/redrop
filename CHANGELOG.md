@@ -17,11 +17,14 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 - The CLI checks `--ttl`, `--password`, `--password-file`, `--password-generate`, `--once` and `--max-views` the same way in `share`, `set`, `review publish` and `tunnel`. Now refused everywhere: an empty password file (`review publish` accepted one), an empty `--password` (`set --password ""` used to remove the password; use `--no-password`), and `--once` together with `--max-views` even as `--max-views 1` (`share` allowed that). `redrop login` takes its server URL from the same flag, environment and saved-login order as every other command.
 - CLI exit codes are one table in the source, checked against the exit codes in `redrop guide`; the guide is now `cmd/redrop/guide.md`.
+- Schema migration 13 stores each artifact's class in `artifacts.kind` (`plain`, `e2e`, `review` or `tunnel`), backfilled from existing versions. New tunnels no longer get a placeholder version row; tunnels created earlier keep theirs and work as before. Rolling back to a release before this one needs the backup taken before the upgrade (see docs/OPERATIONS.md).
 
 ### Fixed
 
 - The server refuses to open a SQLite database whose schema version is newer than the running binary (`ErrSchemaTooNew`) instead of running against it after a downgrade.
 - Blob writes fsync both the file and its directory, and a deduplicated blob whose size does not match is replaced atomically.
+- A live reload stream stays open when re-reading its artifact fails for a server-side reason; only a deleted artifact or a refused access ends it.
+- The retention sweep deletes expired artifacts only together with the IDs it reports, so a read error can no longer remove artifacts without ending their live streams and tunnels.
 - Content hosts answer a database lookup error with a neutral 500 that does not count against the miss-rate limits, and log 5xx responses as metadata only (`status`, `method`, `duration_ms`, `host_class`), without slugs or paths.
 - The periodic expiry sweep ends active tunnels, live streams and review long polls of the artifacts it purges.
 

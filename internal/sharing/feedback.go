@@ -65,7 +65,7 @@ func (s *Service) PostFeedback(ctx context.Context, a *store.Artifact, p Feedbac
 	if err != nil {
 		return err
 	}
-	if err := s.db.AddComment(ctx, c, s.cfg.Feedback.MaxPerArtifact); err != nil {
+	if err := s.db.Feedback().AddComment(ctx, c, s.cfg.Feedback.MaxPerArtifact); err != nil {
 		if errors.Is(err, store.ErrFeedbackFull) {
 			return apperr.Conflict("This page isn't accepting more feedback.").WithCode("feedback_full")
 		}
@@ -157,7 +157,7 @@ func (s *Service) Feedback(ctx context.Context, actor Actor, id string, f Feedba
 	if f.Version < 0 {
 		return nil, apperr.Invalid("invalid version")
 	}
-	rows, err := s.db.ListComments(ctx, a.ID, sf)
+	rows, err := s.db.Feedback().ListComments(ctx, a.ID, sf)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
@@ -174,7 +174,7 @@ func (s *Service) ResolveComment(ctx context.Context, actor Actor, id, commentID
 	if err != nil {
 		return Comment{}, err
 	}
-	c, err := s.db.SetCommentResolved(ctx, a.ID, commentID, resolved)
+	c, err := s.db.Feedback().SetCommentResolved(ctx, a.ID, commentID, resolved)
 	if err != nil {
 		return Comment{}, commentErr(err)
 	}
@@ -187,7 +187,7 @@ func (s *Service) DeleteComment(ctx context.Context, actor Actor, id, commentID 
 	if err != nil {
 		return err
 	}
-	return commentErr(s.db.DeleteComment(ctx, a.ID, commentID))
+	return commentErr(s.db.Feedback().DeleteComment(ctx, a.ID, commentID))
 }
 
 func commentErr(err error) error {

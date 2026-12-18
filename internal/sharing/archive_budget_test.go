@@ -63,7 +63,7 @@ func TestUploadExpiryWaitsForActiveChunk(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Sweep(ctx)
-	if !s.db.UploadExists(ctx, up.ID) {
+	if !s.db.Uploads().UploadExists(ctx, up.ID) {
 		t.Error("expiry released disk budget while a chunk still held its file open")
 	}
 	if _, err := s.CreateUpload(ctx, a, 1, UploadTarget{}); err == nil {
@@ -79,7 +79,7 @@ func TestUploadExpiryWaitsForActiveChunk(t *testing.T) {
 		t.Fatal("chunk did not finish")
 	}
 	s.Sweep(ctx)
-	if !s.db.UploadExists(ctx, up.ID) {
+	if !s.db.Uploads().UploadExists(ctx, up.ID) {
 		t.Fatal("renewed upload was discarded")
 	}
 }
@@ -218,7 +218,7 @@ func TestArchiveReplayCannotReleaseFailedCleanupBudget(t *testing.T) {
 	if _, err := s.Create(ctx, a, c, Settings{}); !apperr.Is(err, apperr.KindConflict) {
 		t.Fatalf("retained failed-cleanup reservation replay: %v", err)
 	}
-	up, err := s.db.UploadByID(ctx, a.UserID, c.UploadID)
+	up, err := s.db.Uploads().UploadByID(ctx, a.UserID, c.UploadID)
 	if err != nil || up.Materialized != 4 {
 		t.Fatalf("replay released unreclaimed budget: %+v %v", up, err)
 	}

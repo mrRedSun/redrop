@@ -64,8 +64,10 @@ type (
 	ViewRepo struct{ *conn }
 	// UploadRepo: open uploads and the quota checks they reserve against.
 	UploadRepo struct{ *conn }
-	// UserRepo: accounts, identities, sessions, API tokens and one-time links.
+	// UserRepo: accounts, identities, sessions and API tokens.
 	UserRepo struct{ *conn }
+	// OneTimeRepo: invite, reset and setup links, and redeeming them.
+	OneTimeRepo struct{ *conn }
 	// MailRepo: the outbound mail queue, bounces and alert state.
 	MailRepo struct{ *conn }
 	// ReviewRepo: review rounds, their events and resolutions.
@@ -78,49 +80,51 @@ type (
 	TunnelRepo struct{ *conn }
 )
 
-// Store is the SQLite database: one connection pool, one repository per
-// domain (reach them through Artifacts(), Uploads(), ...), and the
-// cross-domain maintenance (Cleanup, Stats, Backup). The repositories are
-// embedded, so store.X calls keep working while callers move to the
-// repository accessors.
+// Store is the SQLite database: one connection pool (DB, Tx), one
+// repository per domain, reached only through its accessor (Artifacts(),
+// Uploads(), ...), and the cross-domain lifecycle and maintenance (Close,
+// Backup, Cleanup, Stats).
 type Store struct {
 	*conn
-	*ArtifactRepo
-	*ViewRepo
-	*UploadRepo
-	*UserRepo
-	*MailRepo
-	*ReviewRepo
-	*ReportRepo
-	*FeedbackRepo
-	*TunnelRepo
+	artifacts *ArtifactRepo
+	views     *ViewRepo
+	uploads   *UploadRepo
+	users     *UserRepo
+	oneTime   *OneTimeRepo
+	mail      *MailRepo
+	reviews   *ReviewRepo
+	reports   *ReportRepo
+	feedback  *FeedbackRepo
+	tunnels   *TunnelRepo
 }
 
 func newStore(db *sql.DB) *Store {
 	c := &conn{DB: db, newSlug: ids.Slug}
 	return &Store{
-		conn:         c,
-		ArtifactRepo: &ArtifactRepo{c},
-		ViewRepo:     &ViewRepo{c},
-		UploadRepo:   &UploadRepo{c},
-		UserRepo:     &UserRepo{c},
-		MailRepo:     &MailRepo{c},
-		ReviewRepo:   &ReviewRepo{c},
-		ReportRepo:   &ReportRepo{c},
-		FeedbackRepo: &FeedbackRepo{c},
-		TunnelRepo:   &TunnelRepo{c},
+		conn:      c,
+		artifacts: &ArtifactRepo{c},
+		views:     &ViewRepo{c},
+		uploads:   &UploadRepo{c},
+		users:     &UserRepo{c},
+		oneTime:   &OneTimeRepo{c},
+		mail:      &MailRepo{c},
+		reviews:   &ReviewRepo{c},
+		reports:   &ReportRepo{c},
+		feedback:  &FeedbackRepo{c},
+		tunnels:   &TunnelRepo{c},
 	}
 }
 
-func (s *Store) Artifacts() *ArtifactRepo { return s.ArtifactRepo }
-func (s *Store) Views() *ViewRepo         { return s.ViewRepo }
-func (s *Store) Uploads() *UploadRepo     { return s.UploadRepo }
-func (s *Store) Users() *UserRepo         { return s.UserRepo }
-func (s *Store) Mail() *MailRepo          { return s.MailRepo }
-func (s *Store) Reviews() *ReviewRepo     { return s.ReviewRepo }
-func (s *Store) Reports() *ReportRepo     { return s.ReportRepo }
-func (s *Store) Feedback() *FeedbackRepo  { return s.FeedbackRepo }
-func (s *Store) Tunnels() *TunnelRepo     { return s.TunnelRepo }
+func (s *Store) Artifacts() *ArtifactRepo { return s.artifacts }
+func (s *Store) Views() *ViewRepo         { return s.views }
+func (s *Store) Uploads() *UploadRepo     { return s.uploads }
+func (s *Store) Users() *UserRepo         { return s.users }
+func (s *Store) OneTime() *OneTimeRepo    { return s.oneTime }
+func (s *Store) Mail() *MailRepo          { return s.mail }
+func (s *Store) Reviews() *ReviewRepo     { return s.reviews }
+func (s *Store) Reports() *ReportRepo     { return s.reports }
+func (s *Store) Feedback() *FeedbackRepo  { return s.feedback }
+func (s *Store) Tunnels() *TunnelRepo     { return s.tunnels }
 
 // Open opens (and migrates) the database at path.
 func Open(path string) (*Store, error) {

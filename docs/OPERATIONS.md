@@ -162,6 +162,7 @@ that costs, for operators who must run one.
 | 10 | Outbound mail queue, bounces, alert state | Stops sending mail; queued messages wait for the newer binary. |
 | 11 | `artifacts.browse_files` | Ignores the code browser switch. |
 | 12 | Review rounds, events and resolutions | Serves review links as plain bundles of their two files. Never point an older writable server at open review rounds. |
+| 13 | `artifacts.kind` (plain, e2e, review, tunnel), backfilled from each artifact's versions | Sees tunnels created on 13 or later, which have no version row, as empty artifacts: they serve nothing, cannot reconnect and stop counting against the tunnel limit. Tunnels created earlier keep working. |
 
 ## Email
 

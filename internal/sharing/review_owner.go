@@ -196,14 +196,14 @@ var errRequestEnded = apperr.Unavailable("the request ended before an answer").W
 // readEventPage reads one consistent page: the round row first, then the
 // events after the cursor, which can only be more recent.
 func (s *Service) readEventPage(ctx context.Context, a *store.Artifact, version, after int) (ReviewEventPage, error) {
-	row, err := s.db.ReviewRound(ctx, a.ID, version)
+	row, err := s.db.Reviews().ReviewRound(ctx, a.ID, version)
 	if err != nil {
 		return ReviewEventPage{}, apperr.NotFound("review round not found")
 	}
 	if after > row.LastSeq {
 		return ReviewEventPage{}, apperr.Invalid("the cursor is ahead of this round (last sequence %d); use a cursor this round gave", row.LastSeq)
 	}
-	rows, err := s.db.ReviewEvents(ctx, a.ID, version, after, reviewPageEvents+1)
+	rows, err := s.db.Reviews().ReviewEvents(ctx, a.ID, version, after, reviewPageEvents+1)
 	if err != nil {
 		return ReviewEventPage{}, apperr.Internal(err)
 	}
@@ -236,7 +236,7 @@ func (s *Service) ReviewSummary(ctx context.Context, actor Actor, id string, ver
 	if err != nil {
 		return ReviewSummary{}, err
 	}
-	res, err := s.db.ReviewResolutions(ctx, a.ID, version)
+	res, err := s.db.Reviews().ReviewResolutions(ctx, a.ID, version)
 	if err != nil {
 		return ReviewSummary{}, apperr.Internal(err)
 	}
@@ -266,7 +266,7 @@ func (s *Service) ResolveReviewComment(ctx context.Context, actor Actor, id stri
 	if r.state.Comment(commentID) == nil {
 		return ReviewResolution{}, apperr.NotFound("comment not found")
 	}
-	at, err := s.db.SetReviewResolution(ctx, a.ID, version, commentID, resolved)
+	at, err := s.db.Reviews().SetReviewResolution(ctx, a.ID, version, commentID, resolved)
 	switch {
 	case err == nil:
 	case errors.Is(err, store.ErrNotFinished):

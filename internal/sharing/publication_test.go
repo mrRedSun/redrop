@@ -49,7 +49,7 @@ func addUser(t *testing.T, s *Service, id string, quota int64) Actor {
 func assertReleased(t *testing.T, s *Service, id string, released bool) {
 	t.Helper()
 	_, statErr := os.Stat(s.stagedPath(id))
-	exists := s.db.UploadExists(context.Background(), id)
+	exists := s.db.Uploads().UploadExists(context.Background(), id)
 	if released && (exists || !errors.Is(statErr, fs.ErrNotExist)) {
 		t.Errorf("upload %s kept after a deterministic rejection: row=%v staged=%v", id, exists, statErr)
 	}

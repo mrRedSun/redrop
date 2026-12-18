@@ -69,7 +69,7 @@ func TestDisplayNameKeepsLaterSuspensionAndDemotion(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.UpdateDisplayName(ctx, held, "renamed")
-	if u, _ := s.db.UserByID(ctx, held.UserID()); !u.Disabled {
+	if u, _ := s.db.Users().UserByID(ctx, held.UserID()); !u.Disabled {
 		t.Fatal("the held display name change re-enabled a suspended account")
 	}
 	if _, err := s.AuthenticateToken(ctx, tok.Secret); err == nil {
@@ -89,7 +89,7 @@ func TestDisplayNameKeepsLaterSuspensionAndDemotion(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.UpdateDisplayName(ctx, dheld, "renamed")
-	if u, _ := s.db.UserByID(ctx, dheld.UserID()); u.Role != api.RoleUser {
+	if u, _ := s.db.Users().UserByID(ctx, dheld.UserID()); u.Role != api.RoleUser {
 		t.Fatalf("the held display name change restored role %q", u.Role)
 	}
 }

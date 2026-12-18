@@ -57,7 +57,7 @@ func (s *Service) CreateUpload(ctx context.Context, actor Actor, size int64, tar
 	if maxOpen == 0 {
 		maxOpen = 8
 	}
-	u, err := s.db.CreateUpload(ctx, actor.UserID, size, store.UploadTarget{ArtifactID: target.ArtifactID, E2E: target.E2E}, uploadTTL, s.cfg.Storage.MaxTotalBytes, maxOpen)
+	u, err := s.db.Uploads().CreateUpload(ctx, actor.UserID, size, store.UploadTarget{ArtifactID: target.ArtifactID, E2E: target.E2E}, uploadTTL, s.cfg.Storage.MaxTotalBytes, maxOpen)
 	if err != nil {
 		return nil, mapStore(err)
 	}
@@ -71,7 +71,7 @@ func (s *Service) CreateUpload(ctx context.Context, actor Actor, size int64, tar
 }
 
 func (s *Service) GetUpload(ctx context.Context, actor Actor, id string) (*Upload, error) {
-	u, err := s.db.UploadByID(ctx, actor.UserID, id)
+	u, err := s.db.Uploads().UploadByID(ctx, actor.UserID, id)
 	if err != nil {
 		return nil, apperr.NotFound("upload not found or expired")
 	}
@@ -176,7 +176,7 @@ func (s *Service) AppendChunk(ctx context.Context, actor Actor, id string, offse
 		return nil, apperr.Internal(err)
 	}
 	u.Received = offset + n
-	if err := s.db.SetUploadReceived(ctx, u.ID, u.Received, uploadTTL); err != nil {
+	if err := s.db.Uploads().SetUploadReceived(ctx, u.ID, u.Received, uploadTTL); err != nil {
 		return nil, apperr.Internal(err)
 	}
 	return s.GetUpload(ctx, actor, id)
@@ -188,7 +188,7 @@ func (s *Service) discardUpload(ctx context.Context, id string) {
 		s.log.Error("remove upload", "id", id, "error", err)
 		return // retain the reservation until bytes are reclaimed
 	}
-	if err := s.db.DeleteUpload(ctx, id); err != nil {
+	if err := s.db.Uploads().DeleteUpload(ctx, id); err != nil {
 		s.log.Error("release upload reservation", "id", id, "error", err)
 	}
 }

@@ -60,7 +60,7 @@ type reviewRound struct {
 // folded: a round holds at most review.RoundEvents events and
 // review.RoundBytes bytes.
 func (s *Service) loadRound(ctx context.Context, artifactID string, version int) (*reviewRound, error) {
-	row, err := s.db.ReviewRound(ctx, artifactID, version)
+	row, err := s.db.Reviews().ReviewRound(ctx, artifactID, version)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, apperr.NotFound("review round not found")
@@ -80,7 +80,7 @@ func (s *Service) loadRound(ctx context.Context, artifactID string, version int)
 		// Extend a copy: the cached state is shared with other readers.
 		after, state, events = cached.state.LastSeq, cached.state.Clone(), cached.events[:len(cached.events):len(cached.events)]
 	}
-	rows, err := s.db.ReviewEvents(ctx, artifactID, version, after, review.RoundEvents+1)
+	rows, err := s.db.Reviews().ReviewEvents(ctx, artifactID, version, after, review.RoundEvents+1)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
@@ -102,11 +102,11 @@ func (s *Service) loadRound(ctx context.Context, artifactID string, version int)
 // reviewGuide returns a version's checked guide from the cache, reading the
 // two stored members on a miss.
 func (s *Service) reviewGuide(ctx context.Context, artifactID string, version int) (*review.Checked, error) {
-	guide, err := s.db.FileAt(ctx, artifactID, version, review.GuideMember)
+	guide, err := s.db.Artifacts().FileAt(ctx, artifactID, version, review.GuideMember)
 	if err != nil {
 		return nil, apperr.NotFound("review guide not found")
 	}
-	diff, err := s.db.FileAt(ctx, artifactID, version, review.DiffMember)
+	diff, err := s.db.Artifacts().FileAt(ctx, artifactID, version, review.DiffMember)
 	if err != nil {
 		return nil, apperr.NotFound("review guide not found")
 	}
@@ -181,7 +181,7 @@ func (s *Service) AppendReview(ctx context.Context, a *store.Artifact, req revie
 		return CommittedReviewEvent{}, false, ruleErr(err)
 	}
 	at, _ := time.Parse(time.RFC3339Nano, e.At)
-	seq, err := s.db.AppendReviewEvent(ctx, store.ReviewAppend{
+	seq, err := s.db.Reviews().AppendReviewEvent(ctx, store.ReviewAppend{
 		ArtifactID: a.ID, Version: req.Version, AccessGen: a.AccessGen, ExpectedSeq: req.ExpectedSeq,
 		EventID: e.ID, RequestHash: hash, Type: e.Type, At: at, Payload: payload, Finishes: e.Type == review.TypeReviewFinished,
 	})

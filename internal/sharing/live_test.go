@@ -34,7 +34,7 @@ func TestLiveOwnerLeaseAdmission(t *testing.T) {
 	artifact := func(actor Actor) string {
 		t.Helper()
 		info := true
-		id, err := s.db.CreateArtifact(ctx, &store.NewArtifact{UserID: actor.UserID, InfoButton: &info},
+		id, err := s.db.Artifacts().CreateArtifact(ctx, &store.NewArtifact{UserID: actor.UserID, InfoButton: &info},
 			&store.NewVersion{Kind: "html", Entry: "index.html"}, 10000)
 		if err != nil {
 			t.Fatal(err)

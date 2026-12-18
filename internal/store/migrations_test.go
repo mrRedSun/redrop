@@ -51,8 +51,8 @@ func TestSchemaMatchesGolden(t *testing.T) {
 		t.Errorf("schema drifted from testdata/schema.golden:\n%s", got)
 	}
 	var v int
-	if err := s.DB.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != 12 || v != len(migrations) {
-		t.Fatalf("user_version = %d (%v), want 12 = len(migrations) %d", v, err, len(migrations))
+	if err := s.DB.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != 13 || v != len(migrations) {
+		t.Fatalf("user_version = %d (%v), want 13 = len(migrations) %d", v, err, len(migrations))
 	}
 }
 

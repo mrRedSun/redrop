@@ -38,7 +38,7 @@ func reservedRouteFixture(t *testing.T) (*Handler, *store.Store, map[string]*sto
 		artifacts[state] = f.publish(publication{NewArtifact: na, Kind: "html", Entry: "index.html", Files: map[string]string{"index.html": routeTestContent}})
 	}
 	f.update("revoked", store.ArtifactUpdate{Revoked: ptr(true)})
-	if _, err := f.db.ConsumeView(ctx, "exhausted", "", ""); err != nil {
+	if _, err := f.db.Views().ConsumeView(ctx, "exhausted", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	for state := range artifacts {
@@ -204,7 +204,7 @@ func TestOwnerPreviewExpiredContent(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.String() != routeTestContent {
 		t.Fatalf("expired owner content: status=%d exact_bytes=%t", w.Code, w.Body.String() == routeTestContent)
 	}
-	after, err := db.ArtifactByID(context.Background(), a.ID)
+	after, err := db.Artifacts().ArtifactByID(context.Background(), a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

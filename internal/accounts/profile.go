@@ -57,7 +57,7 @@ func (s *Service) useTOTP(ctx context.Context, userID, secret, code string) (tot
 	if !ok {
 		return totpWrong, nil
 	}
-	fresh, err := s.db.UseTOTPStep(ctx, userID, step)
+	fresh, err := s.db.Users().UseTOTPStep(ctx, userID, step)
 	if err != nil {
 		return totpWrong, apperr.Internal(err)
 	}
@@ -90,7 +90,7 @@ func (s *Service) UpdateDisplayName(ctx context.Context, p *Principal, name stri
 	if len([]rune(name)) > 64 {
 		return Me{}, apperr.Invalid("display name is too long")
 	}
-	if err := s.db.SetDisplayName(ctx, p.user.ID, name); err != nil {
+	if err := s.db.Users().SetDisplayName(ctx, p.user.ID, name); err != nil {
 		return Me{}, mapStore(err)
 	}
 	p.user.DisplayName = name
@@ -116,7 +116,7 @@ func (s *Service) ChangePassword(ctx context.Context, p *Principal, current, nex
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	tokens, err := s.db.ChangePassword(ctx, u.ID, u.PasswordHash, hash, p.sessionHash)
+	tokens, err := s.db.Users().ChangePassword(ctx, u.ID, u.PasswordHash, hash, p.sessionHash)
 	if errors.Is(err, store.ErrStale) {
 		return apperr.Unauthorized("your password or session changed while this request was open; sign in again")
 	}
@@ -143,7 +143,7 @@ func (s *Service) BeginTOTP(ctx context.Context, p *Principal) (*TOTPEnrollment,
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	if err := s.db.SetTOTP(ctx, p.user.ID, key.Secret(), false); err != nil {
+	if err := s.db.Users().SetTOTP(ctx, p.user.ID, key.Secret(), false); err != nil {
 		return nil, apperr.Internal(err)
 	}
 	return &TOTPEnrollment{Secret: key.Secret(), OTPAuthURL: key.URL()}, nil
@@ -158,7 +158,7 @@ func (s *Service) EnableTOTP(ctx context.Context, p *Principal, code string) err
 	} else if res != totpValid {
 		return apperr.Invalid("wrong code; check your device clock")
 	}
-	return mapStore(s.db.SetTOTP(ctx, p.user.ID, p.user.TOTPSecret, true))
+	return mapStore(s.db.Users().SetTOTP(ctx, p.user.ID, p.user.TOTPSecret, true))
 }
 
 func (s *Service) DisableTOTP(ctx context.Context, p *Principal, code string) error {
@@ -173,11 +173,11 @@ func (s *Service) DisableTOTP(ctx context.Context, p *Principal, code string) er
 	case res != totpValid:
 		return apperr.Invalid("wrong code")
 	}
-	return mapStore(s.db.SetTOTP(ctx, p.user.ID, "", false))
+	return mapStore(s.db.Users().SetTOTP(ctx, p.user.ID, "", false))
 }
 
 func (s *Service) Identities(ctx context.Context, p *Principal) ([]Identity, error) {
-	list, err := s.db.ListIdentities(ctx, p.user.ID)
+	list, err := s.db.Users().ListIdentities(ctx, p.user.ID)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
@@ -195,7 +195,7 @@ func (s *Service) UnlinkIdentity(ctx context.Context, p *Principal, id string) e
 		return err
 	}
 	if p.user.PasswordHash == "" {
-		list, err := s.db.ListIdentities(ctx, p.user.ID)
+		list, err := s.db.Users().ListIdentities(ctx, p.user.ID)
 		if err != nil {
 			return apperr.Internal(err)
 		}
@@ -203,13 +203,13 @@ func (s *Service) UnlinkIdentity(ctx context.Context, p *Principal, id string) e
 			return apperr.Conflict("set a password before removing your only sign-in method")
 		}
 	}
-	return mapStore(s.db.UnlinkIdentity(ctx, p.user.ID, id))
+	return mapStore(s.db.Users().UnlinkIdentity(ctx, p.user.ID, id))
 }
 
 // --- API tokens ---
 
 func (s *Service) Tokens(ctx context.Context, p *Principal) ([]Token, error) {
-	list, err := s.db.ListTokens(ctx, p.user.ID)
+	list, err := s.db.Users().ListTokens(ctx, p.user.ID)
 	if err != nil {
 		return nil, mapStore(err)
 	}
@@ -239,7 +239,7 @@ func (s *Service) CreateToken(ctx context.Context, p *Principal, name, ttl strin
 		}
 	}
 	secret := TokenPrefix + ids.Secret()
-	t, err := s.db.CreateToken(ctx, p.user.ID, name, secret[:len(TokenPrefix)+6], ids.Hash(secret), exp)
+	t, err := s.db.Users().CreateToken(ctx, p.user.ID, name, secret[:len(TokenPrefix)+6], ids.Hash(secret), exp)
 	if err != nil {
 		return NewToken{}, apperr.Internal(err)
 	}
@@ -247,7 +247,7 @@ func (s *Service) CreateToken(ctx context.Context, p *Principal, name, ttl strin
 }
 
 func (s *Service) RevokeToken(ctx context.Context, p *Principal, id string) error {
-	if err := s.db.DeleteToken(ctx, p.user.ID, id); err != nil {
+	if err := s.db.Users().DeleteToken(ctx, p.user.ID, id); err != nil {
 		return mapStore(err)
 	}
 	s.tokenDeleted(id)

@@ -1,15 +1,15 @@
 package sharing
 
 import (
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // ArtifactKind is the class of an artifact that decides which rules apply
 // to it: the settings it takes, whether it has versions, how its link is
-// served, and what the server can show of its files. It is selected once per
-// artifact by KindOf, from the stored version kind and end-to-end flag, so
-// it needs no column of its own.
+// served, and what the server can show of its files. The store keeps it in
+// artifacts.kind (schema 13), set once when the artifact is created; KindOf
+// reads it.
 //
 // Every version of an artifact has the same class: the store refuses a
 // review version on a non-review artifact and the other way round, and an
@@ -30,14 +30,14 @@ const (
 	ArtifactTunnel
 )
 
-// KindOf classifies a.
+// KindOf classifies a by its stored class.
 func KindOf(a *store.Artifact) ArtifactKind {
-	switch {
-	case a.Kind == api.KindTunnel:
+	switch a.Class {
+	case domain.ClassTunnel:
 		return ArtifactTunnel
-	case a.Kind == api.KindReview:
+	case domain.ClassReview:
 		return ArtifactReview
-	case a.E2E:
+	case domain.ClassE2E:
 		return ArtifactE2E
 	}
 	return ArtifactPlain

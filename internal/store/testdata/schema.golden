@@ -1,6 +1,9 @@
 -- index artifacts_user on artifacts
 CREATE INDEX artifacts_user ON artifacts(user_id, created_at)
 
+-- index artifacts_user_kind on artifacts
+CREATE INDEX artifacts_user_kind ON artifacts(user_id, kind)
+
 -- index audit_report on audit
 CREATE INDEX audit_report ON audit(report_id)
 
@@ -123,7 +126,7 @@ CREATE TABLE artifacts (
     expires_at      INTEGER,
     exhausted_at    INTEGER,
     last_viewed_at  INTEGER
-, info_button INTEGER, viewer_old_versions INTEGER NOT NULL DEFAULT 0, last_version INTEGER NOT NULL DEFAULT 0, admin_revoked INTEGER NOT NULL DEFAULT 0, feedback INTEGER NOT NULL DEFAULT 0, e2e INTEGER NOT NULL DEFAULT 0, e2e_key_check TEXT NOT NULL DEFAULT '', browse_files INTEGER NOT NULL DEFAULT 0)
+, info_button INTEGER, viewer_old_versions INTEGER NOT NULL DEFAULT 0, last_version INTEGER NOT NULL DEFAULT 0, admin_revoked INTEGER NOT NULL DEFAULT 0, feedback INTEGER NOT NULL DEFAULT 0, e2e INTEGER NOT NULL DEFAULT 0, e2e_key_check TEXT NOT NULL DEFAULT '', browse_files INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'plain' CHECK (kind IN ('plain', 'e2e', 'review', 'tunnel')))
 
 -- table audit on audit
 CREATE TABLE audit (

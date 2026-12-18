@@ -617,7 +617,7 @@ func TestReviewFoldCacheFollowsTheLog(t *testing.T) {
 		t.Fatalf("state %s", b)
 	}
 	ctx := context.Background()
-	art, err := h.app.db.ArtifactByID(ctx, a.ID)
+	art, err := h.app.db.Artifacts().ArtifactByID(ctx, a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -625,7 +625,7 @@ func TestReviewFoldCacheFollowsTheLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.app.db.AppendReviewEvent(ctx, store.ReviewAppend{ArtifactID: a.ID, Version: 1, AccessGen: art.AccessGen, ExpectedSeq: 1,
+	if _, err := h.app.db.Reviews().AppendReviewEvent(ctx, store.ReviewAppend{ArtifactID: a.ID, Version: 1, AccessGen: art.AccessGen, ExpectedSeq: 1,
 		EventID: e.ID, RequestHash: "x", Type: e.Type, At: time.Now(), Payload: e.Canonical()}); err != nil {
 		t.Fatal(err)
 	}

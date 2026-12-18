@@ -26,7 +26,7 @@ func quotaStore(t *testing.T, quota int64) (*Store, string) {
 
 func quotaUpload(t *testing.T, db *Store, user string, size int64) *Upload {
 	t.Helper()
-	u, err := db.CreateUpload(context.Background(), user, size, UploadTarget{}, time.Hour, 0, 20)
+	u, err := db.Uploads().CreateUpload(context.Background(), user, size, UploadTarget{}, time.Hour, 0, 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,14 +42,14 @@ func TestMaterializationQuotaUsesMaxPerUpload(t *testing.T) {
 	db, user := quotaStore(t, 10*quotaMB)
 	u := quotaUpload(t, db, user, 6*quotaMB)
 	for _, size := range []int64{3 * quotaMB, 3 * quotaMB, 4 * quotaMB} {
-		if err := db.ReserveMaterialization(ctx, user, u.ID, size, 100*quotaMB); err != nil {
+		if err := db.Uploads().ReserveMaterialization(ctx, user, u.ID, size, 100*quotaMB); err != nil {
 			t.Fatalf("reserve %d with 6 MB staging and a 10 MB user quota: %v", size, err)
 		}
 	}
-	if err := db.ReserveMaterialization(ctx, user, u.ID, 1, 100*quotaMB); !errors.Is(err, ErrQuota) {
+	if err := db.Uploads().ReserveMaterialization(ctx, user, u.ID, 1, 100*quotaMB); !errors.Is(err, ErrQuota) {
 		t.Fatalf("materialization beyond 10 MB: %v, want ErrQuota", err)
 	}
-	got, err := db.UploadByID(ctx, user, u.ID)
+	got, err := db.Uploads().UploadByID(ctx, user, u.ID)
 	if err != nil || got.Materialized != 10*quotaMB || got.Size != 6*quotaMB {
 		t.Fatalf("rejected reservation changed upload: %+v, %v", got, err)
 	}
@@ -63,7 +63,7 @@ func TestSixMBFileCommitsWithinTenMBQuota(t *testing.T) {
 			var artifactID string
 			if operation == "add-version" {
 				var err error
-				artifactID, err = db.CreateArtifact(ctx, &NewArtifact{UserID: user}, &NewVersion{Kind: "file"}, 0)
+				artifactID, err = db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: user}, &NewVersion{Kind: "file"}, 0)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -80,18 +80,18 @@ func TestSixMBFileCommitsWithinTenMBQuota(t *testing.T) {
 			}
 			v := quotaFile(u.ID, 6*quotaMB)
 			if operation == "create" {
-				_, err = db.CreateArtifact(ctx, &NewArtifact{UserID: user}, v, 18*quotaMB)
+				_, err = db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: user}, v, 18*quotaMB)
 			} else {
-				_, err = db.AddVersion(ctx, artifactID, user, v, 18*quotaMB, 0)
+				_, err = db.Artifacts().AddVersion(ctx, artifactID, user, v, 18*quotaMB, 0)
 			}
 			if err != nil {
 				t.Fatalf("commit 6 MB file with logical usage 0, 4 MB other pending and 10 MB quota: %v", err)
 			}
-			got, err := db.UploadByID(ctx, user, u.ID)
+			got, err := db.Uploads().UploadByID(ctx, user, u.ID)
 			if err != nil || got.Size != 6*quotaMB || got.Materialized != 0 {
 				t.Fatalf("commit lost physical staging reservation: %+v, %v", got, err)
 			}
-			other, err := db.UploadByID(ctx, user, pending.ID)
+			other, err := db.Uploads().UploadByID(ctx, user, pending.ID)
 			if err != nil || other.Size != 2*quotaMB || other.Materialized != 4*quotaMB {
 				t.Fatalf("commit changed another pending upload: %+v, %v", other, err)
 			}
@@ -99,10 +99,10 @@ func TestSixMBFileCommitsWithinTenMBQuota(t *testing.T) {
 			if err != nil || stats.LogicalBytes != 6*quotaMB || stats.ReservedBytes != 12*quotaMB {
 				t.Fatalf("commit accounting: %+v, %v", stats, err)
 			}
-			if err := db.DeleteUpload(ctx, u.ID); err != nil {
+			if err := db.Uploads().DeleteUpload(ctx, u.ID); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := db.CreateUpload(ctx, user, 1, UploadTarget{}, time.Hour, 18*quotaMB, 20); !errors.Is(err, ErrQuota) {
+			if _, err := db.Uploads().CreateUpload(ctx, user, 1, UploadTarget{}, time.Hour, 18*quotaMB, 20); !errors.Is(err, ErrQuota) {
 				t.Fatalf("other upload's max(size, materialized) was not retained: %v", err)
 			}
 		})
@@ -118,7 +118,7 @@ func TestCommitQuotaRetainsOtherPendingUploads(t *testing.T) {
 				var artifactID string
 				if operation == "add-version" {
 					var err error
-					artifactID, err = db.CreateArtifact(ctx, &NewArtifact{UserID: user}, &NewVersion{Kind: "file"}, 0)
+					artifactID, err = db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: user}, &NewVersion{Kind: "file"}, 0)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -137,18 +137,18 @@ func TestCommitQuotaRetainsOtherPendingUploads(t *testing.T) {
 				}
 				var err error
 				if operation == "create" {
-					_, err = db.CreateArtifact(ctx, &NewArtifact{UserID: user}, quotaFile(u.ID, 6*quotaMB), total)
+					_, err = db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: user}, quotaFile(u.ID, 6*quotaMB), total)
 				} else {
-					_, err = db.AddVersion(ctx, artifactID, user, quotaFile(u.ID, 6*quotaMB), total, 0)
+					_, err = db.Artifacts().AddVersion(ctx, artifactID, user, quotaFile(u.ID, 6*quotaMB), total, 0)
 				}
 				if !errors.Is(err, ErrQuota) {
 					t.Fatalf("commit ignoring another pending upload: %v, want ErrQuota", err)
 				}
-				got, err := db.UploadByID(ctx, user, u.ID)
+				got, err := db.Uploads().UploadByID(ctx, user, u.ID)
 				if err != nil || got.Materialized != 6*quotaMB {
 					t.Fatalf("failed commit released materialization: %+v, %v", got, err)
 				}
-				got, err = db.UploadByID(ctx, user, other.ID)
+				got, err = db.Uploads().UploadByID(ctx, user, other.ID)
 				if err != nil || got.Size != 5*quotaMB || got.Materialized != 0 {
 					t.Fatalf("failed commit changed another upload: %+v, %v", got, err)
 				}
@@ -165,22 +165,22 @@ func TestServerQuotaCountsStagingAndMaterialization(t *testing.T) {
 	ctx := context.Background()
 	db, user := quotaStore(t, 100*quotaMB)
 	u := quotaUpload(t, db, user, 6*quotaMB)
-	if err := db.ReserveMaterialization(ctx, user, u.ID, 6*quotaMB, 10*quotaMB); !errors.Is(err, ErrQuota) {
+	if err := db.Uploads().ReserveMaterialization(ctx, user, u.ID, 6*quotaMB, 10*quotaMB); !errors.Is(err, ErrQuota) {
 		t.Fatalf("physical 12 MB into server cap 10 MB: %v, want ErrQuota", err)
 	}
-	if err := db.ReserveMaterialization(ctx, user, u.ID, 6*quotaMB, 12*quotaMB); err != nil {
+	if err := db.Uploads().ReserveMaterialization(ctx, user, u.ID, 6*quotaMB, 12*quotaMB); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateArtifact(ctx, &NewArtifact{UserID: user}, quotaFile(u.ID, 6*quotaMB), 12*quotaMB); err != nil {
+	if _, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: user}, quotaFile(u.ID, 6*quotaMB), 12*quotaMB); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateUpload(ctx, user, 1, UploadTarget{}, time.Hour, 12*quotaMB, 20); !errors.Is(err, ErrQuota) {
+	if _, err := db.Uploads().CreateUpload(ctx, user, 1, UploadTarget{}, time.Hour, 12*quotaMB, 20); !errors.Is(err, ErrQuota) {
 		t.Fatalf("commit released staging before deletion: %v", err)
 	}
-	if err := db.DeleteUpload(ctx, u.ID); err != nil {
+	if err := db.Uploads().DeleteUpload(ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateUpload(ctx, user, 6*quotaMB, UploadTarget{}, time.Hour, 12*quotaMB, 20); err != nil {
+	if _, err := db.Uploads().CreateUpload(ctx, user, 6*quotaMB, UploadTarget{}, time.Hour, 12*quotaMB, 20); err != nil {
 		t.Fatalf("deleted staging still charged: %v", err)
 	}
 }
@@ -210,9 +210,9 @@ func TestQuotaCapsSerializeConcurrentReservations(t *testing.T) {
 						<-start
 						ctx := context.Background()
 						if operation == "materialization" {
-							results <- db.ReserveMaterialization(ctx, user, uploads[i].ID, 60, total)
+							results <- db.Uploads().ReserveMaterialization(ctx, user, uploads[i].ID, 60, total)
 						} else {
-							_, err := db.CreateUpload(ctx, user, 60, UploadTarget{}, time.Hour, total, 20)
+							_, err := db.Uploads().CreateUpload(ctx, user, 60, UploadTarget{}, time.Hour, total, 20)
 							results <- err
 						}
 					}()

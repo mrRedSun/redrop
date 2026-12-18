@@ -424,7 +424,7 @@ func TestLiveStreamEvents(t *testing.T) {
 	// Observe the service's notification independently of the HTTP stream's
 	// periodic rechecks. Removing the release poke must fail this test even
 	// if a later keep-alive would discover that the lease is gone.
-	record, err := h.app.db.ArtifactByID(context.Background(), a.ID)
+	record, err := h.app.db.Artifacts().ArtifactByID(context.Background(), a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -32,7 +32,7 @@ func TestMailMigrationFromV9(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	rows, err := s.ListOneTime(t.Context(), PurposeInvite)
+	rows, err := s.OneTime().ListOneTime(t.Context(), PurposeInvite)
 	if err != nil || len(rows) != 1 || rows[0].Email != "" || rows[0].Note != "old note" {
 		t.Fatalf("migration changed old invite: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestConcurrentMailAdmissionAndClaim(t *testing.T) {
 			defer wg.Done()
 			o := &OneTime{Role: "user", Email: "to@example.com", ExpiresAt: at.Add(time.Hour)}
 			m := &OutgoingMail{To: o.Email}
-			errs <- s.CreateMailedInvite(ctx, o, ids.Hash(ids.Secret()), "same-admin", m, at)
+			errs <- s.Mail().CreateMailedInvite(ctx, o, ids.Hash(ids.Secret()), "same-admin", m, at)
 		}()
 	}
 	wg.Wait()
@@ -86,7 +86,7 @@ func TestConcurrentMailAdmissionAndClaim(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			m, err := s.ClaimMail(ctx, at.Add(time.Second), time.Minute, 4, mintTestHash)
+			m, err := s.Mail().ClaimMail(ctx, at.Add(time.Second), time.Minute, 4, mintTestHash)
 			if err != nil {
 				t.Errorf("claim: %v", err)
 				return
@@ -106,13 +106,13 @@ func TestConcurrentMailAdmissionAndClaim(t *testing.T) {
 	if len(seen) != 10 {
 		t.Fatal("missing claim")
 	}
-	if _, err := s.ClaimMail(ctx, at.Add(time.Second), time.Minute, 4, mintTestHash); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Mail().ClaimMail(ctx, at.Add(time.Second), time.Minute, 4, mintTestHash); !errors.Is(err, ErrNotFound) {
 		t.Fatal("claimed sending row")
 	}
-	if err := s.RecoverMail(ctx); err != nil {
+	if err := s.Mail().RecoverMail(ctx); err != nil {
 		t.Fatal(err)
 	}
-	m, err := s.ClaimMail(ctx, at.Add(time.Second), time.Minute, 4, mintTestHash)
+	m, err := s.Mail().ClaimMail(ctx, at.Add(time.Second), time.Minute, 4, mintTestHash)
 	if err != nil || m.Attempts != 2 {
 		t.Fatalf("recovery lost attempt count: %v", err)
 	}
@@ -132,24 +132,24 @@ func TestClaimRotatesInviteHash(t *testing.T) {
 	ctx := t.Context()
 	at := time.Now()
 	o := &OneTime{Role: "admin", Note: "welcome", Email: "to@example.com", ExpiresAt: at.Add(time.Hour)}
-	if err := s.CreateMailedInvite(ctx, o, "placeholder", "actor", &OutgoingMail{To: o.Email, Inviter: "Ada", Body: []byte("never stored")}, at); err != nil {
+	if err := s.Mail().CreateMailedInvite(ctx, o, "placeholder", "actor", &OutgoingMail{To: o.Email, Inviter: "Ada", Body: []byte("never stored")}, at); err != nil {
 		t.Fatal(err)
 	}
-	if row, err := s.MailByInvite(ctx, o.ID); err != nil || len(row.Body) != 0 || row.Inviter != "Ada" || row.Kind != "invite" {
+	if row, err := s.Mail().MailByInvite(ctx, o.ID); err != nil || len(row.Body) != 0 || row.Inviter != "Ada" || row.Kind != "invite" {
 		t.Fatalf("invite row: %+v %v", row, err)
 	}
 	secret := ids.Secret()
-	m, err := s.ClaimMail(ctx, at.Add(time.Second), time.Minute, 4, func() string { return ids.Hash(secret) })
+	m, err := s.Mail().ClaimMail(ctx, at.Add(time.Second), time.Minute, 4, func() string { return ids.Hash(secret) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	if m.Note != "welcome" || m.Role != "admin" || !m.Expires.Equal(o.ExpiresAt.Truncate(time.Second)) || m.Inviter != "Ada" {
 		t.Fatalf("claimed invite details: %+v", m)
 	}
-	if _, err := s.OneTimeByHash(ctx, PurposeInvite, ids.Hash(secret)); err != nil {
+	if _, err := s.OneTime().OneTimeByHash(ctx, PurposeInvite, ids.Hash(secret)); err != nil {
 		t.Fatal("claim did not install the minted hash")
 	}
-	if _, err := s.OneTimeByHash(ctx, PurposeInvite, "placeholder"); err == nil {
+	if _, err := s.OneTime().OneTimeByHash(ctx, PurposeInvite, "placeholder"); err == nil {
 		t.Fatal("the placeholder hash still works")
 	}
 }
@@ -165,10 +165,10 @@ func TestUnbounceMail(t *testing.T) {
 	if _, err := s.DB.Exec(`INSERT INTO mail_bounced(address,at) VALUES('to@example.com',1)`); err != nil {
 		t.Fatal(err)
 	}
-	if removed, err := s.UnbounceMail(ctx, "to@example.com"); err != nil || !removed {
+	if removed, err := s.Mail().UnbounceMail(ctx, "to@example.com"); err != nil || !removed {
 		t.Fatal(removed, err)
 	}
-	if removed, err := s.UnbounceMail(ctx, "to@example.com"); err != nil || removed {
+	if removed, err := s.Mail().UnbounceMail(ctx, "to@example.com"); err != nil || removed {
 		t.Fatal("second unbounce reported a removal", err)
 	}
 }
@@ -183,23 +183,23 @@ func TestExpiredInviteMailIsCancelled(t *testing.T) {
 	ctx := t.Context()
 	o := &OneTime{Role: "user", ExpiresAt: at.Add(time.Minute)}
 	m := &OutgoingMail{To: "to@example.com"}
-	if err := s.CreateMailedInvite(ctx, o, "hash", "actor", m, at); err != nil {
+	if err := s.Mail().CreateMailedInvite(ctx, o, "hash", "actor", m, at); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CleanupMail(ctx, at.Add(2*time.Minute)); err != nil {
+	if err := s.Mail().CleanupMail(ctx, at.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ClaimMail(ctx, at.Add(2*time.Minute), time.Minute, 4, func() string { t.Fatal("rotated an expired invite"); return "" }); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Mail().ClaimMail(ctx, at.Add(2*time.Minute), time.Minute, 4, func() string { t.Fatal("rotated an expired invite"); return "" }); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expired invite sent: %v", err)
 	}
-	row, err := s.MailByInvite(ctx, o.ID)
+	row, err := s.Mail().MailByInvite(ctx, o.ID)
 	if err != nil || row.Status != MailFailed {
 		t.Fatal("empty claim rolled back expired-mail cancellation")
 	}
-	if d, err := s.MailDelay(ctx, at.Add(2*time.Minute), time.Minute); err != nil || d != time.Minute {
+	if d, err := s.Mail().MailDelay(ctx, at.Add(2*time.Minute), time.Minute); err != nil || d != time.Minute {
 		t.Fatal("expired row caused a busy poll")
 	}
-	if err := s.ResendInviteMail(ctx, o.ID, "actor", at.Add(2*time.Minute)); !errors.Is(err, ErrLinkUsed) {
+	if err := s.Mail().ResendInviteMail(ctx, o.ID, "actor", at.Add(2*time.Minute)); !errors.Is(err, ErrLinkUsed) {
 		t.Fatalf("expired invite resend: %v", err)
 	}
 }

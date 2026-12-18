@@ -28,7 +28,7 @@ func TestListDirPage(t *testing.T) {
 		files = append(files, store.File{Path: name, Size: int64(i)})
 		want = append(want, DirEntry{Name: name, Size: int64(i)})
 	}
-	id, err := s.db.CreateArtifact(ctx, &store.NewArtifact{UserID: actor.UserID}, &store.NewVersion{Kind: "bundle", Entry: "file-000", SPA: true, Files: files}, 0)
+	id, err := s.db.Artifacts().CreateArtifact(ctx, &store.NewArtifact{UserID: actor.UserID}, &store.NewVersion{Kind: "bundle", Entry: "file-000", SPA: true, Files: files}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestListDirPage(t *testing.T) {
 		t.Fatalf("paging mismatch: got %d entries, cursor %q", len(all), cursor)
 	}
 	// Exactly one full page must not invent a next-page link.
-	id2, err := s.db.CreateArtifact(ctx, &store.NewArtifact{UserID: actor.UserID}, &store.NewVersion{Kind: "bundle", Files: files[410:610]}, 0)
+	id2, err := s.db.Artifacts().CreateArtifact(ctx, &store.NewArtifact{UserID: actor.UserID}, &store.NewVersion{Kind: "bundle", Files: files[410:610]}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestListDirPageCursorAllowsUnusualStoredNames(t *testing.T) {
 		files = append(files, store.File{Path: fmt.Sprintf("a%03d", i)})
 	}
 	files = append(files, store.File{Path: "b%41"}, store.File{Path: "z-last"})
-	id, err := s.db.CreateArtifact(context.Background(), &store.NewArtifact{UserID: actor.UserID}, &store.NewVersion{Kind: "bundle", Files: files}, 0)
+	id, err := s.db.Artifacts().CreateArtifact(context.Background(), &store.NewArtifact{UserID: actor.UserID}, &store.NewVersion{Kind: "bundle", Files: files}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

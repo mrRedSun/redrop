@@ -34,7 +34,7 @@ type OneTime struct {
 
 var ErrLinkUsed = errors.New("link already used or expired")
 
-func (s *UserRepo) CreateOneTime(ctx context.Context, o *OneTime, hash string) error {
+func (s *OneTimeRepo) CreateOneTime(ctx context.Context, o *OneTime, hash string) error {
 	if o.ID == "" {
 		o.ID = ids.ID()
 	}
@@ -65,16 +65,16 @@ func scanOneTime(r scanner) (*OneTime, error) {
 }
 
 // OneTimeByHash returns an unused, unexpired link.
-func (s *UserRepo) OneTimeByHash(ctx context.Context, purpose, hash string) (*OneTime, error) {
+func (s *OneTimeRepo) OneTimeByHash(ctx context.Context, purpose, hash string) (*OneTime, error) {
 	return scanOneTime(s.DB.QueryRowContext(ctx, `SELECT `+oneTimeCols+` FROM onetime o LEFT JOIN users u ON u.id = o.used_by
 		WHERE o.hash = ? AND o.purpose = ? AND o.used_at IS NULL AND o.expires_at > ?`, hash, purpose, now()))
 }
 
-func (s *UserRepo) OneTimeByID(ctx context.Context, purpose, id string) (*OneTime, error) {
+func (s *OneTimeRepo) OneTimeByID(ctx context.Context, purpose, id string) (*OneTime, error) {
 	return scanOneTime(s.DB.QueryRowContext(ctx, `SELECT `+oneTimeCols+` FROM onetime o LEFT JOIN users u ON u.id=o.used_by WHERE o.purpose=? AND o.id=?`, purpose, id))
 }
 
-func (s *UserRepo) ListOneTime(ctx context.Context, purpose string) ([]*OneTime, error) {
+func (s *OneTimeRepo) ListOneTime(ctx context.Context, purpose string) ([]*OneTime, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+oneTimeCols+` FROM onetime o LEFT JOIN users u ON u.id = o.used_by WHERE o.purpose = ? ORDER BY o.created_at DESC`, purpose)
 	if err != nil {
 		return nil, err
@@ -91,7 +91,7 @@ func (s *UserRepo) ListOneTime(ctx context.Context, purpose string) ([]*OneTime,
 	return out, rows.Err()
 }
 
-func (s *UserRepo) DeleteOneTime(ctx context.Context, purpose, id string) error {
+func (s *OneTimeRepo) DeleteOneTime(ctx context.Context, purpose, id string) error {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM onetime WHERE id = ? AND purpose = ?`, id, purpose)
 	if err != nil {
 		return err
@@ -121,7 +121,7 @@ func consume(ctx context.Context, tx *sql.Tx, id, hash, userID string) error {
 // optionally linking an OIDC identity, in one transaction. hash is the link's
 // hash that was looked up: consume matches it, so a rotated invite link is
 // refused here instead of being redeemed by a stale lookup.
-func (s *UserRepo) RedeemAccountLink(ctx context.Context, o *OneTime, hash, username, displayName, passwordHash string, defaultQuota int64, provider, subject, email string) (*User, error) {
+func (s *OneTimeRepo) RedeemAccountLink(ctx context.Context, o *OneTime, hash, username, displayName, passwordHash string, defaultQuota int64, provider, subject, email string) (*User, error) {
 	var u *User
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		quota := o.QuotaBytes
@@ -150,7 +150,7 @@ func (s *UserRepo) RedeemAccountLink(ctx context.Context, o *OneTime, hash, user
 // link's hash that was looked up; consume matches it. Every session of the
 // user ends and every API token is deleted; the deleted tokens' IDs are
 // returned so their long-lived connections can be ended.
-func (s *UserRepo) RedeemReset(ctx context.Context, o *OneTime, hash, passwordHash string) ([]string, error) {
+func (s *OneTimeRepo) RedeemReset(ctx context.Context, o *OneTime, hash, passwordHash string) ([]string, error) {
 	var tokens []string
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		if err := consume(ctx, tx, o.ID, hash, o.UserID); err != nil {
@@ -175,7 +175,7 @@ func (s *UserRepo) RedeemReset(ctx context.Context, o *OneTime, hash, passwordHa
 }
 
 // HasOpenSetup reports whether an unused setup link exists.
-func (s *UserRepo) DeleteOpenSetupLinks(ctx context.Context) error {
+func (s *OneTimeRepo) DeleteOpenSetupLinks(ctx context.Context) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM onetime WHERE purpose = 'setup' AND used_at IS NULL`)
 	return err
 }

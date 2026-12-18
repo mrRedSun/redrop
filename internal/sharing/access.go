@@ -102,7 +102,7 @@ func (s *Service) Lookup(ctx context.Context, slug string) (*store.Artifact, err
 // recordView writes the access log and counters. A failure is logged and
 // never refuses the visitor: the log is bookkeeping, not an access check.
 func (s *Service) recordView(ctx context.Context, artifactID, outcome string, v Visitor) {
-	if err := s.db.RecordView(ctx, artifactID, outcome, v.Country, v.Label()); err != nil {
+	if err := s.db.Views().RecordView(ctx, artifactID, outcome, v.Country, v.Label()); err != nil {
 		s.log.Error("record view", "artifact", artifactID, "outcome", outcome, "error", err)
 	}
 }
@@ -203,7 +203,7 @@ func (s *Service) Open(ctx context.Context, a *store.Artifact, v Visitor, passwo
 	if a.PasswordHash != "" {
 		// The view log keeps the count across restarts. Its failures age out
 		// within the hour.
-		if fails, _ := s.db.RecentFailures(ctx, a.ID, time.Now().Add(-time.Hour)); fails >= lockThreshold {
+		if fails, _ := s.db.Views().RecentFailures(ctx, a.ID, time.Now().Add(-time.Hour)); fails >= lockThreshold {
 			return nil, errLocked(time.Hour)
 		}
 		if err := s.unlock.admit(v.Network, a.ID); err != nil {
@@ -218,7 +218,7 @@ func (s *Service) Open(ctx context.Context, a *store.Artifact, v Visitor, passwo
 	window := s.cfg.Views.WindowPassword
 	if a.MaxViews > 0 {
 		window = s.cfg.Views.WindowLimited
-		ok, err := s.db.ConsumeView(ctx, a.ID, v.Country, v.Label())
+		ok, err := s.db.Views().ConsumeView(ctx, a.ID, v.Country, v.Label())
 		if err != nil {
 			return nil, apperr.Internal(err)
 		}
@@ -287,7 +287,7 @@ func (s *Service) snapshotAt(ctx context.Context, a *store.Artifact, v int) (Sna
 	if v == 0 || v == a.CurrentVersion {
 		return CurrentSnapshot(a), true
 	}
-	row, err := s.db.VersionAt(ctx, a.ID, v)
+	row, err := s.db.Artifacts().VersionAt(ctx, a.ID, v)
 	if err != nil {
 		return Snapshot{}, false
 	}
@@ -296,7 +296,7 @@ func (s *Service) snapshotAt(ctx context.Context, a *store.Artifact, v int) (Sna
 }
 
 func (s *Service) fileAt(ctx context.Context, snap Snapshot, p string) *store.File {
-	f, err := s.db.FileAt(ctx, snap.ArtifactID, snap.Version, p)
+	f, err := s.db.Artifacts().FileAt(ctx, snap.ArtifactID, snap.Version, p)
 	if err != nil {
 		return nil
 	}
@@ -352,7 +352,7 @@ func (s *Service) ResolvePath(ctx context.Context, a *store.Artifact, snap Snaps
 		}
 		return Target{Kind: TargetFile, File: f}
 	}
-	if ok, _ := s.db.HasDir(ctx, snap.ArtifactID, snap.Version, p+"/"); ok && s.BrowseOpen(ctx, a, snap) {
+	if ok, _ := s.db.Artifacts().HasDir(ctx, snap.ArtifactID, snap.Version, p+"/"); ok && s.BrowseOpen(ctx, a, snap) {
 		if !trailing {
 			return Target{Kind: TargetRedirect, Location: "/" + p + "/"}
 		}
@@ -372,7 +372,7 @@ func (s *Service) rootEntry(ctx context.Context, snap Snapshot) (*store.File, er
 	if snap.Entry == "" {
 		return nil, nil
 	}
-	f, err := s.db.FileAt(ctx, snap.ArtifactID, snap.Version, snap.Entry)
+	f, err := s.db.Artifacts().FileAt(ctx, snap.ArtifactID, snap.Version, snap.Entry)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil
 	}
@@ -422,7 +422,7 @@ const listingEntries = 5000
 // for the artifact's own directory listing, and whether there are more than
 // it returns (listingEntries). The code browser pages with ListDirPage.
 func (s *Service) ListDir(ctx context.Context, snap Snapshot, dir string) (entries []DirEntry, more bool) {
-	rows, _ := s.db.DirectoryPage(ctx, snap.ArtifactID, snap.Version, dir, nil, listingEntries+1)
+	rows, _ := s.db.Artifacts().DirectoryPage(ctx, snap.ArtifactID, snap.Version, dir, nil, listingEntries+1)
 	if len(rows) > listingEntries {
 		rows, more = rows[:listingEntries], true
 	}

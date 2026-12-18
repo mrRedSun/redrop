@@ -190,7 +190,7 @@ func (s *Service) ViewerInfo(ctx context.Context, a *store.Artifact, shown Snaps
 	if shown.E2E && info.Files > 1 {
 		info.Files-- // the manifest is not one of the visitor's files
 	}
-	rows, err := s.db.ListVersions(ctx, a.ID)
+	rows, err := s.db.Artifacts().ListVersions(ctx, a.ID)
 	if err != nil {
 		s.log.Error("list versions for viewer", "error", err)
 	}

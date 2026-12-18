@@ -183,7 +183,7 @@ func (s *Service) AuthenticateToken(ctx context.Context, raw string) (*Principal
 	if !strings.HasPrefix(raw, TokenPrefix) {
 		return nil, apperr.Unauthorized("malformed API token")
 	}
-	t, err := s.db.TokenByHash(ctx, ids.Hash(raw))
+	t, err := s.db.Users().TokenByHash(ctx, ids.Hash(raw))
 	if err != nil {
 		return nil, apperr.Unauthorized("invalid or expired API token")
 	}
@@ -191,7 +191,7 @@ func (s *Service) AuthenticateToken(ctx context.Context, raw string) (*Principal
 	if err != nil {
 		return nil, err
 	}
-	s.db.TouchToken(ctx, t.ID)
+	s.db.Users().TouchToken(ctx, t.ID)
 	return &Principal{user: u, method: MethodToken, token: t}, nil
 }
 
@@ -201,7 +201,7 @@ func (s *Service) AuthenticateSession(ctx context.Context, secret string) (*Prin
 		return nil, apperr.Unauthorized("not signed in")
 	}
 	hash := ids.Hash(secret)
-	se, err := s.db.SessionByHash(ctx, hash)
+	se, err := s.db.Users().SessionByHash(ctx, hash)
 	if err != nil {
 		return nil, apperr.Unauthorized("session expired")
 	}
@@ -209,7 +209,7 @@ func (s *Service) AuthenticateSession(ctx context.Context, secret string) (*Prin
 	if err != nil {
 		return nil, err
 	}
-	s.db.TouchSession(ctx, hash)
+	s.db.Users().TouchSession(ctx, hash)
 	return &Principal{user: u, method: se.Method, sessionHash: hash}, nil
 }
 
@@ -220,10 +220,10 @@ func (s *Service) AuthenticateSession(ctx context.Context, secret string) (*Prin
 // on it.
 func (s *Service) Recheck(ctx context.Context, p *Principal) error {
 	if p.token != nil {
-		if _, err := s.db.TokenByID(ctx, p.token.ID); err != nil {
+		if _, err := s.db.Users().TokenByID(ctx, p.token.ID); err != nil {
 			return apperr.Unauthorized("invalid or expired API token")
 		}
-	} else if _, err := s.db.SessionByHash(ctx, p.sessionHash); err != nil {
+	} else if _, err := s.db.Users().SessionByHash(ctx, p.sessionHash); err != nil {
 		return apperr.Unauthorized("session expired")
 	}
 	u, err := s.activeUser(ctx, p.user.ID)
@@ -235,7 +235,7 @@ func (s *Service) Recheck(ctx context.Context, p *Principal) error {
 }
 
 func (s *Service) activeUser(ctx context.Context, id string) (*store.User, error) {
-	u, err := s.db.UserByID(ctx, id)
+	u, err := s.db.Users().UserByID(ctx, id)
 	if err != nil || u.Disabled {
 		return nil, apperr.Unauthorized("account disabled")
 	}
@@ -244,7 +244,7 @@ func (s *Service) activeUser(ctx context.Context, id string) (*store.User, error
 
 func (s *Service) newSession(ctx context.Context, u *store.User, method string) (*Session, error) {
 	secret := ids.Secret()
-	if err := s.db.CreateSession(ctx, ids.Hash(secret), u.ID, method, SessionTTL); err != nil {
+	if err := s.db.Users().CreateSession(ctx, ids.Hash(secret), u.ID, method, SessionTTL); err != nil {
 		return nil, apperr.Internal(err)
 	}
 	return &Session{Secret: secret, ExpiresAt: time.Now().Add(SessionTTL), Principal: &Principal{user: u, method: method, sessionHash: ids.Hash(secret)}}, nil
@@ -277,7 +277,7 @@ func (s *Service) Login(ctx context.Context, network, username, password, totpCo
 	if ok, wait := s.accountBackoff.Begin(username); !ok {
 		return nil, apperr.RateLimited("too many failed sign-in attempts for this account; try again in %s", waitText(wait)).WithRetryAfter(wait)
 	}
-	u, err := s.db.UserByUsername(ctx, username)
+	u, err := s.db.Users().UserByUsername(ctx, username)
 	hash := ""
 	if err == nil {
 		hash = u.PasswordHash
@@ -326,13 +326,13 @@ func waitText(d time.Duration) string {
 // Logout ends a session (unknown secrets are ignored).
 func (s *Service) Logout(ctx context.Context, secret string) {
 	if secret != "" {
-		s.db.DeleteSession(ctx, ids.Hash(secret))
+		s.db.Users().DeleteSession(ctx, ids.Hash(secret))
 	}
 }
 
 // Me describes the caller, including storage usage.
 func (s *Service) Me(ctx context.Context, p *Principal) (Me, error) {
-	usage, err := s.db.UserUsage(ctx, p.user.ID)
+	usage, err := s.db.Users().UserUsage(ctx, p.user.ID)
 	if err != nil {
 		return Me{}, apperr.Internal(err)
 	}

@@ -137,20 +137,36 @@ test('new publishes work on the upgraded database: a page, an encrypted file and
   trackSecret('e2e link key (after upgrade)', new URL(encrypted.url).hash.replace(/^#k=/, ''))
   await decrypts(browser, encrypted.url, plaintext)
 
-  // The seeded tunnel's link comes back online with --id, and a new one registers.
+  // The seeded tunnel's link comes back online with --id, and a new one
+  // registers. Migration 13 left the seeded tunnel its synthetic version;
+  // the new one has none. Both serve, revoke and delete the same way.
   const app = await startTunnelApp()
   const { tunnel } = state()
+  const tunnels: { id: string; url: string }[] = []
   for (const args of [['--id', tunnel.id], []]) {
     const running = cli.start(['tunnel', String(app.port), '--no-info', '--json', ...args])
     try {
-      const url = (await running.waitForOutput(/"url":"([^"]+)"/))[1]!
+      const [, id, url] = (await running.waitForOutput(/"id":"([^"]+)","url":"([^"]+)"/))
       await running.waitForOutput(/"event":"online"/)
-      if (args.length) expect(url).toBe(tunnel.url)
+      if (args.length) expect([id, url]).toEqual([tunnel.id, tunnel.url])
       expect((await fetch(`${url}headers`)).status).toBe(200)
+      tunnels.push({ id: id!, url: url! })
     } finally {
       const stopped = await running.stop('SIGINT')
       expect(stopped.code === 0 || stopped.code === null || stopped.code === 130, stopped.stderr).toBe(true)
     }
+  }
+  expect(tunnels).toHaveLength(2)
+  for (const t of tunnels) {
+    const info = await cli.json<ApiArtifact>(['info', t.id])
+    expect(info).toMatchObject({ kind: 'tunnel', version: 1 })
+    await cli.ok(['revoke', t.id])
+    expect((await fetch(t.url, { headers: nav })).status).toBe(404)
+    const refused = await cli.run(['tunnel', String(app.port), '--id', t.id])
+    expect(refused.code, refused.stdout).not.toBe(0)
+    expect(refused.stderr).toContain('revoked')
+    await cli.ok(['delete', t.id, '--yes'])
+    expect((await cli.run(['info', t.id])).code).not.toBe(0)
   }
   await app.close()
 })

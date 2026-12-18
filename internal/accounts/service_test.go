@@ -62,10 +62,10 @@ func addUser(t *testing.T, s *Service, username, password, role string) *store.U
 	}
 	ctx := context.Background()
 	o := &store.OneTime{Purpose: store.PurposeInvite, Role: role, ExpiresAt: time.Now().Add(time.Hour)}
-	if err := s.db.CreateOneTime(ctx, o, "hash-"+username); err != nil {
+	if err := s.db.OneTime().CreateOneTime(ctx, o, "hash-"+username); err != nil {
 		t.Fatal(err)
 	}
-	u, err := s.db.RedeemAccountLink(ctx, o, "hash-"+username, username, username, hash, 1<<30, "", "", "")
+	u, err := s.db.OneTime().RedeemAccountLink(ctx, o, "hash-"+username, username, username, hash, 1<<30, "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

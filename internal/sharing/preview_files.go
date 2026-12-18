@@ -21,7 +21,7 @@ func (s *Service) PreviewFile(ctx context.Context, snap Snapshot, p string) (*st
 	if err := ValidatePreviewPath(p); err != nil || p == "" || strings.HasSuffix(p, "/") {
 		return nil, ErrPreviewPath
 	}
-	f, err := s.db.FileAt(ctx, snap.ArtifactID, snap.Version, p)
+	f, err := s.db.Artifacts().FileAt(ctx, snap.ArtifactID, snap.Version, p)
 	if err != nil {
 		return nil, mapStore(err)
 	}
@@ -40,11 +40,15 @@ func (s *Service) ReadmeFile(ctx context.Context, snap Snapshot, dir string) (*s
 		return nil, ErrPreviewPath
 	}
 	lookups := []func() (*store.File, error){
-		func() (*store.File, error) { return s.db.FileAt(ctx, snap.ArtifactID, snap.Version, dir+"README.md") },
 		func() (*store.File, error) {
-			return s.db.FileFold(ctx, snap.ArtifactID, snap.Version, dir, "readme.md")
+			return s.db.Artifacts().FileAt(ctx, snap.ArtifactID, snap.Version, dir+"README.md")
 		},
-		func() (*store.File, error) { return s.db.FileAt(ctx, snap.ArtifactID, snap.Version, dir+"README.txt") },
+		func() (*store.File, error) {
+			return s.db.Artifacts().FileFold(ctx, snap.ArtifactID, snap.Version, dir, "readme.md")
+		},
+		func() (*store.File, error) {
+			return s.db.Artifacts().FileAt(ctx, snap.ArtifactID, snap.Version, dir+"README.txt")
+		},
 	}
 	for _, lookup := range lookups {
 		f, err := lookup()
@@ -65,7 +69,7 @@ func (s *Service) MarkdownImages(ctx context.Context, snap Snapshot) ([]string, 
 	if snap.E2E {
 		return nil, apperr.NotFound("not found")
 	}
-	paths, err := s.db.ImagePaths(ctx, snap.ArtifactID, snap.Version, DefaultSharePreviewPolicy().MarkdownImages)
+	paths, err := s.db.Artifacts().ImagePaths(ctx, snap.ArtifactID, snap.Version, DefaultSharePreviewPolicy().MarkdownImages)
 	return paths, mapStore(err)
 }
 

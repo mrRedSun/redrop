@@ -184,7 +184,7 @@ func (s *Service) preflightReviewVersion(ctx context.Context, a *store.Artifact,
 	if c.Review.ExpectCurrent != a.CurrentVersion {
 		return mapStore(store.ErrStaleVersion)
 	}
-	r, err := s.db.ReviewRound(ctx, a.ID, a.CurrentVersion)
+	r, err := s.db.Reviews().ReviewRound(ctx, a.ID, a.CurrentVersion)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return nil

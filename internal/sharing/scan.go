@@ -117,7 +117,7 @@ func (q *scanQueue) close() {
 func (s *Service) checkUpload(ctx context.Context, artifactID string, version int, files []store.File) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scanTimeout)
 	defer cancel()
-	a, err := s.db.ArtifactByID(ctx, artifactID)
+	a, err := s.db.Artifacts().ArtifactByID(ctx, artifactID)
 	if err != nil {
 		s.log.Warn("upload check skipped", "id", artifactID, "error", err)
 		return
@@ -129,7 +129,7 @@ func (s *Service) checkUpload(ctx context.Context, artifactID string, version in
 	}
 	for _, f := range found {
 		r := &store.Report{ArtifactID: a.ID, OwnerID: a.UserID, Version: version, Kind: f.kind, Category: f.category, Details: f.detail}
-		stored, err := s.db.AddSystemReport(ctx, r)
+		stored, err := s.db.Reports().AddSystemReport(ctx, r)
 		if err != nil {
 			s.log.Error("upload flag", "id", artifactID, "error", err)
 			continue

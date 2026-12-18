@@ -221,7 +221,7 @@ func mailUnbounce(args []string) error {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer db.Close()
-	removed, err := db.UnbounceMail(context.Background(), addr)
+	removed, err := db.Mail().UnbounceMail(context.Background(), addr)
 	if err != nil {
 		return err
 	}

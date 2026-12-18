@@ -108,10 +108,10 @@ func (q *Queue) Start() error {
 		return errors.New("mail queue started without an invite link builder")
 	}
 	ctx := context.Background()
-	if err := q.db.RecoverMail(ctx); err != nil {
+	if err := q.db.Mail().RecoverMail(ctx); err != nil {
 		return err
 	}
-	if err := q.db.InitMailAlerts(ctx, q.addresses, q.interval, time.Now()); err != nil {
+	if err := q.db.Mail().InitMailAlerts(ctx, q.addresses, q.interval, time.Now()); err != nil {
 		return err
 	}
 	ctx, q.cancel = context.WithCancel(ctx)
@@ -135,7 +135,7 @@ func (q *Queue) Close() {
 // last attempt keeps a working link.
 func (q *Queue) claim(ctx context.Context, at time.Time) (*store.OutgoingMail, string, error) {
 	var secret string
-	m, err := q.db.ClaimMail(ctx, at, q.interval, q.cfg.MaxAttempts, func() string {
+	m, err := q.db.Mail().ClaimMail(ctx, at, q.interval, q.cfg.MaxAttempts, func() string {
 		secret = ids.Secret()
 		return ids.Hash(secret)
 	})
@@ -147,14 +147,14 @@ func (q *Queue) run(ctx context.Context) {
 	defer func() {
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := q.db.RecoverMail(c); err != nil {
+		if err := q.db.Mail().RecoverMail(c); err != nil {
 			q.log.Error("mail shutdown state could not be saved")
 		}
 	}()
 	var lastClean time.Time
 	for ctx.Err() == nil {
 		if time.Since(lastClean) >= time.Hour {
-			if err := q.db.CleanupMail(ctx, time.Now()); err != nil {
+			if err := q.db.Mail().CleanupMail(ctx, time.Now()); err != nil {
 				q.log.Error("mail cleanup failed")
 			}
 			lastClean = time.Now()
@@ -174,7 +174,7 @@ func (q *Queue) run(ctx context.Context) {
 				continue
 			}
 		case errors.Is(err, store.ErrNotFound):
-			if d, e := q.db.MailDelay(ctx, time.Now(), q.interval); e == nil {
+			if d, e := q.db.Mail().MailDelay(ctx, time.Now(), q.interval); e == nil {
 				delay = d
 			}
 		case ctx.Err() != nil:
@@ -278,7 +278,7 @@ func (q *Queue) complete(ctx context.Context, m *store.OutgoingMail, status, rea
 	logged := false
 	for {
 		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		err := q.db.CompleteMail(writeCtx, m, status, reason, next, bounced, at)
+		err := q.db.Mail().CompleteMail(writeCtx, m, status, reason, next, bounced, at)
 		cancel()
 		if err == nil {
 			return nil

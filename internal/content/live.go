@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/humanize"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
@@ -94,11 +95,21 @@ func (h *ArtifactHandler) live(w http.ResponseWriter, r *http.Request, a *store.
 		return
 	}
 	// recheck reads the artifact again; it reports the message to send and
-	// whether the stream goes on.
+	// whether the stream goes on. Only a missing artifact or a refused access
+	// ends it: a failed read (the database, not the link) keeps the stream
+	// until the next recheck instead of dropping every viewer. The log names
+	// neither the slug nor the host.
 	recheck := func() (string, bool) {
+		const end = "event: end\ndata: {}\n\n"
 		a, err := h.sharing.Lookup(r.Context(), slug)
-		if err != nil || !allowed(a) {
-			return "event: end\ndata: {}\n\n", false
+		switch {
+		case apperr.Is(err, apperr.KindNotFound):
+			return end, false
+		case err != nil:
+			h.log.Error("live recheck", "error", err)
+			return "", true
+		case !allowed(a):
+			return end, false
 		}
 		return version(a), true
 	}

@@ -212,7 +212,7 @@ func (f *fixture) publish(p publication) *store.Artifact {
 	p.UserID = testOwner
 	v := f.version(p.Kind, p.Entry, p.Files)
 	v.E2E = p.E2E
-	id, err := f.db.CreateArtifact(context.Background(), &p.NewArtifact, v, 0)
+	id, err := f.db.Artifacts().CreateArtifact(context.Background(), &p.NewArtifact, v, 0)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func (f *fixture) publish(p publication) *store.Artifact {
 // addVersion publishes the next version of id and makes it current.
 func (f *fixture) addVersion(id, kind, entry string, files map[string]string) int {
 	f.t.Helper()
-	n, err := f.db.AddVersion(context.Background(), id, testOwner, f.version(kind, entry, files), 0, 0)
+	n, err := f.db.Artifacts().AddVersion(context.Background(), id, testOwner, f.version(kind, entry, files), 0, 0)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func (f *fixture) version(kind, entry string, files map[string]string) *store.Ne
 // update applies owner-style changes to id.
 func (f *fixture) update(id string, u store.ArtifactUpdate) {
 	f.t.Helper()
-	if err := f.db.UpdateArtifact(context.Background(), id, u); err != nil {
+	if err := f.db.Artifacts().UpdateArtifact(context.Background(), id, u); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -257,14 +257,14 @@ func (f *fixture) update(id string, u store.ArtifactUpdate) {
 // setCurrent makes version n of id the current one.
 func (f *fixture) setCurrent(id string, n int) {
 	f.t.Helper()
-	if err := f.db.SetCurrentVersion(context.Background(), id, n); err != nil {
+	if err := f.db.Artifacts().SetCurrentVersion(context.Background(), id, n); err != nil {
 		f.t.Fatal(err)
 	}
 }
 
 func (f *fixture) artifact(id string) *store.Artifact {
 	f.t.Helper()
-	a, err := f.db.ArtifactByID(context.Background(), id)
+	a, err := f.db.Artifacts().ArtifactByID(context.Background(), id)
 	if err != nil {
 		f.t.Fatal(err)
 	}

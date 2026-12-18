@@ -42,7 +42,7 @@ func TestShareAssetDispatch(t *testing.T) {
 			t.Fatalf("%s: %s bypasses the worker ban", header[0], header[1])
 		}
 	}
-	a, err := db.ArtifactByID(context.Background(), "active")
+	a, err := db.Artifacts().ArtifactByID(context.Background(), "active")
 	if err != nil || a.Views != 0 {
 		t.Fatal("assets consumed views", err)
 	}

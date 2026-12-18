@@ -118,7 +118,7 @@ func hashArtifactPassword(pw string) (string, error) {
 // It returns the version and a suggested title.
 // target is the artifact the version is for, nil for a new artifact.
 func (s *Service) materialize(ctx context.Context, actor Actor, c Content, target *store.Artifact, attempt *publication) (*store.NewVersion, string, error) {
-	up, err := s.db.UploadByID(ctx, actor.UserID, c.UploadID)
+	up, err := s.db.Uploads().UploadByID(ctx, actor.UserID, c.UploadID)
 	if err != nil {
 		return nil, "", apperr.NotFound("upload not found or expired")
 	}
@@ -330,7 +330,7 @@ func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settin
 	if t := strings.TrimSpace(set.Title); t != "" {
 		title = truncate(t, maxTitle)
 	}
-	id, err := s.db.CreateArtifact(ctx, &store.NewArtifact{
+	id, err := s.db.Artifacts().CreateArtifact(ctx, &store.NewArtifact{
 		ID: reserved, UserID: actor.UserID, TokenID: actor.TokenID, TokenName: actor.TokenName,
 		Title: title, PasswordHash: pwHash, MaxViews: set.MaxViews, ExpiresAt: exp, InfoButton: set.InfoButton, OldVersions: set.OldVersions, Feedback: set.Feedback, BrowseFiles: set.BrowseFiles,
 		E2E: c.E2E != nil, E2EKeyCheck: keyCheck,
@@ -347,7 +347,7 @@ func (s *Service) create(ctx context.Context, actor Actor, c Content, set Settin
 // owned loads an artifact that belongs to the actor. Other users' artifacts
 // are reported as not found so IDs cannot be probed.
 func (s *Service) owned(ctx context.Context, actor Actor, id string) (*store.Artifact, error) {
-	a, err := s.db.ArtifactByID(ctx, id)
+	a, err := s.db.Artifacts().ArtifactByID(ctx, id)
 	if err != nil || a.UserID != actor.UserID {
 		return nil, apperr.NotFound("artifact not found")
 	}
@@ -356,7 +356,7 @@ func (s *Service) owned(ctx context.Context, actor Actor, id string) (*store.Art
 
 // reload returns the owner view of an artifact after a change.
 func (s *Service) reload(ctx context.Context, id string) (Artifact, error) {
-	a, err := s.db.ArtifactByID(ctx, id)
+	a, err := s.db.Artifacts().ArtifactByID(ctx, id)
 	if err != nil {
 		return Artifact{}, mapStore(err)
 	}
@@ -385,7 +385,7 @@ func (s *Service) List(ctx context.Context, actor Actor, query, status string) (
 }
 
 func (s *Service) list(ctx context.Context, f store.ListFilter, status string) ([]*store.Artifact, error) {
-	all, err := s.db.ListArtifacts(ctx, f)
+	all, err := s.db.Artifacts().ListArtifacts(ctx, f)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
@@ -451,7 +451,7 @@ func (s *Service) addVersion(ctx context.Context, actor Actor, id string, c Cont
 	if err != nil {
 		return Artifact{}, nil, err
 	}
-	n, err := s.db.AddVersion(ctx, a.ID, actor.UserID, v, s.cfg.Storage.MaxTotalBytes, s.cfg.Storage.KeepVersions)
+	n, err := s.db.Artifacts().AddVersion(ctx, a.ID, actor.UserID, v, s.cfg.Storage.MaxTotalBytes, s.cfg.Storage.KeepVersions)
 	if err != nil {
 		return Artifact{}, nil, mapStore(err)
 	}
@@ -504,7 +504,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, p Patch) (
 	}
 	u.ResetViews, u.Revoked, u.SPA, u.InfoButton, u.OldVersions, u.Feedback = p.ResetViews, p.Revoked, p.SPA, p.InfoButton, p.OldVersions, p.Feedback
 	u.BrowseFiles = p.BrowseFiles
-	if err := s.db.UpdateArtifact(ctx, a.ID, u); err != nil {
+	if err := s.db.Artifacts().UpdateArtifact(ctx, a.ID, u); err != nil {
 		return Artifact{}, mapStore(err)
 	}
 	s.syncTunnel(ctx, a.ID)
@@ -518,7 +518,7 @@ func (s *Service) Rotate(ctx context.Context, actor Actor, id string) (Artifact,
 	if err != nil {
 		return Artifact{}, err
 	}
-	if err := s.db.UpdateArtifact(ctx, a.ID, store.ArtifactUpdate{RotateSlug: true}); err != nil {
+	if err := s.db.Artifacts().UpdateArtifact(ctx, a.ID, store.ArtifactUpdate{RotateSlug: true}); err != nil {
 		return Artifact{}, mapStore(err)
 	}
 	s.syncTunnel(ctx, a.ID)
@@ -531,7 +531,7 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.db.DeleteArtifact(ctx, a.ID); err != nil {
+	if err := s.db.Artifacts().DeleteArtifact(ctx, a.ID); err != nil {
 		return mapStore(err)
 	}
 	s.log.Info("artifact deleted", "id", a.ID, "user", actor.Username)
@@ -560,7 +560,7 @@ func (s *Service) Versions(ctx context.Context, actor Actor, id string) ([]Versi
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.ListVersions(ctx, a.ID)
+	rows, err := s.db.Artifacts().ListVersions(ctx, a.ID)
 	if err != nil {
 		return nil, mapStore(err)
 	}
@@ -575,7 +575,7 @@ func (s *Service) ActivateVersion(ctx context.Context, actor Actor, id string, n
 	if !KindOf(a).HasVersions() {
 		return Artifact{}, errTunnelVersions()
 	}
-	if err := s.db.SetCurrentVersion(ctx, a.ID, number); err != nil {
+	if err := s.db.Artifacts().SetCurrentVersion(ctx, a.ID, number); err != nil {
 		return Artifact{}, mapStore(err)
 	}
 	s.changed(a.ID)
@@ -593,7 +593,7 @@ func (s *Service) DeleteVersion(ctx context.Context, actor Actor, id string, num
 	if number == a.CurrentVersion {
 		return apperr.Conflict("cannot delete the current version; make another version current first")
 	}
-	return mapStore(s.db.DeleteVersion(ctx, a.ID, number))
+	return mapStore(s.db.Artifacts().DeleteVersion(ctx, a.ID, number))
 }
 
 // Files lists a version's files (0 = current version).
@@ -605,7 +605,7 @@ func (s *Service) Files(ctx context.Context, actor Actor, id string, version int
 	if version <= 0 {
 		version = a.CurrentVersion
 	}
-	files, err := s.db.ListFiles(ctx, a.ID, version)
+	files, err := s.db.Artifacts().ListFiles(ctx, a.ID, version)
 	if err != nil {
 		return FileList{}, mapStore(err)
 	}
@@ -619,7 +619,7 @@ func (s *Service) Views(ctx context.Context, actor Actor, id string) ([]View, er
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.ListViews(ctx, a.ID, viewLogLimit)
+	rows, err := s.db.Views().ListViews(ctx, a.ID, viewLogLimit)
 	if err != nil {
 		return nil, mapStore(err)
 	}

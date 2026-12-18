@@ -37,11 +37,11 @@ func (m *Moderation) List(ctx context.Context, query, status string) ([]AdminArt
 // writes an audit row, so a later restore is visible in the reports that
 // led to the revocation.
 func (m *Moderation) SetRevoked(ctx context.Context, admin, id string, revoked bool) (AdminArtifact, error) {
-	if err := m.s.db.UpdateArtifact(ctx, id, store.ArtifactUpdate{AdminRevoked: &revoked}); err != nil {
+	if err := m.s.db.Artifacts().UpdateArtifact(ctx, id, store.ArtifactUpdate{AdminRevoked: &revoked}); err != nil {
 		return AdminArtifact{}, mapStore(err)
 	}
 	m.s.changed(id)
-	a, err := m.s.db.ArtifactByID(ctx, id)
+	a, err := m.s.db.Artifacts().ArtifactByID(ctx, id)
 	if err != nil {
 		return AdminArtifact{}, mapStore(err)
 	}
@@ -50,7 +50,7 @@ func (m *Moderation) SetRevoked(ctx context.Context, admin, id string, revoked b
 	if !revoked {
 		action, detail = "artifact.restore", "restored the artifact"
 	}
-	if err := m.s.db.WriteAudit(ctx, store.AuditEntry{Actor: admin, Action: action, ArtifactID: id, UserID: a.UserID, Detail: detail}); err != nil {
+	if err := m.s.db.Reports().WriteAudit(ctx, store.AuditEntry{Actor: admin, Action: action, ArtifactID: id, UserID: a.UserID, Detail: detail}); err != nil {
 		return AdminArtifact{}, apperr.Internal(err)
 	}
 	m.s.log.Info("admin changed artifact", "admin", admin, "id", id, "owner", a.OwnerUsername, "revoked", revoked)
@@ -60,7 +60,7 @@ func (m *Moderation) SetRevoked(ctx context.Context, admin, id string, revoked b
 
 // Delete deletes any artifact and all its versions.
 func (m *Moderation) Delete(ctx context.Context, admin, id string) error {
-	if err := m.s.db.DeleteArtifact(ctx, id); err != nil {
+	if err := m.s.db.Artifacts().DeleteArtifact(ctx, id); err != nil {
 		return mapStore(err)
 	}
 	m.s.log.Info("admin deleted artifact", "admin", admin, "id", id)

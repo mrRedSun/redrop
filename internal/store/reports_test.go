@@ -43,13 +43,13 @@ func TestReportsMigration(t *testing.T) {
 	if err := db.DB.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != len(migrations) {
 		t.Fatalf("user_version %d (%v)", v, err)
 	}
-	if list, total, err := db.ListReports(ctx, "", "", 10, 0); err != nil || len(list) != 0 || total != 0 {
+	if list, total, err := db.Reports().ListReports(ctx, "", "", 10, 0); err != nil || len(list) != 0 || total != 0 {
 		t.Fatalf("reports after migration: %v %d %v", list, total, err)
 	}
-	if a, err := db.ArtifactByID(ctx, "a"); err != nil || !a.AdminRevoked || a.Title != "old" {
+	if a, err := db.Artifacts().ArtifactByID(ctx, "a"); err != nil || !a.AdminRevoked || a.Title != "old" {
 		t.Fatalf("artifact after migration: %+v %v", a, err)
 	}
-	stored, err := db.AddVisitorReport(ctx, &Report{ArtifactID: "a", OwnerID: "u", Category: "spam", Network: "n"}, 10, 10)
+	stored, err := db.Reports().AddVisitorReport(ctx, &Report{ArtifactID: "a", OwnerID: "u", Category: "spam", Network: "n"}, 10, 10)
 	if err != nil || !stored {
 		t.Fatalf("report after migration: %v %v", stored, err)
 	}
@@ -72,7 +72,7 @@ func reportStore(t *testing.T) (*Store, string, string) {
 	if _, err := db.DB.Exec(`INSERT INTO users (id, username, role, quota_bytes, created_at) VALUES ('u', 'bob', 'user', 0, 1), ('adm', 'root', 'admin', 0, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	id, err := db.CreateArtifact(context.Background(), &NewArtifact{UserID: "u", Title: "t"}, &NewVersion{Kind: "html"}, 0)
+	id, err := db.Artifacts().CreateArtifact(context.Background(), &NewArtifact{UserID: "u", Title: "t"}, &NewVersion{Kind: "html"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestVisitorReportCapsUnderConcurrency(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			ok, err := db.AddVisitorReport(ctx, &Report{ArtifactID: id, OwnerID: owner, Category: "spam", Network: "net" + itoa(i)}, 100, 3)
+			ok, err := db.Reports().AddVisitorReport(ctx, &Report{ArtifactID: id, OwnerID: owner, Category: "spam", Network: "net" + itoa(i)}, 100, 3)
 			if err != nil {
 				t.Error(err)
 			}
@@ -103,17 +103,17 @@ func TestVisitorReportCapsUnderConcurrency(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-	if n, _ := db.CountOpenReports(ctx, ReportVisitor); stored != 3 || n != 3 {
+	if n, _ := db.Reports().CountOpenReports(ctx, ReportVisitor); stored != 3 || n != 3 {
 		t.Fatalf("stored %d, open %d; want 3", stored, n)
 	}
 	// The same network on the same artifact counts once; global cap.
-	if ok, _ := db.AddVisitorReport(ctx, &Report{ArtifactID: "other", OwnerID: owner, Category: "spam", Network: "x"}, 4, 10); !ok {
+	if ok, _ := db.Reports().AddVisitorReport(ctx, &Report{ArtifactID: "other", OwnerID: owner, Category: "spam", Network: "x"}, 4, 10); !ok {
 		t.Fatal("report under the global cap refused")
 	}
-	if ok, _ := db.AddVisitorReport(ctx, &Report{ArtifactID: "other", OwnerID: owner, Category: "spam", Network: "x"}, 10, 10); ok {
+	if ok, _ := db.Reports().AddVisitorReport(ctx, &Report{ArtifactID: "other", OwnerID: owner, Category: "spam", Network: "x"}, 10, 10); ok {
 		t.Fatal("duplicate from one network stored")
 	}
-	if ok, _ := db.AddVisitorReport(ctx, &Report{ArtifactID: "third", OwnerID: owner, Category: "spam", Network: "y"}, 4, 10); ok {
+	if ok, _ := db.Reports().AddVisitorReport(ctx, &Report{ArtifactID: "third", OwnerID: owner, Category: "spam", Network: "y"}, 4, 10); ok {
 		t.Fatal("report over the global cap stored")
 	}
 }
@@ -122,7 +122,7 @@ func TestSystemReportsDeduplicate(t *testing.T) {
 	db, id, owner := reportStore(t)
 	ctx := context.Background()
 	add := func(kind string, version int) bool {
-		ok, err := db.AddSystemReport(ctx, &Report{ArtifactID: id, OwnerID: owner, Kind: kind, Category: "malware", Version: version})
+		ok, err := db.Reports().AddSystemReport(ctx, &Report{ArtifactID: id, OwnerID: owner, Kind: kind, Category: "malware", Version: version})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,10 +131,10 @@ func TestSystemReportsDeduplicate(t *testing.T) {
 	if !add("executable", 1) || add("executable", 2) || !add("form", 2) {
 		t.Fatal("one open system report per artifact and kind")
 	}
-	list, _, _ := db.ListReports(ctx, ReportOpen, ReportSystem, 10, 0)
+	list, _, _ := db.Reports().ListReports(ctx, ReportOpen, ReportSystem, 10, 0)
 	for _, r := range list {
 		if r.Kind == "executable" {
-			if err := db.SetReportStatus(ctx, r.ID, ReportResolved, "admin"); err != nil {
+			if err := db.Reports().SetReportStatus(ctx, r.ID, ReportResolved, "admin"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -143,7 +143,7 @@ func TestSystemReportsDeduplicate(t *testing.T) {
 		t.Fatal("a new finding after the first was resolved was dropped")
 	}
 	// Visitor reports don't count against system ones, or the other way.
-	if n, _ := db.CountOpenReports(ctx, ReportVisitor); n != 0 {
+	if n, _ := db.Reports().CountOpenReports(ctx, ReportVisitor); n != 0 {
 		t.Fatalf("visitor count %d", n)
 	}
 }
@@ -154,11 +154,11 @@ func TestSystemReportsDeduplicate(t *testing.T) {
 func TestSystemReportPerOwnerCap(t *testing.T) {
 	db, _, owner := reportStore(t)
 	ctx := context.Background()
-	first, _ := db.CreateArtifact(ctx, &NewArtifact{UserID: owner}, &NewVersion{Kind: "html"}, 0)
-	second, _ := db.CreateArtifact(ctx, &NewArtifact{UserID: owner}, &NewVersion{Kind: "html"}, 0)
-	other, _ := db.CreateArtifact(ctx, &NewArtifact{UserID: "adm"}, &NewVersion{Kind: "html"}, 0)
+	first, _ := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: owner}, &NewVersion{Kind: "html"}, 0)
+	second, _ := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: owner}, &NewVersion{Kind: "html"}, 0)
+	other, _ := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: "adm"}, &NewVersion{Kind: "html"}, 0)
 	add := func(artifact, oid, kind string) bool {
-		ok, err := db.AddSystemReport(ctx, &Report{ArtifactID: artifact, OwnerID: oid, Kind: kind, Category: "malware", Version: 1})
+		ok, err := db.Reports().AddSystemReport(ctx, &Report{ArtifactID: artifact, OwnerID: oid, Kind: kind, Category: "malware", Version: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -177,10 +177,10 @@ func TestSystemReportPerOwnerCap(t *testing.T) {
 		t.Fatal("a different kind on the same owner's artifact refused")
 	}
 	// Closing the owner's first executable flag lets the next one in.
-	list, _, _ := db.ListReports(ctx, ReportOpen, ReportSystem, 10, 0)
+	list, _, _ := db.Reports().ListReports(ctx, ReportOpen, ReportSystem, 10, 0)
 	for _, r := range list {
 		if r.OwnerID == owner && r.Kind == "executable" {
-			db.SetReportStatus(ctx, r.ID, ReportResolved, "admin")
+			db.Reports().SetReportStatus(ctx, r.ID, ReportResolved, "admin")
 		}
 	}
 	if !add(second, owner, "executable") {
@@ -197,12 +197,12 @@ func TestReportPagingAndSources(t *testing.T) {
 	// 12 visitor reports, then one system report: whatever the sort, the
 	// system report may not push visitor rows out of reach.
 	for i := 0; i < 12; i++ {
-		a, _ := db.CreateArtifact(ctx, &NewArtifact{UserID: owner}, &NewVersion{Kind: "html"}, 0)
-		db.AddVisitorReport(ctx, &Report{ArtifactID: a, OwnerID: owner, Category: "spam", Network: "net" + itoa(i)}, 100, 100)
+		a, _ := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: owner}, &NewVersion{Kind: "html"}, 0)
+		db.Reports().AddVisitorReport(ctx, &Report{ArtifactID: a, OwnerID: owner, Category: "spam", Network: "net" + itoa(i)}, 100, 100)
 	}
-	db.AddSystemReport(ctx, &Report{ArtifactID: id, OwnerID: owner, Kind: "form", Category: "phishing", Version: 1})
+	db.Reports().AddSystemReport(ctx, &Report{ArtifactID: id, OwnerID: owner, Kind: "form", Category: "phishing", Version: 1})
 
-	page1, total, err := db.ListReports(ctx, ReportOpen, "", 5, 0)
+	page1, total, err := db.Reports().ListReports(ctx, ReportOpen, "", 5, 0)
 	if err != nil || total != 13 {
 		t.Fatalf("page1: %d %v", total, err)
 	}
@@ -212,7 +212,7 @@ func TestReportPagingAndSources(t *testing.T) {
 	// Every page is reachable and the last one holds the remainder.
 	seen := 0
 	for page := 1; ; page++ {
-		rows, _, err := db.ListReports(ctx, ReportOpen, "", 5, (page-1)*5)
+		rows, _, err := db.Reports().ListReports(ctx, ReportOpen, "", 5, (page-1)*5)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -225,16 +225,16 @@ func TestReportPagingAndSources(t *testing.T) {
 		t.Fatalf("paging saw %d of 13 reports", seen)
 	}
 	// The source filter counts and selects one source.
-	visitors, vtotal, _ := db.ListReports(ctx, ReportOpen, ReportVisitor, 50, 0)
+	visitors, vtotal, _ := db.Reports().ListReports(ctx, ReportOpen, ReportVisitor, 50, 0)
 	if len(visitors) != 12 || vtotal != 12 {
 		t.Fatalf("visitor filter: %d rows, total %d", len(visitors), vtotal)
 	}
-	system, stotal, _ := db.ListReports(ctx, ReportOpen, ReportSystem, 50, 0)
+	system, stotal, _ := db.Reports().ListReports(ctx, ReportOpen, ReportSystem, 50, 0)
 	if len(system) != 1 || stotal != 1 {
 		t.Fatalf("system filter: %d rows, total %d", len(system), stotal)
 	}
 	// A page past the end is empty, not an error, with the same total.
-	past, pastTotal, _ := db.ListReports(ctx, ReportOpen, "", 5, 1000)
+	past, pastTotal, _ := db.Reports().ListReports(ctx, ReportOpen, "", 5, 1000)
 	if len(past) != 0 || pastTotal != 13 {
 		t.Fatalf("past the end: %d rows, total %d", len(past), pastTotal)
 	}
@@ -244,28 +244,28 @@ func TestReportStatusAudit(t *testing.T) {
 	db, id, owner := reportStore(t)
 	ctx := context.Background()
 	r := &Report{ArtifactID: id, OwnerID: owner, Category: "spam", Network: "secret-network-key"}
-	if ok, err := db.AddVisitorReport(ctx, r, 10, 10); !ok || err != nil {
+	if ok, err := db.Reports().AddVisitorReport(ctx, r, 10, 10); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if err := db.SetReportStatus(ctx, r.ID, ReportDismissed, "root"); err != nil {
+	if err := db.Reports().SetReportStatus(ctx, r.ID, ReportDismissed, "root"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := db.ReportByID(ctx, r.ID)
+	got, _ := db.Reports().ReportByID(ctx, r.ID)
 	if got.Status != ReportDismissed || got.ClosedBy != "root" || got.ClosedAt == nil || got.Network != "" || got.OwnerUsername != "bob" {
 		t.Fatalf("dismissed: %+v", got)
 	}
-	if err := db.SetReportStatus(ctx, r.ID, ReportOpen, "root"); err != nil {
+	if err := db.Reports().SetReportStatus(ctx, r.ID, ReportOpen, "root"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = db.ReportByID(ctx, r.ID)
+	got, _ = db.Reports().ReportByID(ctx, r.ID)
 	if got.Status != ReportOpen || got.ClosedBy != "" || got.ClosedAt != nil {
 		t.Fatalf("reopened: %+v", got)
 	}
-	hist, _ := db.AuditFor(ctx, []Report{*got})
+	hist, _ := db.Reports().AuditFor(ctx, []Report{*got})
 	if h := hist[r.ID]; len(h) != 2 || h[0].Action != "report.dismissed" || h[1].Action != "report.open" || h[0].Actor != "root" || h[0].ArtifactID != id || h[0].UserID != owner {
 		t.Fatalf("audit: %+v", h)
 	}
-	if err := db.SetReportStatus(ctx, "missing", ReportResolved, "root"); !errors.Is(err, ErrNotFound) {
+	if err := db.Reports().SetReportStatus(ctx, "missing", ReportResolved, "root"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown report: %v", err)
 	}
 }
@@ -273,55 +273,55 @@ func TestReportStatusAudit(t *testing.T) {
 func TestSuspendReported(t *testing.T) {
 	db, id, owner := reportStore(t)
 	ctx := context.Background()
-	second, _ := db.CreateArtifact(ctx, &NewArtifact{UserID: owner}, &NewVersion{Kind: "html"}, 0)
-	mine, _ := db.CreateArtifact(ctx, &NewArtifact{UserID: "adm"}, &NewVersion{Kind: "html"}, 0)
-	db.CreateSession(ctx, "h1", owner, "password", 3600e9)
+	second, _ := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: owner}, &NewVersion{Kind: "html"}, 0)
+	mine, _ := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: "adm"}, &NewVersion{Kind: "html"}, 0)
+	db.Users().CreateSession(ctx, "h1", owner, "password", 3600e9)
 	r := &Report{ArtifactID: id, OwnerID: owner, Category: "spam", Network: "a"}
-	db.AddVisitorReport(ctx, r, 10, 10)
+	db.Reports().AddVisitorReport(ctx, r, 10, 10)
 	onSecond := &Report{ArtifactID: second, OwnerID: owner, Category: "spam", Network: "b"}
-	db.AddVisitorReport(ctx, onSecond, 10, 10)
+	db.Reports().AddVisitorReport(ctx, onSecond, 10, 10)
 	onMine := &Report{ArtifactID: mine, OwnerID: "adm", Category: "spam", Network: "c"}
-	db.AddVisitorReport(ctx, onMine, 10, 10)
-	before, _ := db.ArtifactByID(ctx, id)
+	db.Reports().AddVisitorReport(ctx, onMine, 10, 10)
+	before, _ := db.Artifacts().ArtifactByID(ctx, id)
 
-	if _, err := db.SuspendReported(ctx, onMine.ID, "root"); !errors.Is(err, ErrOwnerIsAdmin) {
+	if _, err := db.Reports().SuspendReported(ctx, onMine.ID, "root"); !errors.Is(err, ErrOwnerIsAdmin) {
 		t.Fatalf("suspending an admin: %v", err)
 	}
-	detail, err := db.SuspendReported(ctx, r.ID, "root")
+	detail, err := db.Reports().SuspendReported(ctx, r.ID, "root")
 	if err != nil || detail != "suspended the owner, revoked 2 artifacts, resolved 2 reports" {
 		t.Fatalf("suspend: %q %v", detail, err)
 	}
-	u, _ := db.UserByID(ctx, owner)
+	u, _ := db.Users().UserByID(ctx, owner)
 	if !u.Disabled {
 		t.Fatal("owner not disabled")
 	}
-	if _, err := db.SessionByHash(ctx, "h1"); !errors.Is(err, ErrNotFound) {
+	if _, err := db.Users().SessionByHash(ctx, "h1"); !errors.Is(err, ErrNotFound) {
 		t.Fatal("session survived the suspension")
 	}
 	for _, aid := range []string{id, second} {
-		a, _ := db.ArtifactByID(ctx, aid)
+		a, _ := db.Artifacts().ArtifactByID(ctx, aid)
 		if !a.AdminRevoked || a.Revoked {
 			t.Fatalf("artifact %s after suspension: %+v", aid, a)
 		}
 	}
-	if a, _ := db.ArtifactByID(ctx, id); a.AccessGen == before.AccessGen {
+	if a, _ := db.Artifacts().ArtifactByID(ctx, id); a.AccessGen == before.AccessGen {
 		t.Fatal("access generation unchanged: old visit grants would still work")
 	}
-	if a, _ := db.ArtifactByID(ctx, mine); a.AdminRevoked {
+	if a, _ := db.Artifacts().ArtifactByID(ctx, mine); a.AdminRevoked {
 		t.Fatal("another user's artifact revoked")
 	}
-	if got, _ := db.ReportByID(ctx, onMine.ID); got.Status != ReportOpen {
+	if got, _ := db.Reports().ReportByID(ctx, onMine.ID); got.Status != ReportOpen {
 		t.Fatal("another user's report closed")
 	}
 	// A publication that commits after the suspension is revoked from birth.
-	late, err := db.CreateArtifact(ctx, &NewArtifact{UserID: owner}, &NewVersion{Kind: "html"}, 0)
+	late, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: owner}, &NewVersion{Kind: "html"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a, _ := db.ArtifactByID(ctx, late); !a.AdminRevoked {
+	if a, _ := db.Artifacts().ArtifactByID(ctx, late); !a.AdminRevoked {
 		t.Fatal("artifact created after the suspension is live")
 	}
-	hist, _ := db.AuditFor(ctx, []Report{*r, *onMine})
+	hist, _ := db.Reports().AuditFor(ctx, []Report{*r, *onMine})
 	if len(hist[r.ID]) != 1 || hist[r.ID][0].Action != "user.suspend" || len(hist[onMine.ID]) != 0 {
 		t.Fatalf("audit: %+v", hist)
 	}
@@ -334,17 +334,17 @@ func TestUndoActionsAppearInReportHistory(t *testing.T) {
 	db, id, owner := reportStore(t)
 	ctx := context.Background()
 	r := &Report{ArtifactID: id, OwnerID: owner, Category: "spam", Network: "a"}
-	db.AddVisitorReport(ctx, r, 10, 10)
-	db.SuspendReported(ctx, r.ID, "root")
+	db.Reports().AddVisitorReport(ctx, r, 10, 10)
+	db.Reports().SuspendReported(ctx, r.ID, "root")
 
-	if err := db.WriteAudit(ctx, AuditEntry{Actor: "root", Action: "artifact.restore", ArtifactID: id, UserID: owner, Detail: "restored the artifact"}); err != nil {
+	if err := db.Reports().WriteAudit(ctx, AuditEntry{Actor: "root", Action: "artifact.restore", ArtifactID: id, UserID: owner, Detail: "restored the artifact"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.WriteAudit(ctx, AuditEntry{Actor: "root", Action: "user.unsuspend", UserID: owner, Detail: "enabled the account"}); err != nil {
+	if err := db.Reports().WriteAudit(ctx, AuditEntry{Actor: "root", Action: "user.unsuspend", UserID: owner, Detail: "enabled the account"}); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := db.ReportByID(ctx, r.ID)
-	hist, _ := db.AuditFor(ctx, []Report{*got})
+	got, _ := db.Reports().ReportByID(ctx, r.ID)
+	hist, _ := db.Reports().AuditFor(ctx, []Report{*got})
 	actions := make([]string, 0, 3)
 	for _, e := range hist[r.ID] {
 		actions = append(actions, e.Action)
@@ -364,23 +364,23 @@ func TestRevokeReportedDeletedArtifact(t *testing.T) {
 	db, id, owner := reportStore(t)
 	ctx := context.Background()
 	r := &Report{ArtifactID: id, OwnerID: owner, Category: "spam", Network: "a"}
-	db.AddVisitorReport(ctx, r, 10, 10)
-	if err := db.DeleteArtifact(ctx, id); err != nil {
+	db.Reports().AddVisitorReport(ctx, r, 10, 10)
+	if err := db.Artifacts().DeleteArtifact(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.RevokeReported(ctx, r.ID, "root"); !errors.Is(err, ErrArtifactGone) {
+	if _, err := db.Reports().RevokeReported(ctx, r.ID, "root"); !errors.Is(err, ErrArtifactGone) {
 		t.Fatalf("revoking a deleted artifact: %v", err)
 	}
 	// The report and its (empty) history outlive the artifact, and the
 	// failed action wrote nothing.
-	got, err := db.ReportByID(ctx, r.ID)
+	got, err := db.Reports().ReportByID(ctx, r.ID)
 	if err != nil || got.Status != ReportOpen {
 		t.Fatalf("report after delete: %+v %v", got, err)
 	}
-	if arts, _ := db.ArtifactsByIDs(ctx, []string{id}); len(arts) != 0 {
+	if arts, _ := db.Reports().ArtifactsByIDs(ctx, []string{id}); len(arts) != 0 {
 		t.Fatal("deleted artifact listed")
 	}
-	if hist, _ := db.AuditFor(ctx, []Report{*got}); len(hist[r.ID]) != 0 {
+	if hist, _ := db.Reports().AuditFor(ctx, []Report{*got}); len(hist[r.ID]) != 0 {
 		t.Fatalf("audit after a failed action: %+v", hist)
 	}
 }

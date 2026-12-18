@@ -43,13 +43,13 @@ func TestSlugCollisionRetry(t *testing.T) {
 	}
 
 	queue("amber-otter-quilt-river")
-	first, err := db.CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, version(), 0)
+	first, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, version(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	queue("amber-otter-quilt-river", "amber-otter-quilt-river", "cedar-heron-maple-stone")
-	second, err := db.CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, version(), 0)
+	second, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, version(), 0)
 	if err != nil {
 		t.Fatalf("create after collisions: %v", err)
 	}
@@ -59,10 +59,10 @@ func TestSlugCollisionRetry(t *testing.T) {
 
 	title := "renamed"
 	queue("amber-otter-quilt-river", "dune-fern-glade-lake")
-	if err := db.UpdateArtifact(ctx, second, ArtifactUpdate{RotateSlug: true, Title: &title}); err != nil {
+	if err := db.Artifacts().UpdateArtifact(ctx, second, ArtifactUpdate{RotateSlug: true, Title: &title}); err != nil {
 		t.Fatalf("rotate after collision: %v", err)
 	}
-	if got, _ := db.ArtifactBySlug(ctx, "dune-fern-glade-lake"); got == nil || got.ID != second || got.Title != "renamed" || got.AccessGen != 2 { // starts at 1; one bump, not one per attempt
+	if got, _ := db.Artifacts().ArtifactBySlug(ctx, "dune-fern-glade-lake"); got == nil || got.ID != second || got.Title != "renamed" || got.AccessGen != 2 { // starts at 1; one bump, not one per attempt
 		t.Fatalf("rotated artifact: %+v", got)
 	}
 
@@ -71,11 +71,11 @@ func TestSlugCollisionRetry(t *testing.T) {
 		taken[i] = "amber-otter-quilt-river"
 	}
 	queue(taken...)
-	if _, err := db.CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, version(), 0); !errors.Is(err, ErrSlugExhausted) {
+	if _, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, version(), 0); !errors.Is(err, ErrSlugExhausted) {
 		t.Fatalf("create with only collisions: %v, want ErrSlugExhausted", err)
 	}
 	queue(taken...)
-	if err := db.UpdateArtifact(ctx, second, ArtifactUpdate{RotateSlug: true}); !errors.Is(err, ErrSlugExhausted) {
+	if err := db.Artifacts().UpdateArtifact(ctx, second, ArtifactUpdate{RotateSlug: true}); !errors.Is(err, ErrSlugExhausted) {
 		t.Fatalf("rotate with only collisions: %v, want ErrSlugExhausted", err)
 	}
 	if got := slugOf(second); got != "dune-fern-glade-lake" {

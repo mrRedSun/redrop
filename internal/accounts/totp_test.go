@@ -21,7 +21,7 @@ func withTOTP(t *testing.T, s *Service, u *store.User) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.SetTOTP(context.Background(), u.ID, key.Secret(), true); err != nil {
+	if err := s.db.Users().SetTOTP(context.Background(), u.ID, key.Secret(), true); err != nil {
 		t.Fatal(err)
 	}
 	return key.Secret()
@@ -60,7 +60,7 @@ func TestTOTPCodeWorksOnce(t *testing.T) {
 	}
 
 	// A code used to sign in cannot turn the authenticator off either.
-	u, _ = s.db.UserByID(context.Background(), u.ID)
+	u, _ = s.db.Users().UserByID(context.Background(), u.ID)
 	p := &Principal{user: u, method: MethodPassword}
 	if err := s.DisableTOTP(context.Background(), p, next); !apperr.Is(err, apperr.KindInvalid) || !strings.Contains(err.Error(), "already used") {
 		t.Fatalf("disable with a used code: %v", err)
@@ -107,7 +107,7 @@ func TestTOTPEnrollmentCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.user, _ = s.db.UserByID(context.Background(), u.ID)
+	p.user, _ = s.db.Users().UserByID(context.Background(), u.ID)
 	code, _ := totp.GenerateCode(enroll.Secret, clock.now())
 	if err := s.EnableTOTP(context.Background(), p, code); err != nil {
 		t.Fatalf("enable: %v", err)

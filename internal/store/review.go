@@ -69,14 +69,14 @@ type ReviewEvent struct {
 func ms(t time.Time) int64 { return t.UnixMilli() }
 
 // checkReviewClass refuses a version whose kind would mix reviews with
-// other kinds on one artifact, in either direction.
+// other kinds on one artifact, in either direction: a review version only on
+// a review artifact, and the other way round.
 func checkReviewClass(ctx context.Context, tx *sql.Tx, artifactID, kind string) error {
-	var mixed bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM versions WHERE artifact_id = ? AND (kind = ?) != ?)`,
-		artifactID, domain.KindReview, kind == domain.KindReview).Scan(&mixed); err != nil {
-		return err
+	var class string
+	if err := tx.QueryRowContext(ctx, `SELECT kind FROM artifacts WHERE id = ?`, artifactID).Scan(&class); err != nil {
+		return notFound(err)
 	}
-	if mixed {
+	if (class == domain.ClassReview) != (kind == domain.KindReview) {
 		return ErrReviewKind
 	}
 	return nil

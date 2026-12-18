@@ -23,7 +23,7 @@ func (s *Service) Sweep(ctx context.Context) {
 	case <-ctx.Done():
 		return
 	}
-	if ids, err := s.db.PurgeArtifacts(ctx, s.cfg.Expiry.ExpiredRetention, s.cfg.Views.WindowLimited); err != nil {
+	if ids, err := s.db.Artifacts().PurgeArtifacts(ctx, s.cfg.Expiry.ExpiredRetention, s.cfg.Views.WindowLimited); err != nil {
 		s.log.Error("purge artifacts", "error", err)
 	} else if len(ids) > 0 {
 		s.log.Info("purged expired or used-up artifacts", "count", len(ids))
@@ -31,7 +31,7 @@ func (s *Service) Sweep(ctx context.Context) {
 			s.deleted(id)
 		}
 	}
-	if expired, err := s.db.ExpiredUploads(ctx); err != nil {
+	if expired, err := s.db.Uploads().ExpiredUploads(ctx); err != nil {
 		s.log.Error("expired uploads", "error", err)
 	} else if len(expired) > 0 {
 		s.releaseExpiredUploads(ctx, expired)
@@ -53,7 +53,7 @@ func (s *Service) releaseExpiredUploads(ctx context.Context, expired []store.Exp
 	}
 	reclaimed := false // a full GC succeeded in this sweep
 	if needGC {
-		refs, err := s.db.ReferencedBlobs(ctx)
+		refs, err := s.db.Artifacts().ReferencedBlobs(ctx)
 		if err == nil {
 			_, _, err = s.blobs.GC(refs, 0)
 		}
@@ -66,7 +66,7 @@ func (s *Service) releaseExpiredUploads(ctx context.Context, expired []store.Exp
 		if !s.claimUpload(u.ID) {
 			continue // a chunk or publication is using it
 		}
-		if still, materialized, err := s.db.UploadExpired(ctx, u.ID); err == nil && still && (materialized == 0 || reclaimed) {
+		if still, materialized, err := s.db.Uploads().UploadExpired(ctx, u.ID); err == nil && still && (materialized == 0 || reclaimed) {
 			s.discardUpload(ctx, u.ID)
 		}
 		s.releaseUpload(u.ID)
@@ -118,7 +118,7 @@ func (s *Service) blobSnapshot(ctx context.Context) (map[string]struct{}, time.T
 		return nil, time.Time{}, false
 	}
 	taken := time.Now()
-	refs, err := s.db.ReferencedBlobs(ctx)
+	refs, err := s.db.Artifacts().ReferencedBlobs(ctx)
 	if err != nil {
 		s.log.Error("blob gc", "error", err)
 		return nil, time.Time{}, false
@@ -135,7 +135,7 @@ func (s *Service) removeOrphanedStaging(ctx context.Context) {
 	}
 	for _, e := range entries {
 		info, err := e.Info()
-		if err == nil && time.Since(info.ModTime()) > orphanUploadAge && !s.db.UploadExists(ctx, e.Name()) {
+		if err == nil && time.Since(info.ModTime()) > orphanUploadAge && !s.db.Uploads().UploadExists(ctx, e.Name()) {
 			os.Remove(s.stagedPath(e.Name()))
 		}
 	}

@@ -34,7 +34,7 @@ func TestAdminRevocationMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.ArtifactByID(ctx, "a")
+	a, err := db.Artifacts().ArtifactByID(ctx, "a")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,17 +45,17 @@ func TestAdminRevocationMigration(t *testing.T) {
 	// Each flag alone revokes; clearing one leaves the other.
 	no, yes := false, true
 	gen := a.AccessGen
-	if err := db.UpdateArtifact(ctx, "a", ArtifactUpdate{AdminRevoked: &yes, Revoked: &no}); err != nil {
+	if err := db.Artifacts().UpdateArtifact(ctx, "a", ArtifactUpdate{AdminRevoked: &yes, Revoked: &no}); err != nil {
 		t.Fatal(err)
 	}
-	a, _ = db.ArtifactByID(ctx, "a")
+	a, _ = db.Artifacts().ArtifactByID(ctx, "a")
 	if a.Revoked || !a.AdminRevoked || a.Status(time.Now()) != domain.StatusRevoked || a.AccessGen <= gen {
 		t.Fatalf("admin revocation: %+v", a)
 	}
-	if err := db.UpdateArtifact(ctx, "a", ArtifactUpdate{AdminRevoked: &no}); err != nil {
+	if err := db.Artifacts().UpdateArtifact(ctx, "a", ArtifactUpdate{AdminRevoked: &no}); err != nil {
 		t.Fatal(err)
 	}
-	if a, _ = db.ArtifactByID(ctx, "a"); a.Status(time.Now()) != domain.StatusActive {
+	if a, _ = db.Artifacts().ArtifactByID(ctx, "a"); a.Status(time.Now()) != domain.StatusActive {
 		t.Fatalf("after clearing both: %s", a.Status(time.Now()))
 	}
 }

@@ -38,7 +38,7 @@ func (s *Service) beginPublication(ctx context.Context, actor Actor, uploadID st
 		return nil, apperr.Conflict("upload is already in use; retry from its reported offset")
 	}
 	p := &publication{s: s, ctx: ctx, actor: actor, uploadID: uploadID, created: make(map[string]struct{})}
-	up, err := s.db.UploadByID(ctx, actor.UserID, uploadID)
+	up, err := s.db.Uploads().UploadByID(ctx, actor.UserID, uploadID)
 	if err != nil {
 		p.release()
 		return nil, mapStore(err)
@@ -66,7 +66,7 @@ func (p *publication) put(r io.Reader, size int64) (string, int64, error) {
 	if size < 0 || size > p.s.cfg.Storage.MaxVersionBytes {
 		return "", 0, apperr.TooLarge("content exceeds the per-version limit")
 	}
-	if err := p.s.db.ReserveMaterialization(p.ctx, p.actor.UserID, p.uploadID, size, p.s.cfg.Storage.MaxTotalBytes); err != nil {
+	if err := p.s.db.Uploads().ReserveMaterialization(p.ctx, p.actor.UserID, p.uploadID, size, p.s.cfg.Storage.MaxTotalBytes); err != nil {
 		return "", 0, mapStore(err)
 	}
 	return p.s.blobs.PutTracked(contextReader{ctx: p.ctx, r: r}, size, p.created)
@@ -107,7 +107,7 @@ func (p *publication) rollback(ctx context.Context) bool {
 		for sum := range p.created {
 			hashes = append(hashes, sum)
 		}
-		refs, err := p.s.db.ReferencedBlobsAmong(ctx, hashes)
+		refs, err := p.s.db.Artifacts().ReferencedBlobsAmong(ctx, hashes)
 		if err != nil {
 			p.s.log.Error("publication rollback references", "error", err)
 			return false
@@ -122,7 +122,7 @@ func (p *publication) rollback(ctx context.Context) bool {
 			}
 		}
 	}
-	if err := p.s.db.ResetMaterialization(ctx, p.actor.UserID, p.uploadID); err != nil {
+	if err := p.s.db.Uploads().ResetMaterialization(ctx, p.actor.UserID, p.uploadID); err != nil {
 		p.s.log.Error("publication rollback reservation", "error", err)
 		return false
 	}

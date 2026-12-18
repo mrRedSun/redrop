@@ -13,9 +13,9 @@ import (
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
-// Tunnels (DESIGN.md "Tunnels") are artifacts of kind tunnel: one version
-// with no files, served live by the owner's `redrop tunnel` through the
-// connection registry. This file holds their rules; everything else (links,
+// Tunnels (DESIGN.md "Tunnels") are artifacts of class tunnel: no stored
+// version (tunnels from before schema 13 keep one with no files), served
+// live by the owner's `redrop tunnel` through the connection registry. This file holds their rules; everything else (links,
 // gates, revocation, deletion) is the artifact code they share.
 
 // defaultTunnelTitle names a tunnel created without a title.
@@ -73,7 +73,7 @@ func (s *Service) CreateTunnel(ctx context.Context, actor Actor, set TunnelSetti
 	if title == "" {
 		title = defaultTunnelTitle
 	}
-	id, err := s.db.CreateTunnel(ctx, &store.NewArtifact{
+	id, err := s.db.Tunnels().CreateTunnel(ctx, &store.NewArtifact{
 		UserID: actor.UserID, TokenID: actor.TokenID, TokenName: actor.TokenName,
 		Title: title, PasswordHash: pwHash, ExpiresAt: exp, InfoButton: set.InfoButton, Feedback: set.Feedback,
 	}, s.cfg.Tunnels.Stored)
@@ -145,7 +145,7 @@ func errTunnelVersions() error {
 func (s *Service) syncTunnel(ctx context.Context, id string) {
 	s.tunnels.mu.Lock()
 	defer s.tunnels.mu.Unlock()
-	a, err := s.db.ArtifactByID(ctx, id)
+	a, err := s.db.Artifacts().ArtifactByID(ctx, id)
 	if err != nil {
 		s.tunnels.reg.End(id, tunnel.WhyDeleted)
 		return
@@ -197,7 +197,7 @@ func (m *Moderation) Tunnels(ctx context.Context) ([]AdminTunnel, error) {
 	out := []AdminTunnel{}
 	for _, t := range m.s.tunnels.reg.Connected() {
 		row := AdminTunnel{ID: t.ArtifactID, OwnerUsername: t.Username, TokenName: t.TokenName, ConnectedAt: t.ConnectedAt, Streams: t.Streams, BytesThisHour: t.BytesThisHour}
-		if a, err := m.s.db.ArtifactByID(ctx, t.ArtifactID); err == nil {
+		if a, err := m.s.db.Artifacts().ArtifactByID(ctx, t.ArtifactID); err == nil {
 			row.Title, row.OwnerUsername = a.Title, a.OwnerUsername
 		}
 		out = append(out, row)

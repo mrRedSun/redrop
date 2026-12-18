@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
@@ -16,10 +17,10 @@ var kindCases = []struct {
 	name string
 	a    store.Artifact
 }{
-	{ArtifactPlain, "plain", store.Artifact{ID: "p", Slug: "plain-slug", Kind: api.KindHTML, CurrentVersion: 1}},
-	{ArtifactE2E, "e2e", store.Artifact{ID: "e", Slug: "e2e-slug", Kind: api.KindBundle, E2E: true, CurrentE2E: true, CurrentVersion: 1}},
-	{ArtifactReview, "review", store.Artifact{ID: "r", Slug: "review-slug", Kind: api.KindReview, CurrentVersion: 1}},
-	{ArtifactTunnel, "tunnel", store.Artifact{ID: "t", Slug: "tunnel-slug", Kind: api.KindTunnel, CurrentVersion: 1}},
+	{ArtifactPlain, "plain", store.Artifact{ID: "p", Slug: "plain-slug", Class: domain.ClassPlain, Kind: api.KindHTML, CurrentVersion: 1}},
+	{ArtifactE2E, "e2e", store.Artifact{ID: "e", Slug: "e2e-slug", Class: domain.ClassE2E, Kind: api.KindBundle, E2E: true, CurrentE2E: true, CurrentVersion: 1}},
+	{ArtifactReview, "review", store.Artifact{ID: "r", Slug: "review-slug", Class: domain.ClassReview, Kind: api.KindReview, CurrentVersion: 1}},
+	{ArtifactTunnel, "tunnel", store.Artifact{ID: "t", Slug: "tunnel-slug", Class: domain.ClassTunnel, Kind: api.KindTunnel, CurrentVersion: 1}},
 }
 
 func TestKindOf(t *testing.T) {
