@@ -9,6 +9,8 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
 ### Added
 
 - `REDROP_MARKETING_PAGE=true` serves a product landing page on the content apex, which search engines may index, with its own strict content security policy and an apex `robots.txt` that allows only that page, its assets, its link preview image and its favicons. The page shows redrop's own UI live on fictional data: the info panel, a review guide tour, the artifact list, versions and comments. It fetches nothing and keeps whatever a visitor types in the page. Off by default: self-hosted servers keep the neutral, unindexed apex page, and artifact hosts are never indexed.
@@ -182,7 +184,8 @@ release notes, generated from pull-request titles, are the uncurated list.
   weekly rescan of the published image, and private vulnerability reporting
   in SECURITY.md. (#28)
 
-[Unreleased]: https://github.com/mrRedSun/redrop/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/mrRedSun/redrop/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/mrRedSun/redrop/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mrRedSun/redrop/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/mrRedSun/redrop/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mrRedSun/redrop/releases/tag/v0.1.0
