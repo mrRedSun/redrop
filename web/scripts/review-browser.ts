@@ -90,6 +90,13 @@ try {
       ['test', 'Require a test.'],
     ],
   )
+  // At 1080px and wider, Agent view takes the reading column's first row; the stop stays in that column.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const left = (selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().left)
+  const railRight = await page.locator('.rail').evaluate((el) => el.getBoundingClientRect().right)
+  assert.equal(await left('#review-main'), await left('#agent-view'))
+  assert.ok((await left('#review-main')) > railRight)
+  await page.setViewportSize({ width: 390, height: 844 })
   await click('Close agent view')
   await click('Remove note')
   assert.ok(await test.isChecked())

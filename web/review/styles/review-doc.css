@@ -272,7 +272,10 @@
     column-gap: var(--gutter);
     justify-content: center;
   }
-  :root.review-scope .frame > * {
+  /* .workspace is display: contents, so its <main> is a grid item too and
+     needs the column itself: Agent view takes row 1 of column 2. */
+  :root.review-scope .frame > *,
+  :root.review-scope .workspace > main {
     grid-column: 2;
     min-width: 0;
   }
