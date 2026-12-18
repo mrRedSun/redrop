@@ -55,7 +55,7 @@ Three surfaces use Tailwind: the dashboard (`src/index.css`), the review guide p
 
 The review and landing stylesheets scan only the files they list (`@source`). `npm run build` fails when the landing page bundles a `.tsx` component that `marketing/marketing.css` does not list (`assertMarketingSources` in `scripts/share-graph.ts`), because Tailwind would otherwise drop that component's utility classes without any error. Add the file to the `@source` lines.
 
-Bundle budgets, all gzip: `npm run check:dashboard` holds the dashboard's main chunk (the script `index.html` starts) to 250 KiB; `npm run check:share` holds the review page to 170 KiB startup JS and the landing page to 12 KiB startup plus 185 KiB lazy. The React pages' shared libraries are the named chunks `react-vendor`, `effect-vendor` and `ui-vendor` in the report.
+Bundle budgets, all gzip: `npm run check:dashboard` holds the dashboard's main chunk (the script `index.html` starts) to 250 KiB; `npm run check:share` holds the review page to 156 KiB startup JS and the landing page to 12 KiB startup plus 162 KiB lazy. The React pages' shared libraries are the named chunks `react-vendor` and `ui-vendor` in the report.
 
 ### Theme persistence policy
 
@@ -71,7 +71,7 @@ The generated tokens follow `prefers-color-scheme` unless a page sets `.light` o
 
 ## Review guide page
 
-`review/` is the review guide page (docs/DESIGN.md "Review guides", "The page"): its contract, diff parser, response model, HTTP transport and React UI. The share build compiles `review/entry.tsx` as its `review` entry, which the server mounts on a review link under the page's own policy; it reads the shell's data attributes, fetches `guide.json` and `change.diff` from the link, and posts responses to `/__redrop/review/state` and `/__redrop/review/events`. Only chunks that entry alone loads may bundle React, Effect and the shadcn/ui primitives (`scripts/share-graph.ts`). The page and the landing page serve the Latin subsets of Geist and Geist Mono as woff2 files (`review/styles/fonts.css`, 64 KiB budget); other text falls back to the system font stacks. No other share page loads a font.
+`review/` is the review guide page (docs/DESIGN.md "Review guides", "The page"): its contract, diff parser, response model, HTTP transport and React UI. The share build compiles `review/entry.tsx` as its `review` entry, which the server mounts on a review link under the page's own policy; it reads the shell's data attributes, fetches `guide.json` and `change.diff` from the link, and posts responses to `/__redrop/review/state` and `/__redrop/review/events`. Only chunks that entry alone loads may bundle React and the shadcn/ui primitives (`scripts/share-graph.ts`). The guide and event contract decode with dependency-free decoders (`review/contract/decoder.ts`); neither the review page nor the landing page may bundle Effect. The page and the landing page serve the Latin subsets of Geist and Geist Mono as woff2 files (`review/styles/fonts.css`, 64 KiB budget); other text falls back to the system font stacks. No other share page loads a font.
 
 `npm run dev:review` serves the demo with the sample guide in `review/demo/public`; `npm run build:review-demo` builds it into `dist/review-demo` for publishing as a static bundle. The demo keeps responses in the browser and adds the Agent view, simulated failures and a reset; the production entry has none of them. `npm test` runs the unit tests (`scripts/review.test.ts`). The page reuses the dashboard's shadcn/ui primitives and theme (`shared/ui/tailwind-base.css`) and the share build's Markdown and highlight workers; the dashboard's Tailwind sources exclude it.
 
@@ -90,7 +90,7 @@ Use Effect v4, `@effect/platform-browser`'s `BrowserHttpClient.layerFetch`, and 
 
 Forms use React Hook Form and the Standard Schema resolver over Effect Schema. Shared components must not import features. Oxlint checks these boundaries. Full conventions, rationale, and the module map are in [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md).
 
-`npm run gen:api` refreshes `openapi.json` from Go. Request/response Schemas are handwritten per feature because the tested v4 generator did not emit usable runtime Schemas. Keep them aligned with the snapshot and the live contract check. There is no second generated TypeScript client.
+`npm run gen:api` refreshes `openapi.json` from Go and regenerates `src/lib/openapi.gen.ts` (`npm run gen:openapi-types`). Request/response Schemas are handwritten per feature because the tested v4 generator did not emit usable runtime Schemas; `src/lib/openapi-contract.ts` locks each one to its generated OpenAPI type at compile time (`npm run typecheck`), and `check:generated` fails when `openapi.gen.ts` is stale. There is no second generated TypeScript client.
 
 ## Build
 

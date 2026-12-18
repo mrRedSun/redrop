@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/humanize"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
@@ -35,23 +36,23 @@ type liveEvent struct {
 }
 
 // live answers GET /__redrop/live for a. The access check is the content's
-// (sharing.Decide), with the visitor's grants as sent on this request; it is
-// repeated, against a fresh read of the artifact, on every keep-alive and
-// every change, so a revoked link, a changed password, an expired visit
-// grant or a lapsed lease ends the stream. Nothing here records or consumes
-// a view.
+// (sharing.Access.Decide), with the visitor's grants as sent on this
+// request; it is repeated, against a fresh read of the artifact, on every
+// keep-alive and every change, so a revoked link, a changed password, an
+// expired visit grant or a lapsed lease ends the stream. Nothing here
+// records or consumes a view.
 func (h *ArtifactHandler) live(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	slug := a.Slug
 	allowed := func(a *store.Artifact) bool {
 		d := h.decide(r, a)
-		return (d == sharing.Serve || d == sharing.ServeOwnerPreview) && h.sharing.Live(a)
+		return (d == sharing.Serve || d == sharing.ServeOwnerPreview) && h.reload.Enabled(a)
 	}
 	site := r.Header.Get("Sec-Fetch-Site")
 	if r.Method != http.MethodGet || (site != "" && site != "same-origin") || !allowed(a) {
 		h.miss(w, r)
 		return
 	}
-	st, err := h.sharing.OpenLiveStream(a, h.clients.Network(r))
+	st, err := h.reload.OpenLiveStream(a, h.clients.Network(r))
 	if err != nil {
 		if !errors.Is(err, sharing.ErrLiveBusy) {
 			h.log.Error("open live stream", "error", err)
@@ -94,11 +95,21 @@ func (h *ArtifactHandler) live(w http.ResponseWriter, r *http.Request, a *store.
 		return
 	}
 	// recheck reads the artifact again; it reports the message to send and
-	// whether the stream goes on.
+	// whether the stream goes on. Only a missing artifact or a refused access
+	// ends it: a failed read (the database, not the link) keeps the stream
+	// until the next recheck instead of dropping every viewer. The log names
+	// neither the slug nor the host.
 	recheck := func() (string, bool) {
-		a, err := h.sharing.Lookup(r.Context(), slug)
-		if err != nil || !allowed(a) {
-			return "event: end\ndata: {}\n\n", false
+		const end = "event: end\ndata: {}\n\n"
+		a, err := h.access.Lookup(r.Context(), slug)
+		switch {
+		case apperr.Is(err, apperr.KindNotFound):
+			return end, false
+		case err != nil:
+			h.log.Error("live recheck", "error", err)
+			return "", true
+		case !allowed(a):
+			return end, false
 		}
 		return version(a), true
 	}

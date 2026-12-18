@@ -39,8 +39,11 @@ type Artifact struct {
 	LastVersion    int    // highest version number ever used
 	E2E            bool   // end-to-end encrypted: every version is ciphertext
 	E2EKeyCheck    string // the key check every version must match ("" when plaintext)
+	// Class is artifacts.kind (domain.Class*): plain, e2e, review or tunnel.
+	Class string
 
-	// Current version details (joined).
+	// Current version details (joined). A tunnel without a version row
+	// reads as kind tunnel, published when it was created.
 	Kind      string
 	Published time.Time // when the current version was published
 	Size      int64
@@ -101,7 +104,7 @@ func (v *NewVersion) size() int64 {
 // artifactColumns are an artifact's own columns and its current version's.
 const artifactColumns = `SELECT a.id, a.slug, a.user_id, u.username, coalesce(a.token_id,''), a.token_name, a.title, a.current_version, a.password_hash,
 	a.max_views, a.views, a.previews, a.access_gen, a.revoked, a.admin_revoked, a.created_at, a.updated_at, a.expires_at, a.exhausted_at, a.last_viewed_at, a.info_button, a.viewer_old_versions, a.feedback, a.browse_files, a.last_version,
-	a.e2e, a.e2e_key_check,
+	a.e2e, a.e2e_key_check, a.kind,
 	coalesce(v.kind,''), coalesce(v.size,0), coalesce(v.files,0), coalesce(v.entry,''), coalesce(v.spa,0), coalesce(v.created_at,0), coalesce(v.e2e,0)`
 
 // artifactAggregates are the owner-facing totals over every retained
@@ -133,7 +136,7 @@ func scanArtifactRow(r scanner, aggregates bool) (*Artifact, error) {
 	var info sql.NullBool
 	dest := []any{&a.ID, &a.Slug, &a.UserID, &a.OwnerUsername, &a.TokenID, &a.TokenName, &a.Title, &a.CurrentVersion, &a.PasswordHash,
 		&a.MaxViews, &a.Views, &a.Previews, &a.AccessGen, &a.Revoked, &a.AdminRevoked, &created, &updated, &exp, &exh, &last, &info, &a.OldVersions, &a.Feedback, &a.BrowseFiles, &a.LastVersion,
-		&a.E2E, &a.E2EKeyCheck,
+		&a.E2E, &a.E2EKeyCheck, &a.Class,
 		&a.Kind, &a.Size, &a.Files, &a.Entry, &a.SPA, &published, &a.CurrentE2E}
 	if aggregates {
 		dest = append(dest, &a.TotalSize, &a.Versions)
@@ -145,6 +148,10 @@ func scanArtifactRow(r scanner, aggregates bool) (*Artifact, error) {
 		a.InfoButton = &info.Bool
 	}
 	a.CreatedAt, a.UpdatedAt, a.Published = ts(created), ts(updated), ts(published)
+	if a.Class == domain.ClassTunnel && a.Kind == "" {
+		// Tunnels created at schema 13 or later have no version row.
+		a.Kind, a.Published = domain.KindTunnel, a.CreatedAt
+	}
 	a.ExpiresAt, a.ExhaustedAt, a.LastViewedAt = tsp(exp), tsp(exh), tsp(last)
 	return &a, nil
 }
@@ -242,6 +249,17 @@ type NewArtifact struct {
 	E2EKeyCheck  string // required with E2E
 }
 
+// classOf is the class a new artifact's first version gives it.
+func classOf(na *NewArtifact, v *NewVersion) string {
+	switch {
+	case v.Kind == domain.KindReview:
+		return domain.ClassReview
+	case na.E2E:
+		return domain.ClassE2E
+	}
+	return domain.ClassPlain
+}
+
 // ErrIDTaken means a reserved artifact ID is already in use.
 var ErrIDTaken = errors.New("artifact ID already in use")
 
@@ -271,8 +289,8 @@ func (s *ArtifactRepo) CreateArtifact(ctx context.Context, na *NewArtifact, v *N
 		if err := s.withNewSlug(func(slug string) error {
 			// An owner suspended while this publication ran gets an artifact
 			// revoked from the start (DESIGN.md "Abuse handling").
-			_, err := tx.ExecContext(ctx, `INSERT INTO artifacts (id, slug, user_id, token_id, token_name, title, current_version, password_hash, max_views, created_at, updated_at, expires_at, info_button, viewer_old_versions, feedback, browse_files, last_version, e2e, e2e_key_check, admin_revoked)
-			VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,1,?,?,(SELECT disabled FROM users WHERE id = ?))`, id, slug, na.UserID, tok, na.TokenName, na.Title, na.PasswordHash, na.MaxViews, n, n, nullTime(na.ExpiresAt), nullBool(na.InfoButton), na.OldVersions, na.Feedback, na.BrowseFiles, na.E2E, na.E2EKeyCheck, na.UserID)
+			_, err := tx.ExecContext(ctx, `INSERT INTO artifacts (id, slug, user_id, token_id, token_name, title, current_version, password_hash, max_views, created_at, updated_at, expires_at, info_button, viewer_old_versions, feedback, browse_files, last_version, e2e, e2e_key_check, kind, admin_revoked)
+			VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,1,?,?,?,(SELECT disabled FROM users WHERE id = ?))`, id, slug, na.UserID, tok, na.TokenName, na.Title, na.PasswordHash, na.MaxViews, n, n, nullTime(na.ExpiresAt), nullBool(na.InfoButton), na.OldVersions, na.Feedback, na.BrowseFiles, na.E2E, na.E2EKeyCheck, classOf(na, v), na.UserID)
 			return err
 		}); err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed: artifacts.id") {
@@ -562,27 +580,34 @@ func (s *ArtifactRepo) HasDir(ctx context.Context, artifactID string, version in
 
 // PurgeArtifacts deletes artifacts whose content retention has ended and
 // returns the IDs it removed, so callers can tell live state about them as
-// they do after an explicit delete.
+// they do after an explicit delete. The delete commits only once every ID is
+// read: an artifact is never removed without being reported.
 func (s *ArtifactRepo) PurgeArtifacts(ctx context.Context, expiredRetention, exhaustedWindow time.Duration) ([]string, error) {
 	n := now()
-	rows, err := s.DB.QueryContext(ctx, `DELETE FROM artifacts WHERE
-		(expires_at IS NOT NULL AND expires_at + ? <= ?) OR
-		(exhausted_at IS NOT NULL AND max_views > 0 AND views >= max_views AND exhausted_at + ? <= ?)
-		RETURNING id`,
-		int64(expiredRetention.Seconds()), n, int64(exhaustedWindow.Seconds()), n)
+	var ids []string
+	err := s.Tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `DELETE FROM artifacts WHERE
+			(expires_at IS NOT NULL AND expires_at + ? <= ?) OR
+			(exhausted_at IS NOT NULL AND max_views > 0 AND views >= max_views AND exhausted_at + ? <= ?)
+			RETURNING id`,
+			int64(expiredRetention.Seconds()), n, int64(exhaustedWindow.Seconds()), n)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+	return ids, nil
 }
 
 // ReferencedBlobs returns the set of blob hashes still referenced.

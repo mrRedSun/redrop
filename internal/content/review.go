@@ -91,7 +91,7 @@ func (h *ArtifactHandler) reviewState(w http.ResponseWriter, r *http.Request, a 
 		reviewAnswer(w, http.StatusBadRequest, "invalid", err.Error())
 		return
 	}
-	st, err := h.sharing.ReviewState(r.Context(), a, req.Version)
+	st, err := h.rounds.ReviewState(r.Context(), a, req.Version)
 	if err != nil {
 		h.reviewError(w, err)
 		return
@@ -105,7 +105,7 @@ func (h *ArtifactHandler) reviewAppend(w http.ResponseWriter, r *http.Request, a
 		reviewAnswer(w, http.StatusBadRequest, "invalid", err.Error())
 		return
 	}
-	c, replayed, err := h.sharing.AppendReview(r.Context(), a, req)
+	c, replayed, err := h.rounds.AppendReview(r.Context(), a, req)
 	if err != nil {
 		h.reviewError(w, err)
 		return
@@ -209,7 +209,7 @@ func (h *ArtifactHandler) serveReview(w http.ResponseWriter, r *http.Request, a 
 		h.countView(w, r, a, d)
 		h.reviewPage(w, r, a, snap)
 	case "/" + review.GuideMember, "/" + review.DiffMember:
-		f := h.sharing.ReviewMember(r.Context(), snap, r.URL.Path[1:])
+		f := h.rounds.ReviewMember(r.Context(), snap, r.URL.Path[1:])
 		if f == nil {
 			h.notFound(w, r)
 			return
@@ -223,7 +223,7 @@ func (h *ArtifactHandler) serveReview(w http.ResponseWriter, r *http.Request, a 
 // sendReviewMember sends a member as data that no browser renders as a
 // page: its pinned type, a sandbox policy, this origin only, never stored.
 func (h *ArtifactHandler) sendReviewMember(w http.ResponseWriter, r *http.Request, f *store.File) {
-	fh, err := h.sharing.OpenBlob(f)
+	fh, err := h.files.OpenBlob(f)
 	if err != nil {
 		h.message(w, r, http.StatusInternalServerError, "Content unavailable", "The stored content could not be read.")
 		return
@@ -265,9 +265,9 @@ type reviewPageData struct {
 }
 
 func (h *ArtifactHandler) reviewPage(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot) {
-	checked, err := h.sharing.ReviewGuide(r.Context(), snap)
-	guide := h.sharing.ReviewMember(r.Context(), snap, review.GuideMember)
-	diff := h.sharing.ReviewMember(r.Context(), snap, review.DiffMember)
+	checked, err := h.rounds.ReviewGuide(r.Context(), snap)
+	guide := h.rounds.ReviewMember(r.Context(), snap, review.GuideMember)
+	diff := h.rounds.ReviewMember(r.Context(), snap, review.DiffMember)
 	if e := apperr.As(err); err != nil && e.Kind == apperr.KindUnavailable {
 		setRetryAfter(w, e)
 		h.message(w, r, http.StatusServiceUnavailable, "Review busy", "This review could not be read just now. Please try again in a moment.")

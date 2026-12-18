@@ -23,7 +23,7 @@ func (s *Service) Administration() *Administration { return &Administration{s: s
 
 // Users lists every account with its usage.
 func (a *Administration) Users(ctx context.Context) ([]User, error) {
-	rows, err := a.s.db.ListUsersWithUsage(ctx)
+	rows, err := a.s.db.Users().ListUsersWithUsage(ctx)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
@@ -47,7 +47,7 @@ type UserPatch struct {
 // all of their sessions.
 func (a *Administration) UpdateUser(ctx context.Context, admin *Principal, userID string, patch UserPatch) (User, error) {
 	s := a.s
-	u, err := s.db.UserByID(ctx, userID)
+	u, err := s.db.Users().UserByID(ctx, userID)
 	if err != nil {
 		return User{}, apperr.NotFound("user not found")
 	}
@@ -56,7 +56,7 @@ func (a *Administration) UpdateUser(ctx context.Context, admin *Principal, userI
 		return User{}, apperr.Conflict("you cannot demote or disable yourself")
 	}
 	if demoting && u.Role == api.RoleAdmin && !u.Disabled {
-		n, err := s.db.CountAdmins(ctx)
+		n, err := s.db.Users().CountAdmins(ctx)
 		if err != nil {
 			return User{}, apperr.Internal(err)
 		}
@@ -77,11 +77,11 @@ func (a *Administration) UpdateUser(ctx context.Context, admin *Principal, userI
 	}
 	// Only the patched fields are written, so a change made to the others
 	// since u was read is kept.
-	if u, err = s.db.ChangeUser(ctx, u.ID, ch); err != nil {
+	if u, err = s.db.Users().ChangeUser(ctx, u.ID, ch); err != nil {
 		return User{}, mapStore(err)
 	}
 	if u.Disabled {
-		if err := s.db.DeleteUserSessions(ctx, u.ID, ""); err != nil {
+		if err := s.db.Users().DeleteUserSessions(ctx, u.ID, ""); err != nil {
 			return User{}, apperr.Internal(err)
 		}
 		s.userDisabled(u.ID)
@@ -95,12 +95,12 @@ func (a *Administration) UpdateUser(ctx context.Context, admin *Principal, userI
 		if !*patch.Disabled {
 			action, detail = "user.unsuspend", "enabled the account"
 		}
-		if err := s.db.WriteAudit(ctx, store.AuditEntry{Actor: admin.user.Username, Action: action, UserID: u.ID, Detail: detail}); err != nil {
+		if err := s.db.Reports().WriteAudit(ctx, store.AuditEntry{Actor: admin.user.Username, Action: action, UserID: u.ID, Detail: detail}); err != nil {
 			return User{}, apperr.Internal(err)
 		}
 	}
 	s.log.Info("admin updated user", "admin", admin.user.Username, "user", u.Username)
-	usage, err := s.db.UserUsage(ctx, u.ID)
+	usage, err := s.db.Users().UserUsage(ctx, u.ID)
 	if err != nil {
 		return User{}, apperr.Internal(err)
 	}
@@ -157,7 +157,7 @@ func (a *Administration) CreateInvite(ctx context.Context, createdBy string, req
 	}
 	inviter := "the server administrator"
 	if createdBy != "" {
-		u, err := a.s.db.UserByID(ctx, createdBy)
+		u, err := a.s.db.Users().UserByID(ctx, createdBy)
 		if err != nil {
 			return CreatedInvite{}, apperr.Internal(err)
 		}
@@ -168,7 +168,7 @@ func (a *Administration) CreateInvite(ctx context.Context, createdBy string, req
 	// that token lives only in memory and in the email (DESIGN.md "Email").
 	// So the result carries no URL; the administrator shares nothing by hand.
 	row := &store.OutgoingMail{To: email, Inviter: inviter}
-	if err = a.s.db.CreateMailedInvite(ctx, o, ids.Hash(ids.Secret()), createdBy, row, a.s.now()); err != nil {
+	if err = a.s.db.Mail().CreateMailedInvite(ctx, o, ids.Hash(ids.Secret()), createdBy, row, a.s.now()); err != nil {
 		return CreatedInvite{}, mapMailError(err)
 	}
 	a.s.mail.Wake()
@@ -199,7 +199,7 @@ func inviteTTL(raw string) (time.Duration, error) {
 }
 
 func (a *Administration) Invites(ctx context.Context) ([]Invite, error) {
-	list, err := a.s.db.ListOneTime(ctx, store.PurposeInvite)
+	list, err := a.s.db.OneTime().ListOneTime(ctx, store.PurposeInvite)
 	if err != nil {
 		return nil, mapStore(err)
 	}
@@ -226,7 +226,7 @@ func (a *Administration) Invites(ctx context.Context) ([]Invite, error) {
 // and bounce list. The new email carries a new link, and the previous
 // email's link stops working when it is sent.
 func (a *Administration) ResendInvite(ctx context.Context, admin *Principal, id string) (Invite, error) {
-	o, err := a.s.db.OneTimeByID(ctx, store.PurposeInvite, id)
+	o, err := a.s.db.OneTime().OneTimeByID(ctx, store.PurposeInvite, id)
 	if err != nil {
 		return Invite{}, mapStore(err)
 	}
@@ -239,7 +239,7 @@ func (a *Administration) ResendInvite(ctx context.Context, admin *Principal, id 
 	if a.s.mail == nil {
 		return Invite{}, apperr.Invalid("mail is not configured on this server")
 	}
-	if err := a.s.db.ResendInviteMail(ctx, id, admin.UserID(), a.s.now()); err != nil {
+	if err := a.s.db.Mail().ResendInviteMail(ctx, id, admin.UserID(), a.s.now()); err != nil {
 		return Invite{}, mapMailError(err)
 	}
 	a.s.mail.Wake()
@@ -274,7 +274,7 @@ func (s *Service) inviteMailStatuses(ctx context.Context, list []*store.OneTime)
 	if len(ids) == 0 {
 		return map[string]store.OutgoingMail{}, nil
 	}
-	return s.db.MailStatusesForInvites(ctx, ids)
+	return s.db.Mail().MailStatusesForInvites(ctx, ids)
 }
 
 func mapMailError(err error) error {
@@ -293,14 +293,14 @@ func mapMailError(err error) error {
 }
 
 func (a *Administration) DeleteInvite(ctx context.Context, id string) error {
-	return mapStore(a.s.db.DeleteOneTime(ctx, store.PurposeInvite, id))
+	return mapStore(a.s.db.OneTime().DeleteOneTime(ctx, store.PurposeInvite, id))
 }
 
 // CreateResetLink returns a 24-hour password reset URL for a user, optionally
 // also clearing their authenticator when redeemed. createdBy is empty for
 // links minted offline.
 func (a *Administration) CreateResetLink(ctx context.Context, createdBy, userID string, clearTOTP bool) (ResetLink, error) {
-	if _, err := a.s.db.UserByID(ctx, userID); err != nil {
+	if _, err := a.s.db.Users().UserByID(ctx, userID); err != nil {
 		return ResetLink{}, apperr.NotFound("user not found")
 	}
 	exp := time.Now().Add(ResetTTL).UTC().Truncate(time.Second)
@@ -313,7 +313,7 @@ func (a *Administration) CreateResetLink(ctx context.Context, createdBy, userID 
 
 // UserIDByUsername resolves a username for offline administration.
 func (a *Administration) UserIDByUsername(ctx context.Context, username string) (string, error) {
-	u, err := a.s.db.UserByUsername(ctx, strings.ToLower(strings.TrimSpace(username)))
+	u, err := a.s.db.Users().UserByUsername(ctx, strings.ToLower(strings.TrimSpace(username)))
 	if err != nil {
 		return "", apperr.NotFound("user %q not found", username)
 	}

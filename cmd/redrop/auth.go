@@ -10,7 +10,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/mrRedSun/redrop/internal/cliconfig"
-	"github.com/mrRedSun/redrop/pkg/client"
+	"github.com/mrRedSun/redrop/internal/client"
 )
 
 func loginCmd(o *rootOpts) *cobra.Command {

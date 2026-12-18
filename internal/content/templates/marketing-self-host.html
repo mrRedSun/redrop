@@ -1,0 +1,53 @@
+{{/* The landing page's self-host instructions and footer (templates/marketing.html). Each section renders with the page's data. */}}
+{{define "mk-self-host"}}<section class="mk-section" id="self-host" aria-labelledby="self-host-title">
+  <div class="mk-wrap mk-split">
+    <div class="mk-lead-block">
+      <h2 id="self-host-title" class="mk-h2">Self-host</h2>
+      <ol class="mk-steps">
+        <li><h3>Point two domains at the server</h3><p>One for the dashboard, and one with a wildcard certificate for shared links. They must be separate registrable domains.</p></li>
+        <li><h3>Start the container</h3><p>Set <code>REDROP_IMAGE</code> to a release digest, then run <code>docker compose up -d</code>. Back up the whole <code>/data</code> volume.</p></li>
+        <li><h3>Install the CLI from your server</h3><p><code>curl -fsSL https://redrop.example.com/install.sh | sh</code>, then <code>redrop login</code> with an API token from the dashboard.</p></li>
+      </ol>
+      <p class="mk-note">The <a href="https://github.com/mrRedSun/redrop#install-with-docker-compose" rel="noopener">README</a> has the full file and the proxy rules. <a href="https://github.com/mrRedSun/redrop/blob/main/docs/OPERATIONS.md" rel="noopener">OPERATIONS.md</a> covers upgrades, backups and rollback.</p>
+    </div>
+    <div class="mk-frame mk-code-frame">
+      <p class="mk-code-head"><span>compose.yaml</span><button class="mk-copy" type="button" data-mk-copy="mk-compose" hidden>Copy</button></p>
+<pre class="mk-code" id="mk-compose"><code>services:
+  redrop:
+    image: ${REDROP_IMAGE:?set REDROP_IMAGE}
+    restart: unless-stopped
+    init: true
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      REDROP_PUBLIC_URL: https://redrop.example.com
+      REDROP_CONTENT_URL: https://usercontent.example
+      REDROP_DATA_DIR: /data
+    volumes:
+      - redrop-data:/data
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+volumes:
+  redrop-data:</code></pre>
+    </div>
+  </div>
+  <p class="mk-sr" role="status" data-mk-copy-status></p>
+</section>{{end}}
+
+{{define "mk-footer"}}<footer class="mk-footer">
+  <div class="mk-wrap mk-footer-row">
+    <p>{{.Data.ContentHost}} hosts links shared by users of this redrop server. Shared links are not indexed. To report an abusive link, use the <a href="{{.Data.Report}}">report form</a>.</p>
+    <nav class="mk-footer-links" aria-label="Project">
+      <a href="https://github.com/mrRedSun/redrop" rel="noopener">GitHub</a>
+      <a href="https://github.com/mrRedSun/redrop/releases" rel="noopener">Releases</a>
+      <a href="https://github.com/mrRedSun/redrop/blob/main/SECURITY.md" rel="noopener">Security policy</a>
+      <a href="https://github.com/mrRedSun/redrop/blob/main/LICENSE" rel="noopener">MIT License</a>
+      <a href="{{.Data.Report}}">Report abuse</a>
+    </nav>
+  </div>
+</footer>{{end}}

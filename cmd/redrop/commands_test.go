@@ -18,8 +18,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 	"github.com/spf13/cobra"
 )
 

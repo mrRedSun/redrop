@@ -88,7 +88,7 @@ func messageID(t *testing.T, raw []byte) string {
 // redeemable reports whether token is the invite's current, working link.
 func redeemable(t *testing.T, db *store.Store, token string) bool {
 	t.Helper()
-	_, err := db.OneTimeByHash(context.Background(), store.PurposeInvite, ids.Hash(token))
+	_, err := db.OneTime().OneTimeByHash(context.Background(), store.PurposeInvite, ids.Hash(token))
 	return err == nil
 }
 
@@ -150,7 +150,7 @@ func queuedInvite(t *testing.T, db *store.Store, actor string, at time.Time, ttl
 	t.Helper()
 	o := &store.OneTime{Purpose: store.PurposeInvite, Email: "recipient@example.com", Role: "user", Note: "Hello <friend>", ExpiresAt: at.Add(ttl)}
 	row := &store.OutgoingMail{To: o.Email, Inviter: "an admin"}
-	if err := db.CreateMailedInvite(context.Background(), o, ids.Hash(ids.Secret()), actor, row, at); err != nil {
+	if err := db.Mail().CreateMailedInvite(context.Background(), o, ids.Hash(ids.Secret()), actor, row, at); err != nil {
 		t.Fatal(err)
 	}
 	return o
@@ -167,7 +167,7 @@ func claim(t *testing.T, q *Queue, at time.Time) (*store.OutgoingMail, string) {
 
 func mailRow(t *testing.T, db *store.Store, id string) *store.OutgoingMail {
 	t.Helper()
-	m, err := db.MailByInvite(context.Background(), id)
+	m, err := db.Mail().MailByInvite(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestResendRotatesTokenAndMessage(t *testing.T) {
 	if err := q.deliver(ctx, m, secret); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.ResendInviteMail(ctx, o.ID, "offline", at.Add(time.Second)); err != nil {
+	if err := db.Mail().ResendInviteMail(ctx, o.ID, "offline", at.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	m, secret = claim(t, q, at.Add(2*time.Second))
@@ -239,10 +239,10 @@ func TestResendRotatesTokenAndMessage(t *testing.T) {
 	if messageID(t, sent[0]) == messageID(t, sent[1]) {
 		t.Fatal("Send again reused the Message-ID")
 	}
-	if err := db.DeleteOneTime(ctx, store.PurposeInvite, o.ID); err != nil {
+	if err := db.OneTime().DeleteOneTime(ctx, store.PurposeInvite, o.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.MailByInvite(ctx, o.ID); !errors.Is(err, store.ErrNotFound) {
+	if _, err := db.Mail().MailByInvite(ctx, o.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("revoking invite retained mail")
 	}
 }
@@ -302,7 +302,7 @@ func TestRetriesAndRestartsRotateToken(t *testing.T) {
 	// Attempt 2 is claimed, then the process restarts before SMTP.
 	_, secret = claim(t, q, at.Add(time.Minute))
 	minted = append(minted, secret)
-	if err := db.RecoverMail(ctx); err != nil {
+	if err := db.Mail().RecoverMail(ctx); err != nil {
 		t.Fatal(err)
 	}
 	// Attempt 3 fails at the relay; attempt 4 is accepted.
@@ -346,7 +346,7 @@ func TestRedeemAfterRotationIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The holder of the first email starts redeeming: the lookup succeeds.
-	looked, err := db.OneTimeByHash(ctx, store.PurposeInvite, ids.Hash(s1))
+	looked, err := db.OneTime().OneTimeByHash(ctx, store.PurposeInvite, ids.Hash(s1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ func TestRedeemAfterRotationIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Meanwhile the admin's Send again is claimed: the hash rotates, s1 dies.
-	if err := db.ResendInviteMail(ctx, o.ID, "offline", at.Add(2*time.Second)); err != nil {
+	if err := db.Mail().ResendInviteMail(ctx, o.ID, "offline", at.Add(2*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	m, s2, err := q.claim(ctx, at.Add(3*time.Second))
@@ -369,7 +369,7 @@ func TestRedeemAfterRotationIsRefused(t *testing.T) {
 		t.Fatal("rotation did not replace the link")
 	}
 	// The stale lookup must be refused instead of consuming the invite.
-	if _, err := db.RedeemAccountLink(ctx, looked, ids.Hash(s1), "oldlinkholder", "oldlinkholder", ph, 1<<30, "", "", ""); !errors.Is(err, store.ErrLinkUsed) {
+	if _, err := db.OneTime().RedeemAccountLink(ctx, looked, ids.Hash(s1), "oldlinkholder", "oldlinkholder", ph, 1<<30, "", "", ""); !errors.Is(err, store.ErrLinkUsed) {
 		t.Fatalf("redeem with the looked-up old link after rotation: %v", err)
 	}
 	if !redeemable(t, db, s2) {
@@ -401,7 +401,7 @@ func TestCrashOnLastAttemptKeepsDeliveredLink(t *testing.T) {
 		t.Fatal("the delivered email's link is not the working link")
 	}
 	before := len(r.messages())
-	if err := db.RecoverMail(ctx); err != nil {
+	if err := db.Mail().RecoverMail(ctx); err != nil {
 		t.Fatal(err)
 	}
 	// The next claim fails the row without rotating the hash.
@@ -457,7 +457,7 @@ func TestQueueRetryScheduleAndPermanentRecipient(t *testing.T) {
 			if permanent && calls != 1 || !permanent && calls != 4 {
 				t.Fatalf("attempts %d", calls)
 			}
-			err := db.ResendInviteMail(ctx, o.ID, "offline", at.Add(time.Minute))
+			err := db.Mail().ResendInviteMail(ctx, o.ID, "offline", at.Add(time.Minute))
 			if permanent && !errors.Is(err, store.ErrMailBounced) {
 				t.Fatalf("bounce suppression: %v", err)
 			}
@@ -465,10 +465,10 @@ func TestQueueRetryScheduleAndPermanentRecipient(t *testing.T) {
 				t.Fatal(err)
 			}
 			if permanent {
-				if removed, err := db.UnbounceMail(ctx, "recipient@example.com"); err != nil || !removed {
+				if removed, err := db.Mail().UnbounceMail(ctx, "recipient@example.com"); err != nil || !removed {
 					t.Fatalf("unbounce: %v %v", removed, err)
 				}
-				if err := db.ResendInviteMail(ctx, o.ID, "offline", at.Add(time.Minute)); err != nil {
+				if err := db.Mail().ResendInviteMail(ctx, o.ID, "offline", at.Add(time.Minute)); err != nil {
 					t.Fatalf("resend after unbounce: %v", err)
 				}
 			}
@@ -519,7 +519,7 @@ func TestAuthenticationRefusalDoesNotBounceRecipient(t *testing.T) {
 	if err := q.deliver(ctx, m, secret); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.ResendInviteMail(ctx, o.ID, "offline", at.Add(time.Minute)); err != nil {
+	if err := db.Mail().ResendInviteMail(ctx, o.ID, "offline", at.Add(time.Minute)); err != nil {
 		t.Fatalf("auth failure poisoned recipient: %v", err)
 	}
 }
@@ -585,7 +585,7 @@ func TestAlertWriteFailureUsesErrorBackoff(t *testing.T) {
 		q, db := testQueue(t, Discard{})
 		at := time.Now()
 		q.setAlerts(AlertConfig{Addresses: []string{"ops@example.com"}, Interval: time.Second, QueueURL: "https://app.example.com/admin/reports"})
-		if err := db.InitMailAlerts(t.Context(), q.addresses, q.interval, at); err != nil {
+		if err := db.Mail().InitMailAlerts(t.Context(), q.addresses, q.interval, at); err != nil {
 			t.Fatal(err)
 		}
 		addAlertReports(t, db, 1, at)
@@ -675,7 +675,7 @@ func TestQueueAdmissionBoundsAreAtomic(t *testing.T) {
 	}
 	o := &store.OneTime{Role: "user", ExpiresAt: at.Add(time.Hour)}
 	row := &store.OutgoingMail{To: "next@example.com"}
-	if err := db.CreateMailedInvite(ctx, o, "unused-hash", "admin-a", row, at); !errors.Is(err, store.ErrMailRate) {
+	if err := db.Mail().CreateMailedInvite(ctx, o, "unused-hash", "admin-a", row, at); !errors.Is(err, store.ErrMailRate) {
 		t.Fatalf("per-admin cap: %v", err)
 	}
 	for a := 0; a < 5; a++ {
@@ -683,7 +683,7 @@ func TestQueueAdmissionBoundsAreAtomic(t *testing.T) {
 			queuedInvite(t, db, string(rune('b'+a)), at, time.Hour)
 		}
 	}
-	if err := db.CreateMailedInvite(ctx, o, "unused-hash", "other", row, at); !errors.Is(err, store.ErrMailRate) {
+	if err := db.Mail().CreateMailedInvite(ctx, o, "unused-hash", "other", row, at); !errors.Is(err, store.ErrMailRate) {
 		t.Fatalf("global cap: %v", err)
 	}
 	var n int
@@ -696,7 +696,7 @@ func TestQueueAdmissionBoundsAreAtomic(t *testing.T) {
 			queuedInvite(t, db, string(rune('a'+i/10)), at.Add(time.Duration(hour)*time.Hour), 4*time.Hour)
 		}
 	}
-	if err := db.CreateMailedInvite(ctx, o, "unused-hash", "other", row, at.Add(3*time.Hour)); !errors.Is(err, store.ErrMailFull) {
+	if err := db.Mail().CreateMailedInvite(ctx, o, "unused-hash", "other", row, at.Add(3*time.Hour)); !errors.Is(err, store.ErrMailFull) {
 		t.Fatalf("queue cap: %v", err)
 	}
 }

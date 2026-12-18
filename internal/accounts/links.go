@@ -22,7 +22,7 @@ var linkPaths = map[string]string{
 // createLink stores a one-time link and returns its absolute URL.
 func (s *Service) createLink(ctx context.Context, o *store.OneTime) (string, error) {
 	secret := ids.Secret()
-	if err := s.db.CreateOneTime(ctx, o, ids.Hash(secret)); err != nil {
+	if err := s.db.OneTime().CreateOneTime(ctx, o, ids.Hash(secret)); err != nil {
 		return "", apperr.Internal(err)
 	}
 	return s.inviteURLFrom(o, secret), nil
@@ -48,7 +48,7 @@ func (s *Service) lookupLink(ctx context.Context, network, purpose, token string
 	if !s.linkLimiter.Allow(network) {
 		return nil, apperr.RateLimited("too many requests").WithRetryAfter(s.linkLimiter.Wait(network))
 	}
-	o, err := s.db.OneTimeByHash(ctx, purpose, ids.Hash(token))
+	o, err := s.db.OneTime().OneTimeByHash(ctx, purpose, ids.Hash(token))
 	if err != nil {
 		return nil, apperr.Gone("this link was already used or has expired")
 	}
@@ -57,7 +57,7 @@ func (s *Service) lookupLink(ctx context.Context, network, purpose, token string
 
 // Bootstrap returns a first-run setup URL when no users exist ("" otherwise).
 func (s *Service) Bootstrap(ctx context.Context) (string, error) {
-	n, err := s.db.CountUsers(ctx)
+	n, err := s.db.Users().CountUsers(ctx)
 	if err != nil {
 		return "", apperr.Internal(err)
 	}
@@ -69,7 +69,7 @@ func (s *Service) Bootstrap(ctx context.Context) (string, error) {
 
 // SetupRequired reports whether the first admin still has to be created.
 func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
-	n, err := s.db.CountUsers(ctx)
+	n, err := s.db.Users().CountUsers(ctx)
 	if err != nil {
 		return false, apperr.Internal(err)
 	}
@@ -86,7 +86,7 @@ func (s *Service) Setup(ctx context.Context, network, token, username, password 
 	if err != nil {
 		return nil, err
 	}
-	s.db.DeleteOpenSetupLinks(ctx)
+	s.db.OneTime().DeleteOpenSetupLinks(ctx)
 	return sess, nil
 }
 
@@ -127,14 +127,14 @@ func (s *Service) redeemWithPassword(ctx context.Context, o *store.OneTime, link
 	if err := validatePassword(password); err != nil {
 		return nil, err
 	}
-	if taken, _ := s.db.UsernameTaken(ctx, username); taken {
+	if taken, _ := s.db.Users().UsernameTaken(ctx, username); taken {
 		return nil, apperr.Conflict("that username is taken")
 	}
 	passwordHash, err := security.HashPassword(password)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	u, err := s.db.RedeemAccountLink(ctx, o, linkHash, username, username, passwordHash, s.cfg.Storage.DefaultQuotaBytes, "", "", "")
+	u, err := s.db.OneTime().RedeemAccountLink(ctx, o, linkHash, username, username, passwordHash, s.cfg.Storage.DefaultQuotaBytes, "", "", "")
 	if err != nil {
 		return nil, mapStore(err)
 	}
@@ -156,7 +156,7 @@ func (s *Service) ResetInfo(ctx context.Context, network, token string) (ResetIn
 		}
 		return ResetInfo{}, nil
 	}
-	u, err := s.db.UserByID(ctx, o.UserID)
+	u, err := s.db.Users().UserByID(ctx, o.UserID)
 	if err != nil {
 		return ResetInfo{}, nil
 	}
@@ -178,7 +178,7 @@ func (s *Service) ResetPassword(ctx context.Context, network, token, password st
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	tokens, err := s.db.RedeemReset(ctx, o, ids.Hash(token), hash)
+	tokens, err := s.db.OneTime().RedeemReset(ctx, o, ids.Hash(token), hash)
 	if err != nil {
 		return mapStore(err)
 	}

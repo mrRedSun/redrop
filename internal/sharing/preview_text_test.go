@@ -175,7 +175,7 @@ func TestServiceStreamSourceText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Service{blobs: bs, log: slog.New(slog.DiscardHandler)}
+	s := &Service{&core{blobs: bs, log: slog.New(slog.DiscardHandler)}}
 	// Over the SSR byte cap and several chunks long, with 3-byte code points
 	// and CRLF crossing chunk boundaries: the endpoint uses the enhanced policy.
 	source := strings.Repeat("€€\r\n", DefaultSharePreviewPolicy().Enhanced.Lines-1) + "last"
@@ -183,7 +183,7 @@ func TestServiceStreamSourceText(t *testing.T) {
 		t.Fatal("fixture does not exceed the SSR byte cap")
 	}
 	var got strings.Builder
-	summary, err := s.StreamSourceText(context.Background(), previewBlob(t, s, source), func(c string) error {
+	summary, err := s.Files().StreamSourceText(context.Background(), previewBlob(t, s, source), func(c string) error {
 		got.WriteString(c)
 		return nil
 	})
@@ -191,11 +191,11 @@ func TestServiceStreamSourceText(t *testing.T) {
 		t.Fatalf("summary=%+v err=%v streamed=%d/%d", summary, err, got.Len(), len(source))
 	}
 	capped := strings.Repeat("x\n", DefaultSharePreviewPolicy().Enhanced.Lines+1)
-	summary, err = s.StreamSourceText(context.Background(), previewBlob(t, s, capped), func(string) error { return nil })
+	summary, err = s.Files().StreamSourceText(context.Background(), previewBlob(t, s, capped), func(string) error { return nil })
 	if err != nil || !summary.Truncated || summary.Lines != DefaultSharePreviewPolicy().Enhanced.Lines {
 		t.Fatalf("line cap summary=%+v err=%v", summary, err)
 	}
-	if _, err := s.StreamSourceText(context.Background(), &store.File{Blob: "missing"}, func(string) error { return nil }); err == nil {
+	if _, err := s.Files().StreamSourceText(context.Background(), &store.File{Blob: "missing"}, func(string) error { return nil }); err == nil {
 		t.Fatal("missing blob streamed")
 	}
 }

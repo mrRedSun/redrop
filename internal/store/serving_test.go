@@ -34,7 +34,7 @@ func TestArtifactForServingMatchesArtifactBySlug(t *testing.T) {
 	create := func(na NewArtifact, v *NewVersion) string {
 		t.Helper()
 		na.UserID = u.ID
-		id, err := db.CreateArtifact(ctx, &na, v, 0)
+		id, err := db.Artifacts().CreateArtifact(ctx, &na, v, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +42,7 @@ func TestArtifactForServingMatchesArtifactBySlug(t *testing.T) {
 	}
 	update := func(id string, up ArtifactUpdate) {
 		t.Helper()
-		if err := db.UpdateArtifact(ctx, id, up); err != nil {
+		if err := db.Artifacts().UpdateArtifact(ctx, id, up); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,27 +63,27 @@ func TestArtifactForServingMatchesArtifactBySlug(t *testing.T) {
 		"exhausted":     create(NewArtifact{MaxViews: 1}, version(domain.KindHTML, false, 1)),
 		"many versions": create(NewArtifact{OldVersions: true}, version(domain.KindHTML, false, 100)),
 	}
-	tunnel, err := db.CreateTunnel(ctx, &NewArtifact{UserID: u.ID, TokenID: "", TokenName: "laptop"}, 5)
+	tunnel, err := db.Tunnels().CreateTunnel(ctx, &NewArtifact{UserID: u.ID, TokenID: "", TokenName: "laptop"}, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cases["tunnel"] = tunnel
 	update(cases["revoked"], ArtifactUpdate{Revoked: &yes})
 	update(cases["admin revoked"], ArtifactUpdate{AdminRevoked: &yes})
-	if ok, err := db.ConsumeView(ctx, cases["exhausted"], "", ""); err != nil || !ok {
+	if ok, err := db.Views().ConsumeView(ctx, cases["exhausted"], "", ""); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	for range 2 {
-		if _, err := db.AddVersion(ctx, cases["many versions"], u.ID, version(domain.KindHTML, false, 50), 0, 0); err != nil {
+		if _, err := db.Artifacts().AddVersion(ctx, cases["many versions"], u.ID, version(domain.KindHTML, false, 50), 0, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := db.SetCurrentVersion(ctx, cases["many versions"], 2); err != nil {
+	if err := db.Artifacts().SetCurrentVersion(ctx, cases["many versions"], 2); err != nil {
 		t.Fatal(err)
 	}
 
 	for name, id := range cases {
-		full, err := db.ArtifactByID(ctx, id)
+		full, err := db.Artifacts().ArtifactByID(ctx, id)
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -106,7 +106,7 @@ func TestArtifactForServingMatchesArtifactBySlug(t *testing.T) {
 	// The cases above cover every status.
 	seen := map[string]bool{}
 	for _, id := range cases {
-		a, _ := db.ArtifactByID(ctx, id)
+		a, _ := db.Artifacts().ArtifactByID(ctx, id)
 		seen[a.Status(time.Now())] = true
 	}
 	for _, st := range []string{domain.StatusActive, domain.StatusRevoked, domain.StatusExpired, domain.StatusExhausted} {
@@ -114,7 +114,7 @@ func TestArtifactForServingMatchesArtifactBySlug(t *testing.T) {
 			t.Errorf("no case with status %s", st)
 		}
 	}
-	if full, _ := db.ArtifactByID(ctx, cases["many versions"]); full.Versions != 3 || full.TotalSize != 200 || full.CurrentVersion != 2 {
+	if full, _ := db.Artifacts().ArtifactByID(ctx, cases["many versions"]); full.Versions != 3 || full.TotalSize != 200 || full.CurrentVersion != 2 {
 		t.Errorf("owner totals = %d versions, %d bytes, current %d", full.Versions, full.TotalSize, full.CurrentVersion)
 	}
 	if _, err := db.Artifacts().ArtifactForServing(ctx, "amber-otter-quilt-river"); err != ErrNotFound {

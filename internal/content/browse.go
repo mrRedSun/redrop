@@ -50,7 +50,7 @@ func browsable(a *store.Artifact) bool { return sharing.KindOf(a).PlaintextFiles
 // when snap is open to browsing (sharing.BrowseOpen), pinned to an older
 // version when one is shown. It is "" for any other kind of artifact.
 func (h *ArtifactHandler) browseLink(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, p string) string {
-	if (snap.Kind != api.KindBundle && snap.Kind != api.KindFile) || !h.sharing.BrowseOpen(ctx, a, snap) {
+	if (snap.Kind != api.KindBundle && snap.Kind != api.KindFile) || !h.files.BrowseOpen(ctx, a, snap) {
 		return ""
 	}
 	q := browseQuery{}
@@ -80,7 +80,7 @@ func (h *ArtifactHandler) requestedSnapshot(r *http.Request, a *store.Artifact, 
 // miss.
 func (h *ArtifactHandler) previewSnapshot(w http.ResponseWriter, r *http.Request, a *store.Artifact, required bool) (sharing.Snapshot, bool) {
 	snap, err := h.requestedSnapshot(r, a, required)
-	if err != nil || !h.sharing.BrowseOpen(r.Context(), a, snap) {
+	if err != nil || !h.files.BrowseOpen(r.Context(), a, snap) {
 		h.miss(w, r)
 		return sharing.Snapshot{}, false
 	}
@@ -128,7 +128,7 @@ func (h *ArtifactHandler) browse(w http.ResponseWriter, r *http.Request, a *stor
 // listPage lists one page of dir, reporting a missing directory (an empty
 // first page of a non-root directory) or a bad cursor as not found.
 func (h *ArtifactHandler) listPage(ctx context.Context, snap sharing.Snapshot, dir, cursor string) (sharing.DirectoryPage, error) {
-	page, err := h.sharing.ListDirPage(ctx, snap, dir, cursor)
+	page, err := h.files.ListDirPage(ctx, snap, dir, cursor)
 	switch {
 	case errors.Is(err, sharing.ErrDirectoryCursor), errors.Is(err, sharing.ErrPreviewPath):
 		return page, apperr.NotFound("not found")
@@ -181,7 +181,7 @@ func (h *ArtifactHandler) browseDir(w http.ResponseWriter, r *http.Request, a *s
 	tree := newTreeView(dir, page, snapshotBase(snap, a.CurrentVersion), q, "")
 	view := &dirView{Path: "/" + dir, Rows: tree.Rows, Next: tree.Next}
 	if cursor == "" {
-		readme, err := h.sharing.ReadmeFile(ctx, snap, dir)
+		readme, err := h.files.ReadmeFile(ctx, snap, dir)
 		if err != nil {
 			h.previewFailed(w, r, err)
 			return
@@ -202,11 +202,11 @@ func (h *ArtifactHandler) browseDir(w http.ResponseWriter, r *http.Request, a *s
 
 func (h *ArtifactHandler) browseFile(w http.ResponseWriter, r *http.Request, a *store.Artifact, d sharing.Decision, snap sharing.Snapshot, p string, q browseQuery) {
 	ctx := r.Context()
-	f, err := h.sharing.PreviewFile(ctx, snap, p)
+	f, err := h.files.PreviewFile(ctx, snap, p)
 	if apperr.KindOf(err) == apperr.KindNotFound {
 		// A directory named without its slash goes to its listing, like the
 		// artifact's own directories.
-		if page, listErr := h.sharing.ListDirPage(ctx, snap, p+"/", ""); listErr == nil && len(page.Entries) > 0 {
+		if page, listErr := h.files.ListDirPage(ctx, snap, p+"/", ""); listErr == nil && len(page.Entries) > 0 {
 			if to := browseHref(p+"/", q, withoutValues(r.URL.Query(), webcontract.ParamVersion)); to != "" {
 				http.Redirect(w, r, to, http.StatusMovedPermanently)
 				return
@@ -238,7 +238,7 @@ func (h *ArtifactHandler) browseFile(w http.ResponseWriter, r *http.Request, a *
 // textView reads f's SSR preview into a view: a file view escapes its text
 // into numbered lines, a README into Text.
 func (h *ArtifactHandler) textView(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, f *store.File, q browseQuery, choice string) (*textView, error) {
-	result, err := h.sharing.PreviewText(ctx, f)
+	result, err := h.files.PreviewText(ctx, f)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +254,7 @@ func (h *ArtifactHandler) textView(ctx context.Context, a *store.Artifact, snap 
 			SourceHref:   browseHref(f.Path, q, url.Values{paramView: {viewSource}}),
 		}
 		if md.Rendered {
-			images, err := h.sharing.MarkdownImages(ctx, snap)
+			images, err := h.files.MarkdownImages(ctx, snap)
 			if err != nil {
 				return nil, err
 			}
@@ -272,19 +272,19 @@ func (h *ArtifactHandler) browseModel(r *http.Request, a *store.Artifact, snap s
 	model := &browsePage{
 		Title: a.Title, Crumbs: browseCrumbs(a.Title, p, q), Version: snap.Version,
 		Page: rawHref(p, ""), // the matching artifact path at its current version, for feedback
-		Pin:  h.sharing.OldVersionsOpen(a),
+		Pin:  h.files.OldVersionsOpen(a),
 	}
 	if model.Title == "" {
 		model.Title = "Files"
 		model.Crumbs[0].Name = "Files"
 	}
-	showPanel := h.sharing.InfoShown(a) && !h.sharing.Direct(a, h.cookieValue(r, cookieDirect))
+	showPanel := h.access.InfoShown(a) && !h.access.Direct(a, h.cookieValue(r, cookieDirect))
 	if showPanel || snap.Version != a.CurrentVersion {
-		info := h.sharing.ViewerInfo(r.Context(), a, snap)
+		info := h.access.ViewerInfo(r.Context(), a, snap)
 		model.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
 		if showPanel {
 			panel := panelFor(info, r.URL)
-			panel.Feedback = h.sharing.FeedbackOpen(a)
+			panel.Feedback = h.comments.FeedbackOpen(a)
 			panel.Report = h.reportLink(a, r)
 			model.Info = &panel
 		}
@@ -373,7 +373,7 @@ func (h *ArtifactHandler) source(w http.ResponseWriter, r *http.Request, a *stor
 	if !ok {
 		return
 	}
-	f, err := h.sharing.PreviewFile(r.Context(), snap, p)
+	f, err := h.files.PreviewFile(r.Context(), snap, p)
 	if err != nil {
 		h.previewFailed(w, r, err)
 		return
@@ -403,7 +403,7 @@ func (h *ArtifactHandler) source(w http.ResponseWriter, r *http.Request, a *stor
 // status, after it the response is aborted so the client sees a failed body.
 func (h *ArtifactHandler) streamSource(w http.ResponseWriter, r *http.Request, f *store.File) {
 	started := false
-	summary, err := h.sharing.StreamSourceText(r.Context(), f, func(chunk string) error {
+	summary, err := h.files.StreamSourceText(r.Context(), f, func(chunk string) error {
 		if !started {
 			started = true
 			w.WriteHeader(http.StatusOK)

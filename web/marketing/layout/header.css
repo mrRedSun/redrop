@@ -1,0 +1,97 @@
+/* Header */
+.mk-header {
+  border-bottom: 1px solid var(--mk-hairline);
+}
+.mk-header-row {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  height: 4rem;
+}
+.mk-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 650;
+  font-size: 1.0625rem;
+  letter-spacing: -0.01em;
+}
+.mk-mark {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+.mk-mark-bg {
+  fill: var(--foreground);
+}
+.mk-mark-fg {
+  fill: var(--background);
+}
+.mk-nav {
+  display: flex;
+  gap: 1.5rem;
+  font-size: 0.9375rem;
+  color: var(--mk-soft);
+}
+.mk-nav a:hover,
+.mk-footer a:hover,
+.mk-icon-link:hover {
+  color: var(--foreground);
+}
+.mk-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+}
+.mk-icon-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9375rem;
+  color: var(--mk-soft);
+}
+.mk-icon-link svg,
+.mk-theme svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.mk-icon-fill {
+  fill: currentColor;
+}
+.mk-theme {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  color: var(--mk-soft);
+  cursor: pointer;
+}
+.mk-theme:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.mk-theme svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mk-theme-sun {
+  display: none;
+}
+html[data-theme="dark"] .mk-theme-sun {
+  display: block;
+}
+html[data-theme="dark"] .mk-theme-moon {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .mk-theme-sun {
+    display: block;
+  }
+  html:not([data-theme="light"]) .mk-theme-moon {
+    display: none;
+  }
+}

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // share publishes a small HTML page and returns it.

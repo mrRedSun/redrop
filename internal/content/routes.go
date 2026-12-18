@@ -144,7 +144,7 @@ func (h *ArtifactHandler) route(w http.ResponseWriter, r *http.Request, slug str
 			rt.slug(h, w, r, slug)
 			return
 		}
-		a, err := h.sharing.Lookup(r.Context(), slug)
+		a, err := h.access.Lookup(r.Context(), slug)
 		if err != nil {
 			h.lookupFailed(w, r, err)
 			return

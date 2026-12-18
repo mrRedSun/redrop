@@ -25,7 +25,7 @@ body:has(> .rd-browse) {
   vertical-align: -3px;
   margin-inline-end: var(--rd-space-1);
 }
-.rd-browse a:not(.btn) {
+.rd-browse a:not(.rd-button) {
   color: var(--rd-link);
 }
 .rd-browse a:focus-visible,
@@ -195,14 +195,14 @@ body:has(> .rd-browse) {
   align-items: center;
   margin-bottom: var(--rd-space-2);
 }
-.rd-browse .rd-code-tools .btn,
+.rd-browse .rd-code-tools .rd-button,
 .rd-browse .rd-more {
   width: auto;
   padding: var(--rd-space-1) var(--rd-space-3);
   min-height: var(--rd-control-sm);
   font-weight: 500;
 }
-.rd-browse .rd-code-tools .btn[aria-pressed="true"] {
+.rd-browse .rd-code-tools .rd-button[aria-pressed="true"] {
   background: var(--rd-secondary);
 }
 .rd-goto {

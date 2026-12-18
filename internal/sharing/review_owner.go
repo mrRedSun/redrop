@@ -93,7 +93,7 @@ type ReviewResolution struct {
 }
 
 // ownedReview loads the actor's review artifact and resolves the version.
-func (s *Service) ownedReview(ctx context.Context, actor Actor, id string, version int) (*store.Artifact, int, error) {
+func (s *Reviews) ownedReview(ctx context.Context, actor Actor, id string, version int) (*store.Artifact, int, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return nil, 0, err
@@ -111,7 +111,7 @@ func (s *Service) ownedReview(ctx context.Context, actor Actor, id string, versi
 }
 
 // ReviewStatus returns a round's state and counts.
-func (s *Service) ReviewStatus(ctx context.Context, actor Actor, id string, version int) (ReviewStatus, error) {
+func (s *Reviews) ReviewStatus(ctx context.Context, actor Actor, id string, version int) (ReviewStatus, error) {
 	a, version, err := s.ownedReview(ctx, actor, id, version)
 	if err != nil {
 		return ReviewStatus{}, err
@@ -137,7 +137,7 @@ func (s *Service) ReviewStatus(ctx context.Context, actor Actor, id string, vers
 // waits up to that long (at most ReviewMaxWait) for a new event, a finish
 // or a lifecycle change; stillAuthorized checks the caller again before a
 // waited page is sent, so a revoked token gets nothing it waited for.
-func (s *Service) ReviewEvents(ctx context.Context, actor Actor, id string, q ReviewEventsQuery, stillAuthorized func(context.Context) error) (_ ReviewEventPage, err error) {
+func (s *Reviews) ReviewEvents(ctx context.Context, actor Actor, id string, q ReviewEventsQuery, stillAuthorized func(context.Context) error) (_ ReviewEventPage, err error) {
 	defer func() {
 		if err != nil && ctx.Err() != nil {
 			err = errRequestEnded
@@ -195,15 +195,15 @@ var errRequestEnded = apperr.Unavailable("the request ended before an answer").W
 
 // readEventPage reads one consistent page: the round row first, then the
 // events after the cursor, which can only be more recent.
-func (s *Service) readEventPage(ctx context.Context, a *store.Artifact, version, after int) (ReviewEventPage, error) {
-	row, err := s.db.ReviewRound(ctx, a.ID, version)
+func (s *Reviews) readEventPage(ctx context.Context, a *store.Artifact, version, after int) (ReviewEventPage, error) {
+	row, err := s.db.Reviews().ReviewRound(ctx, a.ID, version)
 	if err != nil {
 		return ReviewEventPage{}, apperr.NotFound("review round not found")
 	}
 	if after > row.LastSeq {
 		return ReviewEventPage{}, apperr.Invalid("the cursor is ahead of this round (last sequence %d); use a cursor this round gave", row.LastSeq)
 	}
-	rows, err := s.db.ReviewEvents(ctx, a.ID, version, after, reviewPageEvents+1)
+	rows, err := s.db.Reviews().ReviewEvents(ctx, a.ID, version, after, reviewPageEvents+1)
 	if err != nil {
 		return ReviewEventPage{}, apperr.Internal(err)
 	}
@@ -227,7 +227,7 @@ func (s *Service) readEventPage(ctx context.Context, a *store.Artifact, version,
 // ReviewSummary folds a round and joins it to the guide: the latest answer
 // beside each question, live comments in creation order and what is still
 // open. withResolved keeps resolved comments.
-func (s *Service) ReviewSummary(ctx context.Context, actor Actor, id string, version int, withResolved bool) (ReviewSummary, error) {
+func (s *Reviews) ReviewSummary(ctx context.Context, actor Actor, id string, version int, withResolved bool) (ReviewSummary, error) {
 	a, version, err := s.ownedReview(ctx, actor, id, version)
 	if err != nil {
 		return ReviewSummary{}, err
@@ -236,7 +236,7 @@ func (s *Service) ReviewSummary(ctx context.Context, actor Actor, id string, ver
 	if err != nil {
 		return ReviewSummary{}, err
 	}
-	res, err := s.db.ReviewResolutions(ctx, a.ID, version)
+	res, err := s.db.Reviews().ReviewResolutions(ctx, a.ID, version)
 	if err != nil {
 		return ReviewSummary{}, apperr.Internal(err)
 	}
@@ -251,7 +251,7 @@ func (s *Service) ReviewSummary(ctx context.Context, actor Actor, id string, ver
 
 // ResolveReviewComment marks a live comment of a finished round resolved,
 // or clears that; it never reopens the review. It is idempotent.
-func (s *Service) ResolveReviewComment(ctx context.Context, actor Actor, id string, version int, commentID string, resolved bool) (ReviewResolution, error) {
+func (s *Reviews) ResolveReviewComment(ctx context.Context, actor Actor, id string, version int, commentID string, resolved bool) (ReviewResolution, error) {
 	if version < 1 {
 		return ReviewResolution{}, apperr.Invalid("resolving a comment needs the version it belongs to")
 	}
@@ -266,7 +266,7 @@ func (s *Service) ResolveReviewComment(ctx context.Context, actor Actor, id stri
 	if r.state.Comment(commentID) == nil {
 		return ReviewResolution{}, apperr.NotFound("comment not found")
 	}
-	at, err := s.db.SetReviewResolution(ctx, a.ID, version, commentID, resolved)
+	at, err := s.db.Reviews().SetReviewResolution(ctx, a.ID, version, commentID, resolved)
 	switch {
 	case err == nil:
 	case errors.Is(err, store.ErrNotFinished):
@@ -279,4 +279,4 @@ func (s *Service) ResolveReviewComment(ctx context.Context, actor Actor, id stri
 
 // EndReviewWaits ends every owner long poll and refuses new ones. The server
 // calls it when it starts shutting down.
-func (s *Service) EndReviewWaits() { s.review.waits.shutdown() }
+func (s *Reviews) EndReviewWaits() { s.review.waits.shutdown() }

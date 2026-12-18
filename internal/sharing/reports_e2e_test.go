@@ -16,7 +16,7 @@ import (
 func TestReportedLinkE2E(t *testing.T) {
 	public, _ := url.Parse("https://app.example:8443")
 	content, _ := url.Parse("https://usercontent.example:9443")
-	s := &Service{cfg: &config.Config{PublicURL: public, ContentURL: content}}
+	s := &Service{&core{cfg: &config.Config{PublicURL: public, ContentURL: content}}}
 	const slug = "amber-otter-quilt-river"
 	const fragment = "#k=report-test-key"
 	for _, tc := range []struct{ path, slug string }{
@@ -27,7 +27,7 @@ func TestReportedLinkE2E(t *testing.T) {
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			for _, hash := range []string{"", fragment} {
-				gotSlug, link, err := s.reportedLink(s.cfg.PublicOrigin() + tc.path + hash)
+				gotSlug, link, err := s.Reports().reportedLink(s.cfg.PublicOrigin() + tc.path + hash)
 				if err != nil {
 					t.Fatal("configured app intake URL rejected")
 				}
@@ -57,7 +57,7 @@ func TestReportedLinkE2E(t *testing.T) {
 		"oversized URL":     s.cfg.PublicOrigin() + "/e/" + slug + "?" + strings.Repeat("x", maxReportURL),
 	} {
 		t.Run(name, func(t *testing.T) {
-			gotSlug, link, err := s.reportedLink(raw + fragment)
+			gotSlug, link, err := s.Reports().reportedLink(raw + fragment)
 			if err == nil {
 				t.Fatal("invalid intake URL accepted")
 			}
@@ -74,21 +74,21 @@ func TestSubmitReportE2EStoresKeylessURL(t *testing.T) {
 	s.reports.limiter.Close()
 	s.reports.limiter = security.NewLimiter(10, time.Hour, 100, security.EvictOldest, time.Now)
 	ctx := context.Background()
-	id, err := s.db.CreateArtifact(ctx, &store.NewArtifact{UserID: owner.UserID, E2E: true, E2EKeyCheck: "check"},
+	id, err := s.db.Artifacts().CreateArtifact(ctx, &store.NewArtifact{UserID: owner.UserID, E2E: true, E2EKeyCheck: "check"},
 		&store.NewVersion{Kind: "bundle", E2E: true, Expect: 1, Files: []store.File{{Path: "manifest", Blob: "b", Size: 1, ContentType: "application/octet-stream"}}}, 10000)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := s.db.ArtifactByID(ctx, id)
+	a, err := s.db.Artifacts().ArtifactByID(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, link := range []string{s.cfg.E2ELink(a.Slug), s.cfg.E2ELink(a.Slug) + "/", s.cfg.ArtifactURL(a.Slug)} {
-		if err := s.SubmitReport(ctx, fmt.Sprintf("192.0.2.%d", i+1), ReportInput{URL: link + "#k=report-test-key", Category: CategoryPhishing}); err != nil {
+		if err := s.Reports().SubmitReport(ctx, fmt.Sprintf("192.0.2.%d", i+1), ReportInput{URL: link + "#k=report-test-key", Category: CategoryPhishing}); err != nil {
 			t.Fatal("e2e report rejected")
 		}
 	}
-	rows, total, err := s.db.ListReports(ctx, "", store.ReportVisitor, 10, 0)
+	rows, total, err := s.db.Reports().ListReports(ctx, "", store.ReportVisitor, 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

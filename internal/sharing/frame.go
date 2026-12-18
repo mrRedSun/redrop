@@ -46,7 +46,9 @@ func modeFor(kind string, infoOn, encrypted bool) Mode {
 }
 
 // Mode returns how snap, a version of a, is presented.
-func (s *Service) Mode(a *store.Artifact, snap Snapshot) Mode {
+func (s *Access) Mode(a *store.Artifact, snap Snapshot) Mode { return s.mode(a, snap) }
+
+func (s *core) mode(a *store.Artifact, snap Snapshot) Mode {
 	return modeFor(snap.Kind, s.infoButton(a), snap.E2E)
 }
 
@@ -55,18 +57,18 @@ const directWindow = 30 * time.Minute
 
 // DirectChoice records that the visitor asked for the direct view of a
 // (?redrop-info=0), so the pages it loads stay direct too.
-func (s *Service) DirectChoice(a *store.Artifact) *Grant {
+func (s *Access) DirectChoice(a *store.Artifact) *Grant {
 	return &Grant{Value: s.sign.direct.Sign(grantPayload(a, "direct"), time.Now().Add(directWindow)), TTL: directWindow}
 }
 
 // Direct reports whether value is a current direct-view choice for a.
-func (s *Service) Direct(a *store.Artifact, value string) bool {
+func (s *Access) Direct(a *store.Artifact, value string) bool {
 	p, ok := s.sign.direct.Verify(value)
 	return ok && p == grantPayload(a, "direct")
 }
 
 // InfoShown reports whether a's pages carry the info button.
-func (s *Service) InfoShown(a *store.Artifact) bool { return s.infoButton(a) }
+func (s *Access) InfoShown(a *store.Artifact) bool { return s.infoButton(a) }
 
 // ErrVersionUnavailable means a requested older version may not be opened:
 // the owner hasn't enabled it, the info button is off, or the version is not
@@ -75,7 +77,7 @@ var ErrVersionUnavailable = errors.New("version unavailable")
 
 // SelectVersion returns the version a viewer asked for (?redrop-version=N):
 // the current one, or an older one the owner lets viewers open.
-func (s *Service) SelectVersion(ctx context.Context, a *store.Artifact, v int) (Snapshot, error) {
+func (s *Access) SelectVersion(ctx context.Context, a *store.Artifact, v int) (Snapshot, error) {
 	if v == a.CurrentVersion {
 		return CurrentSnapshot(a), nil
 	}
@@ -85,7 +87,7 @@ func (s *Service) SelectVersion(ctx context.Context, a *store.Artifact, v int) (
 // OldVersion returns retained version v of a for the old-version path space,
 // only when the owner lets viewers open older versions. The current version
 // is served there too, so a frame keeps working across a rollback.
-func (s *Service) OldVersion(ctx context.Context, a *store.Artifact, v int) (Snapshot, error) {
+func (s *Access) OldVersion(ctx context.Context, a *store.Artifact, v int) (Snapshot, error) {
 	if !s.oldVersionsOpen(a) || v <= 0 {
 		return Snapshot{}, ErrVersionUnavailable
 	}
@@ -96,4 +98,4 @@ func (s *Service) OldVersion(ctx context.Context, a *store.Artifact, v int) (Sna
 	return snap, nil
 }
 
-func (s *Service) oldVersionsOpen(a *store.Artifact) bool { return a.OldVersions && s.infoButton(a) }
+func (s *core) oldVersionsOpen(a *store.Artifact) bool { return a.OldVersions && s.infoButton(a) }

@@ -323,14 +323,14 @@ pages (`review` and `marketing`), or any worker, loads may hold only
 `web/share/`, `web/shared/` and the pinned preview packages. A chunk only
 the review entry loads may also hold `web/review/` (never its demo), the
 dashboard's shadcn/ui primitives (`src/components/ui/`, `src/lib/utils.ts`)
-and the review page's packages: React, react-dom, Effect, lucide-react,
+and the review page's packages: React, react-dom, lucide-react,
 the Radix slot and the class helpers, and `@noble/hashes`. A chunk only the
 marketing entry loads may hold those, `web/marketing/`, the demo's
 in-memory review transport, the Radix tabs primitive and exactly the
 presentational dashboard files its islands render (`model.ts`,
 `artifact-table`, `feedback-thread`, `version-list`, the status badges,
 `data-table`, `empty-state`, `format.ts`), and never the router, the atom
-bindings, `atoms.ts` or the HTTP API. A chunk both React pages load must
+bindings, `atoms.ts`, the HTTP API or Effect. A chunk both React pages load must
 pass both rules, so the review page never inherits marketing or dashboard
 code, and no chunk the marketing page loads may hold a preview parser. The
 check runs on the emitted chunks, so a non-React entry that pulls React in,
@@ -338,8 +338,8 @@ statically, lazily or through a shared chunk, fails the build.
 `check-share.mjs` lets only chunks no other entry or worker loads hold
 React's inert strings (its error-page link, the `react-dom` version check,
 XML namespaces) and Tailwind's license banner in their stylesheet, and
-gives the React pages budgets of their own: review 170 KiB of startup JS
-and 20 KiB lazy; marketing 12 KiB of startup JS, 185 KiB lazy and 28 KiB of
+gives the React pages budgets of their own: review 156 KiB of startup JS
+and 20 KiB lazy; marketing 12 KiB of startup JS, 162 KiB lazy and 28 KiB of
 CSS.
 
 Each enhancement mounts on one redrop-owned part of the page, decodes the
@@ -1452,7 +1452,7 @@ segment  = AES-256-GCM ciphertext of up to 65536 plaintext bytes, then its 16-by
   encrypted. A key on this machine outranks the server: when the full link
   given or the key store has a key for the artifact, `update` and `watch`
   take the encrypted path whatever the flags, and if the server says the
-  artifact is not end-to-end encrypted they exit 1 with nothing sent. In `pkg/client`, a plaintext `Update`, `UpdateWithOptions`
+  artifact is not end-to-end encrypted they exit 1 with nothing sent. In `internal/client`, a plaintext `Update`, `UpdateWithOptions`
   or `UpdateDigest` reads the artifact after preparing the source and
   before uploading or applying settings, and stops with
   `ErrEncryptedArtifact`.
@@ -2019,7 +2019,7 @@ no drop zone; nothing is stored differently.
 
 Markdown is rendered **in the CLI's publishing client, before upload**, not by
 HTTP handlers or content serving. The CLI is also the agents' interface. Both
-`Share` and `Update` use `pkg/client.Prepare`, which calls the client-only
+`Share` and `Update` use `internal/client.Prepare`, which calls the client-only
 `internal/markdown` renderer and creates a normal bundle. No wire fields,
 server dependencies, migrations, or artifact-origin changes are required. Stored
 bytes are served unchanged. A version pins the rendered result, so rollback does
@@ -2418,7 +2418,7 @@ writes; other users' artifacts are `404`, other kinds `409 not_review`):
 ### CLI
 
 `redrop review schema|instructions|check` work offline. `publish`, `status`,
-`read` and `resolve` are described in [`CLI.md`](CLI.md#review-guides).
+`read` and `resolve` are described in [`CLI.md`](CLI.md#review-guides-a-human-decision-on-a-diff).
 `wait` pins the round at start and prints each committed event once, in
 order; with `--json` one line per event:
 
@@ -2585,8 +2585,8 @@ the browser, with the Agent view (the committed events as `redrop review
 wait` reads them), simulated failures and a reset. The production entry has
 none of these, and no reopen.
 
-**Size.** Gzip bytes of the cold closure: about 159 KiB of startup JS
-(React and react-dom, Effect Schema for the contract, the tour, the
+**Size.** Gzip bytes of the cold closure: about 138 KiB of startup JS
+(React and react-dom, the contract's dependency-free decoders, the tour, the
 Markdown sanitizer, the preview clients) and 17 KiB of CSS. Full-file diffs
 and the finish dialog load lazily, about 3 KiB. The guide's Markdown and
 highlighting run in the shared preview workers, which load on first use.
@@ -2808,12 +2808,12 @@ before anything changes ("pass `--config` with the real file"), so a linked
 target never keeps an old token while the command reports success. Setting
 `REDROP_TOKEN` for the installer (`curl … | REDROP_TOKEN=… sh`) also logs in;
 the dashboard shows that one-line command when a token is created. Every command
-supports `--json`; exit codes are stable (see `redrop guide`). The Go package `pkg/client` is the same client as a library.
+supports `--json`; exit codes are stable (see `redrop guide`). The CLI's API client lives in the internal Go package `internal/client`; `pkg/api` holds the public JSON wire types.
 
 ### Directory uploads
 
 Every directory bundle (ordinary or Markdown) is packed by one walk,
-`bundleWalk` in `pkg/client/bundle.go`. The watch content digest
+`bundleWalk` in `internal/client/bundle.go`. The watch content digest
 (`hashTree`) and the watch directory registration use the same walk, and the
 watch event filter uses its skip predicate, so they always agree on which
 files count.
@@ -2992,9 +2992,11 @@ link of the same shape as an artifact link. It answers issue #25.
   dashboard. It uses the same code paths as other artifacts: slug lookup,
   `sharing.Decide`, the gate and `Open`, the identical miss, the view log,
   owner preview, rotation and deletion. There is no second access check.
-  * The kind lives where every kind lives, on the version row. A tunnel has
-    exactly one version, kind `tunnel`, with no files and zero bytes. No
-    migration is needed.
+  * The class lives on the artifact row (`artifacts.kind = 'tunnel'`, schema
+    13). A tunnel has no version row; its version number stays 1, the one
+    revision its viewer comments and info panel name. Tunnels created before
+    schema 13 keep their one version of kind `tunnel`, with no files and
+    zero bytes.
   * Refused for tunnels, with `400`: a view limit (`max_views`, `--once`),
     older versions, the SPA flag, new versions, activating or deleting a
     version, and a live reload lease (`redrop watch`). They don't fit a

@@ -191,7 +191,7 @@ await test('rendered Markdown\'s local links become fragment routes or lose thei
 
 // The controller on a page like e2e-browse.html.
 function browserPage(opts: { rest?: string; listing?: Partial<SnapshotListing>; browseFiles?: boolean; refuse?: FailureCode; files?: typeof FILES; stacked?: boolean } = {}) {
-  const page = testPage(`<main id="rd-e2e-browse"><footer class="foot">Shared with redrop</footer></main>`, 'https://abc.usercontent.example' + BASE + (opts.rest ? '#' + opts.rest : ''))
+  const page = testPage(`<main id="rd-e2e-browse"><footer class="rd-card-foot">Shared with redrop</footer></main>`, 'https://abc.usercontent.example' + BASE + (opts.rest ? '#' + opts.rest : ''))
   page.win.HTMLElement.prototype.scrollIntoView = () => {}
   const networked: string[] = []
   page.win.fetch = (async (url: string) => { networked.push(String(url)); throw new Error('network') }) as typeof fetch

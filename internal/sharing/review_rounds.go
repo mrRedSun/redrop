@@ -59,8 +59,8 @@ type reviewRound struct {
 // extended with the events after it; otherwise every event is read and
 // folded: a round holds at most review.RoundEvents events and
 // review.RoundBytes bytes.
-func (s *Service) loadRound(ctx context.Context, artifactID string, version int) (*reviewRound, error) {
-	row, err := s.db.ReviewRound(ctx, artifactID, version)
+func (s *Reviews) loadRound(ctx context.Context, artifactID string, version int) (*reviewRound, error) {
+	row, err := s.db.Reviews().ReviewRound(ctx, artifactID, version)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, apperr.NotFound("review round not found")
@@ -80,7 +80,7 @@ func (s *Service) loadRound(ctx context.Context, artifactID string, version int)
 		// Extend a copy: the cached state is shared with other readers.
 		after, state, events = cached.state.LastSeq, cached.state.Clone(), cached.events[:len(cached.events):len(cached.events)]
 	}
-	rows, err := s.db.ReviewEvents(ctx, artifactID, version, after, review.RoundEvents+1)
+	rows, err := s.db.Reviews().ReviewEvents(ctx, artifactID, version, after, review.RoundEvents+1)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
@@ -101,12 +101,12 @@ func (s *Service) loadRound(ctx context.Context, artifactID string, version int)
 
 // reviewGuide returns a version's checked guide from the cache, reading the
 // two stored members on a miss.
-func (s *Service) reviewGuide(ctx context.Context, artifactID string, version int) (*review.Checked, error) {
-	guide, err := s.db.FileAt(ctx, artifactID, version, review.GuideMember)
+func (s *Reviews) reviewGuide(ctx context.Context, artifactID string, version int) (*review.Checked, error) {
+	guide, err := s.db.Artifacts().FileAt(ctx, artifactID, version, review.GuideMember)
 	if err != nil {
 		return nil, apperr.NotFound("review guide not found")
 	}
-	diff, err := s.db.FileAt(ctx, artifactID, version, review.DiffMember)
+	diff, err := s.db.Artifacts().FileAt(ctx, artifactID, version, review.DiffMember)
 	if err != nil {
 		return nil, apperr.NotFound("review guide not found")
 	}
@@ -115,7 +115,7 @@ func (s *Service) reviewGuide(ctx context.Context, artifactID string, version in
 
 // ReviewMember returns a stored member (guide.json or change.diff) of snap,
 // a version of a review artifact, or nil.
-func (s *Service) ReviewMember(ctx context.Context, snap Snapshot, name string) *store.File {
+func (s *Reviews) ReviewMember(ctx context.Context, snap Snapshot, name string) *store.File {
 	if snap.Kind != api.KindReview || (name != review.GuideMember && name != review.DiffMember) {
 		return nil
 	}
@@ -123,7 +123,7 @@ func (s *Service) ReviewMember(ctx context.Context, snap Snapshot, name string) 
 }
 
 // ReviewGuide is a version's checked guide, for redrop's review page.
-func (s *Service) ReviewGuide(ctx context.Context, snap Snapshot) (*review.Checked, error) {
+func (s *Reviews) ReviewGuide(ctx context.Context, snap Snapshot) (*review.Checked, error) {
 	if snap.Kind != api.KindReview {
 		return nil, apperr.NotFound("not a review")
 	}
@@ -132,7 +132,7 @@ func (s *Service) ReviewGuide(ctx context.Context, snap Snapshot) (*review.Check
 
 // ReviewState returns the current round of a for its review page. Only the
 // current version takes responses, so only its state is served.
-func (s *Service) ReviewState(ctx context.Context, a *store.Artifact, version int) (ReviewRoundState, error) {
+func (s *Reviews) ReviewState(ctx context.Context, a *store.Artifact, version int) (ReviewRoundState, error) {
 	if version != a.CurrentVersion {
 		return ReviewRoundState{}, errStaleVersion
 	}
@@ -147,7 +147,7 @@ func (s *Service) ReviewState(ctx context.Context, a *store.Artifact, version in
 // event id with the same content returns the original acknowledgment
 // (replayed is true), even after the round is finished; the same id with
 // other content is refused.
-func (s *Service) AppendReview(ctx context.Context, a *store.Artifact, req review.AppendRequest) (_ CommittedReviewEvent, replayed bool, _ error) {
+func (s *Reviews) AppendReview(ctx context.Context, a *store.Artifact, req review.AppendRequest) (_ CommittedReviewEvent, replayed bool, _ error) {
 	if req.Version != a.CurrentVersion {
 		if replay, ok, err := s.replay(ctx, a.ID, req); ok || err != nil {
 			return replay, true, err
@@ -181,7 +181,7 @@ func (s *Service) AppendReview(ctx context.Context, a *store.Artifact, req revie
 		return CommittedReviewEvent{}, false, ruleErr(err)
 	}
 	at, _ := time.Parse(time.RFC3339Nano, e.At)
-	seq, err := s.db.AppendReviewEvent(ctx, store.ReviewAppend{
+	seq, err := s.db.Reviews().AppendReviewEvent(ctx, store.ReviewAppend{
 		ArtifactID: a.ID, Version: req.Version, AccessGen: a.AccessGen, ExpectedSeq: req.ExpectedSeq,
 		EventID: e.ID, RequestHash: hash, Type: e.Type, At: at, Payload: payload, Finishes: e.Type == review.TypeReviewFinished,
 	})
@@ -218,7 +218,7 @@ func requestHash(e review.Event) string {
 // replay looks for req's event id in its version's round: the original
 // acknowledgment when the content matches, an id conflict otherwise, and
 // ok false when the id is not committed there.
-func (s *Service) replay(ctx context.Context, artifactID string, req review.AppendRequest) (CommittedReviewEvent, bool, error) {
+func (s *Reviews) replay(ctx context.Context, artifactID string, req review.AppendRequest) (CommittedReviewEvent, bool, error) {
 	r, err := s.loadRound(ctx, artifactID, req.Version)
 	if err != nil {
 		if apperr.Is(err, apperr.KindNotFound) {

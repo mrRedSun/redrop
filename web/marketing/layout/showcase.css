@@ -1,0 +1,204 @@
+/* The hero's showcase: the agent's report and the real info panel. */
+
+/* The page the agent wrote: a latency report, set in the page's sans and
+   mono, filling the pane. */
+.mk-report-body {
+  padding: 1.75rem clamp(1rem, 3.5vw, 2.5rem) 2rem;
+  font-variant-numeric: tabular-nums;
+}
+.mk-report-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--mk-soft);
+}
+.mk-report-kicker > span:first-child {
+  color: var(--rd-link);
+}
+.mk-report-title {
+  margin-top: 0.75rem;
+  font-size: 1.625rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+.mk-report-lead {
+  margin-top: 0.6rem;
+  max-width: 44rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--mk-soft);
+}
+.mk-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 1.5rem;
+  border-block: 1px solid var(--mk-hairline);
+}
+.mk-kpis > div {
+  padding: 0.9rem 1rem;
+}
+.mk-kpis > div:first-child {
+  padding-left: 0;
+}
+.mk-kpis > div + div {
+  border-left: 1px solid var(--mk-hairline);
+}
+.mk-kpis dt {
+  font-size: 0.75rem;
+  color: var(--mk-soft);
+}
+.mk-kpi-value {
+  margin-top: 0.2rem;
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.mk-kpi-value small {
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--mk-soft);
+}
+.mk-kpi-delta {
+  margin-top: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.mk-good {
+  color: var(--success);
+}
+.mk-bad {
+  color: var(--destructive);
+}
+.mk-chart {
+  margin-top: 1.5rem;
+}
+.mk-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.mk-chart-grid {
+  stroke: var(--mk-hairline);
+}
+.mk-chart-axis {
+  stroke: color-mix(in oklab, var(--foreground) 30%, var(--background));
+}
+.mk-chart-stop-top {
+  stop-color: var(--rd-link);
+  stop-opacity: 0.22;
+}
+.mk-chart-stop-bottom {
+  stop-color: var(--rd-link);
+  stop-opacity: 0;
+}
+.mk-chart-line {
+  fill: none;
+  stroke: var(--rd-link);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.mk-chart-point {
+  fill: var(--background);
+  stroke: var(--rd-link);
+  stroke-width: 2;
+}
+.mk-chart-slo,
+.mk-chart-release {
+  stroke: color-mix(in oklab, var(--foreground) 40%, var(--background));
+  stroke-dasharray: 3 4;
+}
+.mk-chart text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  fill: var(--mk-soft);
+}
+.mk-chart .mk-chart-tick,
+.mk-chart .mk-chart-end {
+  text-anchor: end;
+}
+.mk-chart .mk-chart-label,
+.mk-chart .mk-chart-value {
+  text-anchor: middle;
+}
+.mk-chart .mk-chart-start {
+  text-anchor: start;
+}
+.mk-chart .mk-chart-value {
+  font-weight: 600;
+  fill: var(--rd-link);
+}
+.mk-chart .mk-chart-value.mk-chart-end {
+  text-anchor: end;
+}
+.mk-report-table {
+  width: 100%;
+  margin-top: 1.25rem;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.mk-report-table th,
+.mk-report-table td {
+  padding: 0.5rem 0 0.5rem 1rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  text-align: right;
+  font-family: var(--font-mono);
+}
+.mk-report-table td {
+  white-space: nowrap;
+}
+.mk-report-table th:first-child,
+.mk-report-table td:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.mk-report-table th {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--mk-soft);
+}
+.mk-report-note {
+  margin-top: 1rem;
+  font-size: 0.75rem;
+  color: var(--mk-soft);
+}
+
+/* The real info panel, shown in place instead of as a popover. */
+.mk-viewer-panel {
+  min-width: 0;
+  border-left: 1px solid var(--mk-hairline);
+  background: var(--mk-tone);
+}
+.mk-viewer-panel .rd-i,
+.mk-viewer-panel .rd-info-toggle {
+  display: none;
+}
+.mk-viewer-panel .rd-panel {
+  position: static;
+  display: block;
+  inset: auto;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 1.25rem 1.25rem 1rem;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+.mk-viewer-panel .rd-fb textarea,
+.mk-viewer-panel .rd-fb input {
+  background: var(--background);
+}

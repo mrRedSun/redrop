@@ -10,11 +10,11 @@ import { mountMedia } from './index.ts'
 import { MESSAGES } from './player.ts'
 import { MODE_STORAGE_KEY } from './state.ts'
 
-const html = (kind: string, tag: string) => `<main class="card wide" data-file-viewer>
-<div class="row"><h1>clip</h1><div class="meta">1 KB · type<span id="rd-media-info"></span></div><a href="/raw">Open raw</a></div>
+const html = (kind: string, tag: string) => `<main class="rd-card rd-card-wide" data-file-viewer>
+<div class="row"><h1>clip</h1><div class="rd-metadata">1 KB · type<span id="rd-media-info"></span></div><a href="/raw">Open raw</a></div>
 <div class="preview rd-visual" data-media="${kind}"><${tag} src="/clip" ${tag === 'img' ? 'alt="clip"' : 'controls'}></${tag}></div>
 <label>Note <textarea id="note"></textarea></label>
-<div class="foot">Shared with redrop</div></main>`
+<div class="rd-card-foot">Shared with redrop</div></main>`
 
 function fakeTimers(): Timers & { pending: () => number } {
   const timeouts = new Map<number, () => void>()

@@ -1,7 +1,8 @@
 /* Card documents: the apex, gates, messages, listings and the file page.
    Element rules are scoped to the card with :where(), which keeps their
    specificity, so the info panel (rendered after the card) and the viewer
-   never inherit them. */
+   never inherit them. Inside a card the shared .rd-button recipe takes the
+   card's full-width button look; .rd-button-secondary is its outlined form. */
 * {
   box-sizing: border-box;
 }
@@ -16,7 +17,7 @@ body {
   font: var(--rd-text-page)/var(--rd-line-body) var(--rd-font-sans);
   padding: var(--rd-space-6);
 }
-.card {
+.rd-card {
   width: 100%;
   max-width: 420px;
   background: var(--rd-card);
@@ -25,19 +26,19 @@ body {
   padding: var(--rd-space-7);
   box-shadow: 0 1px 2px var(--rd-shadow-soft);
 }
-.wide {
+.rd-card-wide {
   max-width: 960px;
 }
-:where(.card) h1 {
+:where(.rd-card) h1 {
   font-size: var(--rd-text-lg);
   margin: 0 0 6px;
   word-break: break-word;
 }
-:where(.card) p {
+:where(.rd-card) p {
   margin: 0 0 var(--rd-space-4);
   color: var(--rd-muted-foreground);
 }
-:where(.card) input {
+:where(.rd-card) input {
   width: 100%;
   padding: 10px var(--rd-space-3);
   border-radius: var(--rd-radius);
@@ -47,8 +48,8 @@ body {
   font: inherit;
   margin-bottom: var(--rd-space-3);
 }
-:where(.card) button,
-.btn {
+:where(.rd-card) button,
+:where(.rd-card) .rd-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -64,23 +65,23 @@ body {
   cursor: pointer;
   text-decoration: none;
 }
-.btn.secondary {
+:where(.rd-card) .rd-button.rd-button-secondary {
   background: transparent;
   color: var(--rd-foreground);
   border: 1px solid var(--rd-border);
 }
-.err {
+.rd-card-error {
   color: var(--rd-destructive);
   font-size: var(--rd-text-body);
   margin: -4px 0 var(--rd-space-3);
 }
-.foot {
+.rd-card-foot {
   margin-top: 18px;
   font-size: var(--rd-text-xs);
   color: var(--rd-muted-foreground);
   text-align: center;
 }
-.meta {
+.rd-card-meta {
   font-size: var(--rd-text-sm);
   color: var(--rd-muted-foreground);
 }
@@ -102,12 +103,12 @@ body {
   flex-wrap: wrap;
   margin-bottom: var(--rd-space-4);
 }
-.actions {
+.rd-card-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--rd-space-2);
 }
-.actions .btn {
+.rd-card-actions .rd-button {
   width: auto;
 }
 .preview {
@@ -145,7 +146,7 @@ body {
   body:has([data-media]) {
     padding: var(--rd-space-4);
   }
-  body:has([data-media]) .card {
+  body:has([data-media]) .rd-card {
     padding: var(--rd-space-3);
   }
   body:has([data-media]) .row {
@@ -163,7 +164,7 @@ body {
   height: 75vh;
   border: 0;
 }
-:where(.card) pre {
+:where(.rd-card) pre {
   margin: 0;
   padding: var(--rd-space-4);
   overflow: auto;

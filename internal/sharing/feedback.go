@@ -53,19 +53,19 @@ type Comment struct {
 
 // FeedbackOpen reports whether a takes comments: the owner turned feedback
 // on, and the info panel that holds the form is shown.
-func (s *Service) FeedbackOpen(a *store.Artifact) bool {
+func (s *Feedback) FeedbackOpen(a *store.Artifact) bool {
 	return a.Feedback && s.infoButton(a) && KindOf(a).TakesFeedback()
 }
 
 // PostFeedback stores a visitor's comment on a. The caller has already
 // checked that a takes comments (FeedbackOpen) and that the visitor may view
 // it (Decide); posting never counts or consumes a view.
-func (s *Service) PostFeedback(ctx context.Context, a *store.Artifact, p FeedbackPost) error {
+func (s *Feedback) PostFeedback(ctx context.Context, a *store.Artifact, p FeedbackPost) error {
 	c, err := validComment(a, p)
 	if err != nil {
 		return err
 	}
-	if err := s.db.AddComment(ctx, c, s.cfg.Feedback.MaxPerArtifact); err != nil {
+	if err := s.db.Feedback().AddComment(ctx, c, s.cfg.Feedback.MaxPerArtifact); err != nil {
 		if errors.Is(err, store.ErrFeedbackFull) {
 			return apperr.Conflict("This page isn't accepting more feedback.").WithCode("feedback_full")
 		}
@@ -140,8 +140,8 @@ type FeedbackFilter struct {
 	Status  string // "open", or "" / "all" for every comment
 }
 
-// Feedback lists the comments on the actor's artifact, oldest first.
-func (s *Service) Feedback(ctx context.Context, actor Actor, id string, f FeedbackFilter) ([]Comment, error) {
+// List returns the comments on the actor's artifact, oldest first.
+func (s *Feedback) List(ctx context.Context, actor Actor, id string, f FeedbackFilter) ([]Comment, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -157,7 +157,7 @@ func (s *Service) Feedback(ctx context.Context, actor Actor, id string, f Feedba
 	if f.Version < 0 {
 		return nil, apperr.Invalid("invalid version")
 	}
-	rows, err := s.db.ListComments(ctx, a.ID, sf)
+	rows, err := s.db.Feedback().ListComments(ctx, a.ID, sf)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
@@ -169,12 +169,12 @@ func (s *Service) Feedback(ctx context.Context, actor Actor, id string, f Feedba
 }
 
 // ResolveComment marks a comment on the actor's artifact resolved or open.
-func (s *Service) ResolveComment(ctx context.Context, actor Actor, id, commentID string, resolved bool) (Comment, error) {
+func (s *Feedback) ResolveComment(ctx context.Context, actor Actor, id, commentID string, resolved bool) (Comment, error) {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return Comment{}, err
 	}
-	c, err := s.db.SetCommentResolved(ctx, a.ID, commentID, resolved)
+	c, err := s.db.Feedback().SetCommentResolved(ctx, a.ID, commentID, resolved)
 	if err != nil {
 		return Comment{}, commentErr(err)
 	}
@@ -182,12 +182,12 @@ func (s *Service) ResolveComment(ctx context.Context, actor Actor, id, commentID
 }
 
 // DeleteComment deletes a comment on the actor's artifact.
-func (s *Service) DeleteComment(ctx context.Context, actor Actor, id, commentID string) error {
+func (s *Feedback) DeleteComment(ctx context.Context, actor Actor, id, commentID string) error {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return err
 	}
-	return commentErr(s.db.DeleteComment(ctx, a.ID, commentID))
+	return commentErr(s.db.Feedback().DeleteComment(ctx, a.ID, commentID))
 }
 
 func commentErr(err error) error {

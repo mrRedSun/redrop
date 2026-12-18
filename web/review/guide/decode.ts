@@ -4,10 +4,9 @@
 // server published loads here, and a guide that would not publish fails here
 // with the same kind of problem, so the page fails read-only on any
 // disagreement instead of showing a different review.
-import { Result, Schema } from 'effect'
-import { makeFormatterStandardSchemaV1 } from 'effect/SchemaIssue'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { decode, fail, succeed, type IssuePath, type Result } from '../contract/decoder.ts'
 import { DIFF_FILE, GUIDE_FILE, Guide } from '../contract/guide.ts'
 import { REVIEW_LIMITS } from '../contract/limits.ts'
 import { parseStrictJson, StrictJsonError } from '../contract/strict-json.ts'
@@ -29,38 +28,32 @@ export type ReviewLoad =
 /** At most this many problems are listed; the rest are counted. */
 export const MAX_PROBLEMS = 50
 
-const decodeGuideValue = Schema.decodeUnknownResult(Guide, { errors: 'all', onExcessProperty: 'error' })
-const formatIssue = makeFormatterStandardSchemaV1()
 const fatalUtf8 = new TextDecoder('utf-8', { fatal: true })
 
-type PathSegment = PropertyKey | { readonly key: PropertyKey }
-
-export function formatPath(path: readonly PathSegment[] | undefined): string {
+export function formatPath(path: IssuePath): string {
   let out = ''
-  for (const segment of path ?? []) {
-    const key = typeof segment === 'object' ? segment.key : segment
+  for (const key of path) {
     if (typeof key === 'number') out += `[${key}]`
-    else out += out === '' ? String(key) : `.${String(key)}`
+    else out += out === '' ? key : `.${key}`
   }
   return out
 }
 
-/** Decode guide.json's text: bounded, strict JSON (no duplicate names or lone surrogates), then the Schema. */
-export function decodeGuide(text: string): Result.Result<Guide, readonly GuideProblem[]> {
+/** Decode guide.json's text: bounded, strict JSON (no duplicate names or lone surrogates), then the guide's rules. */
+export function decodeGuide(text: string): Result<Guide, readonly GuideProblem[]> {
   if (text.length > REVIEW_LIMITS.guideBytes || new TextEncoder().encode(text).byteLength > REVIEW_LIMITS.guideBytes) {
-    return Result.fail([{ file: GUIDE_FILE, at: '', message: `The guide is larger than ${REVIEW_LIMITS.guideBytes} bytes` }])
+    return fail([{ file: GUIDE_FILE, at: '', message: `The guide is larger than ${REVIEW_LIMITS.guideBytes} bytes` }])
   }
   let value: unknown
   try {
     value = parseStrictJson(text, REVIEW_LIMITS.jsonDepth)
   } catch (error) {
     const detail = error instanceof StrictJsonError ? error.message : 'invalid JSON'
-    return Result.fail([{ file: GUIDE_FILE, at: '', message: `Not valid JSON: ${detail}` }])
+    return fail([{ file: GUIDE_FILE, at: '', message: `Not valid JSON: ${detail}` }])
   }
-  const decoded = decodeGuideValue(value)
-  if (Result.isSuccess(decoded)) return Result.succeed(decoded.success)
-  const { issues } = formatIssue(decoded.failure.issue)
-  return Result.fail(issues.map(issue => ({ file: GUIDE_FILE, at: formatPath(issue.path), message: issue.message })))
+  const decoded = decode(Guide, value)
+  if (decoded.ok) return succeed(decoded.value)
+  return fail(decoded.error.map(issue => ({ file: GUIDE_FILE, at: formatPath(issue.path), message: issue.message })))
 }
 
 function decodeText(bytes: Uint8Array, file: GuideProblem['file']): string | GuideProblem {
@@ -113,12 +106,12 @@ export function loadReview(guideBytes: Uint8Array, diffBytes: Uint8Array): Revie
   const diffText = diffBytes.byteLength > REVIEW_LIMITS.diffBytes
     ? { file: DIFF_FILE, at: '', message: `The diff is larger than ${REVIEW_LIMITS.diffBytes} bytes` } as const
     : decodeText(diffBytes, DIFF_FILE)
-  const guide = typeof guideText === 'string' ? decodeGuide(guideText) : Result.fail([guideText])
-  if (Result.isFailure(guide)) problems.push(...guide.failure)
+  const guide = typeof guideText === 'string' ? decodeGuide(guideText) : fail([guideText])
+  if (!guide.ok) problems.push(...guide.error)
   const diff = typeof diffText === 'string' ? parseUnifiedDiff(diffText) : null
-  if (Result.isSuccess(guide) && diffBytes.byteLength <= REVIEW_LIMITS.diffBytes) {
+  if (guide.ok && diffBytes.byteLength <= REVIEW_LIMITS.diffBytes) {
     const digest = bytesToHex(sha256(diffBytes))
-    if (digest !== guide.success.diffSha256) {
+    if (digest !== guide.value.diffSha256) {
       problems.push({ file: GUIDE_FILE, at: 'diffSha256', message: `Does not match change.diff (sha256 ${digest}): the guide was written for other bytes` })
     }
   }
@@ -126,8 +119,8 @@ export function loadReview(guideBytes: Uint8Array, diffBytes: Uint8Array): Revie
   else if (diff && !diff.ok) {
     problems.push({ file: DIFF_FILE, at: diff.error.line > 0 ? `line ${diff.error.line}` : '', message: diff.error.message })
   }
-  if (problems.length > 0 || Result.isFailure(guide) || !diff?.ok) return failed(problems)
-  const review = buildReview(guide.success, diff.diff)
+  if (problems.length > 0 || !guide.ok || !diff?.ok) return failed(problems)
+  const review = buildReview(guide.value, diff.diff)
   const anchors = anchorProblems(review)
   return anchors.length > 0 ? failed(anchors) : { ok: true, review }
 }

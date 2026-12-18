@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/mrRedSun/redrop/internal/cliconfig"
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // End-to-end encrypted links on the command line (DESIGN.md "End-to-end

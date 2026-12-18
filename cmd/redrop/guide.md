@@ -12,6 +12,10 @@ installs the CLI and logs in with that token:
     curl -fsSL https://SERVER/install.sh | REDROP_TOKEN='rdp_...' sh          # macOS/Linux
     $env:REDROP_TOKEN='rdp_...'; irm https://SERVER/install.ps1 | iex       # Windows
 
+The command contains the token, so it lands in shell history. To avoid
+that, run the installer without REDROP_TOKEN, then redrop login --url
+https://SERVER and paste the token at the prompt.
+
 If the CLI is already installed:
 
     redrop login --url https://SERVER --token rdp_...   # or --token-stdin

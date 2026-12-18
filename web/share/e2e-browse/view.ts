@@ -171,7 +171,7 @@ export function fileSection(doc: Document, file: FileFacts): FileParts {
   const heading = element(doc, 'h1', 'rd-doc-title')
   heading.id = 'rd-doc-title'
   heading.append(iconElement(doc, iconFor({ name: file.path, dir: false }), { size: 16, className: 'rd-icon' }), baseName(file.path))
-  const actions = element(doc, 'div', 'actions rd-file-actions')
+  const actions = element(doc, 'div', 'rd-card-actions rd-file-actions')
   actions.dataset.fileActions = ''
   if (file.markdown) {
     const choice = element(doc, 'nav', 'rd-switch')
@@ -183,10 +183,10 @@ export function fileSection(doc: Document, file: FileFacts): FileParts {
     }
     actions.append(choice)
   }
-  const download = element(doc, 'button', 'btn rd-button', 'Download')
+  const download = element(doc, 'button', 'rd-button', 'Download')
   download.type = 'button'
-  actions.append(link(doc, file.raw, 'Open raw', 'btn secondary'), download)
-  head.append(heading, element(doc, 'p', 'meta', `${typeText({ dir: false, name: file.path })} · ${sizeText(file.size)}`), actions)
+  actions.append(link(doc, file.raw, 'Open raw', 'rd-button rd-button-secondary'), download)
+  head.append(heading, element(doc, 'p', 'rd-card-meta', `${typeText({ dir: false, name: file.path })} · ${sizeText(file.size)}`), actions)
   const status = element(doc, 'p', 'rd-status')
   status.id = 'rd-status'
   status.setAttribute('role', 'status')

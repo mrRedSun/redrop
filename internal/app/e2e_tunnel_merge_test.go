@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/e2e"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 func TestTunnelE2ERefusedByServer(t *testing.T) {
@@ -48,8 +48,9 @@ func TestTunnelE2ERefusedByServer(t *testing.T) {
 			t.Fatalf("encrypted tunnel publication (creating=%v): %v", creating, err)
 		}
 	}
+	// A tunnel has no version row (schema 13), and the refusals added none.
 	got, err := f.c.GetArtifact(ctx, a.ID)
-	if err != nil || got.E2E || got.Versions != 1 || got.E2ELink != "" {
+	if err != nil || got.E2E || got.Versions != 0 || got.Version != 1 || got.E2ELink != "" {
 		t.Fatalf("tunnel changed after encrypted requests: %+v %v", got, err)
 	}
 }

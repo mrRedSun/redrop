@@ -76,7 +76,7 @@ func widePNG(t *testing.T) []byte {
 // live lease as the owner's would.
 func (f *viewerFixture) restart() {
 	f.start()
-	if _, err := f.sharing.HoldLive(context.Background(), sharing.Actor{UserID: browserOwner}, "site", browserSession); err != nil {
+	if _, err := f.sharing.Live().HoldLive(context.Background(), sharing.Actor{UserID: browserOwner}, "site", browserSession); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -86,7 +86,7 @@ func (f *viewerFixture) restart() {
 func (f *viewerFixture) control(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	actor := sharing.Actor{UserID: browserOwner}
-	h := f.current.Load()
+	sh := f.currentSharing.Load()
 	switch {
 	case strings.HasPrefix(r.URL.Path, "/e/"): // the app origin's key intake page
 		r.SetPathValue("slug", strings.TrimPrefix(r.URL.Path, "/e/"))
@@ -102,17 +102,17 @@ func (f *viewerFixture) control(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/control/publish": // the owner's watch publishes the next site version
 		n := f.addVersion("site", "bundle", "index.html", siteFiles(f.artifact("site").LastVersion+1))
-		if _, err := h.sharing.ActivateVersion(ctx, actor, "site", n); err != nil {
+		if _, err := sh.Artifacts().ActivateVersion(ctx, actor, "site", n); err != nil {
 			f.t.Error(err)
 		}
 	case "/control/restart": // the server shuts down and a new one starts
-		h.sharing.EndLiveStreams()
+		sh.Live().EndLiveStreams()
 		f.restart()
 	case "/control/views":
 		json.NewEncoder(w).Encode(map[string]int{"views": f.views(r.URL.Query().Get("id"))})
 		return
 	case "/control/feedback":
-		comments, err := h.sharing.Feedback(ctx, actor, "site", sharing.FeedbackFilter{})
+		comments, err := sh.Feedback().List(ctx, actor, "site", sharing.FeedbackFilter{})
 		if err != nil {
 			f.t.Error(err)
 		}

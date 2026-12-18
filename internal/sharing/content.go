@@ -114,7 +114,7 @@ type extraction struct {
 
 // bundleExtraction is an ordinary bundle's: MaxFiles files (plus the
 // manifest of an end-to-end encrypted one) within the version limit.
-func (s *Service) bundleExtraction(encrypted bool) extraction {
+func (s *publisher) bundleExtraction(encrypted bool) extraction {
 	x := extraction{encrypted: encrypted, maxFiles: s.cfg.Storage.MaxFiles, maxBytes: s.cfg.Storage.MaxVersionBytes, readLimit: s.archiveReadLimit()}
 	if encrypted {
 		x.maxFiles++
@@ -124,7 +124,7 @@ func (s *Service) bundleExtraction(encrypted bool) extraction {
 
 // extractBundle unpacks a tar.gz into blobs, enforcing the extraction's
 // file-count and size limits and rejecting links and special files.
-func (s *Service) extractBundle(r io.Reader, attempt *publication, x extraction) ([]store.File, error) {
+func (s *publisher) extractBundle(r io.Reader, attempt *publication, x extraction) ([]store.File, error) {
 	maxFiles := x.maxFiles
 	ctx := attempt.ctx
 	gz, err := gzip.NewReader(contextReader{ctx: ctx, r: r})

@@ -50,3 +50,30 @@ export interface E2eState {
   plaintext: string
   version: number
 }
+
+/** An artifact the upgrade seed created, and the text that proves it renders. */
+export interface SeededArtifact {
+  id: string
+  url: string
+  marker: string
+}
+
+/**
+ * What the upgrade profile's seed phase created on the previous release and
+ * the verify phase checks on the candidate (upgrade-seed.spec.ts). Secrets
+ * included, so it stays in /state; the secret-free summary goes to
+ * E2E_UPGRADE_MANIFEST.
+ */
+export interface UpgradeState {
+  fromVersion: string
+  user: { username: string; password: string }
+  token: { id: string; name: string; secret: string }
+  /** Two versions: marker is the current one, firstMarker the first. */
+  plain: SeededArtifact & { firstMarker: string }
+  passwordGated: SeededArtifact & { password: string }
+  /** url is the full link, key included. */
+  encrypted: SeededArtifact
+  review: { id: string; url: string }
+  tunnel: { id: string; url: string }
+  revoked: { id: string; url: string }
+}

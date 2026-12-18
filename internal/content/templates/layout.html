@@ -20,17 +20,17 @@ and close their own <main>; the brand footer is only the footer. */}}
 {{define "document-end"}}</body>
 </html>
 {{end}}
-{{define "brand-footer"}}<footer class="foot">Shared with redrop</footer>
+{{define "brand-footer"}}<footer class="rd-card-foot">Shared with redrop</footer>
 {{end}}
 {{/* The notice above an older version's page; a versionNotice. */}}
 {{define "version-notice"}}{{if .Shown}}<div class="rd-bar" role="status">Viewing version {{.Shown}} of {{.Latest}} · <a href="{{.Back}}">Back to latest</a></div>
 {{end}}{{end}}
 {{/* A file's Open raw and Download links, and Browse files when its files
 are open to browsing; a fileActions. */}}
-{{define "file-actions"}}<div class="actions">
-  <a class="btn secondary" href="{{.Raw}}" target="_blank" rel="noopener">Open raw</a>
-  {{- with .Browse}}<a class="btn secondary" href="{{.}}">Browse files</a>{{end -}}
-  <a class="btn rd-button" href="{{.Download}}">Download</a>
+{{define "file-actions"}}<div class="rd-card-actions">
+  <a class="rd-button rd-button-secondary" href="{{.Raw}}" target="_blank" rel="noopener">Open raw</a>
+  {{- with .Browse}}<a class="rd-button rd-button-secondary" href="{{.}}">Browse files</a>{{end -}}
+  <a class="rd-button" href="{{.Download}}">Download</a>
 </div>
 {{end}}
 {{/* The folders above a listing, root first; a []crumb. The last crumb is

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrRedSun/redrop/pkg/client"
+	"github.com/mrRedSun/redrop/internal/client"
 )
 
 // The encrypted frame uses pinned version paths, not the plaintext live

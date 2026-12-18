@@ -144,7 +144,7 @@ func TestBrowseListableOpen(t *testing.T) {
 	}
 	// A single file's page links its file's code view; an HTML page has no
 	// file page, and its viewer panel offers none (bundles only).
-	if body := f.get("single", "/", "document").Body.String(); !strings.Contains(body, `<a class="btn secondary" href="/__redrop/browse/notes.txt">Browse files</a>`) {
+	if body := f.get("single", "/", "document").Body.String(); !strings.Contains(body, `<a class="rd-button rd-button-secondary" href="/__redrop/browse/notes.txt">Browse files</a>`) {
 		t.Fatal("file page: no browse link")
 	}
 	if body := f.get("page", "/", "document").Body.String(); strings.Contains(body, "Browse files") {

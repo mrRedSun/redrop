@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mrRedSun/redrop/pkg/client"
+	"github.com/mrRedSun/redrop/internal/client"
 )
 
 // End-to-end encrypted links on the command line (DESIGN.md "End-to-end

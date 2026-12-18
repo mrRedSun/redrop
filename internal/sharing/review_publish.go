@@ -31,7 +31,7 @@ const reviewArchiveWork = 10 << 20
 
 // reviewExtraction admits exactly guide.json and change.diff, each within
 // its own limit, before any body is read.
-func (s *Service) reviewExtraction() extraction {
+func (s *publisher) reviewExtraction() extraction {
 	return extraction{
 		maxFiles: 2, maxBytes: review.GuideBytes + review.DiffBytes, readLimit: reviewArchiveWork,
 		admit: func(path string, size int64) error {
@@ -81,7 +81,7 @@ func checkReviewSettings(feedback, browseFiles, spa bool) error {
 
 // materializeReview stores a review version's two members after checking
 // them together: the guide against the exact diff bytes.
-func (s *Service) materializeReview(ctx context.Context, f io.Reader, attempt *publication) ([]store.File, error) {
+func (s *publisher) materializeReview(ctx context.Context, f io.Reader, attempt *publication) ([]store.File, error) {
 	files, err := s.extractBundle(f, attempt, s.reviewExtraction())
 	if err != nil {
 		return nil, err
@@ -116,7 +116,7 @@ const (
 )
 
 // readReviewMembers reads and checks a review's members, bounded.
-func (s *Service) readReviewMembers(guideBlob, diffBlob string) (*review.Checked, error) {
+func (s *core) readReviewMembers(guideBlob, diffBlob string) (*review.Checked, error) {
 	read := func(sum string, limit int64) ([]byte, error) {
 		fh, err := s.blobs.Open(sum)
 		if err != nil {
@@ -168,7 +168,7 @@ func reviewInvalid(err error) error {
 // preflightReviewVersion refuses a review publication the commit would
 // refuse, before any archive work: the same checks run again in the
 // commit's transaction.
-func (s *Service) preflightReviewVersion(ctx context.Context, a *store.Artifact, c Content) error {
+func (s *publisher) preflightReviewVersion(ctx context.Context, a *store.Artifact, c Content) error {
 	if c.Kind != api.KindReview {
 		if a.Kind == api.KindReview {
 			return reviewClassErr(c.Kind)
@@ -184,7 +184,7 @@ func (s *Service) preflightReviewVersion(ctx context.Context, a *store.Artifact,
 	if c.Review.ExpectCurrent != a.CurrentVersion {
 		return mapStore(store.ErrStaleVersion)
 	}
-	r, err := s.db.ReviewRound(ctx, a.ID, a.CurrentVersion)
+	r, err := s.db.Reviews().ReviewRound(ctx, a.ID, a.CurrentVersion)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return nil

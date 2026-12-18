@@ -52,7 +52,7 @@ const PAINT_BATCH = 250
 function button(doc: Document, label: string): HTMLButtonElement {
   const element = doc.createElement('button')
   element.type = 'button'
-  element.className = 'btn secondary'
+  element.className = 'rd-button rd-button-secondary'
   element.textContent = label
   return element
 }
@@ -201,7 +201,7 @@ function gotoForm(view: FileView, selection: LineSelection): HTMLFormElement {
   label.append(input)
   const submit = doc.createElement('button')
   submit.type = 'submit'
-  submit.className = 'btn secondary'
+  submit.className = 'rd-button rd-button-secondary'
   submit.textContent = 'Select'
   form.append(label, submit)
   view.scope.listen<SubmitEvent>(form, 'submit', event => {

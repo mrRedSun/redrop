@@ -29,7 +29,7 @@ func (q *Queue) Notify(reportID string) { q.Wake() }
 func (q *Queue) queueAlerts(ctx context.Context, at time.Time) error {
 	var first error
 	for i, addr := range q.addresses {
-		held, err := q.db.QueueMailAlert(ctx, addr, q.interval, at, func(reports []store.Report) (*store.OutgoingMail, error) {
+		held, err := q.db.Mail().QueueMailAlert(ctx, addr, q.interval, at, func(reports []store.Report) (*store.OutgoingMail, error) {
 			list := make([]ReportAlert, 0, len(reports))
 			for _, r := range reports {
 				list = append(list, ReportAlert{ID: r.ID, Category: r.Category, Source: r.Source, Created: r.CreatedAt})

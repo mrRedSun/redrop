@@ -31,7 +31,7 @@ func reviewVersion(guard *ReviewPublish) *NewVersion {
 
 func appendEvent(t *testing.T, db *Store, a *Artifact, version, expected int, id string, finishes bool) (int, error) {
 	t.Helper()
-	return db.AppendReviewEvent(context.Background(), ReviewAppend{
+	return db.Reviews().AppendReviewEvent(context.Background(), ReviewAppend{
 		ArtifactID: a.ID, Version: version, AccessGen: a.AccessGen, ExpectedSeq: expected,
 		EventID: id, RequestHash: "h-" + id, Type: "answer.set", At: time.Now(), Payload: []byte(`{"id":"` + id + `"}`), Finishes: finishes,
 	})
@@ -40,65 +40,65 @@ func appendEvent(t *testing.T, db *Store, a *Artifact, version, expected int, id
 func TestReviewRoundsFollowVersions(t *testing.T) {
 	ctx := context.Background()
 	db, user := reviewStore(t)
-	id, err := db.CreateArtifact(ctx, &NewArtifact{UserID: user}, reviewVersion(nil), 0)
+	id, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: user}, reviewVersion(nil), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := db.ReviewRound(ctx, id, 1)
+	r, err := db.Reviews().ReviewRound(ctx, id, 1)
 	if err != nil || r.State != domain.ReviewOpen || r.LastSeq != 0 {
 		t.Fatalf("first round: %+v %v", r, err)
 	}
 	// Both directions of the kind class, and the guard.
-	if _, err := db.AddVersion(ctx, id, user, &NewVersion{Kind: domain.KindBundle}, 0, 0); !errors.Is(err, ErrReviewKind) {
+	if _, err := db.Artifacts().AddVersion(ctx, id, user, &NewVersion{Kind: domain.KindBundle}, 0, 0); !errors.Is(err, ErrReviewKind) {
 		t.Fatalf("a bundle on a review artifact: %v", err)
 	}
-	if _, err := db.AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 1}), 0, 0); !errors.Is(err, ErrReviewOpen) {
+	if _, err := db.Artifacts().AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 1}), 0, 0); !errors.Is(err, ErrReviewOpen) {
 		t.Fatalf("over an open round without supersede: %v", err)
 	}
-	if _, err := db.AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 2, Supersede: true}), 0, 0); !errors.Is(err, ErrStaleVersion) {
+	if _, err := db.Artifacts().AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 2, Supersede: true}), 0, 0); !errors.Is(err, ErrStaleVersion) {
 		t.Fatalf("a wrong expected version: %v", err)
 	}
-	if _, err := db.AddVersion(ctx, id, user, reviewVersion(nil), 0, 0); !errors.Is(err, ErrStaleVersion) {
+	if _, err := db.Artifacts().AddVersion(ctx, id, user, reviewVersion(nil), 0, 0); !errors.Is(err, ErrStaleVersion) {
 		t.Fatalf("no guard: %v", err)
 	}
-	n, err := db.AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 1, Supersede: true}), 0, 0)
+	n, err := db.Artifacts().AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 1, Supersede: true}), 0, 0)
 	if err != nil || n != 2 {
 		t.Fatalf("supersede: %d %v", n, err)
 	}
-	if r, _ := db.ReviewRound(ctx, id, 1); r.State != domain.ReviewSuperseded || r.SupersededAt == nil {
+	if r, _ := db.Reviews().ReviewRound(ctx, id, 1); r.State != domain.ReviewSuperseded || r.SupersededAt == nil {
 		t.Fatalf("sealed round: %+v", r)
 	}
 	// Finish round 2, then supersede is refused and a plain publication works.
-	a, _ := db.ArtifactByID(ctx, id)
+	a, _ := db.Artifacts().ArtifactByID(ctx, id)
 	if _, err := appendEvent(t, db, a, 2, 0, "e1", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 2, Supersede: true}), 0, 0); !errors.Is(err, ErrReviewFinished) {
+	if _, err := db.Artifacts().AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 2, Supersede: true}), 0, 0); !errors.Is(err, ErrReviewFinished) {
 		t.Fatalf("supersede of a finished round: %v", err)
 	}
-	if n, err := db.AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 2}), 0, 0); err != nil || n != 3 {
+	if n, err := db.Artifacts().AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 2}), 0, 0); err != nil || n != 3 {
 		t.Fatalf("a new round after finish: %d %v", n, err)
 	}
 	// Rollback may not leave the open round 3; once it is sealed it may.
-	if err := db.SetCurrentVersion(ctx, id, 2); !errors.Is(err, ErrReviewOpen) {
+	if err := db.Artifacts().SetCurrentVersion(ctx, id, 2); !errors.Is(err, ErrReviewOpen) {
 		t.Fatalf("rollback from an open round: %v", err)
 	}
-	if err := db.SetCurrentVersion(ctx, id, 3); err != nil {
+	if err := db.Artifacts().SetCurrentVersion(ctx, id, 3); err != nil {
 		t.Fatalf("activating the current version is a no-op: %v", err)
 	}
 	// A non-review artifact can't take a review version.
-	other, err := db.CreateArtifact(ctx, &NewArtifact{UserID: user}, &NewVersion{Kind: domain.KindHTML}, 0)
+	other, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: user}, &NewVersion{Kind: domain.KindHTML}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddVersion(ctx, other, user, reviewVersion(&ReviewPublish{ExpectCurrent: 1}), 0, 0); !errors.Is(err, ErrReviewKind) {
+	if _, err := db.Artifacts().AddVersion(ctx, other, user, reviewVersion(&ReviewPublish{ExpectCurrent: 1}), 0, 0); !errors.Is(err, ErrReviewKind) {
 		t.Fatalf("a review on an html artifact: %v", err)
 	}
 	// Pruning and deletion take rounds, events and resolutions with them.
-	if _, err := db.AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 3, Supersede: true}), 0, 1); err != nil {
+	if _, err := db.Artifacts().AddVersion(ctx, id, user, reviewVersion(&ReviewPublish{ExpectCurrent: 3, Supersede: true}), 0, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ReviewRound(ctx, id, 2); !errors.Is(err, ErrNotFound) {
+	if _, err := db.Reviews().ReviewRound(ctx, id, 2); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a pruned round: %v", err)
 	}
 	var events int
@@ -106,7 +106,7 @@ func TestReviewRoundsFollowVersions(t *testing.T) {
 	if events != 0 {
 		t.Fatalf("pruned events remain: %d", events)
 	}
-	if err := db.DeleteArtifact(ctx, id); err != nil {
+	if err := db.Artifacts().DeleteArtifact(ctx, id); err != nil {
 		t.Fatal(err)
 	}
 	var rounds int
@@ -119,11 +119,11 @@ func TestReviewRoundsFollowVersions(t *testing.T) {
 func TestAppendReviewEventChecksEverything(t *testing.T) {
 	ctx := context.Background()
 	db, user := reviewStore(t)
-	id, err := db.CreateArtifact(ctx, &NewArtifact{UserID: user}, reviewVersion(nil), 0)
+	id, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: user}, reviewVersion(nil), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _ := db.ArtifactByID(ctx, id)
+	a, _ := db.Artifacts().ArtifactByID(ctx, id)
 	if seq, err := appendEvent(t, db, a, 1, 0, "e1", false); err != nil || seq != 1 {
 		t.Fatalf("first event: %d %v", seq, err)
 	}
@@ -142,57 +142,57 @@ func TestAppendReviewEventChecksEverything(t *testing.T) {
 	}
 	// A password change or rotation bumps the access generation.
 	pw := "new"
-	if err := db.UpdateArtifact(ctx, id, ArtifactUpdate{PasswordHash: &pw}); err != nil {
+	if err := db.Artifacts().UpdateArtifact(ctx, id, ArtifactUpdate{PasswordHash: &pw}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := appendEvent(t, db, a, 1, 1, "e2", false); !errors.Is(err, ErrAccessChanged) {
 		t.Fatalf("after a password change: %v", err)
 	}
-	a, _ = db.ArtifactByID(ctx, id)
+	a, _ = db.Artifacts().ArtifactByID(ctx, id)
 	revoked := true
-	db.UpdateArtifact(ctx, id, ArtifactUpdate{Revoked: &revoked})
-	b, _ := db.ArtifactByID(ctx, id)
+	db.Artifacts().UpdateArtifact(ctx, id, ArtifactUpdate{Revoked: &revoked})
+	b, _ := db.Artifacts().ArtifactByID(ctx, id)
 	if _, err := appendEvent(t, db, b, 1, 1, "e2", false); !errors.Is(err, ErrAccessChanged) {
 		t.Fatalf("revoked: %v", err)
 	}
 	restored := false
-	db.UpdateArtifact(ctx, id, ArtifactUpdate{Revoked: &restored})
-	a, _ = db.ArtifactByID(ctx, id)
+	db.Artifacts().UpdateArtifact(ctx, id, ArtifactUpdate{Revoked: &restored})
+	a, _ = db.Artifacts().ArtifactByID(ctx, id)
 	past := time.Now().Add(-time.Minute)
 	pp := &past
-	db.UpdateArtifact(ctx, id, ArtifactUpdate{ExpiresAt: &pp})
+	db.Artifacts().UpdateArtifact(ctx, id, ArtifactUpdate{ExpiresAt: &pp})
 	if _, err := appendEvent(t, db, a, 1, 1, "e2", false); !errors.Is(err, ErrAccessChanged) {
 		t.Fatalf("expired: %v", err)
 	}
 	var none *time.Time
-	db.UpdateArtifact(ctx, id, ArtifactUpdate{ExpiresAt: &none})
+	db.Artifacts().UpdateArtifact(ctx, id, ArtifactUpdate{ExpiresAt: &none})
 	if _, err := appendEvent(t, db, a, 1, 1, "e2", true); err != nil {
 		t.Fatalf("finish: %v", err)
 	}
 	if _, err := appendEvent(t, db, a, 1, 2, "e3", false); !errors.Is(err, ErrRoundClosed) {
 		t.Fatalf("after finish: %v", err)
 	}
-	r, _ := db.ReviewRound(ctx, id, 1)
+	r, _ := db.Reviews().ReviewRound(ctx, id, 1)
 	if r.State != domain.ReviewFinished || r.LastSeq != 2 || r.FinishedAt == nil || r.EventBytes == 0 {
 		t.Fatalf("finished round: %+v", r)
 	}
-	events, err := db.ReviewEvents(ctx, id, 1, 1, 10)
+	events, err := db.Reviews().ReviewEvents(ctx, id, 1, 1, 10)
 	if err != nil || len(events) != 1 || events[0].Seq != 2 || events[0].EventID != "e2" {
 		t.Fatalf("events after 1: %+v %v", events, err)
 	}
 	// Resolutions: only on a finished round, idempotent, clearable.
-	at, err := db.SetReviewResolution(ctx, id, 1, "c1", true)
+	at, err := db.Reviews().SetReviewResolution(ctx, id, 1, "c1", true)
 	if err != nil || at == nil {
 		t.Fatal(err)
 	}
-	again, _ := db.SetReviewResolution(ctx, id, 1, "c1", true)
+	again, _ := db.Reviews().SetReviewResolution(ctx, id, 1, "c1", true)
 	if !again.Equal(*at) {
 		t.Fatal("resolving twice keeps the first time")
 	}
-	if _, err := db.SetReviewResolution(ctx, id, 1, "c1", false); err != nil {
+	if _, err := db.Reviews().SetReviewResolution(ctx, id, 1, "c1", false); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := db.ReviewResolutions(ctx, id, 1); len(got) != 0 {
+	if got, _ := db.Reviews().ReviewResolutions(ctx, id, 1); len(got) != 0 {
 		t.Fatalf("cleared resolution: %v", got)
 	}
 }
@@ -200,8 +200,8 @@ func TestAppendReviewEventChecksEverything(t *testing.T) {
 func TestResolutionNeedsAFinishedRound(t *testing.T) {
 	ctx := context.Background()
 	db, user := reviewStore(t)
-	id, _ := db.CreateArtifact(ctx, &NewArtifact{UserID: user}, reviewVersion(nil), 0)
-	if _, err := db.SetReviewResolution(ctx, id, 1, "c1", true); !errors.Is(err, ErrNotFinished) {
+	id, _ := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: user}, reviewVersion(nil), 0)
+	if _, err := db.Reviews().SetReviewResolution(ctx, id, 1, "c1", true); !errors.Is(err, ErrNotFinished) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -228,16 +228,16 @@ func TestReviewMigration(t *testing.T) {
 	}
 	defer db.Close()
 	var v int
-	if err := db.DB.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != 12 {
+	if err := db.DB.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != len(migrations) {
 		t.Fatalf("user_version %d %v", v, err)
 	}
-	if _, err := db.AddVersion(ctx, "a", "u", reviewVersion(&ReviewPublish{ExpectCurrent: 1}), 0, 0); !errors.Is(err, ErrReviewKind) {
+	if _, err := db.Artifacts().AddVersion(ctx, "a", "u", reviewVersion(&ReviewPublish{ExpectCurrent: 1}), 0, 0); !errors.Is(err, ErrReviewKind) {
 		t.Fatalf("an old bundle became a review: %v", err)
 	}
-	if n, err := db.AddVersion(ctx, "a", "u", &NewVersion{Kind: domain.KindBundle}, 0, 0); err != nil || n != 2 {
+	if n, err := db.Artifacts().AddVersion(ctx, "a", "u", &NewVersion{Kind: domain.KindBundle}, 0, 0); err != nil || n != 2 {
 		t.Fatalf("an old bundle's next version: %d %v", n, err)
 	}
-	if err := db.SetCurrentVersion(ctx, "a", 1); err != nil {
+	if err := db.Artifacts().SetCurrentVersion(ctx, "a", 1); err != nil {
 		t.Fatalf("rollback of a non-review artifact: %v", err)
 	}
 }

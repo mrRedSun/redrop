@@ -1,4 +1,4 @@
-import { Option, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { ListOf, Timestamp } from '@/api/codecs'
 import { ArtifactStatus } from '@/features/artifacts/schemas'
 import { User } from '@/features/auth/schemas'
@@ -32,7 +32,8 @@ export const AdminArtifact = Schema.Struct({
   title: Schema.String,
   kind: Schema.String,
   status: ArtifactStatus,
-  owner_username: Schema.String,
+  /** The API omits an empty owner name (pkg/api.Artifact, omitempty); it reads as ''. */
+  owner_username: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
   has_password: Schema.Boolean,
   max_views: Schema.Number,
   views: Schema.Number,

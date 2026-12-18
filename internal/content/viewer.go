@@ -25,7 +25,7 @@ import (
 func (h *ArtifactHandler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision) {
 	// A tunnel has no stored paths: the app answers every one, in the frame.
 	if !sharing.KindOf(a).LiveApp() {
-		switch t := h.sharing.ResolvePath(r.Context(), a, snap, r.URL.Path); t.Kind {
+		switch t := h.files.ResolvePath(r.Context(), a, snap, r.URL.Path); t.Kind {
 		case sharing.TargetRedirect:
 			redirect(w, r, withQuery(t.Location, r.URL.RawQuery), http.StatusMovedPermanently)
 			return
@@ -37,17 +37,17 @@ func (h *ArtifactHandler) viewer(w http.ResponseWriter, r *http.Request, a *stor
 	h.countView(w, r, a, d)
 	frameSrc := withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo)
 	data := viewerData{FrameSrc: frameSrc, Panel: true}
-	info := h.sharing.ViewerInfo(r.Context(), a, snap)
+	info := h.access.ViewerInfo(r.Context(), a, snap)
 	data.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
 	if data.Notice.Shown != 0 {
 		data.FrameSrc = selfRef(versionBase(snap.Version) + frameSrc)
 	}
 	data.Info = panelFor(info, r.URL)
-	data.Info.Feedback = h.sharing.FeedbackOpen(a)
+	data.Info.Feedback = h.comments.FeedbackOpen(a)
 	data.Info.Browse = h.browseLink(r.Context(), a, snap, "")
 	// Live reload is for the current version only; a page rendered while no
 	// lease is held never opens the stream.
-	data.Info.Live = data.Notice.Shown == 0 && h.sharing.Live(a)
+	data.Info.Live = data.Notice.Shown == 0 && h.reload.Enabled(a)
 	self := h.selfOrigin(a)
 	data.Info.Report = h.reportLink(a, r)
 	// connect-src names exactly the endpoints this page uses.

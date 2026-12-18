@@ -14,14 +14,14 @@ import (
 // plaintext snapshot. It never resolves a bundle entry, index page or SPA
 // fallback, and it propagates storage errors; a missing file is
 // apperr.NotFound. Access and version checks belong to the caller.
-func (s *Service) PreviewFile(ctx context.Context, snap Snapshot, p string) (*store.File, error) {
+func (s *Files) PreviewFile(ctx context.Context, snap Snapshot, p string) (*store.File, error) {
 	if snap.E2E {
 		return nil, apperr.NotFound("not found")
 	}
 	if err := ValidatePreviewPath(p); err != nil || p == "" || strings.HasSuffix(p, "/") {
 		return nil, ErrPreviewPath
 	}
-	f, err := s.db.FileAt(ctx, snap.ArtifactID, snap.Version, p)
+	f, err := s.db.Artifacts().FileAt(ctx, snap.ArtifactID, snap.Version, p)
 	if err != nil {
 		return nil, mapStore(err)
 	}
@@ -32,7 +32,7 @@ func (s *Service) PreviewFile(ctx context.Context, snap Snapshot, p string) (*st
 // README.md, else the bytewise-first name that is README.md ignoring ASCII
 // case, else exactly README.txt. It returns nil without error when there is
 // none. Only dir's own files are considered; nothing else is fetched.
-func (s *Service) ReadmeFile(ctx context.Context, snap Snapshot, dir string) (*store.File, error) {
+func (s *Files) ReadmeFile(ctx context.Context, snap Snapshot, dir string) (*store.File, error) {
 	if snap.E2E {
 		return nil, apperr.NotFound("not found")
 	}
@@ -40,11 +40,15 @@ func (s *Service) ReadmeFile(ctx context.Context, snap Snapshot, dir string) (*s
 		return nil, ErrPreviewPath
 	}
 	lookups := []func() (*store.File, error){
-		func() (*store.File, error) { return s.db.FileAt(ctx, snap.ArtifactID, snap.Version, dir+"README.md") },
 		func() (*store.File, error) {
-			return s.db.FileFold(ctx, snap.ArtifactID, snap.Version, dir, "readme.md")
+			return s.db.Artifacts().FileAt(ctx, snap.ArtifactID, snap.Version, dir+"README.md")
 		},
-		func() (*store.File, error) { return s.db.FileAt(ctx, snap.ArtifactID, snap.Version, dir+"README.txt") },
+		func() (*store.File, error) {
+			return s.db.Artifacts().FileFold(ctx, snap.ArtifactID, snap.Version, dir, "readme.md")
+		},
+		func() (*store.File, error) {
+			return s.db.Artifacts().FileAt(ctx, snap.ArtifactID, snap.Version, dir+"README.txt")
+		},
 	}
 	for _, lookup := range lookups {
 		f, err := lookup()
@@ -61,11 +65,11 @@ func (s *Service) ReadmeFile(ctx context.Context, snap Snapshot, dir string) (*s
 // MarkdownImages lists the snapshot's image files, at most MarkdownImages of
 // them in bytewise order, so rendered Markdown shows only local images that
 // exist. The browser never fetches a URL to find out.
-func (s *Service) MarkdownImages(ctx context.Context, snap Snapshot) ([]string, error) {
+func (s *Files) MarkdownImages(ctx context.Context, snap Snapshot) ([]string, error) {
 	if snap.E2E {
 		return nil, apperr.NotFound("not found")
 	}
-	paths, err := s.db.ImagePaths(ctx, snap.ArtifactID, snap.Version, DefaultSharePreviewPolicy().MarkdownImages)
+	paths, err := s.db.Artifacts().ImagePaths(ctx, snap.ArtifactID, snap.Version, DefaultSharePreviewPolicy().MarkdownImages)
 	return paths, mapStore(err)
 }
 
@@ -76,4 +80,4 @@ func IsMarkdownPath(p string) bool {
 
 // OldVersionsOpen reports whether viewers may open a's older versions, so a
 // version-pinned link can be offered.
-func (s *Service) OldVersionsOpen(a *store.Artifact) bool { return s.oldVersionsOpen(a) }
+func (s *Files) OldVersionsOpen(a *store.Artifact) bool { return s.oldVersionsOpen(a) }

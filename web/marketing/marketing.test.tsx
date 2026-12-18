@@ -4,7 +4,7 @@
 // global key changes), the in-page feedback endpoint announces comments,
 // and the page's layout CSS reaches only its own markup.
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
@@ -226,7 +226,12 @@ test('the in-page feedback endpoint accepts what the server would and announces 
 // Every selector of the page's layout starts at html, body.mk or a .mk-*
 // class, so the layout can't restyle a component the page shows.
 test('marketing layout CSS reaches only the page\'s own markup', async () => {
-  const css = (await readFile(new URL('./layout.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  // layout.css only imports its parts, in page order; the rules are theirs.
+  const index = (await readFile(new URL('./layout.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const parts = [...index.matchAll(/^@import "(\.\/layout\/[a-z-]+\.css)";$/gm)].map(match => match[1]!)
+  assert.equal(index.replace(/^@import "[^"]+";$/gm, '').trim(), '', 'layout.css holds only imports')
+  assert.deepEqual(parts.slice().sort(), (await readdir(new URL('./layout/', import.meta.url))).map(name => `./layout/${name}`).sort(), 'layout.css imports every part')
+  const css = (await Promise.all(parts.map(part => readFile(new URL(part, import.meta.url), 'utf8')))).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
   const selectors: string[] = []
   let depth = 0
   let buffer = ''

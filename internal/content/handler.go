@@ -47,23 +47,28 @@ type Handler struct {
 // through the route table in routes.go, and the reserved paths every
 // content host shares (share assets, redrop's icons, the key helper script).
 type ArtifactHandler struct {
-	sharing *sharing.Service
-	cfg     *config.Config
-	hosts   hostclass.Classifier
-	clients *netutil.ClientResolver
-	log     *slog.Logger
-	pages   *pages
-	misses  *security.TokenBucket
-	posts   *security.TokenBucket // viewer feedback posts per client
-	reviews *security.TokenBucket // review state reads and responses per client
-	tunnels *tunnel.Registry      // live tunnel connections (DESIGN.md "Tunnels")
+	access   linkAccess
+	files    fileReader
+	comments viewerFeedback
+	rounds   reviewRoom
+	reload   liveReload
+	cfg      *config.Config
+	hosts    hostclass.Classifier
+	clients  *netutil.ClientResolver
+	log      *slog.Logger
+	pages    *pages
+	misses   *security.TokenBucket
+	posts    *security.TokenBucket // viewer feedback posts per client
+	reviews  *security.TokenBucket // review state reads and responses per client
+	tunnels  *tunnel.Registry      // live tunnel connections (DESIGN.md "Tunnels")
 }
 
 func New(sh *sharing.Service, tunnels *tunnel.Registry, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger, installers http.Handler, assets *ui.Assets) *Handler {
 	p := newPages(cfg, assets)
 	return &Handler{
 		ArtifactHandler: &ArtifactHandler{
-			sharing: sh, tunnels: tunnels, cfg: cfg, hosts: hostclass.New(cfg.ContentHost()), clients: clients, log: log, pages: p,
+			access: sh.Access(), files: sh.Files(), comments: sh.Feedback(), rounds: sh.Reviews(), reload: sh.Live(),
+			tunnels: tunnels, cfg: cfg, hosts: hostclass.New(cfg.ContentHost()), clients: clients, log: log, pages: p,
 			misses:  security.NewTokenBucket(cfg.ContentMisses.Burst, cfg.ContentMisses.PerMinute, maxMissClients),
 			posts:   security.NewTokenBucket(cfg.Feedback.Burst, cfg.Feedback.PerMinute, maxMissClients),
 			reviews: security.NewTokenBucket(cfg.Review.Burst, cfg.Review.PerMinute, maxMissClients),
@@ -259,14 +264,14 @@ func (h *ArtifactHandler) grants(r *http.Request) sharing.Grants {
 // decide is the access decision for r's visitor on a, now. Every route that
 // shows or streams a's content starts from it.
 func (h *ArtifactHandler) decide(r *http.Request, a *store.Artifact) sharing.Decision {
-	return h.sharing.Decide(a, h.grants(r), time.Now())
+	return h.access.Decide(a, h.grants(r), time.Now())
 }
 
 // lookup resolves slug and decides access to it. A slug that doesn't resolve
 // is sharing.ShowGone, with a nil artifact. When the lookup itself failed it
 // has answered the request (see lookupFailed) and reports false.
 func (h *ArtifactHandler) lookup(w http.ResponseWriter, r *http.Request, slug string) (*store.Artifact, sharing.Decision, bool) {
-	a, err := h.sharing.Lookup(r.Context(), slug)
+	a, err := h.access.Lookup(r.Context(), slug)
 	switch {
 	case err == nil:
 		return a, h.decide(r, a), true
@@ -317,7 +322,7 @@ func (h *ArtifactHandler) admitAs(w http.ResponseWriter, r *http.Request, a *sto
 			http.Error(w, "access required", http.StatusForbidden)
 			return d, false
 		}
-		h.sharing.RecordGateImpression(r.Context(), a, h.visitor(r))
+		h.access.RecordGateImpression(r.Context(), a, h.visitor(r))
 		h.pages.gate(w, h.selfOrigin(a), http.StatusOK, a, "", r.URL.RequestURI())
 		return d, false
 	}

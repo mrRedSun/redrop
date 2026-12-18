@@ -65,7 +65,7 @@ export function writeFile(dir: string, name: string, body: string | Buffer): str
 
 /** The four-word slug of an artifact link, https://<slug>.<content host>/ . */
 export function slugOf(url: string): string {
-  const host = new URL(url).hostname
+  const host = new URL(url).host
   expect(host.endsWith(`.${env.contentHost}`), `${url} is an artifact link`).toBe(true)
   return host.slice(0, -(env.contentHost.length + 1))
 }

@@ -26,11 +26,11 @@ func TestOfflineInviteQueuesWithoutRunningWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	invites, err := s.ListOneTime(t.Context(), store.PurposeInvite)
+	invites, err := s.OneTime().ListOneTime(t.Context(), store.PurposeInvite)
 	if err != nil || len(invites) != 1 {
 		t.Fatalf("invite: %v", err)
 	}
-	row, err := s.MailByInvite(t.Context(), invites[0].ID)
+	row, err := s.Mail().MailByInvite(t.Context(), invites[0].ID)
 	if err != nil || row.Status != store.MailQueued || row.Attempts != 0 || len(row.Body) != 0 {
 		t.Fatalf("offline tool started delivery or stored a body: %v", err)
 	}

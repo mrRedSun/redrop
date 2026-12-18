@@ -20,9 +20,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // smtpSink keeps SMTP I/O in process. hold, when set, blocks the first
@@ -291,7 +291,7 @@ func TestSMTPDeliveryRetriesTransientButNotPermanent(t *testing.T) {
 				// failure is recorded rather than waiting.
 				deadline := time.Now().Add(5 * time.Second)
 				for {
-					row, err := h.app.db.MailByInvite(t.Context(), inv.ID)
+					row, err := h.app.db.Mail().MailByInvite(t.Context(), inv.ID)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -309,7 +309,7 @@ func TestSMTPDeliveryRetriesTransientButNotPermanent(t *testing.T) {
 				h.app.mail.Wake()
 				sink.next(t)
 				waitMailState(t, h, inv.ID, store.MailSent)
-				row, err := h.app.db.MailByInvite(t.Context(), inv.ID)
+				row, err := h.app.db.Mail().MailByInvite(t.Context(), inv.ID)
 				if err != nil || row.Attempts != 2 {
 					t.Fatal("4xx was not retried exactly once")
 				}

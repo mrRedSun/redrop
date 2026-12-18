@@ -4,7 +4,7 @@
 # CLI shipped in the image. Each profile is its own Compose project with its
 # own volumes and is removed on exit, pass or fail.
 #
-#   system-e2e/run.sh [--profile loopback|proxy|all] [--no-build] [-- PLAYWRIGHT ARGS]
+#   system-e2e/run.sh [--profile loopback|proxy|upgrade|all] [--no-build] [-- PLAYWRIGHT ARGS]
 #
 #   --profile NAME  loopback (default): app on 127.0.0.1:8080, artifacts on
 #                   *.localhost:8080, inside one network namespace; runs
@@ -15,16 +15,25 @@
 #                   provider and releases services; runs the Playwright suite
 #                   in system-e2e/tests, restarting the server midway
 #                   (system-e2e/compose.proxy.yaml).
-#                   all: loopback, then proxy.
+#                   upgrade: the previous release seeded through Playwright,
+#                   then the candidate on the same data volume (checks in
+#                   Chromium, the encrypted viewer in Firefox and WebKit),
+#                   then the candidate against a copy of that database with
+#                   a newer schema version, which it must refuse unchanged
+#                   (system-e2e/compose.upgrade.yaml).
+#                   all: loopback, proxy, then upgrade.
 #   --no-build      use REDROP_IMAGE as it is (CI builds it first).
 #   -- ARGS         passed to `playwright test` (proxy only), e.g. --grep cookies.
 #
 # REDROP_IMAGE selects the candidate image (default redrop:scan).
+# REDROP_UPGRADE_FROM_IMAGE selects the release the upgrade profile starts
+# from (default the v0.2.0 release, pinned by digest).
 # SYSE2E_RESULTS_DIR, when set, receives Playwright's failure artifacts
-# (traces, screenshots, error context) from a failed proxy run.
+# (traces, screenshots, error context) and the upgrade manifest from a
+# failed proxy or upgrade run.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; }
 
 PROFILE=loopback
 BUILD=1
@@ -40,8 +49,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 case $PROFILE in
-  loopback | proxy | all) ;;
-  *) printf 'unknown profile: %s (available: loopback, proxy, all)\n' "$PROFILE" >&2; exit 2 ;;
+  loopback | proxy | upgrade | all) ;;
+  *) printf 'unknown profile: %s (available: loopback, proxy, upgrade, all)\n' "$PROFILE" >&2; exit 2 ;;
 esac
 if [ ${#PW_ARGS[@]} -gt 0 ] && [ "$PROFILE" != proxy ]; then
   printf 'arguments after -- apply to the proxy profile only\n' >&2
@@ -49,6 +58,8 @@ if [ ${#PW_ARGS[@]} -gt 0 ] && [ "$PROFILE" != proxy ]; then
 fi
 
 export REDROP_IMAGE=${REDROP_IMAGE:-redrop:scan}
+# v0.2.0, the last release before the candidate (schema version 12).
+export REDROP_UPGRADE_FROM_IMAGE=${REDROP_UPGRADE_FROM_IMAGE:-ghcr.io/mrredsun/redrop:v0.2.0@sha256:5eb295cc442f8c58276e5107734c25ae08b04466929ba1a6c7602d795711543e}
 PROJECT=
 COMPOSE_FILE=
 WORK=
@@ -193,6 +204,69 @@ run_proxy() {
   end_profile
 }
 
+run_upgrade() {
+  begin_profile upgrade compose.upgrade.yaml
+  local start=$SECONDS token since results rollback rc before after
+  results=$WORK/results
+  mkdir -p "$results"
+  # Written by the runner (uid 65532); copied out below on failure.
+  chmod 777 "$results"
+  export SYSE2E_RESULTS=$results
+
+  printf '== pull %s\n' "$REDROP_UPGRADE_FROM_IMAGE"
+  docker image inspect "$REDROP_UPGRADE_FROM_IMAGE" >/dev/null 2>&1 || docker pull --quiet "$REDROP_UPGRADE_FROM_IMAGE" >/dev/null
+  export REDROP_SERVER_IMAGE=$REDROP_UPGRADE_FROM_IMAGE
+  printf '== build runner (CLIs from %s and %s)\n' "$REDROP_UPGRADE_FROM_IMAGE" "$REDROP_IMAGE"
+  compose build --builder default runner
+
+  printf '== start %s (profile upgrade, seed)\n' "$REDROP_SERVER_IMAGE"
+  compose up --detach --wait --wait-timeout 120 redrop
+  follow_log
+  token=$(wait_for_setup_token)
+  if ! SETUP_TOKEN=$token compose run --rm --no-TTY -e SETUP_TOKEN runner seed; then
+    save_results "$results"
+    return 1
+  fi
+
+  # The upgrade: stop the old release (its log stream ends with it), then
+  # start the candidate on the same volume.
+  printf '\n== upgrade to %s on the same data volume\n' "$REDROP_IMAGE"
+  compose stop --timeout 20 redrop
+  wait "$LOG_PID" 2>/dev/null || true
+  LOG_PID=
+  since=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
+  export REDROP_SERVER_IMAGE=$REDROP_IMAGE
+  compose up --detach --wait --wait-timeout 120 redrop
+  follow_log "$since"
+  if ! compose run --rm --no-TTY runner verify; then
+    save_results "$results"
+    return 1
+  fi
+
+  # The rollback: the candidate against a copy of the upgraded database whose
+  # schema version is one ahead must refuse to start and not touch the file.
+  printf '\n== rollback refusal (schema version one ahead)\n'
+  compose stop --timeout 20 redrop
+  wait "$LOG_PID" 2>/dev/null || true
+  LOG_PID=
+  before=$(compose run --rm --no-TTY schema-tool bump)
+  printf '  copy: %s\n' "$before"
+  rc=0
+  rollback=$(timeout 120 docker compose --progress plain -p "$PROJECT" -f "$COMPOSE_FILE" --profile runner \
+    run --rm --no-TTY rollback 2>&1) || rc=$?
+  printf '%s\n' "$rollback" | redact | sed 's/^/  | /'
+  after=$(compose run --rm --no-TTY schema-tool sum)
+  [ "$rc" != 0 ] || { printf 'FAIL  the candidate started on a database with a newer schema\n' >&2; return 1; }
+  [ "$rc" != 124 ] || { printf 'FAIL  the candidate neither started nor exited within 120s\n' >&2; return 1; }
+  grep -q 'newer than this redrop supports' <<<"$rollback" \
+    || { printf 'FAIL  exit %s without the schema-too-new error\n' "$rc" >&2; return 1; }
+  [ "$(jq -r .sha256 <<<"$before")" = "$(jq -r .sha256 <<<"$after")" ] \
+    || { printf 'FAIL  the refused start changed the database: %s -> %s\n' "$before" "$after" >&2; return 1; }
+  printf '  ok  exit %s, schema-too-new error logged, SHA-256 %s unchanged\n' "$rc" "$(jq -r .sha256 <<<"$after")"
+  printf '== system e2e (upgrade) passed in %ss\n' "$((SECONDS - start))"
+  end_profile
+}
+
 save_results() {
   [ -n "${SYSE2E_RESULTS_DIR:-}" ] || return 0
   mkdir -p "$SYSE2E_RESULTS_DIR"
@@ -204,8 +278,10 @@ build_candidate
 case $PROFILE in
   loopback) run_loopback ;;
   proxy) run_proxy ;;
+  upgrade) run_upgrade ;;
   all)
     run_loopback
     run_proxy
+    run_upgrade
     ;;
 esac

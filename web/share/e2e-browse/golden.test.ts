@@ -109,7 +109,7 @@ await test('encrypted layout, folder, README and file structures match Go golden
           expected.querySelectorAll('#rd-truncated a').forEach(a => a.remove())
         }
         // Downloads decrypt on click, so the encrypted action is a button.
-        const download = expected.querySelector('.rd-file-actions > a.rd-button')!
+        const download = expected.querySelector('.rd-file-actions > a.rd-button:not(.rd-button-secondary)')!
         const button = doc.createElement('button')
         button.className = download.className
         button.type = 'button'

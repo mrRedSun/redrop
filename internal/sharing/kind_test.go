@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
@@ -16,10 +17,10 @@ var kindCases = []struct {
 	name string
 	a    store.Artifact
 }{
-	{ArtifactPlain, "plain", store.Artifact{ID: "p", Slug: "plain-slug", Kind: api.KindHTML, CurrentVersion: 1}},
-	{ArtifactE2E, "e2e", store.Artifact{ID: "e", Slug: "e2e-slug", Kind: api.KindBundle, E2E: true, CurrentE2E: true, CurrentVersion: 1}},
-	{ArtifactReview, "review", store.Artifact{ID: "r", Slug: "review-slug", Kind: api.KindReview, CurrentVersion: 1}},
-	{ArtifactTunnel, "tunnel", store.Artifact{ID: "t", Slug: "tunnel-slug", Kind: api.KindTunnel, CurrentVersion: 1}},
+	{ArtifactPlain, "plain", store.Artifact{ID: "p", Slug: "plain-slug", Class: domain.ClassPlain, Kind: api.KindHTML, CurrentVersion: 1}},
+	{ArtifactE2E, "e2e", store.Artifact{ID: "e", Slug: "e2e-slug", Class: domain.ClassE2E, Kind: api.KindBundle, E2E: true, CurrentE2E: true, CurrentVersion: 1}},
+	{ArtifactReview, "review", store.Artifact{ID: "r", Slug: "review-slug", Class: domain.ClassReview, Kind: api.KindReview, CurrentVersion: 1}},
+	{ArtifactTunnel, "tunnel", store.Artifact{ID: "t", Slug: "tunnel-slug", Class: domain.ClassTunnel, Kind: api.KindTunnel, CurrentVersion: 1}},
 }
 
 func TestKindOf(t *testing.T) {
@@ -84,23 +85,23 @@ func TestArtifactKindCheckPatch(t *testing.T) {
 func TestArtifactKindServingAndViews(t *testing.T) {
 	public, _ := url.Parse("https://redrop.example.com")
 	content, _ := url.Parse("https://usercontent.example")
-	s := &Service{cfg: &config.Config{PublicURL: public, ContentURL: content, InfoButtonDefault: true}, tunnels: &tunnelLink{reg: noTunnels{}}}
+	s := &Service{&core{cfg: &config.Config{PublicURL: public, ContentURL: content, InfoButtonDefault: true}, tunnels: &tunnelLink{reg: noTunnels{}}}}
 	mode := map[ArtifactKind]Mode{ArtifactPlain: ModeFramed, ArtifactE2E: ModeEncrypted, ArtifactReview: ModeReview, ArtifactTunnel: ModeFramed}
 	for _, c := range kindCases {
 		a := c.a
 		a.Feedback = true
 		snap := CurrentSnapshot(&a)
-		if got := s.Mode(&a, snap); got != mode[c.kind] {
+		if got := s.Access().Mode(&a, snap); got != mode[c.kind] {
 			t.Errorf("%s: mode %v, want %v", c.name, got, mode[c.kind])
 		}
-		if got := s.BrowseOpen(context.Background(), &a, snap); got != c.kind.ServesPaths() {
+		if got := s.Files().BrowseOpen(context.Background(), &a, snap); got != c.kind.ServesPaths() {
 			t.Errorf("%s: BrowseOpen %v", c.name, got)
 		}
-		if got := s.FeedbackOpen(&a); got != c.kind.TakesFeedback() {
+		if got := s.Feedback().FeedbackOpen(&a); got != c.kind.TakesFeedback() {
 			t.Errorf("%s: FeedbackOpen %v", c.name, got)
 		}
 		if !c.kind.ServesPaths() {
-			if got := s.ResolvePath(context.Background(), &a, snap, "/index.html"); got.Kind != TargetNotFound {
+			if got := s.Files().ResolvePath(context.Background(), &a, snap, "/index.html"); got.Kind != TargetNotFound {
 				t.Errorf("%s: a stored path resolved: %+v", c.name, got)
 			}
 		}

@@ -83,7 +83,11 @@ func (v Visitor) Label() string {
 
 // Lookup finds an artifact by its secret slug for serving it. The artifact
 // lacks the totals over all retained versions (store.ArtifactForServing).
-func (s *Service) Lookup(ctx context.Context, slug string) (*store.Artifact, error) {
+func (s *Access) Lookup(ctx context.Context, slug string) (*store.Artifact, error) {
+	return s.lookup(ctx, slug)
+}
+
+func (s *core) lookup(ctx context.Context, slug string) (*store.Artifact, error) {
 	if !ids.ValidSlug(slug) {
 		return nil, apperr.NotFound("not found")
 	}
@@ -101,8 +105,8 @@ func (s *Service) Lookup(ctx context.Context, slug string) (*store.Artifact, err
 
 // recordView writes the access log and counters. A failure is logged and
 // never refuses the visitor: the log is bookkeeping, not an access check.
-func (s *Service) recordView(ctx context.Context, artifactID, outcome string, v Visitor) {
-	if err := s.db.RecordView(ctx, artifactID, outcome, v.Country, v.Label()); err != nil {
+func (s *Access) recordView(ctx context.Context, artifactID, outcome string, v Visitor) {
+	if err := s.db.Views().RecordView(ctx, artifactID, outcome, v.Country, v.Label()); err != nil {
 		s.log.Error("record view", "artifact", artifactID, "outcome", outcome, "error", err)
 	}
 }
@@ -126,7 +130,7 @@ func previewTokenPayload(a *store.Artifact) string {
 	return a.ID + "|" + strconv.Itoa(a.AccessGen)
 }
 
-func (s *Service) validGrant(signer *security.Signer, value string, a *store.Artifact, kind string) bool {
+func (s *Access) validGrant(signer *security.Signer, value string, a *store.Artifact, kind string) bool {
 	p, ok := signer.Verify(value)
 	return ok && p == grantPayload(a, kind)
 }
@@ -143,7 +147,7 @@ const (
 
 // Decide applies lifecycle and gate rules. Grants are invalidated whenever
 // the access generation changes (password change, rotation, revocation).
-func (s *Service) Decide(a *store.Artifact, g Grants, now time.Time) Decision {
+func (s *Access) Decide(a *store.Artifact, g Grants, now time.Time) Decision {
 	status := a.Status(now)
 	if status != api.StatusRevoked && s.validGrant(s.sign.preview, g.Preview, a, "preview") {
 		return ServeOwnerPreview
@@ -168,7 +172,7 @@ type Grant struct {
 
 // RecordView counts an ungated document view at most once per seenWindow per
 // browser. It returns the new de-duplication cookie, or nil.
-func (s *Service) RecordView(ctx context.Context, a *store.Artifact, v Visitor, seen string) *Grant {
+func (s *Access) RecordView(ctx context.Context, a *store.Artifact, v Visitor, seen string) *Grant {
 	if v.IsLinkPreview() {
 		s.recordView(ctx, a.ID, store.OutcomePreview, v)
 		return nil
@@ -182,13 +186,13 @@ func (s *Service) RecordView(ctx context.Context, a *store.Artifact, v Visitor, 
 
 // Seen reports whether seen is a valid de-duplication cookie for a, i.e. the
 // browser has viewed one of its pages within seenWindow.
-func (s *Service) Seen(a *store.Artifact, seen string) bool {
+func (s *Access) Seen(a *store.Artifact, seen string) bool {
 	p, ok := s.sign.seen.Verify(seen)
 	return ok && p == a.ID
 }
 
 // RecordGateImpression logs link-preview fetches of gated links.
-func (s *Service) RecordGateImpression(ctx context.Context, a *store.Artifact, v Visitor) {
+func (s *Access) RecordGateImpression(ctx context.Context, a *store.Artifact, v Visitor) {
 	if v.IsLinkPreview() {
 		s.recordView(ctx, a.ID, store.OutcomePreview, v)
 	}
@@ -196,14 +200,14 @@ func (s *Service) RecordGateImpression(ctx context.Context, a *store.Artifact, v
 
 // Open handles the gate: verifies the password (rate limited), consumes a
 // view when limited, and returns a visit grant.
-func (s *Service) Open(ctx context.Context, a *store.Artifact, v Visitor, password string) (*Grant, error) {
+func (s *Access) Open(ctx context.Context, a *store.Artifact, v Visitor, password string) (*Grant, error) {
 	if a.Status(time.Now()) != api.StatusActive {
 		return nil, apperr.Gone("this link is no longer available")
 	}
 	if a.PasswordHash != "" {
 		// The view log keeps the count across restarts. Its failures age out
 		// within the hour.
-		if fails, _ := s.db.RecentFailures(ctx, a.ID, time.Now().Add(-time.Hour)); fails >= lockThreshold {
+		if fails, _ := s.db.Views().RecentFailures(ctx, a.ID, time.Now().Add(-time.Hour)); fails >= lockThreshold {
 			return nil, errLocked(time.Hour)
 		}
 		if err := s.unlock.admit(v.Network, a.ID); err != nil {
@@ -218,7 +222,7 @@ func (s *Service) Open(ctx context.Context, a *store.Artifact, v Visitor, passwo
 	window := s.cfg.Views.WindowPassword
 	if a.MaxViews > 0 {
 		window = s.cfg.Views.WindowLimited
-		ok, err := s.db.ConsumeView(ctx, a.ID, v.Country, v.Label())
+		ok, err := s.db.Views().ConsumeView(ctx, a.ID, v.Country, v.Label())
 		if err != nil {
 			return nil, apperr.Internal(err)
 		}
@@ -232,7 +236,7 @@ func (s *Service) Open(ctx context.Context, a *store.Artifact, v Visitor, passwo
 }
 
 // RedeemPreview exchanges an owner preview token for a preview cookie.
-func (s *Service) RedeemPreview(a *store.Artifact, token string) (*Grant, bool) {
+func (s *Access) RedeemPreview(a *store.Artifact, token string) (*Grant, bool) {
 	p, ok := s.sign.preview.Verify(token)
 	if !ok || p != previewTokenPayload(a) {
 		return nil, false
@@ -283,11 +287,11 @@ func CurrentSnapshot(a *store.Artifact) Snapshot {
 
 // snapshotAt returns retained version v of a (the current one when v is 0
 // or the current number).
-func (s *Service) snapshotAt(ctx context.Context, a *store.Artifact, v int) (Snapshot, bool) {
+func (s *core) snapshotAt(ctx context.Context, a *store.Artifact, v int) (Snapshot, bool) {
 	if v == 0 || v == a.CurrentVersion {
 		return CurrentSnapshot(a), true
 	}
-	row, err := s.db.VersionAt(ctx, a.ID, v)
+	row, err := s.db.Artifacts().VersionAt(ctx, a.ID, v)
 	if err != nil {
 		return Snapshot{}, false
 	}
@@ -295,8 +299,8 @@ func (s *Service) snapshotAt(ctx context.Context, a *store.Artifact, v int) (Sna
 		Size: row.Size, Files: row.Files, Published: row.CreatedAt, E2E: row.E2E}, true
 }
 
-func (s *Service) fileAt(ctx context.Context, snap Snapshot, p string) *store.File {
-	f, err := s.db.FileAt(ctx, snap.ArtifactID, snap.Version, p)
+func (s *core) fileAt(ctx context.Context, snap Snapshot, p string) *store.File {
+	f, err := s.db.Artifacts().FileAt(ctx, snap.ArtifactID, snap.Version, p)
 	if err != nil {
 		return nil
 	}
@@ -308,7 +312,7 @@ func (s *Service) fileAt(ctx context.Context, snap Snapshot, p string) *store.Fi
 // reaches their objects. A directory without an index page is listed only
 // while a's file names are open (BrowseOpen); otherwise it is not found,
 // like any other path no link leads to.
-func (s *Service) ResolvePath(ctx context.Context, a *store.Artifact, snap Snapshot, urlPath string) Target {
+func (s *Files) ResolvePath(ctx context.Context, a *store.Artifact, snap Snapshot, urlPath string) Target {
 	if !KindOf(a).ServesPaths() || snap.E2E || snap.Kind == api.KindReview {
 		// A review's two members are typed downloads (ReviewMember), never
 		// paths of a site; a tunnel's app answers its own paths.
@@ -352,7 +356,7 @@ func (s *Service) ResolvePath(ctx context.Context, a *store.Artifact, snap Snaps
 		}
 		return Target{Kind: TargetFile, File: f}
 	}
-	if ok, _ := s.db.HasDir(ctx, snap.ArtifactID, snap.Version, p+"/"); ok && s.BrowseOpen(ctx, a, snap) {
+	if ok, _ := s.db.Artifacts().HasDir(ctx, snap.ArtifactID, snap.Version, p+"/"); ok && s.BrowseOpen(ctx, a, snap) {
 		if !trailing {
 			return Target{Kind: TargetRedirect, Location: "/" + p + "/"}
 		}
@@ -368,11 +372,11 @@ func (s *Service) ResolvePath(ctx context.Context, a *store.Artifact, snap Snaps
 
 // rootEntry is the entry page a bundle's root serves, or nil when its root
 // is a directory listing: no entry, or an entry file that is not stored.
-func (s *Service) rootEntry(ctx context.Context, snap Snapshot) (*store.File, error) {
+func (s *Files) rootEntry(ctx context.Context, snap Snapshot) (*store.File, error) {
 	if snap.Entry == "" {
 		return nil, nil
 	}
-	f, err := s.db.FileAt(ctx, snap.ArtifactID, snap.Version, snap.Entry)
+	f, err := s.db.Artifacts().FileAt(ctx, snap.ArtifactID, snap.Version, snap.Entry)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil
 	}
@@ -386,7 +390,7 @@ func (s *Service) rootEntry(ctx context.Context, snap Snapshot) (*store.File, er
 // files undiscoverable unless the owner turned on browse_files. Encrypted
 // snapshots and tunnels have no names the server can show. A storage error
 // answers closed.
-func (s *Service) BrowseOpen(ctx context.Context, a *store.Artifact, snap Snapshot) bool {
+func (s *Files) BrowseOpen(ctx context.Context, a *store.Artifact, snap Snapshot) bool {
 	switch {
 	case !KindOf(a).ServesPaths() || snap.E2E || snap.Kind == api.KindReview:
 		return false
@@ -398,7 +402,7 @@ func (s *Service) BrowseOpen(ctx context.Context, a *store.Artifact, snap Snapsh
 }
 
 // OpenBlob opens stored content for streaming.
-func (s *Service) OpenBlob(f *store.File) (*os.File, error) {
+func (s *Files) OpenBlob(f *store.File) (*os.File, error) {
 	fh, err := s.blobs.Open(f.Blob)
 	if err != nil {
 		s.log.Error("stored content missing", "blob", f.Blob)
@@ -421,8 +425,8 @@ const listingEntries = 5000
 // ListDir returns the immediate children of dir in snap, directories first,
 // for the artifact's own directory listing, and whether there are more than
 // it returns (listingEntries). The code browser pages with ListDirPage.
-func (s *Service) ListDir(ctx context.Context, snap Snapshot, dir string) (entries []DirEntry, more bool) {
-	rows, _ := s.db.DirectoryPage(ctx, snap.ArtifactID, snap.Version, dir, nil, listingEntries+1)
+func (s *Files) ListDir(ctx context.Context, snap Snapshot, dir string) (entries []DirEntry, more bool) {
+	rows, _ := s.db.Artifacts().DirectoryPage(ctx, snap.ArtifactID, snap.Version, dir, nil, listingEntries+1)
 	if len(rows) > listingEntries {
 		rows, more = rows[:listingEntries], true
 	}

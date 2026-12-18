@@ -13,8 +13,8 @@ import (
 	"testing/fstest"
 
 	"github.com/mrRedSun/redrop/internal/accounts"
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // syncBuffer is a goroutine-safe log sink.

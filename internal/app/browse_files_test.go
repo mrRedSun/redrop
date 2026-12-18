@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // TestBrowseFilesOwnerAPI: browse_files is off for a new artifact, stored on

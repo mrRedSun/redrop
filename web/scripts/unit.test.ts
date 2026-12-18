@@ -376,6 +376,9 @@ await test('metadata decoding strips links and token lists strip secrets', () =>
   const decoded = Schema.decodeUnknownSync(AdminArtifact)({ id: 'test', title: 'Report', kind: 'html', status: 'active', owner_username: 'fixture', has_password: false, max_views: 0, views: 0, size: 1, total_size: 1, versions: 1, created_at: timestamp, expires_at: null, last_viewed_at: null, revoked_by_admin: false, e2e: true, online: false, url: 'must-be-stripped' })
   assert(!('url' in decoded))
   assert(decoded.e2e, 'admins see that an artifact is end-to-end encrypted')
+  // The API omits an empty owner name (omitempty); the row still decodes.
+  const ownerless = { id: 'test', title: 'Report', kind: 'html', status: 'active', has_password: false, max_views: 0, views: 0, size: 1, total_size: 1, versions: 1, created_at: timestamp, expires_at: null, last_viewed_at: null, revoked_by_admin: false, e2e: false, online: false }
+  assert.equal(Schema.decodeUnknownSync(AdminArtifact)(ownerless).owner_username, '')
   const token = { id: 'test', name: 'fixture', prefix: 'fixture', artifacts: 0, created_at: timestamp, expires_at: null, last_used_at: null, secret: 'test-only-value' }
   assert.equal(Schema.decodeUnknownSync(CreatedToken)(token).secret.toString(), '<redacted>')
   assert.equal(Redacted.value(Schema.decodeUnknownSync(CreatedToken)(token).secret), 'test-only-value')

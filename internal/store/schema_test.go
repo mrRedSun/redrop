@@ -97,12 +97,12 @@ func TestRecordView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := db.CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, &NewVersion{Kind: "html", Entry: "index.html", Files: []File{{Path: "index.html", Blob: "b", Size: 1, ContentType: "text/html"}}}, 0)
+	id, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, &NewVersion{Kind: "html", Entry: "index.html", Files: []File{{Path: "index.html", Blob: "b", Size: 1, ContentType: "text/html"}}}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, o := range []string{OutcomeView, OutcomeView, OutcomePreview, OutcomeBadPassword} {
-		if err := db.RecordView(ctx, id, o, "DE", "Firefox"); err != nil {
+		if err := db.Views().RecordView(ctx, id, o, "DE", "Firefox"); err != nil {
 			t.Fatalf("RecordView(%s): %v", o, err)
 		}
 	}
@@ -121,7 +121,7 @@ func TestRecordView(t *testing.T) {
 	if _, err := db.DB.Exec(`CREATE TRIGGER no_counts BEFORE UPDATE OF views ON artifacts BEGIN SELECT RAISE(ABORT, 'counter unavailable'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.RecordView(ctx, id, OutcomeView, "DE", "Firefox"); err == nil || !strings.Contains(err.Error(), "counter unavailable") {
+	if err := db.Views().RecordView(ctx, id, OutcomeView, "DE", "Firefox"); err == nil || !strings.Contains(err.Error(), "counter unavailable") {
 		t.Fatalf("RecordView with a failing update = %v", err)
 	}
 	if v, _, l := counts(); v != 2 || l != 4 {
@@ -130,7 +130,7 @@ func TestRecordView(t *testing.T) {
 	if _, err := db.DB.Exec(`DROP TABLE views`); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.RecordView(ctx, id, OutcomePreview, "", ""); err == nil {
+	if err := db.Views().RecordView(ctx, id, OutcomePreview, "", ""); err == nil {
 		t.Fatal("RecordView without a views table reported no error")
 	}
 }
@@ -148,7 +148,7 @@ func TestCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := db.CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, &NewVersion{Kind: "html", Entry: "index.html", Files: []File{{Path: "index.html", Blob: "b", Size: 1, ContentType: "text/html"}}}, 0)
+	id, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, &NewVersion{Kind: "html", Entry: "index.html", Files: []File{{Path: "index.html", Blob: "b", Size: 1, ContentType: "text/html"}}}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

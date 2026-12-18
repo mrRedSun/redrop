@@ -1,0 +1,212 @@
+/* The full feature index: three plain columns, no boxes. */
+.mk-index {
+  padding-block: 3.5rem 0;
+}
+.mk-index-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.75rem 2rem;
+  margin-top: 1.5rem;
+}
+.mk-index-cols h3 {
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--mk-soft);
+}
+.mk-index-cols ul {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--mk-soft);
+}
+.mk-index-cols strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.mk-index-cols code {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.mk-steps {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 0.75rem;
+  counter-reset: mk-step;
+}
+.mk-steps li {
+  position: relative;
+  padding-left: 2.6rem;
+  counter-increment: mk-step;
+}
+.mk-steps li::before {
+  content: counter(mk-step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--muted);
+  font: 600 0.8125rem var(--font-mono);
+}
+.mk-steps h3 {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.mk-steps p {
+  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+}
+.mk-note {
+  font-size: 0.9375rem;
+}
+.mk-code-frame {
+  overflow: hidden;
+}
+.mk-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2.75rem;
+  padding: 0 0.5rem 0 1rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  background: var(--mk-tone);
+  font: 500 0.8125rem var(--font-mono);
+  color: var(--mk-soft);
+}
+.mk-code {
+  margin: 0;
+  padding: 1.25rem 1.25rem 1.5rem;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  white-space: pre;
+}
+
+.mk-footer {
+  padding-block: 2.5rem 3rem;
+  border-top: 1px solid var(--mk-hairline);
+  font-size: 0.875rem;
+  color: var(--mk-soft);
+}
+.mk-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 3rem;
+  justify-content: space-between;
+}
+.mk-footer-row p {
+  max-width: 40rem;
+}
+.mk-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+
+@media (width < 64rem) {
+  .mk-hero-head,
+  .mk-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .mk-viewer-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-viewer-panel {
+    border-left: 0;
+    border-top: 1px solid var(--mk-hairline);
+  }
+  .mk-viewer-meta {
+    display: none;
+  }
+  .mk-kinds {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mk-agent-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mk-frame-review {
+    padding: 0.5rem 1.25rem 1.5rem;
+  }
+}
+@media (width < 44rem) {
+  body.mk {
+    --mk-gutter: 1rem;
+  }
+  .mk-nav {
+    display: none;
+  }
+  .mk-icon-link span {
+    display: none;
+  }
+  .mk-hero {
+    padding-top: 1.75rem;
+  }
+  .mk-kinds,
+  .mk-agent-list,
+  .mk-claims,
+  .mk-index-cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .mk-index {
+    padding-top: 3rem;
+  }
+  .mk-section {
+    padding-block: 4rem;
+  }
+  .mk-band {
+    padding-block: 3rem;
+  }
+  .mk-hero + .mk-band {
+    margin-top: 3.5rem;
+  }
+  .mk-stage {
+    padding: 0.75rem;
+  }
+  .mk-frame-review {
+    padding: 0.25rem 1rem 1rem;
+  }
+  .mk-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-kpis > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.75rem;
+    padding: 0.7rem 0;
+  }
+  .mk-kpis > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--mk-hairline);
+  }
+  .mk-kpis dt {
+    width: 100%;
+  }
+  .mk-kpi-value {
+    font-size: 1.375rem;
+  }
+  .mk-chart text {
+    font-size: 20px;
+  }
+  .mk-chart .mk-chart-minor {
+    display: none;
+  }
+  .mk-report-table {
+    font-size: 0.75rem;
+  }
+  .mk-report-table th,
+  .mk-report-table td {
+    padding-left: 0.6rem;
+  }
+}

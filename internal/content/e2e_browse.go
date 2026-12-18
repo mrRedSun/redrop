@@ -69,12 +69,12 @@ func (h *ArtifactHandler) e2eBrowse(w http.ResponseWriter, r *http.Request, a *s
 	data := e2eBrowseData{
 		E2E:         e2eViewerData{Artifact: a.ID, Version: snap.Version, Current: a.CurrentVersion, KeyCheck: a.E2EKeyCheck, BrowseFiles: a.BrowseFiles},
 		VersionBase: versionBase(snap.Version) + "/",
-		Pin:         h.sharing.OldVersionsOpen(a),
+		Pin:         h.files.OldVersionsOpen(a),
 		Highlight:   h.pages.assets.Worker(ui.HighlightWorker),
 		Markdown:    h.pages.assets.Worker(ui.MarkdownWorker),
 	}
 	if snap.Version != a.CurrentVersion {
-		info := h.sharing.ViewerInfo(r.Context(), a, snap)
+		info := h.access.ViewerInfo(r.Context(), a, snap)
 		data.Notice = versionNotice{Shown: snap.Version, Latest: info.Latest, Back: e2eBrowseHref(a, a.CurrentVersion)}
 	}
 	title := a.Title

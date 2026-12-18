@@ -15,7 +15,7 @@ import (
 
 	"github.com/mrRedSun/redrop/internal/agentskill"
 	"github.com/mrRedSun/redrop/internal/cliconfig"
-	"github.com/mrRedSun/redrop/pkg/client"
+	"github.com/mrRedSun/redrop/internal/client"
 )
 
 // Build stamps, set with -ldflags at build time. A plain `go build` leaves

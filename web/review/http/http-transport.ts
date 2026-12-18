@@ -5,7 +5,6 @@
 // failure is retried here with backoff, honouring Retry-After; an append is
 // safe to repeat because its event id makes it idempotent. Every other
 // answer becomes the TransportFailure the session acts on.
-import { Result } from 'effect'
 import {
   decodeCommittedEvent, decodeStateResponse, type CommittedEvent, type StateResponse,
 } from '../contract/events.ts'
@@ -123,16 +122,16 @@ export function createHttpTransport(options: HttpTransportOptions): ReviewTransp
   return {
     async load(signal: AbortSignal): Promise<StateResponse> {
       const decoded = decodeStateResponse(await post(options.statePath, { version: options.version }, signal))
-      if (Result.isFailure(decoded) || decoded.success.version !== options.version) throw new TransportError(MESSAGES.invalid, 'refused')
-      return decoded.success
+      if (!decoded.ok || decoded.value.version !== options.version) throw new TransportError(MESSAGES.invalid, 'refused')
+      return decoded.value
     },
     async append({ expectedSeq, event }: AppendRequest, signal: AbortSignal): Promise<CommittedEvent> {
       const answer = await post(options.eventsPath, { version: options.version, expectedSeq, event }, signal)
       const decoded = decodeCommittedEvent(answer)
-      if (Result.isFailure(decoded) || decoded.success.event.id !== event.id || decoded.success.event.type !== event.type) {
+      if (!decoded.ok || decoded.value.event.id !== event.id || decoded.value.event.type !== event.type) {
         throw new TransportError(MESSAGES.invalid, 'refused')
       }
-      return decoded.success
+      return decoded.value
     },
   }
 }
