@@ -7,7 +7,7 @@ const read = async name => JSON.parse(await readFile(new URL(name, import.meta.u
 const clone = value => structuredClone(value)
 
 test('the committed limits, schema and generated files agree', async () => {
-  const source = validateLimits(await read('../design/review-limits.json'))
+  const source = validateLimits(await read('../packages/design/specs/review-limits.json'))
   checkSchema(source, await read('../../internal/review/guide.schema.json'))
   await generate(true)
   // The page limits the schema carries are really named, not silently skipped.
@@ -16,7 +16,7 @@ test('the committed limits, schema and generated files agree', async () => {
 })
 
 test('a schema that disagrees with a limit, or lacks its pointer, fails the check', async () => {
-  const source = validateLimits(await read('../design/review-limits.json'))
+  const source = validateLimits(await read('../packages/design/specs/review-limits.json'))
   const schema = await read('../../internal/review/guide.schema.json')
   const changed = clone(schema)
   changed.properties.title.maxLength += 1
@@ -27,7 +27,7 @@ test('a schema that disagrees with a limit, or lacks its pointer, fails the chec
 })
 
 test('a malformed limits file is rejected', async () => {
-  const source = await read('../design/review-limits.json')
+  const source = await read('../packages/design/specs/review-limits.json')
   const mutate = change => {
     const copy = clone(source)
     change(copy)

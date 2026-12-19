@@ -10,7 +10,7 @@ import (
 // The golden cases are shared with the dashboard's formatBytes, so the server
 // and the page word every size the same way.
 func TestBytesGolden(t *testing.T) {
-	raw, err := os.ReadFile("../../web/design/byte-format.json")
+	raw, err := os.ReadFile("../../web/packages/design/specs/byte-format.json")
 	if err != nil {
 		t.Fatal(err)
 	}

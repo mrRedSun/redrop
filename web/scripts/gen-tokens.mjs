@@ -345,12 +345,12 @@ function workerPageModule(tokens) {
 }
 
 export async function generate(check = false) {
-  const tokens = validate(await readSource('design/tokens.json'))
+  const tokens = validate(await readSource('packages/design/specs/tokens.json'))
   await emit({
-    'shared/tokens.css': browserCSS(tokens),
-    'src/theme.gen.css': dashboardCSS(tokens),
-    'shared/email-tokens.ts': emailModule(tokens),
-    'share/security-core/page-tokens.gen.ts': workerPageModule(tokens),
+    'packages/design/src/tokens.css': browserCSS(tokens),
+    'packages/design/src/theme.gen.css': dashboardCSS(tokens),
+    'packages/design/src/email-tokens.ts': emailModule(tokens),
+    'packages/security-core/src/page-tokens.gen.ts': workerPageModule(tokens),
   }, check, 'npm run gen:tokens')
 }
 

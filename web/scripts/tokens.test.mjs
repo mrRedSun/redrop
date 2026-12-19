@@ -8,19 +8,23 @@ import { fileURLToPath } from 'node:url'
 import { browserCSS, composite, contrast, dashboardCSS, generate, oklchToRgb, validate } from './gen-tokens.mjs'
 
 const web = fileURLToPath(new URL('../', import.meta.url))
-const tokens = JSON.parse(await readFile(path.join(web, 'design/tokens.json'), 'utf8'))
+const tokens = JSON.parse(await readFile(path.join(web, 'packages/design/specs/tokens.json'), 'utf8'))
 const generatedFiles = [
-  'shared/tokens.css',
-  'shared/email-tokens.ts',
-  'share/security-core/page-tokens.gen.ts',
-  'src/theme.gen.css',
+  'packages/design/src/tokens.css',
+  'packages/design/src/email-tokens.ts',
+  'packages/security-core/src/page-tokens.gen.ts',
+  'packages/design/src/theme.gen.css',
 ]
 
 const consumerDirectories = [
-  'shared',
-  'share',
-  'src',
-  'emails',
+  'packages/design/src',
+  'packages/ui/src',
+  'packages/artifact-views/src',
+  'packages/security-core/src',
+  'packages/render-workers/src',
+  'apps/share/src',
+  'apps/dashboard/src',
+  'apps/emails/src',
   '../internal/content/templates',
   '../internal/mail/templates',
 ]
@@ -62,7 +66,7 @@ test('generated browser and mail adapters have no drift and retain generated hea
 test('check mode detects drift in every output without overwriting it, and generation repairs it offline', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'redrop-token-test-'))
   try {
-    for (const directory of ['design', 'shared', 'share']) {
+    for (const directory of ['packages/design', 'packages/security-core']) {
       await cp(path.join(web, directory), path.join(root, 'web', directory), { recursive: true })
     }
     const entry = path.join(root, 'web/scripts/gen-tokens.mjs')
@@ -255,9 +259,9 @@ test('usage diagnostics name the source, line and unknown variable including fal
 })
 
 test('player runtime properties match their CSS consumers outside the design-token namespace', async () => {
-  const sources = ['share/media/layout.ts', 'share/media/view.ts']
+  const sources = ['apps/share/src/media/layout.ts', 'apps/share/src/media/view.ts']
   const script = (await Promise.all(sources.map(name => readFile(path.join(web, name), 'utf8')))).join('\n')
-  const css = await readFile(path.join(web, 'share/styles/media.css'), 'utf8')
+  const css = await readFile(path.join(web, 'apps/share/src/styles/media.css'), 'utf8')
   assert.doesNotMatch(script, /setProperty\(['"]--rd-/, 'runtime state must not masquerade as a design token')
   const properties = [...script.matchAll(/setProperty\('(--viewer-[\w-]+)'/g)]
   assert.equal(properties.length, 2)
@@ -272,10 +276,22 @@ test('CSS adapters select system dark without JS and preserve dashboard class se
 })
 
 test('source consumers contain no copied palette or artifact reset', async () => {
-  for (const name of ['share/styles/card.css', 'share/styles/frame.css', 'share/styles/panel.css', 'share/styles/media.css', 'share/styles/browse.css', 'shared/ui/recipes.css', 'src/index.css', 'emails/layout.tsx', 'emails/invite.tsx', 'emails/alert.tsx', 'emails/test.tsx']) {
+  for (const name of [
+    'apps/share/src/styles/card.css',
+    'apps/share/src/styles/frame.css',
+    'apps/share/src/styles/panel.css',
+    'apps/share/src/styles/media.css',
+    'apps/share/src/styles/browse.css',
+    'packages/ui/src/styles/recipes.css',
+    'apps/dashboard/src/index.css',
+    'apps/emails/src/layout.tsx',
+    'apps/emails/src/invite.tsx',
+    'apps/emails/src/alert.tsx',
+    'apps/emails/src/test.tsx',
+  ]) {
     const source = await readFile(path.join(web, name), 'utf8')
     assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|oklch\(|rgba?\(/i, name)
-    if (name.endsWith('.css') && name !== 'src/index.css') {
+    if (name.endsWith('.css') && name !== 'apps/dashboard/src/index.css') {
       assert.doesNotMatch(source, /@import|@apply|--rd-(?:background|foreground):/)
       assert.doesNotMatch(source, /:\s+(?:has|not|is)\(/, 'pseudo-class formatting must preserve selector syntax')
     }
@@ -283,7 +299,7 @@ test('source consumers contain no copied palette or artifact reset', async () =>
 })
 
 test('each page stylesheet only imports, in order, tokens, recipes and its layout parts', async () => {
-  const pages = path.join(web, 'share/styles/pages')
+  const pages = path.join(web, 'apps/share/src/styles/pages')
   const expected = {
     'browse.css': ['card.css', 'panel.css', 'browse.css'],
     'encrypted-browse.css': ['card.css', 'browse.css', 'encrypted-browse.css'],
@@ -295,7 +311,7 @@ test('each page stylesheet only imports, in order, tokens, recipes and its layou
   for (const [name, parts] of Object.entries(expected)) {
     const source = await readFile(path.join(pages, name), 'utf8')
     const imports = [...source.matchAll(/^@import "([^"]+)";$/gm)].map(match => match[1])
-    assert.deepEqual(imports, ['../../../shared/tokens.css', '../../../shared/ui/recipes.css', ...parts.map(part => '../' + part)], name)
+    assert.deepEqual(imports, ['@redrop/design/tokens.css', '@redrop/ui/recipes.css', ...parts.map(part => '../' + part)], name)
     // Card and frame documents never share layout rules.
     assert.ok(!(parts.includes('card.css') && parts.includes('frame.css')), name)
     assert.equal(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^@import "[^"]+";$/gm, '').trim(), '', `${name} holds only imports`)

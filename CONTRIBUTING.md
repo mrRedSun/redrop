@@ -49,8 +49,10 @@ The Dockerfile and release workflow show the version-stamping flags.
 | `internal/store`, `internal/blob` | SQLite persistence and content-addressed blobs |
 | `internal/tunnel` | WebSocket/yamux tunnel sessions and proxying |
 | `internal/e2e`, `internal/security` | Encryption format, hashing, grants and rate limits |
-| `web/src` | React dashboard, Effect services, atoms, forms and routes |
-| `web/share`, `web/shared`, `web/design` | Content viewer, shared browser code and generated-contract inputs |
+| `web/apps/dashboard` | React dashboard (`@redrop/dashboard`), Effect services, atoms, forms and routes |
+| `web/apps/share` | Zero-React share viewer, code browser, and E2E page entries (`@redrop/share`) |
+| `web/apps/marketing`, `web/apps/emails` | Content-apex landing page (`@redrop/marketing`) and React Email templates (`@redrop/emails`) |
+| `web/packages/*` | Shared frontend workspaces: `design`, `security-core`, `render-workers`, `ui`, `artifact-views`, and `review` |
 | `web/demo`, `scripts/demo`, `docs/images` | Screenshot tests, disposable demo and committed captures |
 
 [ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the modules and request paths in
@@ -73,7 +75,7 @@ scripts at someone else's server or production data. Prefer the isolated demo
 below for screenshots and a fresh instance for end-to-end tests.
 
 For dashboard-only editing, `cd web && npm run dev` starts Vite; its proxy
-configuration is in `web/vite.config.ts`. The served embedded dashboard only
+configuration is in `web/apps/dashboard/vite.config.ts`. The served embedded dashboard only
 changes after `npm run build` and a server rebuild/restart.
 
 **CLI safety:** always set `REDROP_CONFIG` to a task-local file when testing.
@@ -280,11 +282,11 @@ go test ./internal/sharing -run '^$' -fuzz FuzzTextPreview -fuzztime 30s -parall
 
 | Source | Regenerate | Verify |
 | --- | --- | --- |
-| `web/design/tokens.json` | `npm run gen:tokens` | `npm run check:tokens` |
-| `web/design/preview-policy.json` | `npm run gen:policy` | `npm run check:policy` |
-| `web/design/share-contract.json` | `npm run gen:contract` | `npm run check:contract-gen` |
-| `web/design/file-types.json` | `npm run gen:file-types` | `npm run check:file-types` |
-| `web/emails` and design tokens | `npm run gen:emails` | Regenerate and check `git diff --exit-code -- internal/mail/templates` from the root |
+| `web/packages/design/specs/tokens.json` | `npm run gen:tokens` | `npm run check:tokens` |
+| `web/packages/design/specs/preview-policy.json` | `npm run gen:policy` | `npm run check:policy` |
+| `web/packages/design/specs/share-contract.json` | `npm run gen:contract` | `npm run check:contract-gen` |
+| `web/packages/design/specs/file-types.json` | `npm run gen:file-types` | `npm run check:file-types` |
+| `web/apps/emails` and design tokens | `npm run gen:emails` | Regenerate and check `git diff --exit-code -- internal/mail/templates` from the root |
 | Go API definitions | `npm run gen:api` | Review the OpenAPI diff and run the contract check |
 | `cmd/redrop/guide.md` (`docs/CLI.md`) | `go generate ./cmd/redrop` (from the root) | `go test ./cmd/redrop -run TestCLIDocIsGenerated` |
 
@@ -303,7 +305,7 @@ separate from owner operations that return secret links or content.
 Dashboard components submit form values to feature atoms. Feature endpoints
 own request construction and schema decoding through the Effect API service.
 Do not add a second fetch/cache layer inside a component. Shared viewer code
-belongs in `web/share` or `web/shared`, not in the dashboard bundle.
+belongs in `web/apps/share`, `web/packages/render-workers`, `web/packages/security-core`, or `web/packages/design`, not in the dashboard bundle.
 
 Keep tests beside the behavior they cover. Test denied access, malformed input,
 shutdown, privacy and failure paths as well as successful rendering. A visual

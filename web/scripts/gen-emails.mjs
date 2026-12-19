@@ -7,7 +7,7 @@ import { readdir, readFile, writeFile, rm, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 
 const web = path.dirname(new URL('.', import.meta.url).toString().replace('file://', ''))
-const emails = path.resolve(web, 'emails')
+const emails = path.resolve(web, 'apps/emails/src')
 const out = path.resolve(web, '.email-gen')
 const target = path.resolve(web, '../internal/mail/templates')
 
@@ -19,7 +19,7 @@ const entries = (await readdir(emails)).filter(
 )
 
 console.log('Exporting emails:', entries.join(', '))
-execFileSync('npx', ['email', 'export', '--dir', 'emails', '--outDir', '.email-gen', '--pretty'], {
+execFileSync('npx', ['email', 'export', '--dir', 'apps/emails/src', '--outDir', '.email-gen', '--pretty'], {
   cwd: web,
   stdio: 'inherit',
 })

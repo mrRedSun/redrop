@@ -3,22 +3,18 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// The review guide page, phase 1: a standalone demo build (sample guide,
-// demo transport) into dist/review-demo, for publishing as a static bundle.
-// It touches neither the dashboard nor the share build. Phase 2 moves the
-// page into the share build; until then it already keeps to that build's
-// rules: no inline scripts, no remote fonts or CDNs, no eval, no data: URLs.
+// The review guide page standalone demo build (sample guide, demo transport)
+// into dist/review-demo, for publishing as a static bundle. It touches neither
+// the dashboard nor the share build and keeps to the share build's rules: no
+// inline scripts, no remote fonts or CDNs, no eval, no data: URLs.
 const root = import.meta.dirname
 
 export default defineConfig({
-  root: path.resolve(root, 'review/demo'),
+  root: path.resolve(root, 'packages/review/demo'),
   base: './',
   // guide.json and change.diff, served next to the page as a guide artifact holds them.
-  publicDir: path.resolve(root, 'review/demo/public'),
+  publicDir: path.resolve(root, 'packages/review/demo/public'),
   plugins: [react(), tailwindcss()],
-  resolve: {
-    alias: { '@': path.resolve(root, 'src') },
-  },
   worker: { format: 'es' },
   build: {
     outDir: path.resolve(root, 'dist/review-demo'),

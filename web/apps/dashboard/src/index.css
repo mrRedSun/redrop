@@ -1,0 +1,12 @@
+@import "tailwindcss";
+/* Scan the shared UI and artifact-views packages the dashboard renders. */
+@source "../../../packages/ui/src";
+@source "../../../packages/artifact-views/src";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+/* The Tailwind base all three React surfaces share: animations, the generated
+   tokens and shadcn/ui theme, the dark variant and the utility mapping. */
+@import "@redrop/ui/tailwind-base.css";
+/* redrop's recipes supply the dashboard's focus outline (.rd-focus). */
+@import "@redrop/ui/recipes.css";
+

@@ -281,7 +281,7 @@ test.describe('viewer features', () => {
   })
 
   test('review guide: publish, answer in the browser, and the CLI reads it', async ({ browser, cli }) => {
-    const demo = '/src/web/review/demo/public'
+    const demo = '/src/web/packages/review/demo/public'
     const check = await cli.ok(['review', 'check', '--guide', `${demo}/guide.json`, '--diff', `${demo}/change.diff`])
     expect(check.stdout).toMatch(/^ok: /)
     const published = await cli.json<{ id: string; url: string; state: string }>(['review', 'publish', '--guide', `${demo}/guide.json`, '--diff', `${demo}/change.diff`, '--ttl', '1d'])

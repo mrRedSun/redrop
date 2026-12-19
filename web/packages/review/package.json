@@ -1,0 +1,27 @@
+{
+  "name": "@redrop/review",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./entry": "./src/entry.tsx",
+    "./environment": "./src/environment.ts",
+    "./guide/decode": "./src/guide/decode.ts",
+    "./guide/model": "./src/guide/model.ts",
+    "./hooks/review-context": "./src/hooks/review-context.ts",
+    "./render/highlight": "./src/render/highlight.ts",
+    "./ui/review-embed": "./src/ui/review-embed.tsx",
+    "./demo/demo-transport": "./demo/demo-transport.ts",
+    "./styles/fonts.css": "./styles/fonts.css",
+    "./styles/review-ui.css": "./styles/review-ui.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node ../../scripts/run.mjs test:review"
+  },
+  "dependencies": {
+    "@redrop/design": "*",
+    "@redrop/render-workers": "*",
+    "@redrop/ui": "*"
+  }
+}

@@ -1,0 +1,4 @@
+/* Stylesheet of the card pages: tokens, shared recipes, card rules. */
+@import "@redrop/design/tokens.css";
+@import "@redrop/ui/recipes.css";
+@import "../card.css";
