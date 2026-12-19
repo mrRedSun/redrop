@@ -158,17 +158,17 @@ const marketingOnly = new Set([...marketingAll].filter(file => !otherPages.has(f
 for (const file of closure(manifest.entries.review, true)) assert.equal(marketingOnly.has(file), false, `review loads marketing chunk ${file}`)
 report.push(`highlight worker ${highlightCore} (grammars ${Math.min(...grammars.map(g => gzip[g]))}-${Math.max(...grammars.map(g => gzip[g]))} each), Markdown worker and sanitizer ${markdownTotal}`)
 // Fonts belong to the review page and the marketing page only, emitted once
-// each: the review page names Doc Sans (roman and italic) and Doc Mono, the
-// doc-page template's fonts (renamed Latin subsets of IBM Plex); the marketing
-// page names Geist and Geist Mono. The review fonts have their own budget in
-// raw bytes (woff2 is already compressed).
+// each: both pages name Doc Sans (roman and italic) and Doc Mono (renamed
+// Latin subsets of IBM Plex), sharing the same 3 woff2 assets in the build.
+// Both keep their font weight under the raw-woff2 budget.
+const docFonts = ['assets/doc-mono-latin-400-normal', 'assets/doc-sans-latin-400-italic', 'assets/doc-sans-latin-wght-normal']
 const FONTS = {
-  review: ['assets/doc-mono-latin-400-normal', 'assets/doc-sans-latin-400-italic', 'assets/doc-sans-latin-wght-normal'],
-  marketing: ['assets/geist-latin-wght-normal', 'assets/geist-mono-latin-wght-normal'],
+  review: docFonts,
+  marketing: docFonts,
 }
 const fonts = Object.keys(manifest.assets).filter(file => manifest.assets[file].type === 'font').sort()
 const fontName = file => file.replace(/-[A-Za-z0-9_-]{8}\.woff2$/, '')
-assert.deepEqual(fonts.map(fontName), Object.values(FONTS).flat().sort(), 'the share build fonts')
+assert.deepEqual(fonts.map(fontName), [...new Set(Object.values(FONTS).flat())].sort(), 'the share build fonts')
 for (const [name, expected] of Object.entries(FONTS)) {
   const [style] = styles(closure(manifest.entries[name], false))
   assert.deepEqual(manifest.assets[style].fonts.map(fontName).sort(), expected, `the ${name} stylesheet's fonts`)
@@ -176,10 +176,14 @@ for (const [name, expected] of Object.entries(FONTS)) {
 for (const name of ENTRIES.filter(name => !(name in FONTS))) {
   for (const file of closure(manifest.entries[name], true)) assert.notEqual(manifest.assets[file].type, 'font', `${name} loads font ${file}`)
 }
+for (const name of Object.keys(FONTS)) {
+  const style = styles(closure(manifest.entries[name], false))[0]
+  const fontBytes = manifest.assets[style].fonts.reduce((sum, f) => sum + raw[f], 0)
+  assert.ok(fontBytes <= BUDGET.reviewFonts, `${name} fonts ${fontBytes} exceed ${BUDGET.reviewFonts} bytes`)
+}
 const reviewStyle = styles(closure(manifest.entries.review, false))[0]
 const fontBytes = manifest.assets[reviewStyle].fonts.reduce((sum, f) => sum + raw[f], 0)
-assert.ok(fontBytes <= BUDGET.reviewFonts, `review fonts ${fontBytes} exceed ${BUDGET.reviewFonts} bytes`)
-report.push(`review fonts ${fontBytes} (raw woff2)`)
+report.push(`doc fonts ${fontBytes} (raw woff2)`)
 // The React pages' shared libraries are named chunks (vite.share.config.ts),
 // each present once and loaded only by review and marketing.
 for (const name of ['react-vendor', 'ui-vendor']) {

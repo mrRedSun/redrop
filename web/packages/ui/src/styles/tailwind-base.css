@@ -31,9 +31,23 @@
   }
 }
 
+:root {
+  --s1: var(--rd-s1);
+  --s2: var(--rd-s2);
+  --s3: var(--rd-s3);
+  --s4: var(--rd-s4);
+  --s5: var(--rd-s5);
+  --s6: var(--rd-s6);
+  --s7: var(--rd-s7);
+  --s8: var(--rd-s8);
+  --s9: var(--rd-s9);
+}
+
 @theme inline {
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-sans:
+    "Doc Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    sans-serif;
+  --font-mono: "Doc Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -49,6 +63,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

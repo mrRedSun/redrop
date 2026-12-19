@@ -512,7 +512,7 @@
     box-shadow: var(--shadow-xl);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.55);
+    background: var(--rd-backdrop);
   }
   .recap {
     background: var(--muted);

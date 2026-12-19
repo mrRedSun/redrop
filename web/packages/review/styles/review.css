@@ -7,19 +7,13 @@
 @source "../src";
 @source "../../ui/src/components/ui";
 @import "@redrop/ui/tailwind-base.css";
-@import "./doc-fonts.css";
+@import "@redrop/ui/fonts.css";
 @import "./review-ui.css";
 @import "./review-page.css";
 @import "./review-doc.css";
 
-/* The doc-page template's families and type steps, for this page's
-   utilities too (text-sm is the template's --fs-sm, and so on). The landing
-   page's embedded tour keeps the shared base's Geist and Tailwind's steps. */
-@theme inline {
-  --font-sans:
-    "Doc Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "Doc Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
+/* The doc-page template's type steps, for this page's utilities too
+   (text-sm is the template's --fs-sm, and so on). */
 @theme {
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.6;
