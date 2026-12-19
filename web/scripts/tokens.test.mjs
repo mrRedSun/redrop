@@ -151,6 +151,7 @@ test('the shadcn/ui theme uses the unified Option A palette with the same dark s
     '--muted: #f3f4f8;',
     '--muted-foreground: #555b66;',
     '--destructive: #b3261e;',
+    '--destructive-foreground: #ffffff;',
     '--border: #e3e5ec;',
     '--ring: #3343d1;',
     '--sidebar-primary: #3343d1;',
@@ -161,6 +162,8 @@ test('the shadcn/ui theme uses the unified Option A palette with the same dark s
     '--card: #1b1e25;',
     '--primary: #a3aeff;',
     '--primary-foreground: #15171c;',
+    '--destructive: #ff9a8f;',
+    '--destructive-foreground: #15171c;',
     '--border: #2b2f3a;',
   ]) assert.ok(css.includes(declaration), declaration)
   assert.doesNotMatch(css, /--rd-/, 'the shadcn theme uses shadcn names, not the shared namespace')
@@ -178,7 +181,7 @@ test('shadcn/ui roles and radius validation fail with their token location', () 
     mutate(bad)
     assert.throws(() => validate(bad), message)
   }
-  for (const role of ['card-foreground', 'popover-foreground', 'primary-foreground', 'accent-foreground', 'destructive', 'success', 'sidebar-foreground', 'sidebar-primary-foreground', 'sidebar-accent-foreground']) {
+  for (const role of ['card-foreground', 'popover-foreground', 'primary-foreground', 'accent-foreground', 'destructive', 'destructive-foreground', 'success', 'sidebar-foreground', 'sidebar-primary-foreground', 'sidebar-accent-foreground']) {
     const bad = structuredClone(tokens)
     for (const theme of Object.values(bad.themes)) delete theme[role]
     assert.throws(() => validate(bad), { message: `themes.light.${role}: missing role required by contrast policy` })
@@ -294,17 +297,21 @@ test('source consumers contain no copied palette or artifact reset', async () =>
     'apps/emails/src/alert.tsx',
     'apps/emails/src/test.tsx',
   ]
-  // Enforce the raw-color ban across packages/ui/** and apps/marketing/** as well.
+  // Enforce the raw-color ban across packages/ui/**, apps/marketing/**, and packages/review/**.
   // Note: packages/review/styles/review-doc.css is temporarily exempt ONLY until
   // PR 2 deletes it (PR 2 removes that exemption).
   const guarded = new Set([
     ...shareAndEmail,
     ...(await listSources('packages/ui')),
     ...(await listSources('apps/marketing')),
+    ...(await listSources('packages/review')).filter(name => name !== 'packages/review/styles/review-doc.css'),
   ])
   for (const name of guarded) {
     const source = await readFile(path.join(web, name), 'utf8')
-    assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|oklch\(|rgba?\(/i, name)
+    const rawColor = name.endsWith('.css')
+      ? /#[0-9a-f]{3,8}\b|oklch\(|rgba?\(/i
+      : /(?<!\.)#[0-9a-f]{3,8}\b(?!\s*\()|oklch\(|rgba?\(/i
+    assert.doesNotMatch(source, rawColor, name)
     if (shareAndEmail.includes(name) && name.endsWith('.css') && name !== 'apps/dashboard/src/index.css') {
       assert.doesNotMatch(source, /@import|@apply|--rd-(?:background|foreground):/)
       assert.doesNotMatch(source, /:\s+(?:has|not|is)\(/, 'pseudo-class formatting must preserve selector syntax')

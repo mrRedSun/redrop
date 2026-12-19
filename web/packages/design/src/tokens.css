@@ -18,6 +18,7 @@
   --rd-accent-foreground: #16181d;
   --rd-accent-soft: #e8ebfb;
   --rd-destructive: #b3261e;
+  --rd-destructive-foreground: #ffffff;
   --rd-border: #e3e5ec;
   --rd-input: #e3e5ec;
   --rd-ring: #3343d1;
@@ -104,6 +105,7 @@
     --rd-accent-foreground: #eceef2;
     --rd-accent-soft: #242944;
     --rd-destructive: #ff9a8f;
+    --rd-destructive-foreground: #15171c;
     --rd-border: #2b2f3a;
     --rd-input: #2b2f3a;
     --rd-ring: #a3aeff;
@@ -152,6 +154,7 @@
   --rd-accent-foreground: #eceef2;
   --rd-accent-soft: #242944;
   --rd-destructive: #ff9a8f;
+  --rd-destructive-foreground: #15171c;
   --rd-border: #2b2f3a;
   --rd-input: #2b2f3a;
   --rd-ring: #a3aeff;
