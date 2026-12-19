@@ -1,6 +1,6 @@
 // Offline, dependency-free generation of the design tokens for the share
-// pages, the emails, security-core's worker pages and the dashboard's
-// shadcn/ui theme, from design/tokens.json.
+// pages, the emails, security-core's worker pages and the shadcn/ui theme
+// (Dashboard, Review, Marketing), from packages/design/specs/tokens.json.
 // --check fails on drift instead of writing. Run from any directory.
 import { emit, isMain, readSource } from './generated-files.mjs'
 
@@ -80,30 +80,35 @@ function checkFonts(fonts) {
   }
 }
 
-// The dashboard's shadcn/ui theme keeps shadcn's own OKLCH values: lightness
-// 0-1, chroma, hue in degrees, optional alpha.
-function checkOklchColors(colors) {
-  for (const [name, color] of tokenEntries(colors, 'dashboard.colors')) {
-    const location = `dashboard.colors.${name}`
-    if (!Array.isArray(color) || ![3, 4].includes(color.length) || !color.every(Number.isFinite)) {
-      throw new Error(`${location}: expected OKLCH lightness, chroma, hue and optional alpha`)
-    }
-    const [lightness, chroma, hue, alpha = 1] = color
-    if (lightness < 0 || lightness > 1 || chroma < 0 || chroma > 0.4 || hue < 0 || hue >= 360 || alpha < 0 || alpha > 1) {
-      throw new Error(`${location}: expected lightness 0-1, chroma 0-0.4, hue 0-360 and alpha 0-1`)
-    }
-  }
-}
-
-function checkDashboard(dashboard) {
-  tokenEntries(dashboard, 'dashboard')
-  checkOklchColors(dashboard.colors)
-  checkThemeRoles(dashboard.themes, dashboard.colors, 'dashboard.themes')
-  if (!Number.isFinite(dashboard.radius) || dashboard.radius <= 0 || dashboard.radius > 4) {
-    throw new Error('dashboard.radius: expected a rem value greater than 0 and at most 4')
-  }
-  checkDashboardContrast(dashboard)
-}
+const shadcnRoles = [
+  'background',
+  'foreground',
+  'card',
+  'card-foreground',
+  'popover',
+  'popover-foreground',
+  'primary',
+  'primary-foreground',
+  'secondary',
+  'secondary-foreground',
+  'muted',
+  'muted-foreground',
+  'accent',
+  'accent-foreground',
+  'destructive',
+  'border',
+  'input',
+  'ring',
+  'sidebar',
+  'sidebar-foreground',
+  'sidebar-primary',
+  'sidebar-primary-foreground',
+  'sidebar-accent',
+  'sidebar-accent-foreground',
+  'sidebar-border',
+  'sidebar-ring',
+  'success',
+]
 
 export function validate(tokens) {
   tokenEntries(tokens, 'tokens')
@@ -113,33 +118,7 @@ export function validate(tokens) {
   checkDimensions(tokens)
   checkFonts(tokens.fonts)
   checkContrast(tokens)
-  checkDashboard(tokens.dashboard)
   return tokens
-}
-
-/**
- * OKLCH to sRGB channels (0-255, unrounded, alpha kept), for the contrast
- * checks only: browsers get the OKLCH value itself. Out-of-gamut channels are
- * clipped, which is close enough for a contrast floor.
- */
-export function oklchToRgb([lightness, chroma, hue, alpha]) {
-  const radians = (hue * Math.PI) / 180
-  const a = chroma * Math.cos(radians)
-  const b = chroma * Math.sin(radians)
-  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
-  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
-  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3
-  const linear = [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ]
-  const rgb = linear.map(value => {
-    const clipped = Math.min(1, Math.max(0, value))
-    const encoded = clipped <= 0.0031308 ? 12.92 * clipped : 1.055 * clipped ** (1 / 2.4) - 0.055
-    return encoded * 255
-  })
-  return alpha === undefined ? rgb : [...rgb, alpha]
 }
 
 export function composite(fg, bg) {
@@ -167,11 +146,17 @@ const textPairs = [
   ['foreground', 'canvas'],
   ['foreground', 'card'],
   ['foreground', 'popover'],
+  ['card-foreground', 'card'],
+  ['popover-foreground', 'popover'],
   ['primary-foreground', 'primary'],
   ['secondary-foreground', 'secondary'],
+  ['accent-foreground', 'accent'],
   ['notice-foreground', 'notice'],
+  ['sidebar-foreground', 'sidebar'],
+  ['sidebar-primary-foreground', 'sidebar-primary'],
+  ['sidebar-accent-foreground', 'sidebar-accent'],
 ]
-const surfaces = ['background', 'canvas', 'card', 'popover']
+const surfaces = ['background', 'canvas', 'card', 'popover', 'muted', 'secondary', 'sidebar']
 const readableRoles = ['muted-foreground', 'link', 'destructive', 'success', 'warning']
 
 export function checkContrast(tokens) {
@@ -203,50 +188,9 @@ export function checkContrast(tokens) {
         throw new Error(`themes.${name}: focus ring on ${bg} contrast ${ratio.toFixed(2)} < 3`)
       }
     }
-  }
-}
-
-// The dashboard's pairings, on shadcn's role names. The focus outline is the
-// shared --rd-ring (.rd-focus), which checkContrast covers; shadcn's own ring
-// is a soft halo around it, so it has no floor here.
-const dashboardTextPairs = [
-  ['foreground', 'background'],
-  ['card-foreground', 'card'],
-  ['popover-foreground', 'popover'],
-  ['primary-foreground', 'primary'],
-  ['secondary-foreground', 'secondary'],
-  ['accent-foreground', 'accent'],
-  ['sidebar-foreground', 'sidebar'],
-  ['sidebar-primary-foreground', 'sidebar-primary'],
-  ['sidebar-accent-foreground', 'sidebar-accent'],
-]
-const dashboardSurfaces = ['background', 'card', 'popover']
-const dashboardReadableRoles = ['muted-foreground', 'destructive']
-// Status dots sit next to their text label, so they need non-text contrast.
-const dashboardIndicatorRoles = ['success']
-
-function checkDashboardContrast(dashboard) {
-  for (const [name, theme] of Object.entries(dashboard.themes)) {
-    const color = role => {
-      if (!Object.hasOwn(theme, role)) {
-        throw new Error(`dashboard.themes.${name}.${role}: missing role required by contrast policy`)
-      }
-      return oklchToRgb(dashboard.colors[theme[role]])
-    }
-    const base = color('background')
-    if ((base[3] ?? 1) !== 1) {
-      throw new Error(`dashboard.themes.${name}.background: contrast policy requires an opaque background`)
-    }
-    const checks = [
-      ...dashboardTextPairs.map(pair => [...pair, 4.5]),
-      ...dashboardSurfaces.flatMap(bg => dashboardReadableRoles.map(fg => [fg, bg, 4.5])),
-      ...dashboardSurfaces.flatMap(bg => dashboardIndicatorRoles.map(fg => [fg, bg, 3])),
-    ]
-    for (const [fg, bg, minimum] of checks) {
-      const ratio = contrast(color(fg), composite(color(bg), base))
-      if (ratio < minimum) {
-        throw new Error(`dashboard.themes.${name}: ${fg} on ${bg} contrast ${ratio.toFixed(2)} < ${minimum}`)
-      }
+    const sidebarRingRatio = contrast(color('sidebar-ring'), composite(color('sidebar'), base))
+    if (sidebarRingRatio < 3) {
+      throw new Error(`themes.${name}: sidebar focus ring on sidebar contrast ${sidebarRingRatio.toFixed(2)} < 3`)
     }
   }
 }
@@ -294,22 +238,23 @@ export function browserCSS(tokens) {
   ], cssDeclarations(themeColors(tokens, 'dark')))
 }
 
-export function oklchCSS([lightness, chroma, hue, alpha]) {
-  const channels = `${lightness} ${chroma} ${hue}`
-  return alpha === undefined ? `oklch(${channels})` : `oklch(${channels} / ${Math.round(alpha * 100)}%)`
+function dashboardDeclarations(tokens, theme) {
+  const colors = themeColors(tokens, theme)
+  return shadcnRoles.map(role => {
+    if (!Object.hasOwn(colors, role)) {
+      throw new Error(`themes.${theme}.${role}: missing role required by shadcn/ui theme`)
+    }
+    return `  --${role}: ${colors[role]};`
+  })
 }
 
-function dashboardDeclarations(dashboard, theme) {
-  return Object.entries(dashboard.themes[theme]).map(([role, reference]) => `  --${role}: ${oklchCSS(dashboard.colors[reference])};`)
-}
-
-/** The dashboard's shadcn/ui variables, under shadcn's own names. */
+/** The shadcn/ui variables, generated from the unified Option A palette. */
 export function dashboardCSS(tokens) {
-  const { dashboard } = tokens
-  return themedCSS([cssHeader, '/* The dashboard\'s shadcn/ui theme (new-york, neutral). */'], [
-    `  --radius: ${dashboard.radius}rem;`,
-    ...dashboardDeclarations(dashboard, 'light'),
-  ], dashboardDeclarations(dashboard, 'dark'))
+  const radiusRem = Number((tokens.dimensions.radius / 16).toFixed(4))
+  return themedCSS([cssHeader, '/* The shadcn/ui theme, generated from the unified Option A palette. */'], [
+    `  --radius: ${radiusRem}rem;`,
+    ...dashboardDeclarations(tokens, 'light'),
+  ], dashboardDeclarations(tokens, 'dark'))
 }
 
 function emailModule(tokens) {

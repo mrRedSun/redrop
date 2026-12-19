@@ -2,8 +2,7 @@
 /* Scan the shared UI and artifact-views packages the dashboard renders. */
 @source "../../../packages/ui/src";
 @source "../../../packages/artifact-views/src";
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "@redrop/ui/fonts.css";
 /* The Tailwind base all three React surfaces share: animations, the generated
    tokens and shadcn/ui theme, the dark variant and the utility mapping. */
 @import "@redrop/ui/tailwind-base.css";

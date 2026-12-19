@@ -1,6 +1,6 @@
 # `@redrop/review`
 
-Owns the review guide page (`src/entry.tsx`), contract decoders, diff parser, response state, HTTP transport, React tour UI (`ReviewEmbed`), Doc Sans/Mono woff2 fonts (`styles/`), and standalone demo (`demo/`).
+Owns the review guide page (`src/entry.tsx`), contract decoders, diff parser, response state, HTTP transport, React tour UI (`ReviewEmbed`), and standalone demo (`demo/`).
 
 ## Dependencies
 - **Allowed:** `@redrop/design`, `@redrop/ui`, `@redrop/render-workers`, React, Radix slot/compose-refs, `lucide-react`, `@noble/hashes`.

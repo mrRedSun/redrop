@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { expect } from '@playwright/test'
 import { fixtureHosts, localContext, watchCSP } from './browser-harness.mjs'
-import { cssColor, oklchCSS } from './gen-tokens.mjs'
+import { cssColor } from './gen-tokens.mjs'
 
 const tokens = JSON.parse(await readFile(new URL('../packages/design/specs/tokens.json', import.meta.url), 'utf8'))
 const FIXTURES = ['login', 'gate', 'text', 'image', 'audio', 'frame']
@@ -20,8 +20,8 @@ function fixtureURL(urls, name) {
   return name === 'login' ? urls.control + '/login' : urls[artifact]
 }
 
-// The surface whose background shows the card or panel token. The dashboard
-// (login) uses its shadcn/ui theme, the other pages the shared tokens.
+// The surface whose background shows the card or panel token. Both the
+// dashboard (login) and the share pages resolve from the unified palette.
 function surfaceOf(name, js) {
   if (name === 'frame') return { selector: '.rd-panel', role: 'popover' }
   if (name === 'login') return js ? { selector: '[data-slot=card]', role: 'card' } : { selector: 'body', role: 'background' }
@@ -61,10 +61,7 @@ async function assertTheme(page, name, theme, js, width) {
   const foreground = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--rd-foreground').trim()`)
   assert.equal(foreground, cssColor(tokens.colors[tokens.themes[theme].foreground]), `${name} ${theme} foreground`)
   const { selector, role } = surfaceOf(name, js)
-  const { dashboard } = tokens
-  const expected = name === 'login'
-    ? oklchCSS(dashboard.colors[dashboard.themes[theme][role]])
-    : `rgb(${tokens.colors[tokens.themes[theme][role]].join(', ')})`
+  const expected = `rgb(${tokens.colors[tokens.themes[theme][role]].join(', ')})`
   assert.equal(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundColor`), expected, `${name} ${theme} ${role}`)
   assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true, `${name} ${width} overflow`)
   if (name === 'gate') {
