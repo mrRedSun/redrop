@@ -27,11 +27,11 @@ npm run test:browser   # Playwright gates; see docs/ARCHITECTURE.md
 
 `npm test` runs the generators' tests (design tokens, preview policy, invisible characters) and then `scripts/run.mjs test`, Node's test runner over the dashboard (Schema, API failure, form-mapping, redirect, redaction and atom tests), the share frontend (page decoders, viewer, panel, feedback, live reload, media player, code browser, Markdown and highlighting) security-core (crypto, keys, fragments, intake, viewer and worker), and the web upload (tar writer against `internal/sharing/testdata/web-bundle.tar.gz`, skip and entry rules, folder listing, and the engine's chunking, resume, retry and cancel against a fake server; `UPDATE_WEB_BUNDLE_FIXTURE=1 npm test` rewrites the fixture after a deliberate layout change). It does not require a running server.
 
-`npm run lint` runs Oxlint, rejects invisible format characters (Unicode Cf, Zl, Zp) in `packages/*`, `apps/marketing/`, and `scripts/` (write them as `\u` escapes), and checks the share and marketing stylesheets' Prettier formatting (`npm run format:css` fixes it). `npm run check:generated` checks that the generated files match their sources (CI runs it; `npm run build` does not, because the image's web stage has only `web/`):
+`npm run lint` runs Oxlint, rejects invisible format characters (Unicode Cf, Zl, Zp) in `packages/*`, `apps/share/`, `apps/marketing/`, and `scripts/` (write them as `\u` escapes), and checks the share and marketing stylesheets' Prettier formatting (`npm run format:css` fixes it). Every workspace under `packages/*` and `apps/*` also defines `typecheck` and `test` scripts (`npm run typecheck -w @redrop/<pkg>`, `npm test -w @redrop/<pkg>`) and a local `README.md` contract. `npm run check:generated` checks that the generated files match their sources (CI runs it; `npm run build` does not, because the image's web stage has only `web/`):
 
 | Source | Generator | Outputs |
 | --- | --- | --- |
-| `packages/design/specs/tokens.json` | `npm run gen:tokens` | `packages/design/src/tokens.css`, `packages/design/src/email-tokens.ts`, `packages/share-core/src/security-core/page-tokens.gen.ts`, `packages/design/src/theme.gen.css` |
+| `packages/design/specs/tokens.json` | `npm run gen:tokens` | `packages/design/src/tokens.css`, `packages/design/src/email-tokens.ts`, `packages/security-core/src/page-tokens.gen.ts`, `packages/design/src/theme.gen.css` |
 | `packages/design/specs/preview-policy.json` | `npm run gen:policy` | `packages/design/src/preview-policy.gen.ts`, `../internal/sharing/preview_policy_gen.go` |
 | `packages/design/specs/share-contract.json`, `packages/design/specs/icons.json` | `npm run gen:contract` | `packages/design/src/contract.gen.ts`, `packages/design/src/icons.gen.ts`, `../internal/webcontract/*_gen.go` |
 | `packages/design/specs/file-types.json` | `npm run gen:file-types` | `packages/design/src/file-types.gen.ts`, `../internal/webcontract/file_types_gen.go` |
@@ -65,7 +65,7 @@ Each surface keeps its theme choice differently, on purpose; do not unify them:
 | --- | --- | --- |
 | Dashboard | next-themes: `class="dark"` or `class="light"` on `<html>`, system by default | Yes, in this browser's `localStorage` (the dashboard origin only) |
 | Review guide page | `data-theme` on `<html>` (`packages/review/src/theme/theme.ts`), system by default | Yes, as `redrop.review.theme` in the artifact origin's `localStorage`, when storage works |
-| Landing page and every other share page (card, gate, viewer, file, code browser) | `data-theme` on `<html>` (`packages/share-core/src/theme.ts`), system by default | No: an origin-local, per-page choice held only in the DOM, which a reload resets (`packages/share-core/src/theme.ts`) |
+| Landing page and every other share page (card, gate, viewer, file, code browser) | `data-theme` on `<html>` (`apps/share/src/theme.ts`), system by default | No: an origin-local, per-page choice held only in the DOM, which a reload resets (`apps/share/src/theme.ts`) |
 
 The generated tokens follow `prefers-color-scheme` unless a page sets `.light` or `data-theme="light"`, so a page with no choice made is always right on first paint.
 

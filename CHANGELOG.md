@@ -11,7 +11,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Changed
 
-- Reorganized the frontend under `web/` into an npm workspaces monorepo (`packages/{design,ui,artifact-views,share-core,review}` and `apps/{dashboard,marketing,emails}`) with explicit workspace exports and build-enforced package boundaries, with no visual or behavioral changes.
+- Reorganized the frontend under `web/` into an npm workspaces monorepo (`packages/{design,security-core,render-workers,ui,artifact-views,review}` and `apps/{share,dashboard,marketing,emails}`) with explicit workspace exports, per-workspace `typecheck`/`test` scripts and `README.md` contracts, and build-enforced package boundaries, with no visual or behavioral changes.
 
 ## [0.3.0] - 2026-12-18
 

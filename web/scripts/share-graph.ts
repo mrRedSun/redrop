@@ -22,7 +22,7 @@ export const REVIEW_PACKAGES = new Set([
   '@noble/hashes',
 ])
 
-// Source the review entry may bundle besides share-core and design: the
+// Source the review entry may bundle besides render-workers and design: the
 // review package itself (never its demo) and the shared @redrop/ui primitives.
 const REVIEW_SOURCE = [
   /^packages\/review\/(?:src|styles)\//,
@@ -89,10 +89,22 @@ const shareRule: Rule = module =>
   module === PRELOAD_HELPER || module === ROLLDOWN_RUNTIME ||
   (module.startsWith('node_modules/')
     ? SHARE_PACKAGES.has(packageOf(module) ?? '')
-    : module.startsWith('packages/share-core/src/') || module.startsWith('packages/design/src/') || module === 'packages/ui/src/styles/recipes.css')
+    : module.startsWith('apps/share/src/') ||
+      module.startsWith('packages/security-core/src/') ||
+      module.startsWith('packages/render-workers/src/') ||
+      module.startsWith('packages/design/src/') ||
+      module === 'packages/ui/src/styles/recipes.css')
+
+const renderWorkersRule: Rule = module =>
+  module === PRELOAD_HELPER || module === ROLLDOWN_RUNTIME ||
+  (module.startsWith('node_modules/')
+    ? SHARE_PACKAGES.has(packageOf(module) ?? '')
+    : module.startsWith('packages/render-workers/src/') ||
+      module.startsWith('packages/design/src/') ||
+      module === 'packages/ui/src/styles/recipes.css')
 
 const reviewRule: Rule = module =>
-  shareRule(module) ||
+  renderWorkersRule(module) ||
   (module.startsWith('node_modules/') ? REVIEW_PACKAGES.has(packageOf(module) ?? '') : REVIEW_SOURCE.some(pattern => pattern.test(module)))
 
 const marketingRule: Rule = module =>

@@ -1,0 +1,31 @@
+{
+  "name": "@redrop/security-core",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./address": "./src/address.ts",
+    "./boot": "./src/boot.ts",
+    "./browser": "./src/browser.ts",
+    "./decrypt": "./src/decrypt.ts",
+    "./failure": "./src/failure.ts",
+    "./follow": "./src/follow.ts",
+    "./fragment": "./src/fragment.ts",
+    "./helper": "./src/helper.ts",
+    "./intake": "./src/intake.ts",
+    "./key-store": "./src/key-store.ts",
+    "./keys": "./src/keys.ts",
+    "./manifest": "./src/manifest.ts",
+    "./messages": "./src/messages.ts",
+    "./page": "./src/page.ts",
+    "./protocol": "./src/protocol.ts",
+    "./snapshot": "./src/snapshot.ts",
+    "./start": "./src/start.ts",
+    "./viewer": "./src/viewer.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node ../../scripts/run.mjs test:security-core"
+  }
+}

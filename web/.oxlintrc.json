@@ -40,7 +40,6 @@
   "overrides": [
     {
       "files": [
-        "packages/share-core/**",
         "packages/design/**"
       ],
       "rules": {
@@ -52,6 +51,44 @@
                 "group": [
                   "@/**",
                   "**/apps/**",
+                  "@redrop/**",
+                  "react",
+                  "react-dom",
+                  "react-dom/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**",
+                  "markdown-it",
+                  "markdown-it/**",
+                  "dompurify",
+                  "highlight.js",
+                  "highlight.js/**"
+                ],
+                "message": "Design tokens and contracts have no workspace or runtime dependencies."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/render-workers/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "**/apps/**",
+                  "@redrop/security-core",
+                  "@redrop/security-core/**",
+                  "@redrop/share",
+                  "@redrop/share/**",
                   "@redrop/ui",
                   "@redrop/ui/**",
                   "@redrop/artifact-views",
@@ -62,6 +99,8 @@
                   "@redrop/dashboard/**",
                   "@redrop/marketing",
                   "@redrop/marketing/**",
+                  "@redrop/emails",
+                  "@redrop/emails/**",
                   "react",
                   "react-dom",
                   "react-dom/**",
@@ -70,7 +109,7 @@
                   "effect/**",
                   "@effect/**"
                 ],
-                "message": "Share-core and design modules cannot import dashboard, UI, or application runtimes. The build also checks resolved transitive imports."
+                "message": "render-workers depends only on @redrop/design and its preview parsers/sanitizer: no React, Effect, UI, security-core, or app imports."
               }
             ]
           }
@@ -79,7 +118,49 @@
     },
     {
       "files": [
-        "packages/share-core/src/security-core/**"
+        "apps/share/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "**/apps/dashboard/**",
+                  "**/apps/marketing/**",
+                  "**/apps/emails/**",
+                  "@redrop/ui",
+                  "@redrop/ui/**",
+                  "@redrop/artifact-views",
+                  "@redrop/artifact-views/**",
+                  "@redrop/review",
+                  "@redrop/review/**",
+                  "@redrop/dashboard",
+                  "@redrop/dashboard/**",
+                  "@redrop/marketing",
+                  "@redrop/marketing/**",
+                  "@redrop/emails",
+                  "@redrop/emails/**",
+                  "react",
+                  "react-dom",
+                  "react-dom/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**"
+                ],
+                "message": "Share app modules cannot import dashboard, marketing, review, UI scripts, or application runtimes. The build also checks resolved transitive imports."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/security-core/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -106,7 +187,7 @@
                   "highlight.js",
                   "highlight.js/**"
                 ],
-                "message": "security-core imports only its own modules: no UI, Markdown, highlighting, media, analytics or dashboard code. This list repeats the share-core list on purpose, as defence in depth: an override replaces the rule, so security-core restates every runtime ban. The security build also checks resolved modules."
+                "message": "security-core imports only its own modules: no UI, Markdown, highlighting, media, analytics or dashboard code. This list repeats the share list on purpose, as defence in depth: an override replaces the rule, so security-core restates every runtime ban. The security build also checks resolved modules."
               }
             ]
           }
@@ -156,12 +237,14 @@
                   "**/apps/dashboard/**",
                   "@redrop/dashboard",
                   "@redrop/dashboard/**",
+                  "@redrop/security-core",
+                  "@redrop/security-core/**",
                   "react-router",
                   "effect",
                   "effect/**",
                   "@effect/**"
                 ],
-                "message": "Marketing imports shared packages (@redrop/ui, @redrop/artifact-views, @redrop/review, @redrop/share-core, @redrop/design), never apps/dashboard, react-router, or Effect."
+                "message": "Marketing imports shared packages (@redrop/ui, @redrop/artifact-views, @redrop/review, @redrop/render-workers, @redrop/design) and the public @redrop/share panel/theme surface, never apps/dashboard, security-core, react-router, or Effect."
               }
             ]
           }
@@ -272,6 +355,10 @@
                   "@redrop/dashboard/**",
                   "@redrop/marketing",
                   "@redrop/marketing/**",
+                  "@redrop/share",
+                  "@redrop/share/**",
+                  "@redrop/security-core",
+                  "@redrop/security-core/**",
                   "@redrop/artifact-views",
                   "@redrop/artifact-views/**",
                   "react-router",
@@ -279,7 +366,7 @@
                   "effect/**",
                   "@effect/**"
                 ],
-                "message": "Review guide modules use @redrop/ui, @redrop/share-core, @redrop/design, and their own; not dashboard features, API clients, react-router, or Effect."
+                "message": "Review guide modules use @redrop/ui, @redrop/render-workers, @redrop/design, and their own; not apps/share, security-core, dashboard features, API clients, react-router, or Effect."
               }
             ]
           }

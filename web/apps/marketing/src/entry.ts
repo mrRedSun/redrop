@@ -7,9 +7,9 @@
 // or the browser is idle. Without JavaScript the page keeps its
 // server-rendered fallbacks.
 import './marketing.css'
-import { browserTimers } from '@redrop/share-core/lifecycle'
-import { mountPanelFeatures } from '@redrop/share-core/panel'
-import { toggleTheme } from '@redrop/share-core/theme'
+import { browserTimers } from '@redrop/render-workers/lifecycle'
+import { mountPanelFeatures } from '@redrop/share/panel'
+import { toggleTheme } from '@redrop/share/theme'
 import { commentStore } from './comments.ts'
 import { localFeedback } from './local-feedback.ts'
 

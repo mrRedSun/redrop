@@ -8,7 +8,7 @@
 //
 // Output: internal/content/ui/dist/security/<name>.js, embedded and checked
 // by internal/content/ui (security.go). Every resolved module must be in
-// web/packages/share-core/src/security-core or the entry itself.
+// web/packages/security-core/src or the entry itself.
 import path from 'node:path'
 import { rmSync } from 'node:fs'
 import { build, type Plugin } from 'vite'
@@ -19,9 +19,9 @@ const outDir = path.resolve(root, '../internal/content/ui/dist/security')
 
 // Each security script's output file name (packages/design/specs/share-contract.json) and entry.
 export const SECURITY_SCRIPTS: Readonly<Record<string, string>> = {
-  [NAMES.worker]: 'packages/share-core/src/entries/e2e-worker.ts',
-  [NAMES.intake]: 'packages/share-core/src/entries/e2e-intake.ts',
-  [NAMES.helper]: 'packages/share-core/src/entries/e2e-helper.ts',
+  [NAMES.worker]: 'apps/share/src/entries/e2e-worker.ts',
+  [NAMES.intake]: 'apps/share/src/entries/e2e-intake.ts',
+  [NAMES.helper]: 'apps/share/src/entries/e2e-helper.ts',
 }
 
 // assertSecurityModules rejects any module outside security-core: no UI,
@@ -29,7 +29,7 @@ export const SECURITY_SCRIPTS: Readonly<Record<string, string>> = {
 export function assertSecurityModules(ids: readonly string[], entry: string): void {
   for (const id of ids) {
     const relative = path.relative(root, id.split('?')[0]!).split(path.sep).join('/')
-    if (relative === entry || relative.startsWith('packages/share-core/src/security-core/')) continue
+    if (relative === entry || relative.startsWith('packages/security-core/src/')) continue
     throw new Error(`Forbidden security-core dependency of ${entry}: ${id.startsWith('\0') ? 'a virtual module' : relative}`)
   }
 }

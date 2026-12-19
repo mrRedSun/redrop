@@ -23,17 +23,17 @@ const outDir = path.resolve(root, '../internal/content/ui/dist')
 // Explicit entries, named as packages/design/specs/share-contract.json lists
 // them. Go selects one by name for each page kind.
 const entries: Record<(typeof ENTRIES)[number], string> = {
-  page: path.resolve(root, 'packages/share-core/src/entries/page.ts'), // the content apex; its stylesheet styles every card page
-  gate: path.resolve(root, 'packages/share-core/src/entries/gate.ts'), // the gate: fragment-preserving Open
-  frame: path.resolve(root, 'packages/share-core/src/entries/frame.ts'), // the plaintext viewer page
-  file: path.resolve(root, 'packages/share-core/src/entries/file.ts'), // the file page
+  page: path.resolve(root, 'apps/share/src/entries/page.ts'), // the content apex; its stylesheet styles every card page
+  gate: path.resolve(root, 'apps/share/src/entries/gate.ts'), // the gate: fragment-preserving Open
+  frame: path.resolve(root, 'apps/share/src/entries/frame.ts'), // the plaintext viewer page
+  file: path.resolve(root, 'apps/share/src/entries/file.ts'), // the file page
   // The end-to-end encrypted viewer page. Its worker, intake and helper are
   // classic scripts at stable URLs, built by scripts/build-security.ts.
-  encrypted: path.resolve(root, 'packages/share-core/src/entries/encrypted.ts'),
-  browse: path.resolve(root, 'packages/share-core/src/entries/browse.ts'), // the code browser
+  encrypted: path.resolve(root, 'apps/share/src/entries/encrypted.ts'),
+  browse: path.resolve(root, 'apps/share/src/entries/browse.ts'), // the code browser
   // The end-to-end encrypted code browser: the browse modules over a version
   // decrypted in the page, behind the same guard chunk as the viewer.
-  'encrypted-browse': path.resolve(root, 'packages/share-core/src/entries/encrypted-browse.ts'),
+  'encrypted-browse': path.resolve(root, 'apps/share/src/entries/encrypted-browse.ts'),
   // A review guide's page: the React tour over the two review endpoints.
   review: path.resolve(root, 'packages/review/src/entry.tsx'),
   // The content apex's product landing page (REDROP_MARKETING_PAGE): a small
@@ -45,8 +45,8 @@ const entries: Record<(typeof ENTRIES)[number], string> = {
 // ordinary manifest chunks. Go names each in the page that starts it and
 // serves it with a policy listing exactly its own imports.
 const workers: Record<(typeof WORKERS)[number], string> = {
-  highlight: path.resolve(root, 'packages/share-core/src/code/highlight-worker.ts'),
-  markdown: path.resolve(root, 'packages/share-core/src/markdown/markdown-worker.ts'),
+  highlight: path.resolve(root, 'packages/render-workers/src/code/highlight-worker.ts'),
+  markdown: path.resolve(root, 'packages/render-workers/src/markdown/markdown-worker.ts'),
 }
 // The entries whose pages may start each worker: their worker-src.
 // The page passes each worker's URL from Go (data attributes), never
@@ -156,7 +156,7 @@ export default defineConfig({
         // ui-vendor holds only what review itself may bundle, so the
         // marketing-only Radix tabs primitives stay out of review's closure.
         manualChunks: id => {
-          if (/[\\/]packages[\\/]share-core[\\/]src[\\/]security-core[\\/](boot|guard)\.ts$/.test(id)) return 'guard'
+          if (/[\\/]packages[\\/]security-core[\\/]src[\\/](boot|guard)\.ts$/.test(id)) return 'guard'
           if (/[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/.test(id)) return 'react-vendor'
           if (/[\\/]node_modules[\\/](?:radix-ui|@radix-ui[\\/](?:react-slot|react-compose-refs|utils)|lucide-react|class-variance-authority|clsx|cn)[\\/]/.test(id)) return 'ui-vendor'
           return undefined

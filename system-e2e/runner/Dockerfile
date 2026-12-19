@@ -25,10 +25,12 @@ COPY --from=previous /usr/share/redrop/cli/redrop-linux-${TARGETARCH} /usr/local
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 COPY web/packages/design/package.json ./packages/design/package.json
+COPY web/packages/security-core/package.json ./packages/security-core/package.json
+COPY web/packages/render-workers/package.json ./packages/render-workers/package.json
 COPY web/packages/ui/package.json ./packages/ui/package.json
 COPY web/packages/artifact-views/package.json ./packages/artifact-views/package.json
-COPY web/packages/share-core/package.json ./packages/share-core/package.json
 COPY web/packages/review/package.json ./packages/review/package.json
+COPY web/apps/share/package.json ./apps/share/package.json
 COPY web/apps/dashboard/package.json ./apps/dashboard/package.json
 COPY web/apps/marketing/package.json ./apps/marketing/package.json
 COPY web/apps/emails/package.json ./apps/emails/package.json

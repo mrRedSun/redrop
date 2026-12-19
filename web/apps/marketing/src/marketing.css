@@ -29,7 +29,7 @@
 @import "@redrop/ui/recipes.css";
 @import "@redrop/review/styles/fonts.css";
 @import "@redrop/review/styles/review-ui.css";
-@import "@redrop/share-core/styles/panel.css";
+@import "@redrop/share/styles/panel.css";
 @import "./layout.css";
 
 @layer base {

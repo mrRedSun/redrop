@@ -350,7 +350,7 @@ export async function generate(check = false) {
     'packages/design/src/tokens.css': browserCSS(tokens),
     'packages/design/src/theme.gen.css': dashboardCSS(tokens),
     'packages/design/src/email-tokens.ts': emailModule(tokens),
-    'packages/share-core/src/security-core/page-tokens.gen.ts': workerPageModule(tokens),
+    'packages/security-core/src/page-tokens.gen.ts': workerPageModule(tokens),
   }, check, 'npm run gen:tokens')
 }
 

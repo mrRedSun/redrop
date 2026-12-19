@@ -15,9 +15,13 @@
     "./styles/fonts.css": "./styles/fonts.css",
     "./styles/review-ui.css": "./styles/review-ui.css"
   },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node ../../scripts/run.mjs test:review"
+  },
   "dependencies": {
     "@redrop/design": "*",
-    "@redrop/share-core": "*",
+    "@redrop/render-workers": "*",
     "@redrop/ui": "*"
   }
 }

@@ -1,11 +1,6 @@
-// Entry for the unit runner (scripts/run.mjs): the code browser's modules.
-import '../packages/share-core/src/preview/worker-job.test'
-import '../packages/share-core/src/code/source-stream.test'
-import '../packages/share-core/src/code/source-view.test'
-import '../packages/share-core/src/code/selection.test'
-import '../packages/share-core/src/browse/browse.test'
-import '../packages/share-core/src/browse/golden.test'
-import '../packages/share-core/src/browse/markdown-view.test'
-import '../packages/share-core/src/markdown/render-client.test'
-import '../packages/share-core/src/e2e-browse/e2e-browse.test'
-import '../packages/share-core/src/e2e-browse/golden.test'
+// Entry for the unit runner (scripts/run.mjs): the code browser's modules in @redrop/share.
+import '../apps/share/src/browse/browse.test'
+import '../apps/share/src/browse/golden.test'
+import '../apps/share/src/browse/markdown-view.test'
+import '../apps/share/src/e2e-browse/e2e-browse.test'
+import '../apps/share/src/e2e-browse/golden.test'

@@ -1,0 +1,38 @@
+{
+  "name": "@redrop/render-workers",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./codec": "./src/codec.ts",
+    "./lifecycle": "./src/lifecycle.ts",
+    "./routes": "./src/routes.ts",
+    "./url-safety": "./src/url-safety.ts",
+    "./test-dom": "./src/test-dom.ts",
+    "./preview/worker-job": "./src/preview/worker-job.ts",
+    "./code/anchors": "./src/code/anchors.ts",
+    "./code/bidi": "./src/code/bidi.ts",
+    "./code/clipboard": "./src/code/clipboard.ts",
+    "./code/highlight-adapter": "./src/code/highlight-adapter.ts",
+    "./code/highlight-client": "./src/code/highlight-client.ts",
+    "./code/highlight-protocol": "./src/code/highlight-protocol.ts",
+    "./code/highlight-worker": "./src/code/highlight-worker.ts",
+    "./code/languages": "./src/code/languages.ts",
+    "./code/lines": "./src/code/lines.ts",
+    "./code/selection": "./src/code/selection.ts",
+    "./code/source-stream": "./src/code/source-stream.ts",
+    "./code/source-view": "./src/code/source-view.ts",
+    "./code/test-support": "./src/code/test-support.ts",
+    "./code/wrap": "./src/code/wrap.ts",
+    "./markdown/markdown-worker": "./src/markdown/markdown-worker.ts",
+    "./markdown/parser": "./src/markdown/parser.ts",
+    "./markdown/render-client": "./src/markdown/render-client.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node ../../scripts/run.mjs test:render-workers"
+  },
+  "dependencies": {
+    "@redrop/design": "*"
+  }
+}

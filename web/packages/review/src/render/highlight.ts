@@ -2,11 +2,11 @@
 // worker. Each side of a file is highlighted as one source (its lines across
 // all hunks, in order), and the spans are split back into lines. Anything
 // that fails leaves the lines as plain text.
-import type { Timers } from '@redrop/share-core/lifecycle'
-import type { CreateWorker } from '@redrop/share-core/preview/worker-job'
-import { highlight } from '@redrop/share-core/code/highlight-client'
-import type { TokenSpan } from '@redrop/share-core/code/highlight-protocol'
-import { languageForFilename } from '@redrop/share-core/code/languages'
+import type { Timers } from '@redrop/render-workers/lifecycle'
+import type { CreateWorker } from '@redrop/render-workers/preview/worker-job'
+import { highlight } from '@redrop/render-workers/code/highlight-client'
+import type { TokenSpan } from '@redrop/render-workers/code/highlight-protocol'
+import { languageForFilename } from '@redrop/render-workers/code/languages'
 import { lineNumberOn, type DiffFile, type DiffSide } from '../diff/types.ts'
 
 export type { TokenSpan }

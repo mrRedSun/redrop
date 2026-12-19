@@ -15,5 +15,9 @@
     "./file-types.gen": "./src/file-types.gen.ts",
     "./preview-policy": "./src/preview-policy.gen.ts",
     "./review-limits": "./src/review-limits.gen.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test ../../scripts/tokens.test.mjs ../../scripts/preview-policy.test.mjs ../../scripts/file-types.test.mjs ../../scripts/review-limits.test.mjs"
   }
 }

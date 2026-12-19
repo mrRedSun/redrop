@@ -3,8 +3,7 @@
 // the server would accept, answers 201, and announces the comment as an
 // `mk:comment` event (comments.ts). The landing page has no connect-src, so
 // a real request could not leave it anyway.
-import { LIMITS } from '@redrop/design/contract'
-import { PATHS } from '@redrop/share-core/routes'
+import { LIMITS, PATHS } from '@redrop/design/contract'
 import { COMMENT_EVENT, type SentComment } from './comments.ts'
 
 const chars = (text: string) => [...text].length

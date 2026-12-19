@@ -50,8 +50,9 @@ The Dockerfile and release workflow show the version-stamping flags.
 | `internal/tunnel` | WebSocket/yamux tunnel sessions and proxying |
 | `internal/e2e`, `internal/security` | Encryption format, hashing, grants and rate limits |
 | `web/apps/dashboard` | React dashboard (`@redrop/dashboard`), Effect services, atoms, forms and routes |
+| `web/apps/share` | Zero-React share viewer, code browser, and E2E page entries (`@redrop/share`) |
 | `web/apps/marketing`, `web/apps/emails` | Content-apex landing page (`@redrop/marketing`) and React Email templates (`@redrop/emails`) |
-| `web/packages/*` | Shared frontend workspaces: `design`, `ui`, `artifact-views`, `share-core`, and `review` |
+| `web/packages/*` | Shared frontend workspaces: `design`, `security-core`, `render-workers`, `ui`, `artifact-views`, and `review` |
 | `web/demo`, `scripts/demo`, `docs/images` | Screenshot tests, disposable demo and committed captures |
 
 [ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the modules and request paths in
@@ -304,7 +305,7 @@ separate from owner operations that return secret links or content.
 Dashboard components submit form values to feature atoms. Feature endpoints
 own request construction and schema decoding through the Effect API service.
 Do not add a second fetch/cache layer inside a component. Shared viewer code
-belongs in `web/packages/share-core` or `web/packages/design`, not in the dashboard bundle.
+belongs in `web/apps/share`, `web/packages/render-workers`, `web/packages/security-core`, or `web/packages/design`, not in the dashboard bundle.
 
 Keep tests beside the behavior they cover. Test denied access, malformed input,
 shutdown, privacy and failure paths as well as successful rendering. A visual

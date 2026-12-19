@@ -33,9 +33,9 @@ function markdownSources(guide) {
 export async function generate() {
   const { loadReview } = await jiti.import('../packages/review/src/guide/decode.ts')
   const { sideSource } = await jiti.import('../packages/review/src/render/highlight.ts')
-  const { languageForFilename } = await jiti.import('../packages/share-core/src/code/languages.ts')
-  const { highlightSource, prepareHighlightLanguage } = await jiti.import('../packages/share-core/src/code/highlight-adapter.ts')
-  const { parseMarkdown } = await jiti.import('../packages/share-core/src/markdown/parser.ts')
+  const { languageForFilename } = await jiti.import('../packages/render-workers/src/code/languages.ts')
+  const { highlightSource, prepareHighlightLanguage } = await jiti.import('../packages/render-workers/src/code/highlight-adapter.ts')
+  const { parseMarkdown } = await jiti.import('../packages/render-workers/src/markdown/parser.ts')
 
   const read = name => readFile(path.resolve(web, FIXTURES + name))
   const guideBytes = new Uint8Array(await read('guide.json'))

@@ -5,7 +5,7 @@
 // server's fallback stays: the title and links to the two files. There is
 // no Agent view, simulated failure, reset or reopen here; those are the
 // demo's (demo/main.tsx).
-import { moduleWorker } from '@redrop/share-core/preview/worker-job'
+import { moduleWorker } from '@redrop/render-workers/preview/worker-job'
 import { abortableSleep, createHttpTransport, earlierRoundTransport } from './http/http-transport.ts'
 import { fetchMembers } from './http/members.ts'
 import { decodeShell } from './http/shell.ts'

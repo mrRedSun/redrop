@@ -9,10 +9,10 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { assertSecurityModules } from './build-security.ts'
 import { PARAMS, PATHS, RESERVED_SEGMENT } from '@redrop/design/contract'
-import * as protocol from '../packages/share-core/src/security-core/protocol.ts'
+import * as protocol from '@redrop/security-core/protocol'
 
 const web = path.resolve(import.meta.dirname, '..')
-const dir = path.join(web, 'packages/share-core/src/security-core')
+const dir = path.join(web, 'packages/security-core/src')
 const modules = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && f !== 'test-seal.ts')
 const IMPORT = /^\s*(?:import|export)\b[^'"]*?from\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/gm
 const specifiers = (source: string) => [...source.matchAll(IMPORT)].map((m) => m[1] ?? m[2]!)
@@ -29,26 +29,26 @@ await test('security-core modules import only each other, statically', () => {
 })
 
 await test('the encrypted entries import the guard first; boot installs it synchronously', () => {
-  const entry = readFileSync(path.join(web, 'packages/share-core/src/entries/encrypted.ts'), 'utf8')
-  assert.equal(specifiers(entry)[0], '../security-core/boot.ts', 'boot.ts must be the first import')
+  const entry = readFileSync(path.join(web, 'apps/share/src/entries/encrypted.ts'), 'utf8')
+  assert.equal(specifiers(entry)[0], '@redrop/security-core/boot', 'boot.ts must be the first import')
   assert.doesNotMatch(entry, /\bimport\s*\(/, 'the encrypted entry loads nothing lazily')
-  const browse = readFileSync(path.join(web, 'packages/share-core/src/entries/encrypted-browse.ts'), 'utf8')
-  assert.equal(specifiers(browse)[0], '../security-core/boot.ts', 'boot.ts must be the encrypted code browser\'s first import')
+  const browse = readFileSync(path.join(web, 'apps/share/src/entries/encrypted-browse.ts'), 'utf8')
+  assert.equal(specifiers(browse)[0], '@redrop/security-core/boot', 'boot.ts must be the encrypted code browser\'s first import')
   const boot = readFileSync(path.join(dir, 'boot.ts'), 'utf8')
   assert.match(boot, /^export const guard: Guard \| null = installGuard\(window as unknown as GuardWindow\)$/m)
   assert.doesNotMatch(boot, /\bawait\b|\.then\(|setTimeout|queueMicrotask/, 'nothing asynchronous before the guard')
 })
 
 await test('the classic security scripts admit only security-core modules', () => {
-  const entry = 'packages/share-core/src/entries/e2e-worker.ts'
-  assertSecurityModules([path.join(web, entry), path.join(web, 'packages/share-core/src/security-core/worker.ts')], entry)
+  const entry = 'apps/share/src/entries/e2e-worker.ts'
+  assertSecurityModules([path.join(web, entry), path.join(web, 'packages/security-core/src/worker.ts')], entry)
   for (const forbidden of [
-    'packages/share-core/src/panel/index.ts',
-    'packages/share-core/src/markdown/parser.ts',
-    'packages/share-core/src/media/player.ts',
+    'apps/share/src/panel/index.ts',
+    'packages/render-workers/src/markdown/parser.ts',
+    'apps/share/src/media/player.ts',
     'apps/dashboard/src/main.tsx',
     'node_modules/dompurify/dist/purify.es.mjs',
-    'packages/share-core/src/entries/frame.ts',
+    'apps/share/src/entries/frame.ts',
   ]) {
     assert.throws(() => assertSecurityModules([path.join(web, forbidden)], entry), /Forbidden security-core dependency/, forbidden)
   }

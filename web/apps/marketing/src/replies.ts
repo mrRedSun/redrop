@@ -5,7 +5,7 @@
 // which the tour shows as plain text. The page still checks every reply
 // as it would a real worker's: render-client.ts sanitizes the HTML and
 // highlight-protocol.ts verifies the spans against the source.
-import type { CreateWorker, JobWorker } from '@redrop/share-core/preview/worker-job'
+import type { CreateWorker, JobWorker } from '@redrop/render-workers/preview/worker-job'
 import type { ReviewWorkers } from '@redrop/review/environment'
 import type { Replies } from './fixtures.ts'
 

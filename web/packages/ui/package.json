@@ -11,6 +11,10 @@
     "./tailwind-base.css": "./src/styles/tailwind-base.css",
     "./recipes.css": "./src/styles/recipes.css"
   },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run typecheck"
+  },
   "dependencies": {
     "@redrop/design": "*"
   }

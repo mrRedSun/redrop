@@ -12,8 +12,18 @@ const harnesses = {
   pages: './pages-browser.mjs',
   browse: './browse-browser.mjs',
 }
+const suites = {
+  'test:share': ['./share.test.ts', './share-viewer.test.ts', './share-browse.test.ts'],
+  'test:dashboard': ['./unit.test.ts', './upload.test.ts', './report-e2e.test.ts'],
+  'test:security-core': ['./security-core.test.ts'],
+  'test:render-workers': ['./share-preview.test.ts'],
+  'test:review': ['./review.test.ts'],
+  'test:marketing': ['./marketing.test.ts', './marketing-fixtures.test.ts'],
+  'test:artifact-views': ['./format.test.ts'],
+}
 const aliased = {
-  test: ['./share.test.ts', './unit.test.ts', './share-viewer.test.ts', './security-core.test.ts', './report-e2e.test.ts', './share-preview.test.ts', './share-browse.test.ts', './upload.test.ts', './review.test.ts', './marketing.test.ts', './marketing-fixtures.test.ts', './format.test.ts'],
+  test: Object.values(suites).flat(),
+  ...suites,
   contract: ['./contract-check.ts'],
 }
 

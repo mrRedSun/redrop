@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { testPage } from '@redrop/share-core/test-dom'
+import { testPage } from '@redrop/render-workers/test-dom'
 import { parseUnifiedDiff } from '../diff/parse.ts'
 import { tinyDiffText } from '../testdata/fixtures.ts'
 import { sideSource, splitSpansByLine } from './highlight.ts'

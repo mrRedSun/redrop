@@ -12,7 +12,7 @@ const tokens = JSON.parse(await readFile(path.join(web, 'packages/design/specs/t
 const generatedFiles = [
   'packages/design/src/tokens.css',
   'packages/design/src/email-tokens.ts',
-  'packages/share-core/src/security-core/page-tokens.gen.ts',
+  'packages/security-core/src/page-tokens.gen.ts',
   'packages/design/src/theme.gen.css',
 ]
 
@@ -20,7 +20,9 @@ const consumerDirectories = [
   'packages/design/src',
   'packages/ui/src',
   'packages/artifact-views/src',
-  'packages/share-core/src',
+  'packages/security-core/src',
+  'packages/render-workers/src',
+  'apps/share/src',
   'apps/dashboard/src',
   'apps/emails/src',
   '../internal/content/templates',
@@ -64,7 +66,7 @@ test('generated browser and mail adapters have no drift and retain generated hea
 test('check mode detects drift in every output without overwriting it, and generation repairs it offline', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'redrop-token-test-'))
   try {
-    for (const directory of ['packages/design', 'packages/share-core']) {
+    for (const directory of ['packages/design', 'packages/security-core']) {
       await cp(path.join(web, directory), path.join(root, 'web', directory), { recursive: true })
     }
     const entry = path.join(root, 'web/scripts/gen-tokens.mjs')
@@ -257,9 +259,9 @@ test('usage diagnostics name the source, line and unknown variable including fal
 })
 
 test('player runtime properties match their CSS consumers outside the design-token namespace', async () => {
-  const sources = ['packages/share-core/src/media/layout.ts', 'packages/share-core/src/media/view.ts']
+  const sources = ['apps/share/src/media/layout.ts', 'apps/share/src/media/view.ts']
   const script = (await Promise.all(sources.map(name => readFile(path.join(web, name), 'utf8')))).join('\n')
-  const css = await readFile(path.join(web, 'packages/share-core/src/styles/media.css'), 'utf8')
+  const css = await readFile(path.join(web, 'apps/share/src/styles/media.css'), 'utf8')
   assert.doesNotMatch(script, /setProperty\(['"]--rd-/, 'runtime state must not masquerade as a design token')
   const properties = [...script.matchAll(/setProperty\('(--viewer-[\w-]+)'/g)]
   assert.equal(properties.length, 2)
@@ -275,11 +277,11 @@ test('CSS adapters select system dark without JS and preserve dashboard class se
 
 test('source consumers contain no copied palette or artifact reset', async () => {
   for (const name of [
-    'packages/share-core/src/styles/card.css',
-    'packages/share-core/src/styles/frame.css',
-    'packages/share-core/src/styles/panel.css',
-    'packages/share-core/src/styles/media.css',
-    'packages/share-core/src/styles/browse.css',
+    'apps/share/src/styles/card.css',
+    'apps/share/src/styles/frame.css',
+    'apps/share/src/styles/panel.css',
+    'apps/share/src/styles/media.css',
+    'apps/share/src/styles/browse.css',
     'packages/ui/src/styles/recipes.css',
     'apps/dashboard/src/index.css',
     'apps/emails/src/layout.tsx',
@@ -297,7 +299,7 @@ test('source consumers contain no copied palette or artifact reset', async () =>
 })
 
 test('each page stylesheet only imports, in order, tokens, recipes and its layout parts', async () => {
-  const pages = path.join(web, 'packages/share-core/src/styles/pages')
+  const pages = path.join(web, 'apps/share/src/styles/pages')
   const expected = {
     'browse.css': ['card.css', 'panel.css', 'browse.css'],
     'encrypted-browse.css': ['card.css', 'browse.css', 'encrypted-browse.css'],

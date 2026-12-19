@@ -4,9 +4,9 @@
 // its own, so images become their alt text, and only web and mail links stay
 // links; every other link keeps its text.
 import type { WindowLike } from 'dompurify'
-import type { Timers } from '@redrop/share-core/lifecycle'
-import type { CreateWorker } from '@redrop/share-core/preview/worker-job'
-import { renderMarkdown } from '@redrop/share-core/markdown/render-client'
+import type { Timers } from '@redrop/render-workers/lifecycle'
+import type { CreateWorker } from '@redrop/render-workers/preview/worker-job'
+import { renderMarkdown } from '@redrop/render-workers/markdown/render-client'
 
 export type MarkdownOutcome =
   | { readonly ok: true; readonly fragment: DocumentFragment }

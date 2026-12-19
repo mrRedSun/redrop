@@ -2,8 +2,8 @@
 // the render caches over the preview workers. The review page (mount.tsx)
 // and an embedded tour (ui/review-embed.tsx, on the content apex's landing
 // page) build theirs here, so an embed needs none of the page around it.
-import { browserTimers } from '@redrop/share-core/lifecycle'
-import type { CreateWorker } from '@redrop/share-core/preview/worker-job'
+import { browserTimers } from '@redrop/render-workers/lifecycle'
+import type { CreateWorker } from '@redrop/render-workers/preview/worker-job'
 import type { ReviewModel } from './guide/model.ts'
 import type { DemoControls, EarlierRound, ReviewEnvironment } from './hooks/review-context.ts'
 import { createHighlightCache } from './render/highlight.ts'

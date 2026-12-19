@@ -12,6 +12,10 @@
     "./status-badge": "./src/status-badge.tsx",
     "./version-list": "./src/version-list.tsx"
   },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node ../../scripts/run.mjs test:artifact-views"
+  },
   "dependencies": {
     "@redrop/ui": "*"
   }

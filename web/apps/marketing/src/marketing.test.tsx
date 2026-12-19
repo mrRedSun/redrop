@@ -12,7 +12,7 @@ import { createRoot } from 'react-dom/client'
 import { ArtifactTable, type ArtifactRow } from '@redrop/artifact-views/artifact-table'
 import { FeedbackThread, type CommentRow } from '@redrop/artifact-views/feedback-thread'
 import { VersionList, type VersionRow } from '@redrop/artifact-views/version-list'
-import { testPage, type TestPage } from '@redrop/share-core/test-dom'
+import { testPage, type TestPage } from '@redrop/render-workers/test-dom'
 import { createDemoTransport } from '@redrop/review/demo/demo-transport'
 import { createReviewEnvironment } from '@redrop/review/environment'
 import { loadReview } from '@redrop/review/guide/decode'
@@ -20,7 +20,7 @@ import { ReviewEmbed } from '@redrop/review/ui/review-embed'
 import { commentStore, type SentComment } from './comments.ts'
 import { localFeedback } from './local-feedback.ts'
 import { fixtureWorkers } from './replies.ts'
-import { PATHS } from '@redrop/share-core/routes'
+import { PATHS } from '@redrop/design/contract'
 
 // Runs fn, then lets React and the components' promises settle. Not React's
 // act(): an earlier test's build can leave React's production bundle loaded,

@@ -1,0 +1,21 @@
+{
+  "name": "@redrop/share",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./panel": "./src/panel/index.ts",
+    "./theme": "./src/theme.ts",
+    "./styles/panel.css": "./src/styles/panel.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node ../../scripts/run.mjs test:share"
+  },
+  "dependencies": {
+    "@redrop/design": "*",
+    "@redrop/render-workers": "*",
+    "@redrop/security-core": "*",
+    "@redrop/ui": "*"
+  }
+}

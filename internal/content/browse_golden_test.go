@@ -21,7 +21,7 @@ import (
 // from the repository root's go module, and commit the result.
 var updateGolden = flag.Bool("update", false, "rewrite the golden files of the code browser")
 
-const goldenDir = "../../web/packages/share-core/src/browse/testdata"
+const goldenDir = "../../web/apps/share/src/browse/testdata"
 
 // goldenFiles is a small project: a README, source in nested folders, an
 // image, and a text file longer than the server-rendered preview.

@@ -7,11 +7,16 @@
     "./entry": "./src/entry.ts",
     "./fixtures": "./src/fixtures.ts"
   },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node ../../scripts/run.mjs test:marketing"
+  },
   "dependencies": {
     "@redrop/artifact-views": "*",
     "@redrop/design": "*",
+    "@redrop/render-workers": "*",
     "@redrop/review": "*",
-    "@redrop/share-core": "*",
+    "@redrop/share": "*",
     "@redrop/ui": "*"
   }
 }
