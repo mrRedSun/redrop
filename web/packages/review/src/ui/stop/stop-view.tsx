@@ -31,9 +31,9 @@ export function StopView({ resolved, tour, onFinish }: StopViewProps) {
   const action = next ? 'Next stop' : readOnly ? 'Overview' : 'Finish review'
   return (
     <LineSelectionContext.Provider value={selection}>
-      <article className="stop grid min-w-0 gap-5" aria-labelledby="tour-heading">
-        <header className="stop-head grid gap-3">
-          <div className="flex items-center gap-2 text-sm font-medium whitespace-nowrap text-muted-foreground sm:gap-3">
+      <article className="stop min-w-0" aria-labelledby="tour-heading">
+        <header className="stop-head min-w-0">
+          <div className="flex min-h-10 items-center gap-2 text-sm font-medium whitespace-nowrap text-muted-foreground sm:gap-3">
             <span className="text-link">
               Stop {index + 1} of {review.stops.length}
             </span>
@@ -59,19 +59,19 @@ export function StopView({ resolved, tour, onFinish }: StopViewProps) {
           <PageTitle text={stop.headline} largest="m" />
         </header>
         {stop.summary && (
-          <section className="stop-section grid min-w-0 gap-1.5">
-            <h2 className="font-bold">What you need to know</h2>
-            <MarkdownBlock source={stop.summary} className="leading-6" />
+          <section className="stop-section min-w-0">
+            <h2>What you need to know</h2>
+            <MarkdownBlock source={stop.summary} />
           </section>
         )}
         {stop.attention && <AttentionCallout attention={stop.attention} />}
-        <div className="stop-respond grid min-w-0 gap-3">
+        <div className="stop-respond min-w-0">
           <ResponseNotice />
           <Questions questions={stop.questions} stopId={stop.id} />
           <StopResponse stopId={stop.id} />
         </div>
         {resolved.excerpts.length > 0 && (
-          <section aria-label="Excerpts" className="excerpts grid min-w-0 gap-4">
+          <section aria-label="Excerpts" className="excerpts min-w-0">
             {resolved.excerpts.map((excerpt, position) => (
               <ExcerptBlock key={position} resolved={excerpt} stopId={stop.id} />
             ))}
@@ -79,12 +79,12 @@ export function StopView({ resolved, tour, onFinish }: StopViewProps) {
         )}
         <UnplacedNotes notes={resolved.notes} />
         <StopFiles files={resolved.files} stopId={stop.id} />
-        <footer className="stop-foot flex items-center justify-between gap-2 border-t pt-5">
+        <footer className="stop-foot flex items-center justify-between gap-2 border-t pt-6">
           <Button variant="ghost" onClick={() => tour.previous && tour.goTo(tour.previous)}>
             <ArrowLeftIcon />
             Back
           </Button>
-          <Button className="primary-action" onClick={advance}>
+          <Button className="primary-action h-12 rounded-lg px-6 text-base font-semibold" onClick={advance}>
             {action}
             <ArrowRightIcon className="hidden min-[360px]:block" />
           </Button>

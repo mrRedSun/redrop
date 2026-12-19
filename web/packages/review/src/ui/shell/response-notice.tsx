@@ -33,7 +33,7 @@ export function ResponseNotice() {
           aria-describedby={hintId}
           aria-invalid={problem !== null}
           onChange={(event) => change(event.target.value)}
-          className="max-w-xs"
+          className="max-w-xs bg-background"
         />
         <p id={hintId} className={problem ? 'text-xs text-deletion' : 'text-xs text-muted-foreground'}>
           {problem ?? 'Sent with your responses. Anyone with the link can type any name.'}

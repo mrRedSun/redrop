@@ -27,6 +27,7 @@ export const REVIEW_PACKAGES = new Set([
 const REVIEW_SOURCE = [
   /^packages\/review\/(?:src|styles)\//,
   /^packages\/ui\/src\/components\/ui\/[a-z-]+\.tsx$/,
+  /^packages\/ui\/src\/components\/(?:brand-mark|theme-toggle-button)\.tsx$/,
   /^packages\/ui\/src\/lib\/utils\.ts$/,
   /^packages\/ui\/src\/styles\/(?:tailwind-base|recipes|fonts)\.css$/,
 ]
@@ -49,7 +50,7 @@ const MARKETING_SOURCE = [
   // The demo's in-memory stand-in for the review endpoints: the embedded tour's transport.
   /^packages\/review\/demo\/demo-transport\.ts$/,
   /^packages\/ui\/src\/components\/ui\/[a-z-]+\.tsx$/,
-  /^packages\/ui\/src\/components\/(?:data-table|empty-state|status-badge)\.tsx$/,
+  /^packages\/ui\/src\/components\/(?:brand-mark|data-table|empty-state|status-badge|theme-toggle-button)\.tsx$/,
   /^packages\/ui\/src\/lib\/utils\.ts$/,
   /^packages\/ui\/src\/styles\/(?:tailwind-base|recipes|fonts)\.css$/,
   /^packages\/artifact-views\/src\//,

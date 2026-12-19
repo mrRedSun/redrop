@@ -1,129 +1,62 @@
-/* The review tour's own styles, shared by the review page (review.css) and
-   the tour embedded in the content apex's landing page (web/marketing):
-   the review color roles, guide Markdown, diff rows and
-   the tour's rail, stops and motion. The color roles are set on
-   .review-scope, which the review page puts on <html> and an embedded tour
-   on its own root, and every tour rule only matches inside it, at the
-   specificity it would have unscoped, so nothing reaches the page around
-   an embedded tour. Page-level rules (the document, focus rings, the frame
-   and the sticky rail) are in review-page.css. */
+/* The review tour's Option A styles, shared by the standalone review page
+   (review.css) and the tour embedded in Marketing (apps/marketing).
+   Everything derives from @redrop/design tokens and scopes under .review-scope,
+   which the review page sets on <html> and ReviewEmbed sets on its root <div>,
+   so nothing leaks into the surrounding marketing page. Standalone page-shell
+   rules (header/frame, sticky rail, body font) live in review-page.css. */
 @theme inline {
-  --color-addition: var(--ink-positive);
-  --color-deletion: var(--ink-negative);
+  --color-addition: var(--rd-syntax-addition);
+  --color-deletion: var(--rd-syntax-deletion);
   --color-link: var(--rd-link);
   --color-warning: var(--rd-warning);
   --color-notice: var(--rd-notice);
   --color-notice-foreground: var(--rd-notice-foreground);
 }
 
-@layer components {
-  /* Rendered guide Markdown: sanitized elements only, no classes from the guide. */
-  .review-prose {
-    @apply max-w-[65ch] text-base leading-7 text-foreground;
-    overflow-wrap: anywhere;
-  }
-  .review-prose > * + * {
-    @apply mt-3;
-  }
-  .review-prose :where(h1, h2, h3, h4, h5, h6) {
-    @apply mt-5 text-base font-semibold;
-  }
-  .review-prose :where(ul) {
-    @apply list-disc pl-5;
-  }
-  .review-prose :where(ol) {
-    @apply list-decimal pl-5;
-  }
-  .review-prose :where(li + li) {
-    @apply mt-1;
-  }
-  .review-prose :where(a) {
-    @apply text-link underline underline-offset-2;
-  }
-  .review-prose :where(code) {
-    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.8125rem];
-  }
-  .review-prose :where(pre) {
-    @apply overflow-x-auto rounded-md border bg-muted/50 p-3;
-  }
-  .review-prose :where(pre code) {
-    @apply bg-transparent p-0;
-  }
-  .review-prose :where(blockquote) {
-    @apply border-l-2 pl-3 text-muted-foreground;
-  }
-  .review-prose :where(table) {
-    @apply block overflow-x-auto;
-  }
-  .review-prose :where(th, td) {
-    @apply border px-2 py-1;
-  }
+.review-scope {
+  --wash: var(--rd-accent-soft);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  /* Diff rows. Backgrounds mix the shared addition and deletion colors. */
-  .diff-row-add {
-    background: color-mix(in oklab, var(--rd-syntax-addition) 12%, transparent);
-  }
-  .diff-row-del {
-    background: color-mix(in oklab, var(--rd-syntax-deletion) 12%, transparent);
-  }
-  .diff-gutter-add {
-    background: color-mix(in oklab, var(--rd-syntax-addition) 20%, transparent);
-  }
-  .diff-gutter-del {
-    background: color-mix(in oklab, var(--rd-syntax-deletion) 20%, transparent);
-  }
-  .diff-row-selected {
-    box-shadow: inset 3px 0 0 var(--rd-link);
-    background: color-mix(in oklab, var(--rd-link) 14%, transparent);
-  }
+  /* Type scale: page titles step down by length (guide/title.ts). */
+  --fs-xs: 0.8125rem;
+  --fs-sm: 0.90625rem;
+  --fs-base: 1.0625rem;
+  --fs-lg: 1.25rem;
+  --fs-h2: clamp(1.5rem, 1.2rem + 1vw, 1.875rem);
+  --fs-h1-m: clamp(1.75rem, 1.35rem + 1.4vw, 2.5rem);
+  --fs-h1: clamp(2.125rem, 1.5rem + 2.2vw, 3.125rem);
 
-  .diff-code {
-    tab-size: 4;
-  }
+  /* Spacing scale (--s1..--s9 come from @redrop/ui/tailwind-base.css). */
+  --gap-p: var(--s4);
+  --gap-block: var(--s6);
+  --gap-h1: var(--s5);
+  --gap-h2: var(--s4);
+  --gap-h3: var(--s3);
+  --gap-section: var(--s9);
+  --hero-pad: var(--s9);
+  --stop-pad: var(--s7);
+  --pad-panel: var(--s5);
+  --pad-row: var(--s4);
 
-  /* Highlight roles from redrop's highlight worker. */
-  .syntax-keyword {
-    color: var(--rd-syntax-keyword);
-  }
-  .syntax-string {
-    color: var(--ink-positive);
-  }
-  .syntax-number {
-    color: var(--rd-syntax-number);
-  }
-  .syntax-comment {
-    color: var(--muted-foreground);
-    font-style: italic;
-  }
-  .syntax-addition {
-    color: var(--ink-positive);
-  }
-  .syntax-deletion {
-    color: var(--ink-negative);
-  }
+  /* Layout: one left edge, the reading column's. */
+  --measure: 40rem;
+  --wide: 50rem;
+  --toc-w: 12rem;
+  --gutter: var(--s7);
+  --side: var(--s4);
+  --header-h: 4rem;
 }
 
-/* Review roles use redrop's color scheme, including an explicit manual theme. */
-.review-scope {
-  --muted-foreground: color-mix(
-    in oklab,
-    var(--foreground) 74%,
-    var(--background)
-  );
-  --ink-positive: color-mix(
-    in oklab,
-    var(--rd-syntax-addition) 77%,
-    var(--foreground)
-  );
-  --ink-negative: color-mix(
-    in oklab,
-    var(--rd-syntax-deletion) 84%,
-    var(--foreground)
-  );
-  --wash: color-mix(in oklab, var(--rd-link) 8%, var(--background));
-  --track: color-mix(in oklab, var(--foreground) 15%, var(--background));
-  --edge: color-mix(in oklab, var(--foreground) 25%, var(--background));
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+@media (max-width: 560px) {
+  .review-scope {
+    --fs-base: 1rem;
+    --fs-lg: 1.125rem;
+    --hero-pad: var(--s7);
+    --stop-pad: var(--s5);
+    --gap-section: var(--s8);
+    --gap-block: var(--s5);
+    --pad-panel: var(--s4);
+  }
 }
 
 @keyframes arrive {
@@ -149,250 +82,651 @@
     opacity: 1;
   }
 }
-:where(.review-scope) {
-  button:not(:disabled),
-  summary,
-  label:has(input[type="radio"]) {
-    cursor: pointer;
+
+@layer components {
+  /* Rendered guide Markdown: sanitized elements only, no classes from the guide. */
+  .review-prose {
+    max-width: 65ch;
+    font-size: var(--fs-base);
+    line-height: 1.7;
+    color: var(--foreground);
+    overflow-wrap: anywhere;
   }
-  #tour-heading {
-    outline: none;
+  .review-prose > * + * {
+    margin-top: var(--gap-p);
   }
-  .headline {
-    font-size: clamp(1.9rem, 3vw, 2.55rem);
-    line-height: 1.1;
-    letter-spacing: -0.042em;
-    font-weight: 730;
-    text-wrap: balance;
-  }
-  .launch {
-    display: grid;
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-    align-items: start;
-    gap: clamp(3rem, 7vw, 7rem);
-    margin-top: clamp(3rem, 10vh, 8rem);
-  }
-  .launch-copy {
-    display: grid;
-    gap: 1.2rem;
-    min-width: 0;
-  }
-  .launch-copy .headline {
-    font-size: clamp(2.35rem, 3.9vw, 3.3rem);
-  }
-  .launch-copy .progress {
-    margin-block: 1rem 0.6rem;
-  }
-  .primary-action {
-    height: 3.25rem;
-    border-radius: 0.75rem;
-    padding-inline: 1.5rem;
-    font-size: 1.0625rem;
+  .review-prose :where(h1, h2, h3, h4, h5, h6) {
+    margin-top: var(--s5);
+    font-size: var(--fs-base);
     font-weight: 600;
-    background: var(--rd-link);
-    color: var(--background);
   }
-  .primary-action:hover {
-    background: color-mix(in oklab, var(--rd-link) 86%, var(--foreground));
+  .review-prose :where(ul) {
+    list-style: disc;
+    padding-left: var(--s5);
   }
-  .primary-action svg {
-    transition: translate 160ms var(--ease);
+  .review-prose :where(ol) {
+    list-style: decimal;
+    padding-left: var(--s5);
   }
-  .primary-action:hover svg {
-    translate: 3px;
+  .review-prose :where(li + li) {
+    margin-top: var(--s1);
+  }
+  .review-prose :where(a) {
+    color: var(--rd-link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .review-prose :where(code) {
+    border-radius: 4px;
+    background: var(--muted);
+    padding: 0 var(--s1);
+    font: 400 0.9em var(--font-mono);
+  }
+  .review-prose :where(pre) {
+    overflow-x: auto;
+    border-radius: var(--rd-radius);
+    background: var(--muted);
+    padding: var(--pad-panel);
+  }
+  .review-prose :where(pre code) {
+    background: transparent;
+    padding: 0;
+  }
+  .review-prose :where(blockquote) {
+    border-left: 2px solid var(--border);
+    padding-left: var(--s3);
+    color: var(--muted-foreground);
+  }
+  .review-prose :where(table) {
+    display: block;
+    overflow-x: auto;
+  }
+  .review-prose :where(th, td) {
+    border: 1px solid var(--border);
+    padding: var(--s1) var(--s2);
   }
 
-  .progress strong {
+  /* Diff rows. Backgrounds mix the shared addition and deletion colors. */
+  .diff-row-add {
+    background: color-mix(in oklab, var(--rd-syntax-addition) 12%, transparent);
+  }
+  .diff-row-del {
+    background: color-mix(in oklab, var(--rd-syntax-deletion) 12%, transparent);
+  }
+  .diff-gutter-add {
+    background: color-mix(in oklab, var(--rd-syntax-addition) 20%, transparent);
+  }
+  .diff-gutter-del {
+    background: color-mix(in oklab, var(--rd-syntax-deletion) 20%, transparent);
+  }
+  .diff-row-selected {
+    box-shadow: inset 3px 0 0 var(--rd-link);
+    background: color-mix(in oklab, var(--rd-link) 14%, transparent);
+  }
+  .diff-code {
+    tab-size: 4;
+    font-size: var(--fs-xs);
+  }
+
+  /* Highlight roles from redrop's highlight worker. */
+  .syntax-keyword {
+    color: var(--rd-syntax-keyword);
+  }
+  .syntax-string {
+    color: var(--rd-syntax-string);
+  }
+  .syntax-number {
+    color: var(--rd-syntax-number);
+  }
+  .syntax-comment {
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+  .syntax-addition {
+    color: var(--rd-syntax-addition);
+  }
+  .syntax-deletion {
+    color: var(--rd-syntax-deletion);
+  }
+
+  /* Scoped tour rules shared by standalone Review and Marketing ReviewEmbed. */
+  .review-scope ::selection {
+    background: var(--rd-accent-soft);
+  }
+  .review-scope :is(button:not(:disabled), summary, label:has(input[type="radio"])) {
+    cursor: pointer;
+  }
+  .review-scope #tour-heading {
+    outline: none;
+  }
+
+  /* Headings: balanced lines, unbroken identifiers, responsive title scale. */
+  .review-scope :is(h1, h2, h3, h4) {
+    font-weight: 600;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  .review-scope .headline {
+    font-size: var(--fs-h1);
+    line-height: 1.1;
+    letter-spacing: -0.024em;
+  }
+  .review-scope .headline[data-size="m"] {
+    font-size: var(--fs-h1-m);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+  .review-scope .headline[data-size="s"] {
+    font-size: var(--fs-h2);
+    line-height: 1.25;
+    letter-spacing: -0.016em;
+  }
+  .review-scope :is(.headline, .question > h3) code {
+    font: 400 0.86em var(--font-mono);
+    letter-spacing: 0;
+    overflow-wrap: break-word;
+  }
+  .review-scope :is(.decisions > h2, dialog h2) {
+    font-size: var(--fs-h2);
+    line-height: 1.25;
+    letter-spacing: -0.016em;
+  }
+  .review-scope :is(.stop h2, .stop h3, .callout h2, dialog h3, dialog legend) {
+    font-size: var(--fs-lg);
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+  }
+  .review-scope .stop h4 {
+    font-size: var(--fs-sm);
+    line-height: 1.55;
+  }
+  .review-scope :is(.lede, .lede p) {
+    font-size: var(--fs-lg);
+    line-height: 1.6;
+    color: var(--muted-foreground);
+  }
+  .review-scope :is(.meta, .note, .keys) {
+    font-size: var(--fs-sm);
+    line-height: 1.55;
+    color: var(--muted-foreground);
+  }
+  .review-scope .eyebrow {
+    font-size: var(--fs-sm);
+    line-height: 1.55;
+    font-weight: 600;
+    color: var(--rd-link);
+  }
+
+  /* Rhythm and reading column. */
+  .review-scope
+    :is(
+      .launch,
+      .launch-copy,
+      .stop,
+      .stop-head,
+      .stop-section,
+      .stop-respond,
+      .question,
+      .verdict,
+      .excerpts,
+      .decisions
+    ) {
+    display: block;
+  }
+  .review-scope
+    :is(
+      .hero,
+      .finished,
+      .stop,
+      .stop-head,
+      .stop-section,
+      .stop-respond,
+      .question,
+      .verdict,
+      .callout,
+      .excerpts,
+      .decisions
+    )
+    > * {
+    margin-bottom: 0;
+  }
+  .review-scope :is(.hero, .finished) > * + * {
+    margin-top: var(--gap-p);
+  }
+  .review-scope :is(.hero, .finished) > * + :is(.progress, .actions, .about),
+  .review-scope :is(.hero, .finished) > :is(.progress, .actions, .about) + * {
+    margin-top: var(--gap-block);
+  }
+  .review-scope :is(.hero, .finished) > h1 + * {
+    margin-top: var(--gap-h1);
+  }
+  .review-scope .finished {
+    display: contents;
+  }
+  .review-scope .finished > time {
+    display: block;
+  }
+  .review-scope .launch {
+    padding-top: var(--s4);
+  }
+  .review-scope .hero > *,
+  .review-scope .finished > * {
+    max-width: var(--measure);
+  }
+  .review-scope .decisions {
+    margin-top: var(--s7);
+  }
+  .review-scope .decisions > h2 {
+    margin: 0;
+  }
+  .review-scope .decisions > h2 + * {
+    margin-top: var(--gap-h2);
+  }
+  .review-scope .stop > * + * {
+    margin-top: var(--gap-block);
+  }
+  .review-scope .stop > .stop-head + * {
+    margin-top: var(--gap-h1);
+  }
+  .review-scope .stop-head > * + * {
+    margin-top: var(--gap-p);
+  }
+  .review-scope :is(.stop-section, .verdict) > * + *,
+  .review-scope .callout > * + * {
+    margin-top: var(--gap-h3);
+  }
+  .review-scope .stop-head > h1,
+  .review-scope .stop-section > *,
+  .review-scope .question > :not(.options),
+  .review-scope .stop > .callout {
+    max-width: var(--measure);
+  }
+  .review-scope .stop-respond > * + * {
+    margin-top: var(--gap-block);
+  }
+  .review-scope .questions {
+    display: block;
+  }
+  .review-scope .questions > li + li {
+    margin-top: var(--gap-block);
+    padding-top: var(--gap-block);
+  }
+  .review-scope .question > * + * {
+    margin-top: var(--gap-p);
+  }
+  .review-scope .question > h3 + * {
+    margin-top: var(--gap-h3);
+  }
+  .review-scope .excerpts > * + * {
+    margin-top: var(--gap-block);
+  }
+  .review-scope .stop-foot {
+    padding-top: var(--s5);
+  }
+
+  /* Primary CTA arrow nudge. */
+  .review-scope .primary-action svg {
+    transition: translate 160ms var(--ease);
+  }
+  .review-scope .primary-action:hover svg {
+    translate: 3px;
+  }
+  .review-scope .actions {
+    gap: var(--s4);
+  }
+  .review-scope .actions > span {
+    font-size: var(--fs-sm);
+  }
+
+  /* Progress meter. */
+  .review-scope .progress strong {
     display: inline-block;
     color: var(--foreground);
-    font-weight: 650;
+    font-weight: 600;
   }
-  .meter {
+  .review-scope .meter {
     display: flex;
-    gap: 3px;
-    margin-top: 0.55rem;
+    gap: var(--s1);
+    margin-top: var(--s2);
   }
-  .meter span {
+  .review-scope .meter span {
     flex: 1;
-    height: 7px;
-    background: var(--track);
-    border-radius: 4px;
+    height: var(--s2);
+    background: var(--border);
+    border-radius: 2px;
     transition: background 200ms;
   }
-  .meter span[data-filled="true"] {
-    background: var(--rd-link);
+  .review-scope .meter span[data-filled="true"] {
+    background: var(--primary);
   }
-  .decision-list li {
-    border-top: 1px solid var(--border);
-  }
-  .decision-list li:last-child {
+
+  /* Hairline decision rows (Overview) and quiet stop rail. */
+  .review-scope .decision-list ol {
     border-bottom: 1px solid var(--border);
   }
-  .decision-list button,
-  .rail-list li button {
+  .review-scope .decision-list li {
+    border-top: 1px solid var(--border);
+  }
+  .review-scope .decision-list button,
+  .review-scope .rail-list li button {
     display: flex;
     align-items: flex-start;
-    gap: 1rem;
     width: 100%;
-    padding: 0.9rem 0.5rem;
     text-align: left;
-    border-radius: 0.65rem;
     transition:
       background 160ms,
       color 160ms;
   }
-  .decision-list button:hover,
-  .rail-list li button:hover {
-    background: var(--muted);
+  .review-scope .decision-list button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s1) var(--s4);
+    padding: var(--pad-row) 0;
+    border-radius: 0;
   }
-  .decision-list .font-semibold {
-    font-size: 1.125rem;
-    letter-spacing: -0.02em;
+  .review-scope .decision-list button:hover .stop-title {
+    color: var(--primary);
   }
-  .decision-list button > svg {
-    margin-top: 0.3rem;
+  .review-scope .decision-list button > .grow {
+    grid-column: 1;
+  }
+  .review-scope .decision-list button > svg {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-top: var(--s1);
     transition: translate 160ms var(--ease);
   }
-  .decision-list button:hover > svg {
+  .review-scope .decision-list button:hover > svg {
     translate: 2px -2px;
-    color: var(--rd-link);
+    color: var(--primary);
   }
-  .decision-text {
+  .review-scope .decision-list .stop-title {
+    font-size: var(--fs-lg);
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+  }
+  .review-scope .decision-text {
     display: block;
-    max-width: 65ch;
-    margin-top: 0.25rem;
+    max-width: var(--measure);
+    margin-top: var(--s1);
     color: var(--muted-foreground);
+    font-size: var(--fs-base);
+    line-height: 1.6;
     text-wrap: pretty;
   }
-  .stop-number,
-  .seal {
+  .review-scope .decision-text > span {
+    margin-top: var(--s1);
+  }
+
+  .review-scope .workspace {
+    display: grid;
+    grid-template-columns: var(--toc-w) minmax(0, 1fr);
+    gap: var(--gutter);
+    padding-top: var(--s6);
+  }
+  .review-scope .rail {
+    padding: 0;
+    align-self: start;
+    font-size: var(--fs-sm);
+    line-height: 1.4;
+  }
+  .review-scope .rail-list {
+    margin-top: var(--s5);
+  }
+  .review-scope .rail-list > button {
+    min-height: 36px;
+    margin: 0 0 var(--s2);
+    color: var(--muted-foreground);
+    font-weight: 600;
+  }
+  .review-scope .rail-list > button:hover {
+    color: var(--foreground);
+  }
+  .review-scope .rail-list li button {
+    align-items: center;
+    padding: var(--s2) 0;
+    gap: var(--s3);
+    border-radius: var(--rd-radius-sm);
+    color: var(--muted-foreground);
+  }
+  .review-scope .rail-list li button:hover {
+    color: var(--foreground);
+  }
+  .review-scope .rail-list li button > span > span {
+    display: grid;
+  }
+  .review-scope .rail-list li button .stop-title {
+    font-weight: 500;
+  }
+  .review-scope .rail-list [aria-current] {
+    color: var(--foreground);
+  }
+  .review-scope .rail-list [aria-current] .stop-title {
+    font-weight: 600;
+  }
+  .review-scope .keys {
+    margin-top: var(--s5);
+  }
+  .review-scope kbd {
+    padding: 0.1rem 0.4rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--border);
+  }
+
+  /* Stop badges and finished seal. */
+  .review-scope .stop-number,
+  .review-scope .seal {
     display: inline-grid;
     place-items: center;
     width: 2rem;
     height: 2rem;
     flex: none;
     background: var(--wash);
-    color: var(--rd-link);
+    color: var(--primary);
     border-radius: 50%;
-    font: 600 0.94rem var(--font-mono);
+    font: 600 var(--fs-xs) var(--font-mono);
   }
-  .seal {
-    width: 4rem;
-    height: 4rem;
-    background: var(--ink-positive);
+  .review-scope .seal {
+    width: var(--s8);
+    height: var(--s8);
+    background: var(--rd-success);
     color: var(--background);
   }
-  .workspace {
-    display: grid;
-    grid-template-columns: 17rem minmax(0, 1fr);
-    gap: clamp(2rem, 5vw, 5rem);
-    padding-top: 2.25rem;
-  }
-  .rail {
-    padding: 0.5rem;
-    align-self: start;
-  }
-  .rail-list {
-    margin-top: 1.25rem;
-  }
-  .rail-list > button {
-    min-height: 2.75rem;
-    margin-left: 0.75rem;
-  }
-  .rail-list li button {
-    align-items: center;
-    padding: 0.8rem 0.75rem;
-    gap: 0.75rem;
-  }
-  .rail-list li button > span > span {
-    display: grid;
-  }
-  .rail-list .stop-number {
+  .review-scope .rail-list .stop-number {
+    width: 24px;
+    height: 24px;
+    font-weight: 400;
     background: var(--muted);
     color: var(--muted-foreground);
-    width: 1.75rem;
-    height: 1.75rem;
   }
-  .rail-list [aria-current] {
-    background: var(--wash);
-    color: var(--rd-link);
+  .review-scope .rail-list [aria-current] .stop-number:not([data-choice]) {
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
-  .rail-list [aria-current] .stop-number:not([data-choice]) {
-    background: var(--rd-link);
-    color: var(--background);
+
+  .review-scope [data-choice] {
+    --choice: var(--primary);
   }
-  kbd {
-    padding: 0.1rem 0.4rem;
-    border-radius: 0.25rem;
-    border: 1px solid var(--edge);
+  .review-scope [data-choice="looks-good"],
+  .review-scope [data-choice="approve"] {
+    --choice: var(--rd-success);
   }
-  .callout {
-    background: color-mix(in oklab, var(--rd-notice) 62%, var(--background));
-    border-left: 4px solid var(--rd-warning);
-    padding: 1rem 1.25rem;
-    border-radius: 0.75rem;
-    font-size: 1.0625rem;
-    line-height: 1.5;
+  .review-scope [data-choice="needs-changes"],
+  .review-scope [data-choice="request-changes"] {
+    --choice: var(--rd-syntax-deletion);
   }
-  .callout h2 {
+  .review-scope .verdict-options [aria-pressed="true"],
+  .review-scope .verdict-options label:has(:checked),
+  .review-scope .stop-number[data-choice] {
+    border-color: var(--choice);
+    color: var(--choice);
+    background: color-mix(in oklab, var(--choice) 8%, var(--background));
+    box-shadow: inset 0 0 0 1px var(--choice);
+  }
+  .review-scope .decision-list .stop-number {
+    grid-column: 1;
+    justify-self: start;
+    width: auto;
+    height: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    background: none;
+    color: var(--primary);
+    border-radius: 0;
+    font: 400 var(--fs-xs) / 1.6 var(--font-mono);
+  }
+  .review-scope .decision-list .stop-number:not([data-choice])::before {
+    content: "Stop";
+  }
+  .review-scope .decision-list .stop-number[data-choice] {
+    box-shadow: none;
+    background: none;
+  }
+  .review-scope .decision-list .stop-number svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Your call: hairline aside with a short warning mark. */
+  .review-scope .callout {
+    position: relative;
+    padding: var(--pad-row) 0 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    background: none;
+    font-size: var(--fs-base);
+    line-height: 1.7;
+  }
+  .review-scope .callout::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: -1px;
+    width: 40px;
+    height: 2px;
+    background: var(--rd-warning);
+  }
+  .review-scope .callout h2 {
+    color: var(--foreground);
+  }
+  .review-scope .callout h2 svg {
     color: var(--rd-warning);
   }
-  .option-card {
+  .review-scope .callout h2 > span {
+    font: 400 var(--fs-sm) / 1.55 var(--font-sans);
+    color: var(--muted-foreground);
+  }
+  .review-scope .callout > p {
+    margin-top: var(--gap-h3);
+  }
+
+  /* Option cards and verdict controls. */
+  .review-scope .options {
+    gap: var(--s3);
+  }
+  .review-scope .option-card {
     display: flex;
     align-items: flex-start;
-    gap: 0.75rem;
-    padding: 1rem;
-    border-radius: 0.875rem;
-    border: 1px solid var(--edge);
+    gap: var(--s3);
+    padding: var(--s4);
+    border-radius: var(--rd-radius);
+    border: 1px solid var(--border);
+    background: var(--card);
     transition:
       background 180ms,
       border-color 180ms,
       box-shadow 180ms;
   }
-  .option-card input {
+  .review-scope .option-card input {
     flex: none;
     width: 1.125rem;
     height: 1.125rem;
     margin-top: 0.18rem;
-    accent-color: var(--rd-link);
+    accent-color: var(--primary);
   }
-  .option-card:has(:disabled) {
+  .review-scope .option-card:has(:disabled) {
     cursor: default;
   }
-  .option-card:has(:enabled):hover,
-  .option-card:has(:focus-visible) {
-    border-color: var(--rd-link);
+  .review-scope .option-card:has(:enabled):hover,
+  .review-scope .option-card:has(:focus-visible) {
+    border-color: var(--primary);
   }
-  .option-card:has(:checked) {
+  .review-scope .option-card:has(:checked) {
     background: var(--wash);
-    border-color: var(--rd-link);
-    box-shadow: inset 0 0 0 1px var(--rd-link);
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
   }
-  .option-card:has(:checked) strong {
-    color: var(--rd-link);
+  .review-scope .option-card:has(:checked) strong {
+    color: var(--primary);
   }
-  .recommendation {
-    padding: 0.15rem 0.5rem;
-    border-radius: 1rem;
-    color: var(--ink-positive);
-    background: color-mix(in oklab, var(--ink-positive) 10%, var(--background));
-    font-size: 0.75rem;
+  .review-scope .option-card strong {
     font-weight: 600;
   }
-  summary {
+  .review-scope .option-card > span {
+    gap: var(--s1);
+  }
+  .review-scope .option-card > span > span:last-child {
+    font-size: var(--fs-sm);
+    line-height: 1.55;
+  }
+  .review-scope .recommendation {
+    padding: 0 var(--s2);
+    border-radius: 4px;
+    color: var(--rd-success);
+    background: color-mix(in oklab, var(--rd-success) 12%, var(--background));
+    font: 600 var(--fs-xs) / 1.6 var(--font-sans);
+  }
+
+  .review-scope .verdict-options {
+    display: flex;
+    gap: var(--s2);
+  }
+  .review-scope .verdict-options :is(button, label) {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: var(--s2);
+    min-height: 44px;
+    padding: var(--s2) var(--s3);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    border-radius: var(--rd-radius-md);
+    border: 1px solid var(--border);
+    transition:
+      border-color 160ms,
+      background 160ms,
+      color 160ms;
+  }
+  .review-scope .verdict-options :is(button:not(:disabled), label):hover {
+    border-color: var(--choice);
+  }
+  .review-scope .verdict-options input {
+    accent-color: var(--choice);
+    width: 1rem;
+    height: 1rem;
+  }
+
+  /* Disclosures, diffs, and gutter. */
+  .review-scope summary {
     display: flex;
     align-items: center;
     gap: 0.6rem;
     min-height: 2.75rem;
-    font-size: 0.94rem;
+    font-size: var(--fs-sm);
     color: var(--muted-foreground);
     font-weight: 550;
     list-style: none;
   }
-  summary::-webkit-details-marker {
+  .review-scope summary::-webkit-details-marker {
     display: none;
   }
-  summary::before {
+  .review-scope summary::before {
     content: "";
     width: 0.5rem;
     height: 0.5rem;
@@ -402,13 +736,37 @@
     rotate: 45deg;
     transition: rotate 180ms var(--ease);
   }
-  details[open] > summary::before {
+  .review-scope details[open] > summary::before {
     rotate: 135deg;
   }
-  summary:hover {
-    color: var(--rd-link);
+  .review-scope summary:hover {
+    color: var(--primary);
   }
-  .gutter {
+  .review-scope :is(.about, .stop-files) {
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .review-scope :is(.about, .stop-files) > summary {
+    min-height: 48px;
+    color: var(--foreground);
+    font-size: var(--fs-base);
+    font-weight: 600;
+  }
+  .review-scope :is(.about, .stop-files) > summary:hover {
+    color: var(--primary);
+  }
+  .review-scope .about > summary ~ * {
+    margin-top: 0;
+    padding-bottom: var(--pad-row);
+  }
+  .review-scope .about > summary + * {
+    padding-bottom: var(--gap-p);
+  }
+  .review-scope .stop-files > ul {
+    margin-bottom: var(--pad-row);
+  }
+
+  .review-scope .gutter {
     display: grid;
     grid-template-columns: repeat(2, minmax(3ch, auto)) auto;
     align-items: center;
@@ -418,272 +776,194 @@
     width: 100%;
     color: var(--foreground);
   }
-  .gutter svg {
+  .review-scope .gutter svg {
     visibility: hidden;
   }
-  tr:hover .gutter svg,
-  .gutter:focus-visible svg,
-  .gutter[aria-pressed="true"] svg {
+  .review-scope tr:hover .gutter svg,
+  .review-scope .gutter:focus-visible svg,
+  .review-scope .gutter[aria-pressed="true"] svg {
     visibility: visible;
   }
-  .gutter:focus-visible,
-  .gutter[aria-pressed="true"] {
-    background: var(--rd-link);
-    color: var(--background);
+  .review-scope .gutter:focus-visible,
+  .review-scope .gutter[aria-pressed="true"] {
+    background: var(--primary);
+    color: var(--primary-foreground);
     outline-offset: -2px;
   }
-  textarea[data-slot] {
-    font-size: 1rem;
-    border-color: var(--edge);
-    line-height: 1.5;
-  }
-  .compact-form {
+
+  .review-scope .compact-form {
     display: flex;
-    gap: 0.65rem;
+    gap: var(--s3);
     align-items: end;
   }
-  .compact-form textarea {
+  .review-scope .compact-form textarea {
     min-width: 0;
-    min-height: 2.875rem;
-    padding-block: 0.625rem;
-  }
-  .compact-form button,
-  dialog footer button {
-    height: 2.875rem;
-  }
-  .verdict-options {
-    display: flex;
-    gap: 0.55rem;
-  }
-  .verdict-options :is(button, label) {
-    flex: 1 1 auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    gap: 0.5rem;
-    padding: 0.65rem;
-    min-height: 2.875rem;
-    font-size: 0.95rem;
-    font-weight: 550;
-    border-radius: 0.625rem;
-    border: 1px solid var(--edge);
-    transition:
-      border-color 160ms,
-      background 160ms,
-      color 160ms;
-  }
-  [data-choice] {
-    --choice: var(--rd-link);
-  }
-  [data-choice="looks-good"],
-  [data-choice="approve"] {
-    --choice: var(--ink-positive);
-  }
-  [data-choice="needs-changes"],
-  [data-choice="request-changes"] {
-    --choice: var(--ink-negative);
-  }
-  .verdict-options :is(button:not(:disabled), label):hover {
-    border-color: var(--choice);
-  }
-  .verdict-options input {
-    accent-color: var(--choice);
-    width: 1rem;
-    height: 1rem;
-  }
-  .verdict-options [aria-pressed="true"],
-  .verdict-options label:has(:checked),
-  .stop-number[data-choice] {
-    border-color: var(--choice);
-    color: var(--choice);
-    background: color-mix(in oklab, var(--choice) 8%, var(--background));
-    box-shadow: inset 0 0 0 1px var(--choice);
-  }
-  dialog {
-    margin: auto;
-    padding: clamp(1rem, 3vw, 1.75rem);
-    width: min(38rem, 100vw - 2rem);
-    max-height: calc(100dvh - 2rem);
-    background: var(--card);
-    color: var(--foreground);
-    border: 1px solid var(--border);
-    border-radius: 1.25rem;
-    box-shadow: var(--shadow-xl);
-  }
-  dialog::backdrop {
-    background: var(--rd-backdrop);
-  }
-  .recap {
-    background: var(--muted);
-    padding: 0.25rem 0.85rem;
-    border-radius: 0.75rem;
-  }
-  .recap button {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    text-align: left;
-    gap: 0.75rem;
-    padding: 0.65rem 0;
-    border-top: 1px solid var(--border);
-  }
-  .recap button:hover {
-    color: var(--rd-link);
-  }
-  .recap svg {
-    width: 1rem;
-    flex: none;
+    min-height: 2.75rem;
+    padding-block: 0.55rem;
   }
 
-  @media (width < 64rem) {
-    .workspace {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.65rem;
-      padding-top: 1.25rem;
-    }
-    .rail {
-      padding: 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .rail-list {
-      margin: 0;
-    }
-    .rail-list li button > span > span {
-      display: flex;
-    }
-  }
-  @media (width < 52rem) {
-    .launch {
-      grid-template-columns: minmax(0, 1fr);
-      margin-top: 2rem;
-      gap: 1.5rem;
-    }
-    .launch-copy {
-      gap: 0.9rem;
-    }
-    .launch-copy .progress {
-      margin-block: 0.5rem;
-    }
-    .launch-copy .headline {
-      font-size: clamp(2rem, 8vw, 2.6rem);
-    }
-    .decision-list button {
-      padding: 1rem 0;
-      gap: 0.75rem;
-    }
-    .callout {
-      padding: 0.8rem 1rem;
-    }
-    button[data-slot] {
-      min-height: 44px;
-      min-width: 44px;
-    }
-    .agent-toggle {
-      padding: 0;
-    }
-    header button[data-variant="outline"] {
-      padding-inline: 0.6rem;
-    }
-    .gutter {
-      gap: 0.3rem;
-      padding-inline: 0.35rem;
-    }
-  }
-  @media (width < 52rem), (any-pointer: coarse) {
-    .gutter {
-      min-height: 40px;
-    }
-    .gutter svg {
-      visibility: visible;
-    }
-  }
-  @media (width < 40rem) {
-    .compact-form {
-      display: grid;
-      gap: 0.5rem;
-    }
-    .compact-form button[type="submit"] {
-      flex: 1;
-    }
-    .verdict-options {
-      gap: 0.4rem;
-    }
-    .verdict-options :is(button, label) {
-      flex: 1;
-      flex-direction: column;
-      padding: 0.6rem 0.2rem;
-      gap: 0.25rem;
-      font-size: 0.875rem;
-      line-height: 1.2;
-    }
-    .launch .primary-action {
-      flex-grow: 1;
-      padding-inline: 0.8rem;
-    }
-    dialog form {
-      gap: 0.8rem;
-    }
-    dialog .recap > div {
-      max-height: 8.25rem;
-    }
-    dialog footer button {
-      flex-grow: 1;
-    }
-  }
-
-  /* Before the first response: where responses go, and an optional name. */
-  .response-notice {
+  /* Panels, notices, and finish dialog. */
+  .review-scope .response-notice {
     display: grid;
-    gap: 0.75rem;
-    padding: 0.875rem 1rem;
-    border: 1px solid var(--edge);
-    border-radius: 0.75rem;
-    font-size: 0.9375rem;
-    line-height: 1.5;
+    gap: var(--gap-p);
+    padding: var(--pad-panel);
+    border-radius: 12px;
+    background: var(--muted);
+    font-size: var(--fs-sm);
+    line-height: 1.55;
   }
-
-  /* Under the header: an earlier round, or a round that closed. */
-  .round-notice {
+  .review-scope .round-notice {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 0.5rem 0.75rem;
-    border-top: 1px solid var(--edge);
+    border-top: 1px solid var(--border);
     background: color-mix(in oklab, var(--rd-notice) 62%, var(--background));
     padding: 0.5rem 1rem;
     font-size: 0.875rem;
   }
-  .round-notice p {
+  .review-scope .round-notice p {
     max-width: 65ch;
   }
-  .round-notice a {
+  .review-scope .round-notice a {
     color: var(--rd-link);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
 
-  .tour-page {
+  .review-scope dialog {
+    margin: auto;
+    padding: var(--pad-panel);
+    width: min(38rem, 100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    background: var(--card);
+    color: var(--foreground);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-xl);
+  }
+  .review-scope dialog::backdrop {
+    background: var(--rd-backdrop);
+  }
+  .review-scope dialog > form > div:first-child > p {
+    margin-top: var(--s1);
+  }
+  .review-scope .recap {
+    background: var(--muted);
+    padding: 0 var(--s4);
+    border-radius: var(--rd-radius);
+  }
+  .review-scope .recap button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+    gap: 0.75rem;
+    padding: var(--s3) 0;
+    border-top: 1px solid var(--border);
+  }
+  .review-scope .recap button:hover {
+    color: var(--primary);
+  }
+  .review-scope .recap svg {
+    width: 1rem;
+    flex: none;
+  }
+
+  /* Responsive adjustments inside .review-scope. */
+  @media (width < 64rem) {
+    .review-scope .workspace {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--s3);
+      padding-top: var(--s4);
+    }
+    .review-scope .rail {
+      padding: 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .review-scope .rail-list {
+      margin: 0;
+    }
+    .review-scope .rail-list li button > span > span {
+      display: flex;
+    }
+  }
+  @media (width < 52rem) {
+    .review-scope .callout {
+      padding: var(--s3) 0 0;
+    }
+    .review-scope button[data-slot] {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    .review-scope .gutter {
+      gap: 0.3rem;
+      padding-inline: 0.35rem;
+    }
+  }
+  @media (width < 52rem), (any-pointer: coarse) {
+    .review-scope .gutter {
+      min-height: 40px;
+    }
+    .review-scope .gutter svg {
+      visibility: visible;
+    }
+  }
+  @media (width < 40rem) {
+    .review-scope .compact-form {
+      display: grid;
+      gap: var(--s2);
+    }
+    .review-scope .compact-form button[type="submit"] {
+      flex: 1;
+    }
+    .review-scope .verdict-options {
+      gap: var(--s1);
+    }
+    .review-scope .verdict-options :is(button, label) {
+      flex: 1;
+      flex-direction: column;
+      padding: 0.6rem 0.2rem;
+      gap: var(--s1);
+      font-size: 0.875rem;
+      line-height: 1.2;
+    }
+    .review-scope .launch .primary-action {
+      flex-grow: 1;
+      padding-inline: 0.8rem;
+    }
+    .review-scope dialog form {
+      gap: var(--s3);
+    }
+    .review-scope dialog .recap > div {
+      max-height: 8.25rem;
+    }
+    .review-scope dialog footer button {
+      flex-grow: 1;
+    }
+  }
+
+  /* Motion and reduced-motion. */
+  .review-scope .tour-page {
     --travel: 14px;
     animation: arrive 220ms var(--ease);
   }
-  .tour-page[data-direction="back"] {
+  .review-scope .tour-page[data-direction="back"] {
     --travel: -14px;
   }
-  .appear {
+  .review-scope .appear {
     --travel: 0;
     animation: arrive 160ms var(--ease);
   }
-  .check,
-  .option-card input:checked,
-  .progress strong,
-  .meter [data-filled="true"],
-  .verdict-options [aria-pressed="true"] svg {
+  .review-scope .check,
+  .review-scope .option-card input:checked,
+  .review-scope .progress strong,
+  .review-scope .meter [data-filled="true"],
+  .review-scope .verdict-options [aria-pressed="true"] svg {
     animation: confirm 220ms var(--ease);
   }
-  /* Native disclosures and modal keep their layout until the closing transition ends. */
-  details::details-content {
+  .review-scope details::details-content {
     interpolate-size: allow-keywords;
     block-size: 0;
     opacity: 0;
@@ -693,12 +973,12 @@
       opacity 160ms,
       content-visibility 200ms allow-discrete;
   }
-  details[open]::details-content {
+  .review-scope details[open]::details-content {
     block-size: auto;
     opacity: 1;
   }
-  dialog,
-  dialog::backdrop {
+  .review-scope dialog,
+  .review-scope dialog::backdrop {
     opacity: 0;
     transition:
       opacity 180ms,
@@ -706,34 +986,34 @@
       display 180ms allow-discrete,
       overlay 180ms allow-discrete;
   }
-  dialog {
+  .review-scope dialog {
     transform: translateY(10px) scale(0.985);
   }
-  dialog[open],
-  dialog[open]::backdrop {
+  .review-scope dialog[open],
+  .review-scope dialog[open]::backdrop {
     opacity: 1;
     transform: none;
   }
   @starting-style {
-    dialog[open],
-    dialog[open]::backdrop {
+    .review-scope dialog[open],
+    .review-scope dialog[open]::backdrop {
       opacity: 0;
     }
-    dialog[open] {
+    .review-scope dialog[open] {
       transform: translateY(10px) scale(0.985);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after,
-    dialog::backdrop,
-    details::details-content {
+    .review-scope *,
+    .review-scope *::before,
+    .review-scope *::after,
+    .review-scope dialog::backdrop,
+    .review-scope details::details-content {
       animation: none !important;
       transition: none !important;
     }
-    .primary-action:hover svg,
-    .decision-list button:hover > svg {
+    .review-scope .primary-action:hover svg,
+    .review-scope .decision-list button:hover > svg {
       translate: none;
     }
   }

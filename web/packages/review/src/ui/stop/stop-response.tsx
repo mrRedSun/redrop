@@ -22,8 +22,8 @@ export function StopResponse({ stopId }: { readonly stopId: string }) {
   const { draft } = useDraft(key)
   const [open, setOpen] = useState(Boolean(draft))
   return (
-    <section className="verdict grid gap-2" aria-labelledby={`verdict-${stopId}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="verdict" aria-labelledby={`verdict-${stopId}`}>
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
         <h3 tabIndex={-1} className="font-semibold" id={`verdict-${stopId}`}>
           Your verdict
         </h3>

@@ -11,13 +11,13 @@ function QuestionItem({ question, stopId }: { readonly question: Question; reado
     useAnswer(stopId, question)
   const heading = `question-${question.id}`
   return (
-    <li className="question grid min-w-0 gap-3">
-      <h3 id={heading} tabIndex={-1} className="text-xl font-bold tracking-tight text-pretty">
+    <li className="question min-w-0">
+      <h3 id={heading} tabIndex={-1} className="text-pretty">
         <TitleText text={question.text} />
       </h3>
       <div className="question-context min-w-0">
-        <h4 className="text-sm font-semibold">Context</h4>
-        <MarkdownBlock source={question.context} className="mt-1 text-[0.9375rem] leading-6 text-muted-foreground" />
+        <h4 className="font-semibold">Context</h4>
+        <MarkdownBlock source={question.context} className="mt-1 text-muted-foreground" />
       </div>
       {hasOptions && (
         <fieldset aria-labelledby={heading} className="options grid min-w-0 gap-3 sm:grid-cols-2">
@@ -57,16 +57,16 @@ function QuestionItem({ question, stopId }: { readonly question: Question; reado
           {readOnly && !answer && <p className="text-muted-foreground">Not answered</p>}
           {!readOnly && (
             <div className="flex flex-wrap items-center gap-x-4">
-              <Button variant="link" className="px-0" onClick={edit}>
+              <Button variant="link" className="px-0 has-[>svg]:px-0" onClick={edit}>
                 <MessageSquareIcon aria-hidden /> {editLabel}
               </Button>
               {removeNote && (
-                <Button variant="link" className="px-0" onClick={removeNote}>
+                <Button variant="link" className="px-0 has-[>svg]:px-0" onClick={removeNote}>
                   Remove note
                 </Button>
               )}
               {clear && (
-                <Button variant="link" className="ml-auto px-0 text-muted-foreground" onClick={clear}>
+                <Button variant="link" className="ml-auto px-0 text-muted-foreground has-[>svg]:px-0" onClick={clear}>
                   Clear answer
                 </Button>
               )}
@@ -86,7 +86,7 @@ function QuestionItem({ question, stopId }: { readonly question: Question; reado
 export function Questions({ questions, stopId }: { readonly questions: readonly Question[]; readonly stopId: string }) {
   if (!questions.length) return null
   return (
-    <ol aria-label="Decisions" className="questions grid min-w-0 gap-6 divide-y [&>li:not(:last-child)]:pb-6">
+    <ol aria-label="Decisions" className="questions min-w-0 divide-y">
       {questions.map((question) => (
         <QuestionItem key={question.id} question={question} stopId={stopId} />
       ))}

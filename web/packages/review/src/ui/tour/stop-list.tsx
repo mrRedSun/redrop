@@ -51,16 +51,18 @@ export function StopList({ tour }: { readonly tour: Tour }) {
                 </span>
                 <span className="min-w-0 grow">
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="font-semibold">{stop.title}</span>
-                    <span className="text-sm text-muted-foreground">{resolved.minutes} min</span>
+                    <span className="stop-title">{stop.title}</span>
+                    <span className={compact ? 'text-xs text-muted-foreground' : 'text-sm text-muted-foreground'}>
+                      {resolved.minutes} min
+                    </span>
                     {comments > 0 && (
-                      <span className="flex items-center gap-1 text-sm">
+                      <span className={compact ? 'flex items-center gap-1 text-xs' : 'flex items-center gap-1 text-sm'}>
                         <MessageSquareIcon className="size-4" aria-label="Comments" />
                         {comments}
                       </span>
                     )}
                     {answered > 0 && (
-                      <span className="text-sm text-addition">
+                      <span className={compact ? 'text-xs text-addition' : 'text-sm text-addition'}>
                         {answered}/{questions} answered
                       </span>
                     )}

@@ -38,7 +38,7 @@ export function FinishDialog(props: FinishDialogProps) {
       <form onSubmit={submit} className="grid gap-5">
         <div>
           <div className="flex items-center justify-between">
-            <h2 id="finish-title" className="text-2xl font-bold tracking-tight">
+            <h2 id="finish-title" className="tracking-tight">
               Finish review
             </h2>
             <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={() => onOpenChange(false)}>
