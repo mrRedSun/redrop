@@ -1,23 +1,20 @@
 import { Schema } from 'effect'
-import { ListOf, Timestamp } from '@/api/codecs'
+import { narrow } from '@/api/codecs'
+import * as Api from '@/lib/openapi.gen'
 
-export const Token = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  prefix: Schema.String,
-  artifacts: Schema.Number,
-  created_at: Timestamp,
-  expires_at: Schema.NullOr(Timestamp),
-  last_used_at: Schema.NullOr(Timestamp),
-})
-export const TokenList = ListOf(Token)
+// ---- wire (lib/openapi.gen.ts, narrowed where the dashboard reads more than the API declares) ----
 
-export const CreateTokenRequest = Schema.Struct({ name: Schema.String, ttl: Schema.optionalKey(Schema.String) })
+export const Token = Api.Token
+export type Token = typeof Token.Type
+export const TokenList = Api.TokenList
+
+export const CreateTokenRequest = Api.CreateTokenRequest
 
 /** The secret decodes straight into Redacted: it prints as <redacted> in logs, toasts and devtools. */
-export const CreatedToken = Schema.Struct({ ...Token.fields, secret: Schema.RedactedFromValue(Schema.String) })
+export const CreatedToken = narrow(Api.CreatedToken, { secret: Schema.RedactedFromValue(Schema.String) })
 export type CreatedToken = typeof CreatedToken.Type
-export type Token = typeof Token.Type
+
+// ---- form ----
 
 export const CreateTokenForm = Schema.Struct({
   name: Schema.Trim.check(Schema.isMinLength(1, { message: 'Name the token (e.g. the machine it runs on)' })),

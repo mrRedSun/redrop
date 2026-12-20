@@ -174,7 +174,8 @@ await test('invite endpoints encode email on creation and decode the resend Invi
   assert(resent.expires_at instanceof Date)
   assert(!('url' in resent), 'resending does not expose the one-time secret')
   assert.deepEqual(h.requests, [
-    { method: 'POST', path: '/api/v1/admin/invites', csrf: '1', body: JSON.stringify(req) },
+    // Bodies encode in the OpenAPI document's field order.
+    { method: 'POST', path: '/api/v1/admin/invites', csrf: '1', body: '{"email":"recipient@example.com","note":"","role":"user","ttl":"7d"}' },
     { method: 'POST', path: '/api/v1/admin/invites/i%2F1/resend', csrf: '1', body: undefined },
   ])
 })
@@ -523,7 +524,7 @@ await test('report endpoints: page and source queries, bodies and the CSRF heade
   await h.run(adminEndpoints.revokeReported('r1'))
   await h.run(adminEndpoints.suspendReportedOwner('r1'))
   assert.deepEqual(h.requests, [
-    { method: 'POST', path: '/api/v1/reports', csrf: '1', body: '{"url":"https://x.example/","category":"spam"}' },
+    { method: 'POST', path: '/api/v1/reports', csrf: '1', body: '{"category":"spam","url":"https://x.example/"}' },
     { method: 'GET', path: '/api/v1/admin/reports?status=all&source=visitor&page=11', csrf: '1', body: undefined },
     { method: 'PATCH', path: '/api/v1/admin/reports/r%2F1', csrf: '1', body: '{"status":"resolved"}' },
     { method: 'POST', path: '/api/v1/admin/reports/r1/revoke', csrf: '1', body: undefined },

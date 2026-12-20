@@ -1,23 +1,17 @@
 import { Schema } from 'effect'
-import { Timestamp } from '@/api/codecs'
-import { AuthProvider } from '@/features/auth/schemas'
+import * as Api from '@/lib/openapi.gen'
 
-// ---- wire ----
+// ---- wire (lib/openapi.gen.ts) ----
 
-export const InviteInfo = Schema.Struct({
-  valid: Schema.Boolean,
-  role: Schema.String,
-  expires_at: Timestamp,
-  providers: Schema.NullOr(Schema.Array(AuthProvider)),
-})
+export const InviteInfo = Api.InviteInfo
 export type InviteInfo = typeof InviteInfo.Type
 
-export const ResetInfo = Schema.Struct({ valid: Schema.Boolean, username: Schema.String })
+export const ResetInfo = Api.ResetInfo
 export type ResetInfo = typeof ResetInfo.Type
 
-export const SetupRequest = Schema.Struct({ token: Schema.String, username: Schema.String, password: Schema.String })
-export const AcceptInviteRequest = Schema.Struct({ username: Schema.String, password: Schema.String })
-export const ResetPasswordRequest = Schema.Struct({ password: Schema.String })
+export const SetupRequest = Api.SetupRequest
+export const AcceptInviteRequest = Api.AcceptInviteRequest
+export const ResetPasswordRequest = Api.ResetPasswordRequest
 
 // ---- forms (rules mirror the server; the server stays authoritative) ----
 

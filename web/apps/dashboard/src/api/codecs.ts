@@ -1,13 +1,24 @@
 import { Schema } from 'effect'
+import * as Api from '@/lib/openapi.gen'
 
-/** Shared wire codecs. Feature schemas compose these; nothing else lives here. */
+/**
+ * Shared helpers over the generated wire Schemas (lib/openapi.gen.ts).
+ * Feature schemas compose these; nothing else lives here.
+ */
 
-/** RFC 3339 timestamp on the wire, `Date` in the app. */
-export const Timestamp = Schema.DateFromString
+type Narrowed<F extends Schema.Struct.Fields, R> = { readonly [K in keyof F]: K extends keyof R ? Extract<R[K], Schema.Top> : F[K] }
 
-/** Go encodes empty slices as null; the app always sees an array. */
-export const ListOf = <S extends Schema.Top>(item: S) =>
-  Schema.Struct({ items: Schema.NullOr(Schema.Array(item)) })
+/**
+ * A generated wire Struct with some fields replaced by the dashboard's
+ * reading of them: literals for a string the API declares no enum for,
+ * Redacted for a secret, null for a Go pointer (OpenAPI cannot mark a $ref
+ * nullable), refined list items. A replacement must name a field the
+ * generated Struct has, so a renamed or removed field fails `npm run typecheck`.
+ */
+export const narrow = <F extends Schema.Struct.Fields, const R extends { readonly [K in keyof F]?: Schema.Top }>(
+  struct: Schema.Struct<F>,
+  fields: R & Record<Exclude<keyof R, keyof F>, never>,
+): Schema.Struct<Narrowed<F, R>> => Schema.Struct({ ...struct.fields, ...fields }) as unknown as Schema.Struct<Narrowed<F, R>>
 
 /** Successful commands without a payload still have a validated response. */
-export const Ok = Schema.Struct({ ok: Schema.Boolean })
+export const Ok = Api.OK

@@ -1,6 +1,6 @@
 # `@redrop/dashboard`
 
-Owns the embedded owner/admin React SPA: Effect v4 HTTP services (`src/api/`), feature schemas/endpoints/atoms/pages (`src/features/`), web chunked upload engine, OpenAPI type lock (`src/lib/openapi-contract.ts`), and routing (`src/app/`).
+Owns the embedded owner/admin React SPA: Effect v4 HTTP services (`src/api/`), feature schemas/endpoints/atoms/pages (`src/features/`), web chunked upload engine, wire Schemas generated from `web/openapi.json` (`src/lib/openapi.gen.ts`), and routing (`src/app/`).
 
 ## Dependencies
 - **Allowed:** `@redrop/design`, `@redrop/ui`, `@redrop/artifact-views`, React, `react-router`, Effect v4, `@effect/platform-browser`, `@effect/atom-react`, React Hook Form.

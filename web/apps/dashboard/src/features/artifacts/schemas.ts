@@ -1,134 +1,57 @@
 import { Option, Schema } from 'effect'
-import { ListOf, Timestamp } from '@/api/codecs'
+import { narrow } from '@/api/codecs'
+import * as Api from '@/lib/openapi.gen'
 import { formatBytes } from '@redrop/artifact-views/format'
 import { ARTIFACT_KINDS, ARTIFACT_STATUSES } from '@redrop/artifact-views/model'
 
 export { groupByVersion, shareLink, statusLabel, tunnelState } from '@redrop/artifact-views/model'
 
-// ---- wire ----
+// ---- wire (lib/openapi.gen.ts, narrowed where the dashboard reads more than the API declares) ----
 
 export const ArtifactStatus = Schema.Literals(ARTIFACT_STATUSES)
 export type ArtifactStatus = typeof ArtifactStatus.Type
 
-export const Artifact = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  /** `tunnel`: a live app served from the owner's computer by `redrop tunnel`; no files or versions. */
-  kind: Schema.Literals(ARTIFACT_KINDS),
-  status: ArtifactStatus,
-  /** Secret link. Present for the owner only; admin views use AdminArtifact (no url field at all). */
-  url: Schema.String,
-  has_password: Schema.Boolean,
-  max_views: Schema.Number,
-  views: Schema.Number,
-  previews: Schema.Number,
-  files: Schema.Number,
-  size: Schema.Number,
-  total_size: Schema.Number,
-  version: Schema.Number,
-  versions: Schema.Number,
-  token_name: Schema.optionalKey(Schema.String),
-  created_at: Timestamp,
-  updated_at: Timestamp,
-  expires_at: Schema.NullOr(Timestamp),
-  last_viewed_at: Schema.NullOr(Timestamp),
-  purge_at: Schema.NullOr(Timestamp),
-  /** Effective: the artifact's own setting, or the server default when it has none. */
-  info_button: Schema.Boolean,
-  /** Viewers can open older versions from the info panel. */
-  viewer_old_versions: Schema.Boolean,
-  /** Viewers can leave comments from the info panel (only while the info button is shown). */
-  feedback: Schema.Boolean,
-  /**
-   * Viewers can browse every file of a bundle with an entry page (the owner's setting). Single files
-   * and bundles without an entry page always list their files (DESIGN.md "Code browser").
-   */
-  browse_files: Schema.Boolean,
-  /** An administrator revoked it (status `revoked`); only an administrator can restore it. */
-  revoked_by_admin: Schema.Boolean,
-  /** End-to-end encrypted: the server holds only ciphertext, and `url` lacks the key (DESIGN.md). */
-  e2e: Schema.Boolean,
-  /** End-to-end encrypted only: the link to give out, on this server's own origin, without its `#k=` key. */
-  e2e_link: Schema.optionalKey(Schema.String),
-  /** Tunnels only: the owner's `redrop tunnel` is connected. Always false for other kinds. */
-  online: Schema.Boolean,
-})
+/**
+ * `kind` and `status` are enums the API declares as plain strings. `tunnel`:
+ * a live app served from the owner's computer by `redrop tunnel`; no files
+ * or versions. `url` is present for the owner only; admin views use
+ * AdminArtifact, which has no url field at all.
+ */
+export const Artifact = narrow(Api.Artifact, { kind: Schema.Literals(ARTIFACT_KINDS), status: ArtifactStatus })
 export type Artifact = typeof Artifact.Type
-
-export const ArtifactList = ListOf(Artifact)
+export const ArtifactList = narrow(Api.ArtifactList, { items: Schema.NullOr(Schema.Array(Artifact)) })
 
 /** PATCH /artifacts/{id}. Absent key = unchanged. */
-export const UpdateArtifactRequest = Schema.Struct({
-  title: Schema.optionalKey(Schema.String),
-  ttl: Schema.optionalKey(Schema.String),
-  password: Schema.optionalKey(Schema.String),
-  max_views: Schema.optionalKey(Schema.Number),
-  reset_views: Schema.optionalKey(Schema.Boolean),
-  spa: Schema.optionalKey(Schema.Boolean),
-  info_button: Schema.optionalKey(Schema.Boolean),
-  viewer_old_versions: Schema.optionalKey(Schema.Boolean),
-  feedback: Schema.optionalKey(Schema.Boolean),
-  browse_files: Schema.optionalKey(Schema.Boolean),
-  revoked: Schema.optionalKey(Schema.Boolean),
-})
+export const UpdateArtifactRequest = Api.UpdateArtifactRequest
 export type UpdateArtifactRequest = typeof UpdateArtifactRequest.Type
 
-export const Version = Schema.Struct({
-  number: Schema.Number,
-  kind: Schema.String,
-  size: Schema.Number,
-  files: Schema.Number,
-  entry: Schema.String,
-  spa: Schema.Boolean,
-  note: Schema.String,
-  /** Viewers see the note in the info panel. False for notes written before notes were shown. */
-  note_public: Schema.Boolean,
-  created_at: Timestamp,
-  token_name: Schema.optionalKey(Schema.String),
-  current: Schema.Boolean,
-})
+export const Version = Api.Version
 export type Version = typeof Version.Type
-export const VersionList = ListOf(Version)
+export const VersionList = Api.VersionList
 
-export const FileEntry = Schema.Struct({ path: Schema.String, size: Schema.Number, content_type: Schema.String })
+export const FileEntry = Api.FileEntry
 export type FileEntry = typeof FileEntry.Type
-export const FileList = Schema.Struct({ version: Schema.Number, items: Schema.NullOr(Schema.Array(FileEntry)) })
+export const FileList = Api.FileList
 
-export const View = Schema.Struct({
-  at: Timestamp,
-  outcome: Schema.String,
-  country: Schema.String,
-  client: Schema.String,
-})
+export const View = Api.View
 export type View = typeof View.Type
-export const ViewList = ListOf(View)
+export const ViewList = Api.ViewList
 
 // ---- viewer feedback (every text field is untrusted viewer input: render as text only) ----
 
 /** The text a comment is anchored to: a W3C text quote. */
-export const TextQuote = Schema.Struct({ exact: Schema.String, prefix: Schema.String, suffix: Schema.String })
+export const TextQuote = Api.TextQuote
 export type TextQuote = typeof TextQuote.Type
 
-export const Comment = Schema.Struct({
-  id: Schema.String,
-  /** The version on screen when it was posted. */
-  version: Schema.Number,
-  /** pathname + search + hash inside the artifact. */
-  page: Schema.String,
-  body: Schema.String,
-  /** Optional, unverified name the viewer typed. */
-  name: Schema.String,
-  quote: Schema.NullOr(TextQuote),
-  created_at: Timestamp,
-  resolved_at: Schema.NullOr(Timestamp),
-})
+/** `quote` is a Go pointer, null for a comment on no selection. */
+export const Comment = narrow(Api.Comment, { quote: Schema.NullOr(TextQuote) })
 export type Comment = typeof Comment.Type
-export const CommentList = ListOf(Comment)
-export const ResolveCommentRequest = Schema.Struct({ resolved: Schema.Boolean })
+export const CommentList = narrow(Api.CommentList, { items: Schema.NullOr(Schema.Array(Comment)) })
+export const ResolveCommentRequest = Api.ResolveCommentRequest
 
 export type FeedbackStatus = 'open' | 'all'
 
-export const PreviewLink = Schema.Struct({ url: Schema.String, expires_at: Timestamp })
+export const PreviewLink = Api.PreviewLink
 export type PreviewLink = typeof PreviewLink.Type
 
 // ---- list filter (lives in the URL; this schema is its only parser) ----
@@ -230,37 +153,18 @@ export const ContentKind = Schema.Literals(['html', 'file', 'bundle'])
 export type ContentKind = typeof ContentKind.Type
 
 /** POST /uploads. `artifact_id` declares a new version, so the server refuses plaintext for an encrypted artifact up front. */
-export const CreateUploadRequest = Schema.Struct({ size: Schema.Number, artifact_id: Schema.optionalKey(Schema.String) })
+export const CreateUploadRequest = Api.CreateUploadRequest
 export type CreateUploadRequest = typeof CreateUploadRequest.Type
 
-export const Upload = Schema.Struct({
-  id: Schema.String,
-  size: Schema.Number,
-  received: Schema.Number,
-  chunk_size: Schema.Number,
-  expires_at: Timestamp,
-})
+export const Upload = Api.Upload
 export type Upload = typeof Upload.Type
 
 /** POST /artifacts/{id}/versions, and the content half of a new artifact. Absent key = server default. */
-export const PublishRequest = Schema.Struct({
-  upload_id: Schema.String,
-  sha256: Schema.String,
-  kind: ContentKind,
-  filename: Schema.optionalKey(Schema.String),
-  entry: Schema.optionalKey(Schema.String),
-  note: Schema.optionalKey(Schema.String),
-})
+export const PublishRequest = Api.PublishRequest
 export type PublishRequest = typeof PublishRequest.Type
 
 /** POST /artifacts. */
-export const CreateArtifactRequest = Schema.Struct({
-  ...PublishRequest.fields,
-  title: Schema.optionalKey(Schema.String),
-  ttl: Schema.optionalKey(Schema.String),
-  password: Schema.optionalKey(Schema.String),
-  max_views: Schema.optionalKey(Schema.Number),
-})
+export const CreateArtifactRequest = Api.CreateArtifactRequest
 export type CreateArtifactRequest = typeof CreateArtifactRequest.Type
 
 /** Content ready to publish: what was uploaded and how the server should read it. */
