@@ -1,7 +1,7 @@
 /* The version notice and the info panel, shared by the viewer and file pages. */
 .rd-bar {
   flex: none;
-  padding: 6px var(--rd-space-3);
+  padding: 6px var(--rd-s3);
   font: var(--rd-text-sm)/var(--rd-line-compact) var(--rd-font-sans);
   background: var(--rd-notice);
   color: var(--rd-notice-foreground);
@@ -15,8 +15,8 @@
 .rd-info-toggle > summary {
   position: fixed;
   z-index: 2147483647;
-  right: max(var(--rd-space-3), env(safe-area-inset-right));
-  bottom: max(var(--rd-space-3), env(safe-area-inset-bottom));
+  right: max(var(--rd-s3), env(safe-area-inset-right));
+  bottom: max(var(--rd-s3), env(safe-area-inset-bottom));
   box-sizing: border-box;
   display: grid;
   place-items: center;
@@ -57,31 +57,31 @@
 .rd-panel {
   position: fixed;
   inset: auto;
-  right: max(var(--rd-space-3), env(safe-area-inset-right));
-  bottom: calc(max(var(--rd-space-3), env(safe-area-inset-bottom)) + 48px);
+  right: max(var(--rd-s3), env(safe-area-inset-right));
+  bottom: calc(max(var(--rd-s3), env(safe-area-inset-bottom)) + 48px);
   margin: 0;
   box-sizing: border-box;
   width: max-content;
   max-width: min(320px, calc(100vw - 24px));
   max-height: calc(100vh - 80px);
   overflow: auto;
-  padding: var(--rd-space-3) 14px;
+  padding: var(--rd-s4);
   border: 1px solid var(--rd-border);
-  border-radius: var(--rd-radius);
+  border-radius: var(--rd-radius-lg);
   background: var(--rd-popover);
   color: var(--rd-foreground);
-  font: 13px/1.45 var(--rd-font-sans);
+  font: var(--rd-text-sm)/var(--rd-line-body) var(--rd-font-sans);
   text-align: left;
   box-shadow: 0 6px 24px var(--rd-shadow);
 }
 .rd-panel h2 {
-  margin: 0 0 6px;
+  margin: 0 0 var(--rd-s2);
   font-size: var(--rd-text-body);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .rd-panel h3 {
-  margin: 10px 0 var(--rd-space-1);
+  margin: var(--rd-s3) 0 var(--rd-s1);
   font-size: var(--rd-text-xs);
   font-weight: 600;
   color: var(--rd-muted-foreground);
@@ -95,7 +95,7 @@
   list-style: none;
 }
 .rd-panel li {
-  margin: 6px 0;
+  margin: var(--rd-s2) 0;
 }
 .rd-panel small {
   display: block;
@@ -110,18 +110,24 @@
 }
 .rd-panel a:focus-visible {
   outline: var(--rd-focus-width) solid var(--rd-ring);
-  outline-offset: 1px;
+  outline-offset: var(--rd-focus-offset);
 }
 .rd-revs li[aria-current] {
   font-weight: 600;
 }
 .rd-tag {
-  font-size: 11px;
-  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px var(--rd-s2);
   border: 1px solid var(--rd-border);
   border-radius: 999px;
+  background: var(--rd-muted);
   color: var(--rd-muted-foreground);
-  font-weight: 400;
+  font-size: var(--rd-text-xs);
+  line-height: 1.35;
+  font-weight: 500;
+  white-space: nowrap;
 }
 .rd-live {
   display: flex;
@@ -165,7 +171,7 @@
 }
 .rd-fb label {
   display: block;
-  margin: var(--rd-space-2) 0 2px;
+  margin: var(--rd-s2) 0 2px;
   font-weight: 600;
   font-size: var(--rd-text-xs);
 }
@@ -178,43 +184,74 @@
   box-sizing: border-box;
   width: 100%;
   margin: 0;
-  padding: 6px var(--rd-space-2);
+  padding: var(--rd-s2) var(--rd-s3);
   border: 1px solid var(--rd-border);
-  border-radius: var(--rd-radius-sm);
-  background: var(--rd-popover);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-card);
   color: var(--rd-foreground);
   font: inherit;
+  box-shadow: 0 1px 2px var(--rd-shadow-soft);
   resize: vertical;
+}
+.rd-fb input {
+  min-height: var(--rd-control);
+  padding-block: var(--rd-s1);
+}
+.rd-fb textarea {
+  min-height: calc(var(--rd-control) * 2);
+}
+.rd-fb textarea::placeholder,
+.rd-fb input::placeholder {
+  color: var(--rd-muted-foreground);
+  opacity: 1;
 }
 .rd-fb textarea:focus-visible,
 .rd-fb input:focus-visible,
 .rd-fb button:focus-visible {
   outline: var(--rd-focus-width) solid var(--rd-ring);
-  outline-offset: 1px;
+  outline-offset: var(--rd-focus-offset);
 }
 .rd-fb button {
-  margin-top: var(--rd-space-2);
-  padding: 5px var(--rd-space-3);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--rd-control);
+  margin-top: var(--rd-s2);
+  padding: var(--rd-s2) var(--rd-s4);
   border: 1px solid var(--rd-border);
-  border-radius: var(--rd-radius-sm);
-  background: var(--rd-popover);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-card);
   color: var(--rd-foreground);
   font: inherit;
+  font-weight: 500;
   cursor: pointer;
+  box-shadow: 0 1px 2px var(--rd-shadow-soft);
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    color 150ms;
+}
+.rd-fb button:hover:not(:disabled) {
+  background: var(--rd-accent);
+  color: var(--rd-accent-foreground);
 }
 .rd-fb button[type="submit"] {
   background: var(--rd-primary);
-  border-color: var(--rd-primary);
+  border-color: transparent;
   color: var(--rd-primary-foreground);
-  font-weight: 600;
+}
+.rd-fb button[type="submit"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--rd-primary) 90%, var(--rd-foreground));
+  color: var(--rd-primary-foreground);
 }
 .rd-fb button:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: default;
 }
 .rd-fb-note,
 .rd-fb-status {
-  margin: var(--rd-space-1) 0 0;
+  margin: var(--rd-s1) 0 0;
   color: var(--rd-muted-foreground);
   font-size: var(--rd-text-xs);
 }
@@ -222,10 +259,11 @@
   display: none;
 }
 .rd-fb-quote {
-  margin: var(--rd-space-2) 0 0;
-  padding: 6px var(--rd-space-2);
+  margin: var(--rd-s2) 0 0;
+  padding: var(--rd-s2) var(--rd-s3);
   border-left: 3px solid var(--rd-link);
-  background: color-mix(in srgb, var(--rd-link) 8%, transparent);
+  border-radius: 0 var(--rd-radius-sm) var(--rd-radius-sm) 0;
+  background: var(--rd-accent-soft);
   font-size: var(--rd-text-xs);
   overflow-wrap: anywhere;
 }
@@ -235,21 +273,31 @@
   overflow: auto;
 }
 .rd-fb-quote button {
-  margin-top: var(--rd-space-1);
-  padding: 2px var(--rd-space-2);
+  min-height: var(--rd-control-sm);
+  margin-top: var(--rd-s1);
+  padding: var(--rd-s1) var(--rd-s2);
+  border-color: transparent;
+  background: transparent;
+  color: var(--rd-muted-foreground);
   font-size: var(--rd-text-xs);
+  box-shadow: none;
+}
+.rd-fb-quote button:hover:not(:disabled) {
+  background: var(--rd-accent);
+  color: var(--rd-accent-foreground);
 }
 @media (pointer: coarse) {
-  .rd-fb button {
+  .rd-fb button,
+  .rd-fb input {
     min-height: var(--rd-control-touch);
   }
 }
 .rd-foot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding-top: var(--rd-space-2);
+  gap: var(--rd-s2);
+  margin-top: var(--rd-s3);
+  padding-top: var(--rd-s2);
   border-top: 1px solid var(--rd-border);
   color: var(--rd-muted-foreground);
   font-size: var(--rd-text-xs);
@@ -274,25 +322,46 @@
   }
 }
 .rd-e2e-download {
-  margin-top: 10px;
-  padding: 5px var(--rd-space-3);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--rd-control);
+  margin-top: var(--rd-s3);
+  padding: var(--rd-s2) var(--rd-s4);
   border: 1px solid var(--rd-border);
-  border-radius: var(--rd-radius-sm);
-  background: var(--rd-popover);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-card);
   color: var(--rd-foreground);
   font: inherit;
+  font-weight: 500;
   cursor: pointer;
+  box-shadow: 0 1px 2px var(--rd-shadow-soft);
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    color 150ms;
+}
+.rd-e2e-download:hover:not(:disabled) {
+  background: var(--rd-accent);
+  color: var(--rd-accent-foreground);
 }
 .rd-e2e-download[hidden] {
   display: none;
 }
 .rd-e2e-download:focus-visible {
   outline: var(--rd-focus-width) solid var(--rd-ring);
-  outline-offset: 1px;
+  outline-offset: var(--rd-focus-offset);
 }
 @media (pointer: coarse) {
   .rd-e2e-download {
     min-height: var(--rd-control-touch);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-fb button,
+  .rd-e2e-download {
+    transition: none;
   }
 }
 /* Without the Popover API the button is replaced by a details toggle, so the

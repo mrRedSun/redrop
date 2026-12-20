@@ -1,29 +1,56 @@
 /* Scoped recipes. No reset or element rules enter an artifact document. */
 .rd-button {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--rd-space-2);
+  gap: var(--rd-s2);
   min-height: var(--rd-control);
-  padding: var(--rd-space-2) var(--rd-space-3);
+  padding: var(--rd-s2) var(--rd-s4);
   border: 1px solid transparent;
-  border-radius: var(--rd-radius-sm);
+  border-radius: var(--rd-radius-md);
   background: var(--rd-primary);
   color: var(--rd-primary-foreground);
   font: inherit;
-  font-weight: 600;
+  font-size: var(--rd-text-body);
+  line-height: var(--rd-leading-sm);
+  font-weight: 500;
   cursor: pointer;
   text-decoration: none;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    color 150ms;
+}
+.rd-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--rd-primary) 90%, var(--rd-foreground));
+}
+.rd-button-secondary {
+  border-color: var(--rd-border);
+  background: var(--rd-card);
+  color: var(--rd-foreground);
+  box-shadow: 0 1px 2px var(--rd-shadow-soft);
+}
+.rd-button-secondary:hover:not(:disabled) {
+  background: var(--rd-accent);
+  color: var(--rd-accent-foreground);
 }
 .rd-field {
   box-sizing: border-box;
   min-height: var(--rd-control);
-  padding: var(--rd-space-2) var(--rd-space-3);
-  border: 1px solid var(--rd-input);
-  border-radius: var(--rd-radius-sm);
+  padding: var(--rd-s1) var(--rd-s3);
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius-md);
   background: var(--rd-card);
   color: var(--rd-foreground);
   font: inherit;
+  font-size: var(--rd-text-body);
+  line-height: var(--rd-leading-sm);
+  box-shadow: 0 1px 2px var(--rd-shadow-soft);
+}
+.rd-field::placeholder {
+  color: var(--rd-muted-foreground);
+  opacity: 1;
 }
 .rd-button:focus-visible,
 .rd-field:focus-visible,
@@ -32,13 +59,13 @@
   outline-offset: var(--rd-focus-offset);
 }
 .rd-button:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: default;
 }
 .rd-metadata {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--rd-space-2);
+  gap: var(--rd-s2);
   color: var(--rd-muted-foreground);
   font-size: var(--rd-text-sm);
 }
@@ -54,6 +81,11 @@
   .rd-button,
   .rd-field {
     min-height: var(--rd-control-touch);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-button {
+    transition: none;
   }
 }
 @media (forced-colors: active) {

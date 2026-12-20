@@ -21,7 +21,7 @@ body.rd-viewer {
   display: grid;
   place-items: center;
   margin: 0;
-  padding: var(--rd-space-6);
+  padding: var(--rd-s5);
   box-sizing: border-box;
   background: var(--rd-popover);
   color: var(--rd-foreground);

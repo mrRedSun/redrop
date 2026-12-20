@@ -15,7 +15,7 @@ body {
   background: var(--rd-canvas);
   color: var(--rd-foreground);
   font: var(--rd-text-page)/var(--rd-line-body) var(--rd-font-sans);
-  padding: var(--rd-space-6);
+  padding: var(--rd-s5);
 }
 .rd-card {
   width: 100%;
@@ -23,7 +23,7 @@ body {
   background: var(--rd-card);
   border: 1px solid var(--rd-border);
   border-radius: var(--rd-radius-lg);
-  padding: var(--rd-space-7);
+  padding: var(--rd-s5);
   box-shadow: 0 1px 2px var(--rd-shadow-soft);
 }
 .rd-card-wide {
@@ -31,52 +31,85 @@ body {
 }
 :where(.rd-card) h1 {
   font-size: var(--rd-text-lg);
-  margin: 0 0 6px;
+  line-height: var(--rd-leading-title);
+  font-weight: 600;
+  margin: 0 0 var(--rd-s2);
   word-break: break-word;
 }
 :where(.rd-card) p {
-  margin: 0 0 var(--rd-space-4);
+  margin: 0 0 var(--rd-s4);
   color: var(--rd-muted-foreground);
+}
+:where(.rd-card) a:focus-visible {
+  outline: var(--rd-focus-width) solid var(--rd-ring);
+  outline-offset: var(--rd-focus-offset);
 }
 :where(.rd-card) input {
   width: 100%;
-  padding: 10px var(--rd-space-3);
-  border-radius: var(--rd-radius);
+  min-height: var(--rd-control);
+  padding: var(--rd-s1) var(--rd-s3);
+  border-radius: var(--rd-radius-md);
   border: 1px solid var(--rd-border);
-  background: transparent;
+  background: var(--rd-card);
   color: var(--rd-foreground);
   font: inherit;
-  margin-bottom: var(--rd-space-3);
+  font-size: var(--rd-text-body);
+  line-height: var(--rd-leading-sm);
+  box-shadow: 0 1px 2px var(--rd-shadow-soft);
+  margin-bottom: var(--rd-s3);
 }
-:where(.rd-card) button,
-:where(.rd-card) .rd-button {
+:where(.rd-card) input::placeholder {
+  color: var(--rd-muted-foreground);
+  opacity: 1;
+}
+:where(.rd-card) input:focus-visible {
+  outline: var(--rd-focus-width) solid var(--rd-ring);
+  outline-offset: var(--rd-focus-offset);
+}
+:where(.rd-card) button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  width: 100%;
-  padding: 10px 14px;
-  border: 0;
-  border-radius: var(--rd-radius);
+  gap: var(--rd-s2);
+  min-height: var(--rd-control);
+  padding: var(--rd-s2) var(--rd-s4);
+  border: 1px solid transparent;
+  border-radius: var(--rd-radius-md);
   background: var(--rd-primary);
   color: var(--rd-primary-foreground);
   font: inherit;
-  font-weight: 600;
+  font-size: var(--rd-text-body);
+  line-height: var(--rd-leading-sm);
+  font-weight: 500;
   cursor: pointer;
   text-decoration: none;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    color 150ms;
 }
-:where(.rd-card) .rd-button.rd-button-secondary {
-  background: transparent;
-  color: var(--rd-foreground);
-  border: 1px solid var(--rd-border);
+:where(.rd-card) button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--rd-primary) 90%, var(--rd-foreground));
+}
+:where(.rd-card) button:focus-visible {
+  outline: var(--rd-focus-width) solid var(--rd-ring);
+  outline-offset: var(--rd-focus-offset);
+}
+:where(.rd-card) button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:where(.rd-card) button,
+:where(.rd-card) .rd-button {
+  width: 100%;
 }
 .rd-card-error {
   color: var(--rd-destructive);
   font-size: var(--rd-text-body);
-  margin: -4px 0 var(--rd-space-3);
+  margin: calc(-1 * var(--rd-s1)) 0 var(--rd-s3);
 }
 .rd-card-foot {
-  margin-top: 18px;
+  margin-top: var(--rd-s4);
   font-size: var(--rd-text-xs);
   color: var(--rd-muted-foreground);
   text-align: center;
@@ -86,39 +119,39 @@ body {
   color: var(--rd-muted-foreground);
 }
 .report {
-  margin: var(--rd-space-4) 0 0;
+  margin: var(--rd-s4) 0 0;
   text-align: center;
 }
 .report a {
   color: inherit;
 }
 .note {
-  margin-top: var(--rd-space-2);
+  margin-top: var(--rd-s2);
 }
 .row {
   display: flex;
-  gap: 10px;
+  gap: var(--rd-s3);
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  margin-bottom: var(--rd-space-4);
+  margin-bottom: var(--rd-s4);
 }
 .rd-card-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--rd-space-2);
+  gap: var(--rd-s2);
 }
 .rd-card-actions .rd-button {
   width: auto;
 }
 .preview {
   border: 1px solid var(--rd-border);
-  border-radius: var(--rd-radius);
+  border-radius: var(--rd-radius-lg);
   overflow: hidden;
   background: var(--rd-canvas);
 }
 .preview.pad {
-  padding: var(--rd-space-4);
+  padding: var(--rd-s4);
 }
 .preview audio {
   width: 100%;
@@ -144,19 +177,30 @@ body {
 }
 @media (max-width: 600px) {
   body:has([data-media]) {
-    padding: var(--rd-space-4);
+    padding: var(--rd-s4);
   }
   body:has([data-media]) .rd-card {
-    padding: var(--rd-space-3);
+    padding: var(--rd-s3);
   }
   body:has([data-media]) .row {
-    gap: var(--rd-space-2);
-    margin-bottom: 10px;
+    gap: var(--rd-s2);
+    margin-bottom: var(--rd-s3);
   }
   .rd-visual img,
   .rd-visual video {
     max-height: max(160px, calc(100vh - 280px));
     max-height: max(160px, calc(100dvh - 280px));
+  }
+}
+@media (pointer: coarse) {
+  :where(.rd-card) button,
+  :where(.rd-card) input {
+    min-height: var(--rd-control-touch);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.rd-card) button {
+    transition: none;
   }
 }
 .preview iframe {
@@ -166,7 +210,7 @@ body {
 }
 :where(.rd-card) pre {
   margin: 0;
-  padding: var(--rd-space-4);
+  padding: var(--rd-s4);
   overflow: auto;
   font: var(--rd-text-sm)/var(--rd-line-body) var(--rd-font-mono);
   max-height: 75vh;
@@ -181,13 +225,13 @@ body {
 .files a {
   display: flex;
   justify-content: space-between;
-  padding: var(--rd-space-2) 10px;
+  padding: var(--rd-s2) var(--rd-s3);
   border-radius: var(--rd-radius-md);
   color: var(--rd-foreground);
   text-decoration: none;
 }
 .files a:hover {
-  background: var(--rd-canvas);
+  background: var(--rd-muted);
 }
 .files span {
   color: var(--rd-muted-foreground);
@@ -195,7 +239,7 @@ body {
 }
 /* The apex's optional theme switch, shown by the page entry. */
 [data-share-theme] {
-  margin-block-start: var(--rd-space-4);
+  margin-block-start: var(--rd-s4);
 }
 [data-share-theme][hidden] {
   display: none;
@@ -204,8 +248,8 @@ body {
 .rd-crumbs ol {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--rd-space-1);
-  margin: 0 0 var(--rd-space-3);
+  gap: var(--rd-s1);
+  margin: 0 0 var(--rd-s3);
   padding: 0;
   list-style: none;
   font-size: var(--rd-text-sm);
@@ -215,6 +259,6 @@ body {
 }
 .rd-crumbs li + li::before {
   content: "/";
-  margin-inline-end: var(--rd-space-1);
+  margin-inline-end: var(--rd-s1);
   color: var(--rd-muted-foreground);
 }

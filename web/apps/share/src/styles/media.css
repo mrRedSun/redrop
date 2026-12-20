@@ -11,38 +11,40 @@ body.rd-file-media {
 .rd-media-tools {
   display: flex;
   align-items: center;
-  gap: var(--rd-space-2);
-  margin: 0 0 10px;
+  gap: var(--rd-s2);
+  margin: 0 0 var(--rd-s3);
 }
 .rd-size-options {
   display: inline-flex;
   max-width: 100%;
-  padding: 3px;
+  padding: 2px;
   border: 1px solid var(--rd-border);
   border-radius: var(--rd-radius-md);
-  background: var(--rd-canvas);
+  background: var(--rd-muted);
 }
 .rd-size-options button {
   width: auto;
-  min-height: 30px;
+  min-height: calc(var(--rd-control-sm) - 4px);
   margin: 0;
-  padding: var(--rd-space-1) var(--rd-space-3);
+  padding: var(--rd-s1) var(--rd-s3);
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--rd-radius-sm);
   background: transparent;
   color: var(--rd-muted-foreground);
+  box-shadow: none;
   font: inherit;
   font-size: var(--rd-text-sm);
   font-weight: 500;
   white-space: nowrap;
 }
 .rd-size-options button:hover {
+  background: transparent;
   color: var(--rd-foreground);
 }
 .rd-size-options button[aria-pressed="true"] {
   background: var(--rd-card);
   color: var(--rd-foreground);
-  box-shadow: 0 1px 3px var(--rd-shadow);
+  box-shadow: 0 1px 2px var(--rd-shadow-soft);
 }
 .rd-controls .rd-icon-button,
 .rd-media-tools .rd-icon-button,
@@ -55,11 +57,12 @@ body.rd-file-media {
   height: var(--rd-control);
   min-width: var(--rd-control);
   margin: 0;
-  padding: var(--rd-space-2);
+  padding: var(--rd-s2);
   border: 0;
-  border-radius: var(--rd-radius-sm);
+  border-radius: var(--rd-radius-md);
   background: transparent;
   color: var(--rd-foreground);
+  box-shadow: none;
   font: inherit;
   cursor: pointer;
 }
@@ -71,10 +74,11 @@ body.rd-file-media {
 .rd-controls .rd-icon-button:hover,
 .rd-media-tools .rd-icon-button:hover,
 .rd-controls select:hover {
-  background: color-mix(in srgb, var(--rd-foreground) 8%, transparent);
+  background: var(--rd-accent);
+  color: var(--rd-accent-foreground);
 }
 .rd-controls .rd-icon-button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--rd-link) 14%, transparent);
+  background: var(--rd-accent-soft);
   color: var(--rd-link);
 }
 .rd-media-tools button:focus-visible,
@@ -85,13 +89,19 @@ body.rd-file-media {
 .rd-shortcuts button {
   width: auto;
   min-height: var(--rd-control);
-  padding: 6px var(--rd-space-3);
+  padding: var(--rd-s2) var(--rd-s4);
   border: 1px solid var(--rd-border);
-  border-radius: var(--rd-radius-sm);
+  border-radius: var(--rd-radius-md);
   background: var(--rd-card);
   color: var(--rd-foreground);
+  box-shadow: 0 1px 2px var(--rd-shadow-soft);
   font: inherit;
+  font-weight: 500;
   cursor: pointer;
+}
+.rd-shortcuts button:hover {
+  background: var(--rd-accent);
+  color: var(--rd-accent-foreground);
 }
 .rd-file-media .rd-visual {
   height: var(--viewer-media-height, max(160px, calc(100vh - 280px)));
@@ -170,9 +180,9 @@ body.rd-file-media {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--rd-space-1) var(--rd-space-3);
+  gap: var(--rd-s1) var(--rd-s3);
   width: 100%;
-  padding: var(--rd-space-2) 10px;
+  padding: var(--rd-s2) var(--rd-s3);
   background: var(--rd-card);
   border-top: 1px solid var(--rd-border);
   color: var(--rd-foreground);
@@ -355,11 +365,12 @@ body.rd-file-media {
   max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: auto;
-  padding: var(--rd-space-5);
+  padding: var(--rd-s5);
   border: 1px solid var(--rd-border);
-  border-radius: var(--rd-radius);
+  border-radius: var(--rd-radius-lg);
   background: var(--rd-card);
   color: var(--rd-foreground);
+  box-shadow: 0 6px 24px var(--rd-shadow);
   font: inherit;
 }
 .rd-shortcuts::backdrop {
