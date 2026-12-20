@@ -9,6 +9,10 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ## [Unreleased]
 
+### Added
+
+- `GET /readyz` reports readiness: `200` when the database answers and the data directory takes writes within 2 seconds, otherwise `503` naming the failed check (`database` or `data_dir`) without error details. `/healthz` stays the liveness check (docs/OPERATIONS.md "Health and readiness").
+
 ### Changed
 
 - Fixed the docs' stale `web/` paths after the workspace reorganization, and a test (`internal/docpaths`) now fails when `docs/*.md` or `README.md` quotes a repository path that does not exist. The boundary tests also keep `internal/httpapi` from importing `internal/store` directly.

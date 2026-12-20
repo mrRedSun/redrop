@@ -85,3 +85,23 @@ func readAll(t *testing.T, r *http.Response) string {
 	}
 	return sb.String()
 }
+
+// /readyz checks the real database and data directory: ready on a fresh
+// server, unavailable once the database is closed, and /healthz stays ok.
+func TestReadyz(t *testing.T) {
+	h := newHarness(t)
+	r := h.do(http.MethodGet, "/readyz", nil, false)
+	if b := strings.TrimSpace(readAll(t, r)); r.StatusCode != http.StatusOK || b != `{"status":"ready"}` {
+		t.Fatalf("ready server: %d %s", r.StatusCode, b)
+	}
+	if err := h.app.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r = h.do(http.MethodGet, "/readyz", nil, false)
+	if b := strings.TrimSpace(readAll(t, r)); r.StatusCode != http.StatusServiceUnavailable || b != `{"status":"unavailable","check":"database"}` {
+		t.Fatalf("closed database: %d %s", r.StatusCode, b)
+	}
+	if r := h.do(http.MethodGet, "/healthz", nil, false); r.StatusCode != http.StatusOK {
+		t.Errorf("/healthz with a closed database: %d, want 200 (liveness)", r.StatusCode)
+	}
+}

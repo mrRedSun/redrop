@@ -29,6 +29,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/mail"
 	"github.com/mrRedSun/redrop/internal/netutil"
 	"github.com/mrRedSun/redrop/internal/notify"
+	"github.com/mrRedSun/redrop/internal/readiness"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/tunnel"
@@ -36,6 +37,10 @@ import (
 	"github.com/mrRedSun/redrop/internal/webcontract"
 	apitypes "github.com/mrRedSun/redrop/pkg/api"
 )
+
+// readyLimit bounds one round of /readyz checks: a database or data
+// directory slower than this counts as unavailable.
+const readyLimit = 2 * time.Second
 
 // Options are runtime inputs that do not come from REDROP_* configuration.
 type Options struct {
@@ -163,7 +168,11 @@ func New(cfg *config.Config, log *slog.Logger, opts Options) (_ *App, err error)
 
 	clients := &netutil.ClientResolver{TrustedProxies: cfg.Clients.TrustedProxies, IPHeader: cfg.Clients.IPHeader, CountryHeader: cfg.Clients.CountryHeader, TrustedHops: cfg.Clients.TrustedHops}
 	site := web.New(opts.Dashboard, opts.CLIDir, cfg.PublicOrigin())
-	api := httpapi.New(acc, sh, tunnels, cfg, clients, log)
+	ready := readiness.New(readyLimit,
+		readiness.Check{Name: "database", Run: db.Ping},
+		readiness.Check{Name: "data_dir", Run: readiness.Writable(cfg.DataDir)},
+	)
+	api := httpapi.New(acc, sh, tunnels, ready, cfg, clients, log)
 	installers := site.Installers()
 	api.Mount("/install.sh", installers.ServeHTTP)
 	api.Mount("/install.ps1", installers.ServeHTTP)

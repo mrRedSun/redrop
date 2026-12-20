@@ -74,6 +74,7 @@ func (h adminAPI) listArtifacts(c fuego.ContextNoBody) (api.ArtifactList, error)
 | `internal/dashpaths` | Dashboard destinations minted or used by the server. Its test checks the corresponding declarations in `web/apps/dashboard/src/app/paths.ts`. |
 | `internal/web`, `internal/webui` | SPA/install/download delivery and the embedded Vite output. |
 | `internal/brand` | The redrop icons and their HTTP serving. `iconsrc` describes the mark once and generates the SVG, ICO, and Apple touch icon using only the standard library. |
+| `internal/readiness` | The `/readyz` checks: named checks (the database answers, `REDROP_DATA_DIR` takes writes) run in order within a time limit, one round at a time, sharing its result with probes that arrive during it. The composition root wires the checks; `httpapi` only reports the failed check's name. |
 | `internal/janitor` | Maintenance scheduling (through its `Maintenance` port, `sharing.Maintenance`) and daily SQLite snapshots. |
 | `internal/e2e` | The end-to-end encryption format (DESIGN.md "End-to-end encrypted links"): keys, key checks, segmented AES-256-GCM objects bound to artifact, version and path, the manifest, and link fragments. The CLI encrypts with it; `web/packages/security-core/src` is the browser's decryptor, kept in step by `testdata/vectors.json` and `testdata/fragments.json`. |
 | `internal/contenttype` | The extension and sniffing rules for Content-Type, shared by the server (plain uploads) and the CLI (end-to-end encrypted ones). |
