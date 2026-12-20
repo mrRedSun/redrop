@@ -226,7 +226,7 @@ body:has(> .rd-browse) {
   border-radius: var(--rd-radius-md);
   background: var(--rd-card);
 }
-.rd-switch a {
+.rd-browse .rd-switch a {
   display: inline-flex;
   align-items: center;
   min-height: calc(var(--rd-control-sm) - 4px);
