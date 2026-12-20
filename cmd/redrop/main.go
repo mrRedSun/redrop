@@ -188,15 +188,24 @@ func typeUsageErrors(c *cobra.Command) {
 			return nil
 		}
 	}
-	if c.Runnable() && c.PreRunE == nil && c.PreRun == nil {
+	if c.Runnable() {
 		// Cobra checks these itself after PreRunE, with untyped errors; by
-		// then they have passed.
-		c.PreRunE = func(c *cobra.Command, _ []string) error {
+		// then they have passed. A command's own pre-run hook runs after
+		// them, as it would without this.
+		pre, preE := c.PreRun, c.PreRunE
+		c.PreRun = nil
+		c.PreRunE = func(c *cobra.Command, args []string) error {
 			if err := c.ValidateRequiredFlags(); err != nil {
 				return usageError(c, err)
 			}
 			if err := c.ValidateFlagGroups(); err != nil {
 				return usageError(c, err)
+			}
+			if preE != nil {
+				return preE(c, args)
+			}
+			if pre != nil {
+				pre(c, args)
 			}
 			return nil
 		}

@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 func requireDirectoryNames(t *testing.T, dir string, want []string) {
@@ -143,5 +145,66 @@ func TestExitCodeOf(t *testing.T) {
 	code, fields := exitCodeOf(fmt.Errorf("wrapped: %w", &exitError{code: exitGone, err: errors.New("gone"), fields: map[string]any{"code": "x"}}))
 	if code != exitGone || fields["code"] != "x" {
 		t.Errorf("coded error: exit code %d, fields %v", code, fields)
+	}
+}
+
+// Commands with their own pre-run hook get the typed flag checks too, and
+// their hook still runs after them. No redrop command has one yet.
+func TestTypeUsageErrorsKeepsPreRunHooks(t *testing.T) {
+	var ran []string
+	hookErr := errors.New("hook failed")
+	newTree := func() *cobra.Command {
+		root := &cobra.Command{Use: "tool", SilenceUsage: true, SilenceErrors: true}
+		withE := &cobra.Command{Use: "with-e", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { ran = append(ran, "with-e"); return nil },
+			PreRunE: func(c *cobra.Command, _ []string) error {
+				ran = append(ran, "pre-e")
+				if v, _ := c.Flags().GetString("need"); v == "fail" {
+					return hookErr
+				}
+				return nil
+			}}
+		plain := &cobra.Command{Use: "plain", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { ran = append(ran, "plain"); return nil },
+			PreRun: func(*cobra.Command, []string) { ran = append(ran, "pre") }}
+		for _, c := range []*cobra.Command{withE, plain} {
+			c.Flags().String("need", "", "")
+			c.MarkFlagRequired("need")
+			root.AddCommand(c)
+		}
+		typeUsageErrors(root)
+		return root
+	}
+	for _, tc := range []struct {
+		args    []string
+		code    int // 0: success
+		wantErr error
+		ran     string
+	}{
+		{[]string{"with-e"}, exitUsage, nil, ""},
+		{[]string{"plain"}, exitUsage, nil, ""},
+		{[]string{"with-e", "--need", "x"}, 0, nil, "pre-e with-e"},
+		{[]string{"with-e", "--need", "fail"}, exitGeneral, hookErr, "pre-e"},
+		{[]string{"plain", "--need", "x"}, 0, nil, "pre plain"},
+	} {
+		ran = nil
+		root := newTree()
+		root.SetArgs(tc.args)
+		err := root.Execute()
+		name := strings.Join(tc.args, " ")
+		switch {
+		case tc.code == 0 && err != nil:
+			t.Errorf("%s: %v", name, err)
+		case tc.code != 0 && err == nil:
+			t.Errorf("%s succeeded", name)
+		case tc.code != 0:
+			if code, _ := exitCodeOf(err); code != tc.code {
+				t.Errorf("%s: exit code %d (%v), want %d", name, code, err, tc.code)
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Errorf("%s: error %v, want the hook's", name, err)
+			}
+		}
+		if got := strings.Join(ran, " "); got != tc.ran {
+			t.Errorf("%s: ran %q, want %q", name, got, tc.ran)
+		}
 	}
 }
