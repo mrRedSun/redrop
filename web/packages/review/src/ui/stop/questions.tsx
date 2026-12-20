@@ -31,12 +31,12 @@ function QuestionItem({ question, stopId }: { readonly question: Question; reado
                 checked={optionId === option.id}
                 onChange={() => choose(option.id)}
               />
-              <span className="grid min-w-0 gap-1.5">
+              <span className="grid min-w-0">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <strong>{option.label}</strong>
                   {question.recommended === option.id && <span className="recommendation">Recommended</span>}
                 </span>
-                <span className="text-[0.9375rem] leading-snug text-muted-foreground">{option.consequence}</span>
+                <span className="text-muted-foreground">{option.consequence}</span>
               </span>
             </label>
           ))}

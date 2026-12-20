@@ -37,7 +37,7 @@ export function ReviewHeader({ onFinish, onOverview, agentOpen, onToggleAgent }:
         <button
           onClick={onOverview}
           aria-label="redrop overview"
-          className="brand flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight"
+          className="brand flex shrink-0 items-center gap-2"
         >
           <BrandMark className="size-8" />
           <span className="hidden min-[360px]:inline">redrop</span>

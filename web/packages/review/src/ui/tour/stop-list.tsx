@@ -50,7 +50,13 @@ export function StopList({ tour }: { readonly tour: Tour }) {
                   )}
                 </span>
                 <span className="min-w-0 grow">
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span
+                    className={
+                      compact
+                        ? 'grid max-[64rem]:flex max-[64rem]:flex-wrap items-center gap-x-3 gap-y-1'
+                        : 'flex flex-wrap items-center gap-x-3 gap-y-1'
+                    }
+                  >
                     <span className="stop-title">{stop.title}</span>
                     <span className={compact ? 'text-xs text-muted-foreground' : 'text-sm text-muted-foreground'}>
                       {resolved.minutes} min

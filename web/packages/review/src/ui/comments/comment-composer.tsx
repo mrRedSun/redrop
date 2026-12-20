@@ -59,7 +59,7 @@ export function CommentComposer(props: ComposerProps) {
           write(value === initial ? null : { text: value, label: props.label, command: props.command(value) })
         }}
         onKeyDown={onKeyDown}
-        className="bg-background"
+        className={props.compact ? 'bg-background min-w-0 min-h-11 py-[0.55rem]' : 'bg-background'}
       />
       {error && (
         <p id={errorId} role="alert" className="text-destructive text-sm">

@@ -494,9 +494,6 @@
   .review-scope .rail-list li button:hover {
     color: var(--foreground);
   }
-  .review-scope .rail-list li button > span > span {
-    display: grid;
-  }
   .review-scope .rail-list li button .stop-title {
     font-weight: 500;
   }
@@ -796,11 +793,6 @@
     gap: var(--s3);
     align-items: end;
   }
-  .review-scope .compact-form textarea {
-    min-width: 0;
-    min-height: 2.75rem;
-    padding-block: 0.55rem;
-  }
 
   /* Panels, notices, and finish dialog. */
   .review-scope .response-notice {
@@ -885,9 +877,6 @@
     .review-scope .rail-list {
       margin: 0;
     }
-    .review-scope .rail-list li button > span > span {
-      display: flex;
-    }
   }
   @media (width < 52rem) {
     .review-scope .callout {
@@ -931,13 +920,6 @@
     }
     .review-scope .launch .primary-action {
       flex-grow: 1;
-      padding-inline: 0.8rem;
-    }
-    .review-scope dialog form {
-      gap: var(--s3);
-    }
-    .review-scope dialog .recap > div {
-      max-height: 8.25rem;
     }
     .review-scope dialog footer button {
       flex-grow: 1;

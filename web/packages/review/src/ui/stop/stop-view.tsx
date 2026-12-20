@@ -79,12 +79,12 @@ export function StopView({ resolved, tour, onFinish }: StopViewProps) {
         )}
         <UnplacedNotes notes={resolved.notes} />
         <StopFiles files={resolved.files} stopId={stop.id} />
-        <footer className="stop-foot flex items-center justify-between gap-2 border-t pt-6">
+        <footer className="stop-foot flex items-center justify-between gap-2 border-t">
           <Button variant="ghost" onClick={() => tour.previous && tour.goTo(tour.previous)}>
             <ArrowLeftIcon />
             Back
           </Button>
-          <Button className="primary-action h-12 rounded-lg px-6 text-base font-semibold" onClick={advance}>
+          <Button className="primary-action h-12 rounded-lg px-6 text-base font-semibold has-[>svg]:px-6" onClick={advance}>
             {action}
             <ArrowRightIcon className="hidden min-[360px]:block" />
           </Button>

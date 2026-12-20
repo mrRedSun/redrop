@@ -35,14 +35,13 @@
   html:has(dialog[open]) {
     overflow: hidden;
   }
-}
-
-:root.review-scope body {
-  background: var(--background);
-  color: var(--foreground);
-  font: 400 var(--fs-base) / 1.7 var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  :root.review-scope body {
+    background: var(--background);
+    color: var(--foreground);
+    font: 400 var(--fs-base) / 1.7 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 }
 
 @layer components {

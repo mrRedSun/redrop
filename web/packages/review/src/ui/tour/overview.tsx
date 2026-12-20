@@ -30,7 +30,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
           <FinishedBanner />
         ) : (
           <>
-            <p className="eyebrow flex items-center gap-2 text-sm font-semibold text-link">
+            <p className="eyebrow flex items-center gap-2">
               <GitPullRequestIcon className="size-5 shrink-0" aria-hidden />
               {guide.title}
             </p>
@@ -50,7 +50,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
         {!state.finished && (
           <div className="actions flex flex-wrap items-center gap-4">
             <Button
-              className="primary-action h-12 rounded-lg px-6 text-base font-semibold"
+              className="primary-action h-12 rounded-lg px-6 text-base font-semibold has-[>svg]:px-6 max-[40rem]:px-3 max-[40rem]:has-[>svg]:px-3"
               onClick={() => (next ? tour.goTo({ kind: 'stop', index: next.index }) : onFinish())}
             >
               {!next ? 'Finish review' : state.viewed.size ? 'Resume review' : 'Start review'}
@@ -101,7 +101,7 @@ export function Overview({ tour, onFinish }: { readonly tour: Tour; readonly onF
         </details>
       </section>
       <section className="decisions min-w-0">
-        <h2 className="tracking-tight">
+        <h2>
           {guide.stops.some((s) => s.questions.length) ? 'Your decisions' : 'Review stops'}
         </h2>
         <StopList tour={tour} />

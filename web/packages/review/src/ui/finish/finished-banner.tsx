@@ -8,7 +8,7 @@ export function FinishedBanner() {
   const { finished } = useSessionSnapshot().confirmed
   if (!finished) return null
   return (
-    <section className="finished grid gap-4" aria-live="polite">
+    <section className="finished" aria-live="polite">
       <span className="seal check">
         <CheckIcon aria-hidden className="size-9" />
       </span>
@@ -17,7 +17,7 @@ export function FinishedBanner() {
         {review.guide.title} · <strong>{REVIEW_VERDICT_LABELS[finished.verdict]}</strong>
       </p>
       {finished.summary && <p className="max-h-56 overflow-auto whitespace-pre-wrap">{finished.summary}</p>}
-      <time className="meta text-sm text-muted-foreground" dateTime={finished.at}>
+      <time className="meta" dateTime={finished.at}>
         {formatTimestamp(finished.at)}
       </time>
       <p>This version is final. Another round needs a new version.</p>
