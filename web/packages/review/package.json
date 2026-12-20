@@ -12,7 +12,6 @@
     "./render/highlight": "./src/render/highlight.ts",
     "./ui/review-embed": "./src/ui/review-embed.tsx",
     "./demo/demo-transport": "./demo/demo-transport.ts",
-    "./styles/fonts.css": "./styles/fonts.css",
     "./styles/review-ui.css": "./styles/review-ui.css"
   },
   "scripts": {

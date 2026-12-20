@@ -28,7 +28,7 @@ const REVIEW_SOURCE = [
   /^packages\/review\/(?:src|styles)\//,
   /^packages\/ui\/src\/components\/ui\/[a-z-]+\.tsx$/,
   /^packages\/ui\/src\/lib\/utils\.ts$/,
-  /^packages\/ui\/src\/styles\/(?:tailwind-base|recipes)\.css$/,
+  /^packages\/ui\/src\/styles\/(?:tailwind-base|recipes|fonts)\.css$/,
 ]
 
 // The marketing entry (the content apex's landing page) is the other React
@@ -51,7 +51,7 @@ const MARKETING_SOURCE = [
   /^packages\/ui\/src\/components\/ui\/[a-z-]+\.tsx$/,
   /^packages\/ui\/src\/components\/(?:data-table|empty-state|status-badge)\.tsx$/,
   /^packages\/ui\/src\/lib\/utils\.ts$/,
-  /^packages\/ui\/src\/styles\/(?:tailwind-base|recipes)\.css$/,
+  /^packages\/ui\/src\/styles\/(?:tailwind-base|recipes|fonts)\.css$/,
   /^packages\/artifact-views\/src\//,
 ]
 

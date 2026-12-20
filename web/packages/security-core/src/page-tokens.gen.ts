@@ -2,14 +2,14 @@
 // The design tokens of the decrypting worker's own pages (worker-pages.ts).
 export const PAGE_TOKENS = {
   light: {
-    background: "#ffffff",
-    foreground: "#0a0a0a",
-    canvas: "#fafafa"
+    background: "#fbfbfc",
+    foreground: "#16181d",
+    canvas: "#fbfbfc"
   },
   dark: {
-    background: "#0a0a0a",
-    foreground: "#fafafa",
-    canvas: "#0a0a0a"
+    background: "#15171c",
+    foreground: "#eceef2",
+    canvas: "#15171c"
   },
   fontSans: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
   textPage: 15,

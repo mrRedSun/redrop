@@ -27,7 +27,7 @@
 @source "../../../packages/artifact-views/src/e2e.tsx";
 @import "@redrop/ui/tailwind-base.css";
 @import "@redrop/ui/recipes.css";
-@import "@redrop/review/styles/fonts.css";
+@import "@redrop/ui/fonts.css";
 @import "@redrop/review/styles/review-ui.css";
 @import "@redrop/share/styles/panel.css";
 @import "./layout.css";

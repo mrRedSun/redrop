@@ -49,7 +49,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
           <AlertDialogAction
             onClick={confirm}
             disabled={pending}
-            className={destructive ? 'bg-destructive hover:bg-destructive/90 text-white' : undefined}
+            className={destructive ? 'bg-destructive hover:bg-destructive/90 text-destructive-foreground' : undefined}
           >
             {confirmLabel}
           </AlertDialogAction>

@@ -1,11 +1,9 @@
-/* Doc Sans (variable 400-700, italic 400) and Doc Mono 400, the doc-page
-   template's fonts under the same family names, from the share build:
-   modified Latin subsets of IBM Plex Sans and IBM Plex Mono, renamed because
-   "Plex" is a Reserved Font Name (SIL Open Font License 1.1,
-   review/fonts/OFL.txt).
-   The page policy's font-src lists exactly these three files; other text
-   falls back to the system stacks. The landing page (web/marketing) keeps
-   Geist (fonts.css). */
+/* Doc Sans (variable 400-700, italic 400) and Doc Mono 400, shared by
+   Dashboard, Review, and Marketing: modified Latin subsets of IBM Plex Sans
+   and IBM Plex Mono, renamed because "Plex" is a Reserved Font Name (SIL
+   Open Font License 1.1, packages/ui/src/fonts/OFL.txt).
+   Share pages stay on system fonts (zero web-font transfer on cold
+   artifact origins). */
 @font-face {
   font-family: "Doc Sans";
   font-style: normal;
