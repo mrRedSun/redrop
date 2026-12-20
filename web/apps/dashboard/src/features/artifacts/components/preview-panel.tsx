@@ -26,7 +26,7 @@ export function PreviewPanel({ id }: { id: string }) {
             key={link.url}
             src={link.url}
             title="Artifact preview"
-            className="h-[70vh] w-full rounded-lg border bg-white"
+            className="h-[70vh] w-full rounded-lg border bg-(--rd-embed-background)"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
             referrerPolicy="no-referrer"
           />

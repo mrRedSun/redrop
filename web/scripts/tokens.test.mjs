@@ -298,13 +298,11 @@ test('source consumers contain no copied palette or artifact reset', async () =>
     'apps/emails/src/test.tsx',
   ]
   // Enforce the raw-color ban across packages/ui/**, apps/marketing/**, and packages/review/**.
-  // Note: packages/review/styles/review-doc.css is temporarily exempt ONLY until
-  // PR 2 deletes it (PR 2 removes that exemption).
   const guarded = new Set([
     ...shareAndEmail,
     ...(await listSources('packages/ui')),
     ...(await listSources('apps/marketing')),
-    ...(await listSources('packages/review')).filter(name => name !== 'packages/review/styles/review-doc.css'),
+    ...(await listSources('packages/review')),
   ])
   for (const name of guarded) {
     const source = await readFile(path.join(web, name), 'utf8')

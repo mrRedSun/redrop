@@ -22,7 +22,7 @@ export function AgentPanel({ onClose }: { readonly onClose: () => void }) {
 
   if (!demo) return null
   return (
-    <section id="agent-view" aria-labelledby="agent-view-title" className="appear mt-6 grid min-w-0 gap-3 rounded-xl border bg-card p-5 shadow-sm">
+    <section id="agent-view" aria-labelledby="agent-view-title" className="appear mt-6 grid min-w-0 gap-4 rounded-xl bg-muted p-6">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 id="agent-view-title" className="text-lg font-bold">Agent view <span className="font-normal text-muted-foreground">(demo)</span></h2>
@@ -37,7 +37,7 @@ export function AgentPanel({ onClose }: { readonly onClose: () => void }) {
         ref={log}
         tabIndex={0}
         aria-label="Saved events"
-        className="rd-focus min-w-0 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-4 font-mono text-[13px] leading-6"
+        className="rd-focus min-w-0 max-h-64 overflow-auto whitespace-pre-wrap rounded-[10px] bg-background p-4 font-mono text-[13px] leading-6"
       >
         {saved.length === 0 ? <span className="text-muted-foreground">No events yet.</span> : saved.map(entry => JSON.stringify(entry)).join('\n')}
       </pre>

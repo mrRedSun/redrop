@@ -34,7 +34,8 @@
   height: 2.75rem;
   padding: 0 0.4rem 0 0.9rem;
   border: 1px solid var(--mk-hairline);
-  border-radius: 0.6rem;
+  border-radius: var(--rd-radius-md);
+  background: var(--card);
   font-size: 0.9375rem;
 }
 .mk-command code {
@@ -48,15 +49,18 @@
 .mk-copy {
   flex: none;
   padding: 0.3rem 0.65rem;
-  border-radius: 0.4rem;
+  border-radius: var(--rd-radius-sm);
   font-size: 0.8125rem;
   font-weight: 550;
   color: var(--mk-soft);
   cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms;
 }
 .mk-copy:hover {
-  background: var(--muted);
-  color: var(--foreground);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 .mk-ctas {
   display: flex;
@@ -66,30 +70,49 @@
 .mk-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   height: 2.75rem;
   padding-inline: 1.15rem;
-  border: 1px solid var(--mk-hairline);
-  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--rd-radius-md);
+  background: var(--background);
+  color: var(--foreground);
   font-weight: 600;
   font-size: 0.9375rem;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    color 150ms;
 }
 .mk-btn:hover {
-  background: var(--muted);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 .mk-btn-primary {
-  border-color: var(--foreground);
-  background: var(--foreground);
-  color: var(--background);
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 .mk-btn-primary:hover {
-  background: color-mix(in oklab, var(--foreground) 85%, var(--background));
+  border-color: color-mix(in oklab, var(--primary) 90%, var(--background));
+  background: color-mix(in oklab, var(--primary) 90%, var(--background));
+  color: var(--primary-foreground);
+}
+.mk-btn-secondary {
+  border-color: var(--border);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+.mk-btn-secondary:hover {
+  background: color-mix(in oklab, var(--secondary) 80%, var(--foreground));
+  color: var(--secondary-foreground);
 }
 
 .mk-viewer {
   border: 1px solid var(--mk-hairline);
-  border-radius: 0.875rem;
+  border-radius: var(--rd-radius-lg);
   overflow: hidden;
-  background: var(--background);
+  background: var(--card);
 }
 /* The shared link's address: the uploaded page and the info panel below it
    are what anyone opening this URL sees. */

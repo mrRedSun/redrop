@@ -3,6 +3,7 @@ import { useAtomSuspense } from '@effect/atom-react'
 import { Option } from 'effect'
 import { Outlet } from 'react-router'
 import { PageSpinner } from '@/components/spinner'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Separator } from '@redrop/ui/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@redrop/ui/ui/sidebar'
 import * as auth from '@/features/auth/atoms'
@@ -24,6 +25,7 @@ export function AppLayout() {
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
           <Breadcrumbs />
+          <ThemeToggle className="ml-auto shrink-0" />
         </header>
         {/* Pages render their sections as direct children, spaced by the gap. */}
         <div className="@container/main flex min-w-0 flex-1 flex-col gap-6 p-4 lg:p-6">

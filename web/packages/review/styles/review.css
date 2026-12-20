@@ -1,16 +1,17 @@
 /* The review guide page. Tailwind scans only this page and the shared
-   shadcn/ui primitives it uses. The tokens, theme mapping and dark variant
-   are the shared Tailwind base (@redrop/ui/tailwind-base.css); review-specific
-   roles derive from them below, and the doc-page design (review-doc.css)
-   maps them onto the doc-page template's colors, type and spacing. */
+   @redrop/ui primitives it uses. The tokens, theme mapping, and dark variant
+   are the shared Tailwind base (@redrop/ui/tailwind-base.css); review-ui.css
+   holds the Option A tour styles (shared with Marketing's ReviewEmbed), and
+   review-page.css adds the standalone page shell. */
 @import "tailwindcss" source(none);
 @source "../src";
 @source "../../ui/src/components/ui";
+@source "../../ui/src/components/brand-mark.tsx";
+@source "../../ui/src/components/theme-toggle-button.tsx";
 @import "@redrop/ui/tailwind-base.css";
 @import "@redrop/ui/fonts.css";
 @import "./review-ui.css";
 @import "./review-page.css";
-@import "./review-doc.css";
 
 /* The doc-page template's type steps, for this page's utilities too
    (text-sm is the template's --fs-sm, and so on). */

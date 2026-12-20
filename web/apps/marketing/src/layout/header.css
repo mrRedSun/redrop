@@ -11,14 +11,15 @@
 .mk-brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
-  font-weight: 650;
-  font-size: 1.0625rem;
+  gap: var(--s2);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 1.25rem;
   letter-spacing: -0.01em;
 }
 .mk-mark {
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 2rem;
+  height: 2rem;
 }
 .mk-mark-bg {
   fill: var(--foreground);
@@ -50,8 +51,7 @@
   font-size: 0.9375rem;
   color: var(--mk-soft);
 }
-.mk-icon-link svg,
-.mk-theme svg {
+.mk-icon-link svg {
   width: 1.15rem;
   height: 1.15rem;
 }
@@ -61,20 +61,25 @@
 .mk-theme {
   display: inline-grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.5rem;
-  color: var(--mk-soft);
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.375rem;
+  color: var(--foreground);
   cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms;
 }
 .mk-theme:hover {
-  background: var(--muted);
-  color: var(--foreground);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 .mk-theme svg {
+  width: 1rem;
+  height: 1rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }

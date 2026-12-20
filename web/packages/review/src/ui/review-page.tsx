@@ -67,7 +67,7 @@ export function ReviewPage() {
               </details>
               <div className="hidden min-[1080px]:block">
                 <StopList tour={tour} />
-                <p className="keys mt-5 text-sm text-muted-foreground">
+                <p className="keys">
                   <kbd>J</kbd> Next <kbd className="ml-2">K</kbd> Back
                 </p>
               </div>

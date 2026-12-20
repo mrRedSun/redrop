@@ -60,7 +60,7 @@ export function FeedbackThread<C extends CommentRow>({ comments, liveVersion, on
 function CommentCard({ comment: c, onResolve, onDelete, now }: { comment: CommentRow; onResolve?: (resolved: boolean) => void; onDelete?: () => void; now?: number }) {
   const resolved = c.resolved_at !== null
   return (
-    <article className={`rounded-lg border p-4 ${resolved ? 'opacity-70' : ''}`}>
+    <article className={`rounded-lg border bg-card p-4 ${resolved ? 'opacity-70' : ''}`}>
       <header className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className="font-medium">{c.name || 'Anonymous'}</span>
         <span className="text-muted-foreground" title={formatDate(c.created_at)}>{relativeTime(c.created_at, now)}</span>

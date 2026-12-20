@@ -15,9 +15,9 @@ export function ExcerptBlock({ resolved, stopId }: { readonly resolved: Resolved
   const where = `${excerpt.path}, ${lineRangeLabel(excerpt.start, excerpt.end, excerpt.side)}`
   const problem = status === 'ok' || status === 'partial' ? null : PROBLEMS[status]
   return (
-    <figure className="excerpt min-w-0 overflow-hidden rounded-xl border bg-card">
-      <figcaption className="flex flex-wrap items-center justify-between gap-x-3 border-b bg-muted/40 px-4 py-3 text-sm">
-        <span className="font-mono text-[13px] font-medium">{excerpt.path} <span className="whitespace-nowrap text-muted-foreground">{lineRangeLabel(excerpt.start, excerpt.end, excerpt.side)}</span></span>
+    <figure className="excerpt min-w-0 overflow-hidden rounded-[10px] border bg-card">
+      <figcaption className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b bg-muted px-4 py-3 text-sm">
+        <span className="font-mono text-xs font-normal">{excerpt.path} <span className="whitespace-nowrap text-muted-foreground">{lineRangeLabel(excerpt.start, excerpt.end, excerpt.side)}</span></span>
         {excerpt.caption && <span className="text-muted-foreground">{excerpt.caption}</span>}
       </figcaption>
       {problem || !file ? (

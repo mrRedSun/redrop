@@ -43,7 +43,7 @@ export function TotpCard({ enabled }: { enabled: boolean }) {
         ) : enrollment ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-start gap-6">
-              <div className="rounded-lg bg-white p-3"><QRCode value={Redacted.value(enrollment.otpauth_url)} size={160} /></div>
+              <div className="rounded-lg border bg-(--rd-embed-background) p-3"><QRCode value={Redacted.value(enrollment.otpauth_url)} size={160} /></div>
               <div className="min-w-64 flex-1 space-y-2">
                 <p className="text-sm">Scan the code with your authenticator app, or enter this key manually:</p>
                 <CopyField value={Redacted.value(enrollment.secret)} label="Setup key" />

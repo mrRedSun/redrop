@@ -35,10 +35,10 @@ export function FinishDialog(props: FinishDialogProps) {
   const disclosure = useDisclosure()
   return (
     <dialog ref={ref} aria-labelledby="finish-title" onCancel={() => onOpenChange(false)} onClose={resetChoice}>
-      <form onSubmit={submit} className="grid gap-5">
+      <form onSubmit={submit} className="grid gap-3 sm:gap-5">
         <div>
           <div className="flex items-center justify-between">
-            <h2 id="finish-title" className="text-2xl font-bold tracking-tight">
+            <h2 id="finish-title">
               Finish review
             </h2>
             <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={() => onOpenChange(false)}>
@@ -95,7 +95,7 @@ export function FinishDialog(props: FinishDialogProps) {
               {plural(unanswered.length, 'unanswered question')} · {plural(withoutVerdict.length, 'missing verdict')}
               {flags.length > 0 && ` · ${plural(flags.length, 'flag')}`}
             </summary>
-            <div className="grid max-h-48 overflow-y-auto">
+            <div className="grid max-h-[8.25rem] overflow-y-auto sm:max-h-48">
               {unanswered.map(({ stop, questionId, text }) => (
                 <button type="button" key={questionId} onClick={() => jump(stop.index, `question-${questionId}`)}>
                   {stop.index + 1}. {text}

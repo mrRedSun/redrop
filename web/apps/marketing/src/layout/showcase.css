@@ -106,7 +106,7 @@
   stroke-linecap: round;
 }
 .mk-chart-point {
-  fill: var(--background);
+  fill: var(--card);
   stroke: var(--rd-link);
   stroke-width: 2;
 }
@@ -200,5 +200,5 @@
 }
 .mk-viewer-panel .rd-fb textarea,
 .mk-viewer-panel .rd-fb input {
-  background: var(--background);
+  background: var(--card);
 }

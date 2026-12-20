@@ -7,8 +7,8 @@ body.mk {
   --mk-wrap: 75rem;
   --mk-gutter: 1.5rem;
   --mk-hairline: var(--border);
-  --mk-tone: color-mix(in oklab, var(--foreground) 3%, var(--background));
-  --mk-soft: color-mix(in oklab, var(--foreground) 66%, var(--background));
+  --mk-tone: var(--muted);
+  --mk-soft: var(--muted-foreground);
   margin: 0;
   background: var(--background);
   color: var(--foreground);
@@ -17,8 +17,8 @@ body.mk {
   overflow-wrap: break-word;
 }
 .mk :focus-visible {
-  outline: 2px solid var(--rd-link);
-  outline-offset: 2px;
+  outline: var(--rd-focus-width) solid var(--rd-ring);
+  outline-offset: var(--rd-focus-offset);
 }
 .mk-off {
   display: none;
@@ -37,9 +37,9 @@ body.mk {
   top: -4rem;
   z-index: 10;
   padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  background: var(--foreground);
-  color: var(--background);
+  border-radius: var(--rd-radius-md);
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 .mk-skip:focus {
   top: 1rem;
@@ -60,6 +60,6 @@ body.mk {
 .mk-note code {
   font-size: 0.875em;
   padding: 0.05em 0.3em;
-  border-radius: 0.3em;
+  border-radius: var(--rd-radius-sm);
   background: var(--muted);
 }

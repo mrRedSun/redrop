@@ -1,5 +1,6 @@
 import { FileStack, KeyRound, type LucideIcon, Shield, UserRound } from 'lucide-react'
 import { Link, NavLink, useMatch } from 'react-router'
+import { BrandMark } from '@redrop/ui/components/brand-mark'
 import {
   Sidebar,
   SidebarContent,
@@ -51,8 +52,10 @@ export function AppSidebar({ me }: { me: Me | undefined }) {
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="lg">
               <Link to={paths.artifacts}>
-                <img src="/favicon.svg" alt="" className="size-8 rounded-lg" />
-                <span className="truncate font-semibold">redrop</span>
+                <span className="flex size-8 shrink-0 items-center justify-center">
+                  <BrandMark className="size-8" />
+                </span>
+                <span className="truncate text-base font-semibold tracking-[-0.01em]">redrop</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

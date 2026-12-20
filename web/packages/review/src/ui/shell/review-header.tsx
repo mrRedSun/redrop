@@ -2,7 +2,7 @@ import { TerminalIcon } from 'lucide-react'
 import { Button } from '@redrop/ui/ui/button'
 import { useDrafts } from '../../hooks/use-drafts.ts'
 import { useReadOnly, useReviewEnvironment } from '../../hooks/review-context.ts'
-import { BrandMark } from './brand-mark.tsx'
+import { BrandMark } from '@redrop/ui/components/brand-mark'
 import { RoundNotice } from './round-notice.tsx'
 import { SaveStatus } from './save-status.tsx'
 import { ThemeToggle } from './theme-toggle.tsx'
@@ -17,7 +17,7 @@ export interface ReviewHeaderProps {
 function FinishButton({ onFinish }: Pick<ReviewHeaderProps, 'onFinish'>) {
   const { entries } = useDrafts()
   return (
-    <Button variant="outline" onClick={onFinish} className="gap-1">
+    <Button variant="outline" onClick={onFinish} className="gap-1 max-[52rem]:px-2.5 max-[52rem]:has-[>svg]:px-2.5">
       Finish<span className="hidden sm:inline">review</span>
       {entries.size > 0 && (
         <span className="rounded bg-muted px-1 text-xs text-link" aria-label={`${entries.size} drafts`}>
@@ -37,7 +37,7 @@ export function ReviewHeader({ onFinish, onOverview, agentOpen, onToggleAgent }:
         <button
           onClick={onOverview}
           aria-label="redrop overview"
-          className="brand flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight"
+          className="brand flex shrink-0 items-center gap-2"
         >
           <BrandMark className="size-8" />
           <span className="hidden min-[360px]:inline">redrop</span>
@@ -54,7 +54,7 @@ export function ReviewHeader({ onFinish, onOverview, agentOpen, onToggleAgent }:
               aria-pressed={agentOpen}
               aria-controls="agent-view"
               onClick={onToggleAgent}
-              className="agent-toggle"
+              className="max-[52rem]:px-0 max-[52rem]:has-[>svg]:px-0"
             >
               <TerminalIcon />
               <span className="hidden sm:inline">Agent view</span>

@@ -36,7 +36,7 @@ export function CommentCard({ comment, showTarget = false }: { readonly comment:
     )
   }
   return (
-    <article className="appear rounded-md border bg-card p-3 shadow-xs" aria-label="Your comment">
+    <article className="appear rounded-[10px] border bg-card p-3" aria-label="Your comment">
       <header className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <span className="font-medium text-foreground">You</span>
         <time dateTime={comment.createdAt}>{formatTimestamp(comment.createdAt)}</time>
