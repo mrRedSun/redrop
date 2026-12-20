@@ -19,15 +19,24 @@ type Check struct {
 	Run  func(ctx context.Context) error
 }
 
+// reuse is how long a finished round's result answers later callers, so
+// the checks (a database read, a file written in the data directory) run
+// at most about once a second however many probes arrive.
+const reuse = time.Second
+
 // Checker runs its checks in order, at most one round at a time: callers
-// that arrive during a round share its result, so a flood of probes costs
-// one round, and a check that hangs holds one goroutine, not one per probe.
+// that arrive during a round share its result, and so do callers within
+// reuse of its end. A flood of probes costs about one round a second, and
+// a check that hangs holds one goroutine, not one per probe.
 type Checker struct {
 	checks []Check
 	limit  time.Duration
+	now    func() time.Time
 
 	mu      sync.Mutex
-	current *round // the round in progress, nil between rounds
+	current *round    // the round in progress, nil between rounds
+	last    *round    // the last finished round
+	lastEnd time.Time // when last finished
 }
 
 // round is one pass over the checks.
@@ -41,7 +50,7 @@ type round struct {
 
 // New returns a Checker that gives a round of checks limit to finish.
 func New(limit time.Duration, checks ...Check) *Checker {
-	return &Checker{checks: checks, limit: limit}
+	return &Checker{checks: checks, limit: limit, now: time.Now}
 }
 
 // Ready reports whether every check passed. If not, it returns the name of
@@ -50,6 +59,9 @@ func New(limit time.Duration, checks ...Check) *Checker {
 func (c *Checker) Ready(ctx context.Context) (failed string, err error) {
 	c.mu.Lock()
 	r := c.current
+	if r == nil && c.last != nil && c.now().Sub(c.lastEnd) < reuse {
+		r = c.last // finished, so the wait below returns at once
+	}
 	if r == nil {
 		r = &round{done: make(chan struct{})}
 		c.current = r
@@ -91,15 +103,15 @@ func (c *Checker) run(r *round) {
 			break
 		}
 	}
-	c.mu.Lock()
-	c.current = nil
-	c.mu.Unlock()
 	r.mu.Lock()
 	if !r.failed {
 		r.check = ""
 	}
 	close(r.done)
 	r.mu.Unlock()
+	c.mu.Lock()
+	c.current, c.last, c.lastEnd = nil, r, c.now()
+	c.mu.Unlock()
 }
 
 // Writable is a check that dir takes writes: it creates a temporary file in

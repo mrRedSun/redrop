@@ -11,7 +11,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Added
 
-- `GET /readyz` reports readiness: `200` when the database answers and the data directory takes writes within 2 seconds, otherwise `503` naming the failed check (`database` or `data_dir`) without error details. `/healthz` stays the liveness check (docs/OPERATIONS.md "Health and readiness").
+- `GET /readyz` reports readiness: `200` when the database answers and the data directory takes writes within 2 seconds, otherwise `503` naming the failed check (`database` or `data_dir`) without error details. Probes within a second of a finished check share its result. `/healthz` stays the liveness check (docs/OPERATIONS.md "Health and readiness").
 
 ### Changed
 

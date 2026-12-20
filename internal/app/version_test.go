@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mrRedSun/redrop/internal/httpapi"
 	"github.com/mrRedSun/redrop/pkg/api"
@@ -87,7 +88,8 @@ func readAll(t *testing.T, r *http.Response) string {
 }
 
 // /readyz checks the real database and data directory: ready on a fresh
-// server, unavailable once the database is closed, and /healthz stays ok.
+// server, unavailable once the database is closed (after the reuse window
+// of the last result), and /healthz stays ok.
 func TestReadyz(t *testing.T) {
 	h := newHarness(t)
 	r := h.do(http.MethodGet, "/readyz", nil, false)
@@ -97,9 +99,18 @@ func TestReadyz(t *testing.T) {
 	if err := h.app.db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	r = h.do(http.MethodGet, "/readyz", nil, false)
-	if b := strings.TrimSpace(readAll(t, r)); r.StatusCode != http.StatusServiceUnavailable || b != `{"status":"unavailable","check":"database"}` {
-		t.Fatalf("closed database: %d %s", r.StatusCode, b)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		r = h.do(http.MethodGet, "/readyz", nil, false)
+		b := strings.TrimSpace(readAll(t, r))
+		if r.StatusCode == http.StatusServiceUnavailable {
+			if b != `{"status":"unavailable","check":"database"}` {
+				t.Fatalf("closed database: body %s", b)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("closed database: still %d %s", r.StatusCode, b)
+		}
 	}
 	if r := h.do(http.MethodGet, "/healthz", nil, false); r.StatusCode != http.StatusOK {
 		t.Errorf("/healthz with a closed database: %d, want 200 (liveness)", r.StatusCode)

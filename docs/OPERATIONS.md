@@ -101,7 +101,8 @@ The app origin answers two unauthenticated probes:
   `{"status":"unavailable","check":"database"}` (or `"data_dir"`) naming the
   first check that failed or timed out. The response never carries the
   error; the server logs it at warning level as `not ready` with the check
-  name. Probes that arrive while a check is running share its result.
+  name. Probes that arrive while the checks run, or within a second after,
+share that result, so the checks run at most about once a second.
 
 Point a load balancer or orchestrator readiness probe at `/readyz`. The
 runtime image has no shell or HTTP client, so probe it from outside the

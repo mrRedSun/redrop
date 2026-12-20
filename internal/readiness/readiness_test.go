@@ -13,6 +13,58 @@ import (
 
 func pass(context.Context) error { return nil }
 
+// fakeClock is a Checker clock the test moves by hand.
+type fakeClock struct{ ns atomic.Int64 }
+
+func (f *fakeClock) now() time.Time          { return time.Unix(0, f.ns.Load()) }
+func (f *fakeClock) advance(d time.Duration) { f.ns.Add(int64(d)) }
+func withClock(c *Checker) (*Checker, *fakeClock) {
+	f := &fakeClock{}
+	f.ns.Store(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).UnixNano())
+	c.now = f.now
+	return c, f
+}
+
+// A finished round answers callers for reuse, a passing or a failing one,
+// so a sequential flood of probes runs about one round a second.
+func TestReadyReusesAFinishedRoundForASecond(t *testing.T) {
+	var runs atomic.Int32
+	var fail atomic.Bool
+	c, clock := withClock(New(time.Second, Check{"db", func(context.Context) error {
+		runs.Add(1)
+		if fail.Load() {
+			return errors.New("down")
+		}
+		return nil
+	}}))
+	ready := func() string {
+		t.Helper()
+		failed, _ := c.Ready(context.Background())
+		return failed
+	}
+	for range 10 {
+		if f := ready(); f != "" {
+			t.Fatalf("Ready = %q, want ready", f)
+		}
+	}
+	if n := runs.Load(); n != 1 {
+		t.Fatalf("10 probes ran %d rounds, want 1", n)
+	}
+	fail.Store(true)
+	clock.advance(reuse - time.Millisecond)
+	if f := ready(); f != "" || runs.Load() != 1 {
+		t.Fatalf("within the window: Ready = %q after %d rounds, want the reused result", f, runs.Load())
+	}
+	clock.advance(time.Millisecond)
+	if f := ready(); f != "db" || runs.Load() != 2 {
+		t.Fatalf("after the window: Ready = %q after %d rounds, want db from a new round", f, runs.Load())
+	}
+	fail.Store(false)
+	if f := ready(); f != "db" || runs.Load() != 2 {
+		t.Fatalf("a failed round is reused too: Ready = %q after %d rounds", f, runs.Load())
+	}
+}
+
 func TestReadyWhenEveryCheckPasses(t *testing.T) {
 	c := New(time.Second, Check{"a", pass}, Check{"b", pass})
 	if failed, err := c.Ready(context.Background()); failed != "" || err != nil {
@@ -42,11 +94,11 @@ func TestReadyNamesTheFirstFailedCheck(t *testing.T) {
 func TestReadyBoundsAHangingCheck(t *testing.T) {
 	release := make(chan struct{})
 	var started atomic.Int32
-	c := New(50*time.Millisecond, Check{"slow", func(context.Context) error {
+	c, clock := withClock(New(50*time.Millisecond, Check{"slow", func(context.Context) error {
 		started.Add(1)
 		<-release // ignores its context, as a stuck filesystem call would
 		return nil
-	}})
+	}}))
 	var wg sync.WaitGroup
 	for range 5 {
 		wg.Add(1)
@@ -62,7 +114,8 @@ func TestReadyBoundsAHangingCheck(t *testing.T) {
 		t.Errorf("the hanging check started %d times, want 1", n)
 	}
 	close(release)
-	// The hung round finishes and passes; a probe after it starts a fresh one.
+	// The hung round finishes and passes; a probe after its reuse window
+	// starts a fresh one.
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		failed, _ := c.Ready(context.Background())
@@ -73,6 +126,7 @@ func TestReadyBoundsAHangingCheck(t *testing.T) {
 			t.Fatal("still not ready after the check returned")
 		}
 	}
+	clock.advance(reuse)
 	if failed, err := c.Ready(context.Background()); failed != "" || err != nil {
 		t.Fatalf("Ready = %q, %v; want ready", failed, err)
 	}
