@@ -6,7 +6,7 @@ type Props = { icon?: LucideIcon; title: string; hint?: ReactNode; action?: Reac
 
 export function EmptyState({ icon: Icon, title, hint, action }: Props) {
   return (
-    <Empty className="border">
+    <Empty className="border bg-card">
       <EmptyHeader>
         {Icon && (
           <EmptyMedia variant="icon">

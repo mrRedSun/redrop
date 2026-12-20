@@ -11,6 +11,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Changed
 
+- Aligned the dashboard and marketing landing page onto `@redrop/ui` and the Option A aesthetic (`BrandMark`, header `ThemeToggleButton` backed by `next-themes`, semantic surface tokens across dashboard cards/tables/embeds, and unified indigo primary CTAs, header brand/theme controls, and `@redrop/design` tokens across Marketing).
 - Rebuilt the review guide UI on `@redrop/ui` (`BrandMark`, `ThemeToggleButton`, and unified primitives), deleted `review-doc.css`, and consolidated the Option A design directly into `review-ui.css` and `review-page.css` using `@redrop/design` tokens across both standalone review pages and Marketing's `ReviewEmbed`.
 - Unified the design palette and editorial web fonts across the dashboard, share pages, review guides, marketing landing page, and transactional emails around the Option A cool-slate + indigo theme (`#3343d1` / `#a3aeff`) and shared `Doc Sans` / `Doc Mono` woff2 fonts (`@redrop/ui/fonts.css`). Share artifact pages stay on system fonts with zero web-font transfer.
 - Reorganized the frontend under `web/` into an npm workspaces monorepo (`packages/{design,security-core,render-workers,ui,artifact-views,review}` and `apps/{share,dashboard,marketing,emails}`) with explicit workspace exports, per-workspace `typecheck`/`test` scripts and `README.md` contracts, and build-enforced package boundaries, with no visual or behavioral changes.

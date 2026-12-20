@@ -69,6 +69,7 @@
 }
 .mk-code-frame {
   overflow: hidden;
+  background: var(--card);
 }
 .mk-code-head {
   display: flex;

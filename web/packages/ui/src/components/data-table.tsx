@@ -23,7 +23,7 @@ type Props<T> = {
 export function DataTable<T>({ columns, rows, rowKey, empty, stale }: Props<T>) {
   if (rows && rows.length === 0) return <>{empty}</>
   return (
-    <div className={cn('overflow-hidden rounded-lg border transition-opacity', stale && 'opacity-60')}>
+    <div className={cn('overflow-hidden rounded-lg border bg-card transition-opacity', stale && 'opacity-60')}>
       <Table>
         <TableHeader className="bg-muted">
           <TableRow>

@@ -43,7 +43,7 @@ export function DropZone({ title, hint, active, busy, error, disabled, disabledR
         aria-describedby={error ? `${hintId} ${errorId}` : hintId}
         aria-busy={busy || undefined}
         className={cn(
-          'flex flex-col items-center gap-4 rounded-lg border border-dashed p-6 text-center transition-colors @2xl/main:flex-row @2xl/main:text-left',
+          'flex flex-col items-center gap-4 rounded-lg border border-dashed bg-card p-6 text-center transition-colors @2xl/main:flex-row @2xl/main:text-left',
           active && !disabled && 'border-primary bg-accent',
           disabled && 'opacity-60',
         )}
