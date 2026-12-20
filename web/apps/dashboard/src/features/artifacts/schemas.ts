@@ -44,9 +44,9 @@ export const TextQuote = Api.TextQuote
 export type TextQuote = typeof TextQuote.Type
 
 /** `quote` is a Go pointer, null for a comment on no selection. */
-export const Comment = narrow(Api.Comment, { quote: Schema.NullOr(TextQuote) })
+export const Comment = narrow(Api.Comment, { quote: Schema.NullOr(TextQuote) }, { nullable: ['quote'] })
 export type Comment = typeof Comment.Type
-export const CommentList = narrow(Api.CommentList, { items: Schema.NullOr(Schema.Array(Comment)) })
+export const CommentList = narrow(Api.CommentList, { items: Schema.NullOr(Schema.Array(Comment)) }, { nullable: ['quote'] })
 export const ResolveCommentRequest = Api.ResolveCommentRequest
 
 export type FeedbackStatus = 'open' | 'all'

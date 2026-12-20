@@ -19,11 +19,13 @@ export const UserList = narrow(Api.UserList, { items: Schema.NullOr(Schema.Array
  * from Artifact leave out `url` and the owner-only ones, so even if the
  * server sent them, decoding would drop them.
  */
-export const AdminArtifact = Schema.Struct({
-  ...Struct.pick(Api.Artifact.fields, [
-    'id', 'title', 'kind', 'has_password', 'max_views', 'views', 'size', 'total_size', 'versions',
+const AdminArtifactFields = Schema.Struct(
+  Struct.pick(Api.Artifact.fields, [
+    'id', 'title', 'kind', 'status', 'owner_username', 'has_password', 'max_views', 'views', 'size', 'total_size', 'versions',
     'created_at', 'expires_at', 'last_viewed_at', 'revoked_by_admin', 'e2e', 'online',
   ]),
+)
+export const AdminArtifact = narrow(AdminArtifactFields, {
   status: ArtifactStatus,
   /** The API omits an empty owner name (pkg/api.Artifact, omitempty); it reads as ''. */
   owner_username: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
@@ -53,18 +55,17 @@ export const Report = narrow(Api.Report, {
   source: Schema.Literals(['visitor', 'system']),
   status: ReportStatus,
   artifact: Schema.NullOr(AdminArtifact),
-})
+}, { nullable: ['artifact'] })
 export type Report = typeof Report.Type
 export const ReportList = narrow(Api.ReportList, {
   items: Schema.NullOr(Schema.Array(Report)),
   total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   page: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   page_size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-})
+}, { nullable: ['artifact'] })
 export type ReportList = typeof ReportList.Type
 
 export const ReportStatusUpdate = narrow(Api.ReportStatusUpdate, { status: ReportStatus })
-
 
 export const ReportStatusFilter = Schema.Literals(['open', 'resolved', 'dismissed', 'all'])
 export type ReportStatusFilter = typeof ReportStatusFilter.Type
