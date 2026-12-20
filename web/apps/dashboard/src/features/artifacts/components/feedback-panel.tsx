@@ -16,7 +16,7 @@ import { FeedbackThread } from '@redrop/artifact-views/feedback-thread'
  */
 export function FeedbackPanel({ artifact }: { artifact: Artifact }) {
   const [showResolved, setShowResolved] = useState(false)
-  const result = useAtomValue(artifacts.feedback(artifacts.feedbackKey(artifact.id, showResolved ? 'all' : 'open')))
+  const result = useAtomValue(artifacts.feedback({ id: artifact.id, status: showResolved ? 'all' : 'open' }))
   const resolve = useAtomSet(artifacts.resolveComment(artifact.id))
   const remove = useAtomSet(artifacts.deleteComment(artifact.id), { mode: 'promise' })
   const [deleting, setDeleting] = useState<string | null>(null)

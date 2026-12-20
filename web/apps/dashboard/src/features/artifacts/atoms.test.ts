@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Effect, Layer } from 'effect'
 import { AsyncResult, Atom, AtomRegistry } from 'effect/reactivity'
-import type {} from './atoms'
+import * as atoms from './atoms'
 
 await test('atom families deduplicate filters, invalidate reads, and Reset drops mutation results', async () => {
   let count = 0
@@ -21,4 +21,13 @@ await test('atom families deduplicate filters, invalidate reads, and Reset drops
     registry.set(fn, Atom.Reset)
     assert(AsyncResult.isInitial(registry.get(fn)))
   } finally { unmount(); registry.dispose() }
+})
+
+await test('file and feedback atoms are keyed by structurally equal objects, never by joined strings', () => {
+  assert.equal(atoms.files({ id: 'a@1', version: 2 }), atoms.files({ id: 'a@1', version: 2 }))
+  assert.notEqual(atoms.files({ id: 'a@1', version: 2 }), atoms.files({ id: 'a', version: 12 }), 'an @ in an id is just a character')
+  assert.notEqual(atoms.files({ id: 'a', version: 0 }), atoms.files({ id: 'a', version: 1 }))
+  assert.equal(atoms.feedback({ id: 'a', status: 'open' }), atoms.feedback({ id: 'a', status: 'open' }))
+  assert.notEqual(atoms.feedback({ id: 'a', status: 'open' }), atoms.feedback({ id: 'a', status: 'all' }))
+  assert.equal(atoms.list({ q: 'x', status: 'all' }), atoms.list({ q: 'x', status: 'all' }))
 })
