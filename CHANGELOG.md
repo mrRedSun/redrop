@@ -17,6 +17,10 @@ release notes, generated from pull-request titles, are the uncurated list.
 - Unified the design palette and editorial web fonts across the dashboard, share pages, review guides, marketing landing page, and transactional emails around the Option A cool-slate + indigo theme (`#3343d1` / `#a3aeff`) and shared `Doc Sans` / `Doc Mono` woff2 fonts (`@redrop/ui/fonts.css`). Share artifact pages stay on system fonts with zero web-font transfer.
 - Reorganized the frontend under `web/` into an npm workspaces monorepo (`packages/{design,security-core,render-workers,ui,artifact-views,review}` and `apps/{share,dashboard,marketing,emails}`) with explicit workspace exports, per-workspace `typecheck`/`test` scripts and `README.md` contracts, and build-enforced package boundaries, with no visual or behavioral changes.
 
+### Fixed
+
+- The system end-to-end releases mock no longer logs its Docker healthcheck, which polled `/healthz` every 2 seconds and could land between the self-update test's two reads of the request log and fail it. (#96)
+
 ## [0.3.0] - 2026-12-18
 
 ### Added
