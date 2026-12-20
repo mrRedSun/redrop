@@ -4,5 +4,7 @@
     "paths": { "@/*": ["./src/*"] },
     "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.dashboard.tsbuildinfo"
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Unit tests run under Node and typecheck with tsconfig.scripts.json; app code stays browser-only.
+  "exclude": ["src/**/*.test.ts", "src/**/test-support.ts"]
 }

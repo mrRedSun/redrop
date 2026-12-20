@@ -417,7 +417,9 @@
       "files": [
         "packages/review/**/*.test.ts",
         "packages/review/**/test-support.ts",
-        "packages/review/src/testdata/**"
+        "packages/review/src/testdata/**",
+        "apps/dashboard/src/**/*.test.ts",
+        "apps/dashboard/src/**/test-support.ts"
       ],
       "rules": {
         "no-restricted-imports": "off"
