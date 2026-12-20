@@ -11,6 +11,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Changed
 
+- The store recognizes SQLite constraint violations (artifact id and slug collisions, repeated review event ids) by their extended result code instead of matching the error text.
 - Import boundary tests now also fail when `internal/store` imports a service, a transport, `pkg/api`, `net/http` or Fuego, when `internal/sharing` imports a transport, Fuego or `net/http` itself, and when any package other than `internal/httpapi` imports Fuego.
 - Aligned the zero-JS share page CSS recipes (`@redrop/ui/recipes.css` and `apps/share/src/styles/{card,panel,browse,media,frame}.css`) with `@redrop/ui`, unifying button/input height (`36px`), `var(--rd-radius-md)` / `var(--rd-radius-lg)` geometry, `.rd-tag` pill badges, cool-slate surface hierarchy, `--rd-s1..--rd-s9` spacing rhythm, and focus/hover states across share cards, gates, listings, info panels, code browser, and media viewer while keeping zero web fonts and zero React/Tailwind on share pages.
 - Aligned the dashboard and marketing landing page onto `@redrop/ui` and the Option A aesthetic (`BrandMark`, header `ThemeToggleButton` backed by `next-themes`, semantic surface tokens across dashboard cards/tables/embeds, and unified indigo primary CTAs, header brand/theme controls, and `@redrop/design` tokens across Marketing).
