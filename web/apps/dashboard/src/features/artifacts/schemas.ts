@@ -149,9 +149,6 @@ export const toUpdateRequest = (v: ArtifactSettings, kind: Artifact['kind']): Up
 
 // ---- publishing (DESIGN.md "Uploads": chunked, resumable, then finalized) ----
 
-export const ContentKind = Schema.Literals(['html', 'file', 'bundle'])
-export type ContentKind = typeof ContentKind.Type
-
 /** POST /uploads. `artifact_id` declares a new version, so the server refuses plaintext for an encrypted artifact up front. */
 export const CreateUploadRequest = Api.CreateUploadRequest
 export type CreateUploadRequest = typeof CreateUploadRequest.Type
@@ -159,12 +156,16 @@ export type CreateUploadRequest = typeof CreateUploadRequest.Type
 export const Upload = Api.Upload
 export type Upload = typeof Upload.Type
 
+/** What the dashboard publishes: never a review guide, which only `redrop review publish` creates. */
+export const ContentKind = Schema.Literals(['html', 'file', 'bundle'])
+export type ContentKind = typeof ContentKind.Type
+
 /** POST /artifacts/{id}/versions, and the content half of a new artifact. Absent key = server default. */
-export const PublishRequest = Api.PublishRequest
+export const PublishRequest = narrow(Api.PublishRequest, { kind: ContentKind })
 export type PublishRequest = typeof PublishRequest.Type
 
 /** POST /artifacts. */
-export const CreateArtifactRequest = Api.CreateArtifactRequest
+export const CreateArtifactRequest = narrow(Api.CreateArtifactRequest, { kind: ContentKind })
 export type CreateArtifactRequest = typeof CreateArtifactRequest.Type
 
 /** Content ready to publish: what was uploaded and how the server should read it. */
