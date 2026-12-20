@@ -11,6 +11,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Changed
 
+- The CLI gives command-line mistakes (unknown commands and flags, missing or extra arguments, missing required flags) exit code 2 through typed errors instead of matching cobra's error text. `redrop review <unknown>` now exits 2 instead of printing the `review` help, and every command-line mistake ends with a `--help` hint.
 - The store recognizes SQLite constraint violations (artifact id and slug collisions, repeated review event ids) by their extended result code instead of matching the error text.
 - Import boundary tests now also fail when `internal/store` imports a service, a transport, `pkg/api`, `net/http` or Fuego, when `internal/sharing` imports a transport, Fuego or `net/http` itself, and when any package other than `internal/httpapi` imports Fuego.
 - Aligned the zero-JS share page CSS recipes (`@redrop/ui/recipes.css` and `apps/share/src/styles/{card,panel,browse,media,frame}.css`) with `@redrop/ui`, unifying button/input height (`36px`), `var(--rd-radius-md)` / `var(--rd-radius-lg)` geometry, `.rd-tag` pill badges, cool-slate surface hierarchy, `--rd-s1..--rd-s9` spacing rhythm, and focus/hover states across share cards, gates, listings, info panels, code browser, and media viewer while keeping zero web fonts and zero React/Tailwind on share pages.

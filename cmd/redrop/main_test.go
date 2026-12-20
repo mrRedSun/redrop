@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -76,5 +78,70 @@ func TestConfigSymlinkRefused(t *testing.T) {
 			}
 			requireDirectoryNames(t, dir, []string{"config.json"})
 		})
+	}
+}
+
+// Mistakes in the command line itself exit with exitUsage, before any
+// request: cobra's own errors carry the code, not just their wording.
+func TestCommandLineMistakesExitWithUsage(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"unknown flag", []string{"info", "--no-such-flag", "x"}, "unknown flag: --no-such-flag"},
+		{"unknown root flag", []string{"--no-such-flag"}, "unknown flag: --no-such-flag"},
+		{"missing argument", []string{"info"}, "accepts 1 arg(s), received 0"},
+		{"too many arguments", []string{"info", "a", "b"}, "accepts 1 arg(s), received 2"},
+		{"argument to a command without arguments", []string{"whoami", "extra"}, `unknown command "extra" for "redrop whoami"`},
+		{"unknown command", []string{"no-such-command"}, `unknown command "no-such-command" for "redrop"`},
+		{"unknown subcommand", []string{"review", "no-such-command"}, `unknown command "no-such-command" for "redrop review"`},
+		{"missing required flag", []string{"review", "publish"}, `required flag(s) "diff", "guide" not set`},
+		{"completion argument count", []string{"completion", "bash", "extra"}, `unknown command "extra"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var err error
+			captureCLIOutput(t, func() {
+				cmd := newRootCmd()
+				cmd.SetArgs(tc.args)
+				err = cmd.Execute()
+			})
+			if err == nil {
+				t.Fatalf("redrop %s succeeded", strings.Join(tc.args, " "))
+			}
+			if code, _ := exitCodeOf(err); code != exitUsage {
+				t.Errorf("redrop %s: exit code %d (%v), want %d", strings.Join(tc.args, " "), code, err, exitUsage)
+			}
+			if !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "--help' for usage.") {
+				t.Errorf("redrop %s: error %q, want it to contain %q and the --help hint", strings.Join(tc.args, " "), err, tc.want)
+			}
+		})
+	}
+}
+
+// A command that only groups subcommands prints its help, run bare.
+func TestGroupCommandsPrintHelp(t *testing.T) {
+	for _, args := range [][]string{nil, {"review"}} {
+		var err error
+		out, _ := captureCLIOutput(t, func() {
+			cmd := newRootCmd()
+			cmd.SetArgs(args)
+			err = cmd.Execute()
+		})
+		if err != nil || !strings.Contains(out, "[command] --help\" for more information") {
+			t.Errorf("redrop %s: err %v, output %q; want its help", strings.Join(args, " "), err, out)
+		}
+	}
+}
+
+// Errors without a code exit with exitGeneral; coded ones keep their code
+// and --json fields.
+func TestExitCodeOf(t *testing.T) {
+	if code, _ := exitCodeOf(errors.New("accepts 1 arg(s): unknown command flag")); code != exitGeneral {
+		t.Errorf("uncoded error: exit code %d, want %d", code, exitGeneral)
+	}
+	code, fields := exitCodeOf(fmt.Errorf("wrapped: %w", &exitError{code: exitGone, err: errors.New("gone"), fields: map[string]any{"code": "x"}}))
+	if code != exitGone || fields["code"] != "x" {
+		t.Errorf("coded error: exit code %d, fields %v", code, fields)
 	}
 }
