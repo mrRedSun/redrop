@@ -11,6 +11,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Changed
 
+- Fixed the docs' stale `web/` paths after the workspace reorganization, and a test (`internal/docpaths`) now fails when `docs/*.md` or `README.md` quotes a repository path that does not exist. The boundary tests also keep `internal/httpapi` from importing `internal/store` directly.
 - The CLI gives command-line mistakes (unknown commands and flags, missing or extra arguments, missing required flags) exit code 2 through typed errors instead of matching cobra's error text. `redrop review <unknown>` now exits 2 instead of printing the `review` help, and every command-line mistake ends with a `--help` hint.
 - The store recognizes SQLite constraint violations (artifact id and slug collisions, repeated review event ids) by their extended result code instead of matching the error text.
 - Import boundary tests now also fail when `internal/store` imports a service, a transport, `pkg/api`, `net/http` or Fuego, when `internal/sharing` imports a transport, Fuego or `net/http` itself, and when any package other than `internal/httpapi` imports Fuego.

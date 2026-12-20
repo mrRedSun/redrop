@@ -137,6 +137,12 @@ var layerRules = []struct {
 		forbidden: []string{"net/http"},
 		why:       "HTTP belongs to the transports and to the dependencies that make outbound calls",
 	},
+	{
+		// httpapi reaches the store through the services it calls.
+		pkg:       "internal/httpapi",
+		forbidden: []string{module + "/internal/store"},
+		why:       "the HTTP API maps service results (dto.go), never storage records",
+	},
 }
 
 func TestLayerRules(t *testing.T) {
