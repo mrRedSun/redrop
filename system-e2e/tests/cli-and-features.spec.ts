@@ -191,7 +191,8 @@ test.describe('configuration and exit codes', () => {
       return bin
     }
     const api = (base: string) => ({ REDROP_GITHUB_API: base, REDROP_URL: undefined, REDROP_TOKEN: undefined })
-    // The mock logs every request, its own log reads included; count the others.
+    // The mock logs every request but its healthcheck, its own log reads
+    // included; count the others.
     const releaseRequests = async (): Promise<number> => {
       const log = (await (await fetch(`${env.releasesUrl}/_test/log`)).json()) as Array<{ path: string }>
       return log.filter((r) => !r.path.startsWith('/_test/')).length
