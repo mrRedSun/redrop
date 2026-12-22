@@ -50,9 +50,10 @@ type API struct {
 	cookies   cookies
 	server    *fuego.Server
 	tunnels   *tunnel.Registry // live tunnel connections
+	ready     readiness        // /readyz
 }
 
-func New(acc *accounts.Service, sh *sharing.Service, tunnels *tunnel.Registry, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger) *API {
+func New(acc *accounts.Service, sh *sharing.Service, tunnels *tunnel.Registry, ready readiness, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger) *API {
 	a := &API{
 		accounts:  acc,
 		owner:     ownerAPI{artifacts: sh.Artifacts(), feedback: sh.Feedback()},
@@ -63,6 +64,7 @@ func New(acc *accounts.Service, sh *sharing.Service, tunnels *tunnel.Registry, c
 		reports:   sh.Reports(),
 		admin:     adminAPI{users: acc.Administration(), moderation: sh.Moderation()},
 		tunnels:   tunnels,
+		ready:     ready,
 		cfg:       cfg,
 		clients:   clients,
 		log:       log,
