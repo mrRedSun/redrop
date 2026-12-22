@@ -14,12 +14,8 @@ export const stats = query(['admin'], endpoints.stats)
 export const users = query(['admin'], endpoints.users)
 export const invites = query(['admin'], endpoints.invites)
 
-/** Key: `${status}|${q}`. */
-export const artifacts = Atom.family((key: string) => {
-  const [status, ...q] = key.split('|')
-  return query(['admin'], endpoints.artifacts(q.join('|'), status))
-})
-export const artifactsKey = (status: string, q: string) => `${status}|${q}`
+/** Plain-object keys compare structurally (Effect's Equal), so equal filters share one atom. */
+export const artifacts = Atom.family((key: { readonly status: string; readonly q: string }) => query(['admin'], endpoints.artifacts(key.q, key.status)))
 
 export const updateUser = Atom.family((id: string) =>
   mutation((v: EditUserValues) => endpoints.updateUser(id, toUpdateUserRequest(v)), {
@@ -64,12 +60,8 @@ export const endTunnel = Atom.family((id: string) =>
   mutation((_: void) => endpoints.endTunnel(id), { invalidates: ['admin', 'artifacts'], success: 'Tunnel ended; revoke it to keep it off' }),
 )
 
-/** Key: `${status}|${source}|${page}`. Only scalar keys enter the atom family. */
-export const reports = Atom.family((key: string) => {
-  const [status, source, page] = key.split('|')
-  return query(['admin'], endpoints.reports(status as ReportFilter['status'], source as ReportFilter['source'], Number(page)))
-})
-export const reportsKey = (filter: ReportFilter) => `${filter.status}|${filter.source}|${filter.page}`
+/** Keyed by the decoded URL filter, which compares structurally. */
+export const reports = Atom.family((filter: ReportFilter) => query(['admin'], endpoints.reports(filter.status, filter.source, filter.page)))
 
 const reportDone: Record<ReportStatus, string> = { open: 'Report reopened', resolved: 'Report resolved', dismissed: 'Report dismissed' }
 

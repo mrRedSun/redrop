@@ -21,7 +21,7 @@ import type { AdminArtifact } from '../schemas'
 export function Component() {
   const [draft, setDraft] = useState('')
   const q = useDebouncedValue(draft.trim(), 300)
-  const result = useKeepPrevious(useAtomValue(admin.artifacts(admin.artifactsKey('all', q))))
+  const result = useKeepPrevious(useAtomValue(admin.artifacts({ status: 'all', q })))
   return (
     <div className="flex flex-col gap-4">
       <div className="relative w-full @xl/main:w-72">

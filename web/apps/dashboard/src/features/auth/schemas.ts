@@ -1,34 +1,16 @@
 import { Schema } from 'effect'
-import { Timestamp } from '@/api/codecs'
+import { narrow } from '@/api/codecs'
+import * as Api from '@/lib/openapi.gen'
 
-// ---- wire (mirror of web/openapi.json; hand-written, checked by contract test) ----
+// ---- wire (lib/openapi.gen.ts, narrowed where the dashboard reads more than the API declares) ----
 
-export const User = Schema.Struct({
-  id: Schema.String,
-  username: Schema.String,
-  display_name: Schema.String,
-  role: Schema.Literals(['admin', 'user']),
-  disabled: Schema.Boolean,
-  totp_enabled: Schema.Boolean,
-  quota_bytes: Schema.Number,
-  used_bytes: Schema.Number,
-  artifacts: Schema.Number,
-  created_at: Timestamp,
-})
+/** `role` is an enum the API declares as a plain string. */
+export const User = narrow(Api.User, { role: Schema.Literals(['admin', 'user']) })
 
-export const Me = Schema.Struct({
-  user: User,
-  can_admin: Schema.Boolean,
-  auth_method: Schema.String,
-  token_name: Schema.optionalKey(Schema.String),
-})
+export const Me = narrow(Api.Me, { user: User })
 export type Me = typeof Me.Type
 
-export const LoginRequest = Schema.Struct({
-  username: Schema.String,
-  password: Schema.String,
-  totp: Schema.optionalKey(Schema.String),
-})
+export const LoginRequest = Api.LoginRequest
 export type LoginRequest = typeof LoginRequest.Type
 
 // ---- domain ----
@@ -56,17 +38,8 @@ export const totpDefaults: typeof TotpForm.Encoded = { code: '' }
 export const toLoginRequest = (c: Credentials, totp?: string): LoginRequest =>
   totp === undefined ? { username: c.username, password: c.password } : { ...c, totp }
 
-export const AuthProvider = Schema.Struct({ id: Schema.String, label: Schema.String })
+export const AuthProvider = Api.AuthProvider
 export type AuthProvider = typeof AuthProvider.Type
 
-export const AuthConfig = Schema.Struct({
-  version: Schema.String,
-  setup_required: Schema.Boolean,
-  password_login: Schema.Boolean,
-  providers: Schema.NullOr(Schema.Array(AuthProvider)),
-  admin_requires_sso: Schema.Boolean,
-  mail: Schema.Boolean,
-  public_url: Schema.String,
-  content_url: Schema.String,
-})
+export const AuthConfig = Api.AuthConfig
 export type AuthConfig = typeof AuthConfig.Type

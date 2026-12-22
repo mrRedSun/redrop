@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Schema } from 'effect'
-import { ReportForm, ReportRequest, reportDefaults, toReportRequest } from '@/features/reports/schemas'
+import { Option, Schema } from 'effect'
+import { ReportForm, ReportRequest, reportDefaults, toReportRequest } from './schemas'
+
+await test('report form: the page comes from the fragment, limits count characters, empty fields are left out', () => {
+  const page = 'https://amber-otter-quilt-river.usercontent.example/a.html?x=1&y=2'
+  assert.equal(reportDefaults('#url=' + encodeURIComponent(page)).url, page)
+  assert.equal(reportDefaults('').url, '')
+  assert.equal(reportDefaults('#other=1').url, '')
+  const decode = Schema.decodeUnknownOption(ReportForm)
+  const ok = { url: '  ' + page + ' ', category: 'spam', details: ' ', contact: '' }
+  const values = Option.getOrThrow(decode(ok))
+  assert.deepEqual(toReportRequest(values), { url: page, category: 'spam' })
+  assert.deepEqual(toReportRequest({ ...values, details: 'd', contact: 'c' }), { url: page, category: 'spam', details: 'd', contact: 'c' })
+  // 2000 astral characters are 4000 UTF-16 units but within the limit.
+  assert(Option.isSome(decode({ ...ok, details: '😀'.repeat(2000) })))
+  assert(Option.isNone(decode({ ...ok, details: 'a'.repeat(2001) })))
+  assert(Option.isNone(decode({ ...ok, contact: 'a'.repeat(201) })))
+  assert(Option.isNone(decode({ ...ok, url: '   ' })))
+  assert(Option.isNone(decode({ ...ok, category: 'rude' })))
+})
 
 const slug = 'amber-otter-quilt-river'
 const fragment = '#k=report-test-key'

@@ -18,19 +18,11 @@ export const detail = Atom.family((id: string) => query(['artifacts'], endpoints
 export const versions = Atom.family((id: string) => query(['artifacts'], endpoints.versions(id)))
 export const views = Atom.family((id: string) => query(['artifacts'], endpoints.views(id)))
 
-/** Key: `${id}@${version}`, version 0 = current. */
-export const files = Atom.family((key: string) => {
-  const [id, version] = key.split('@')
-  return query(['artifacts'], endpoints.files(id, Number(version)))
-})
-export const filesKey = (id: string, version: number) => `${id}@${version}`
+/** Files of one version of an artifact; version 0 = current. Plain-object keys compare structurally, like `list`'s filter. */
+export const files = Atom.family((key: { readonly id: string; readonly version: number }) => query(['artifacts'], endpoints.files(key.id, key.version)))
 
-/** Key: `${id}@${status}`, status open or all. */
-export const feedback = Atom.family((key: string) => {
-  const [id, status] = key.split('@')
-  return query(['artifacts'], endpoints.feedback(id, status === 'open' ? 'open' : 'all'))
-})
-export const feedbackKey = (id: string, status: FeedbackStatus) => `${id}@${status}`
+/** Feedback on an artifact, open only or all. */
+export const feedback = Atom.family((key: { readonly id: string; readonly status: FeedbackStatus }) => query(['artifacts'], endpoints.feedback(key.id, key.status)))
 
 /** A fresh preview link each time the preview is opened; never kept around (it is a bearer link). */
 export const preview = Atom.family((id: string) => query(['artifacts'], endpoints.preview(id)).pipe(Atom.setIdleTTL(0)))
