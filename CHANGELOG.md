@@ -29,6 +29,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 ### Fixed
 
 - The system end-to-end releases mock no longer logs its Docker healthcheck, which polled `/healthz` every 2 seconds and could land between the self-update test's two reads of the request log and fail it. (#96)
+- A `/readyz` check records its end before it answers the probes waiting on it. A probe could return first, so the finished result was reused for slightly longer than a second, which also made a readiness test flaky. (#98)
 
 ## [0.3.0] - 2026-12-18
 
