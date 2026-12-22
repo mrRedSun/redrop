@@ -1,8 +1,9 @@
 /**
  * Contract check: runs the dashboard's real endpoint modules (RedropApi +
- * hand-written Schemas) against a running server and fails if any response
- * does not decode. Guards against drift between the Go API and the
- * frontend Schemas, which no generator checks.
+ * feature Schemas over lib/openapi.gen.ts) against a running server and
+ * fails if any response does not decode. Guards what the generator cannot:
+ * that the server sends what its OpenAPI description declares, and the
+ * enums, secrets and null pointers the feature Schemas narrow.
  *
  *   BASE=http://host:8080 E2E_USER=admin E2E_PASSWORD=... npm run check:contract
  *

@@ -1,117 +1,71 @@
-import { Effect, Option, Schema } from 'effect'
-import { ListOf, Timestamp } from '@/api/codecs'
+import { Effect, Option, Schema, Struct } from 'effect'
+import { narrow } from '@/api/codecs'
 import { ArtifactStatus } from '@/features/artifacts/schemas'
 import { User } from '@/features/auth/schemas'
+import * as Api from '@/lib/openapi.gen'
 import { GB } from '@redrop/artifact-views/format'
 
-// ---- wire ----
+// ---- wire (lib/openapi.gen.ts, narrowed where the dashboard reads more than the API declares) ----
 
-export const Stats = Schema.Struct({
-  users: Schema.Number,
-  artifacts: Schema.Number,
-  active_artifacts: Schema.Number,
-  logical_bytes: Schema.Number,
-  stored_bytes: Schema.Number,
-  staged_bytes: Schema.Number,
-  reserved_bytes: Schema.Number,
-  max_total_bytes: Schema.Number,
-  max_version_bytes: Schema.Number,
-})
+export const Stats = Api.Stats
 export type Stats = typeof Stats.Type
 
 export { User }
 export type User = typeof User.Type
-export const UserList = ListOf(User)
+export const UserList = narrow(Api.UserList, { items: Schema.NullOr(Schema.Array(User)) })
 
 /**
- * Admins see metadata only (DESIGN.md "Admin privacy"). This Schema has no
- * `url`: even if the server sent one, decoding would drop it.
+ * Admins see metadata only (DESIGN.md "Admin privacy"): the fields picked
+ * from Artifact leave out `url` and the owner-only ones, so even if the
+ * server sent them, decoding would drop them.
  */
-export const AdminArtifact = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  kind: Schema.String,
+const AdminArtifactFields = Schema.Struct(
+  Struct.pick(Api.Artifact.fields, [
+    'id', 'title', 'kind', 'status', 'owner_username', 'has_password', 'max_views', 'views', 'size', 'total_size', 'versions',
+    'created_at', 'expires_at', 'last_viewed_at', 'revoked_by_admin', 'e2e', 'online',
+  ]),
+)
+export const AdminArtifact = narrow(AdminArtifactFields, {
   status: ArtifactStatus,
   /** The API omits an empty owner name (pkg/api.Artifact, omitempty); it reads as ''. */
   owner_username: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
-  has_password: Schema.Boolean,
-  max_views: Schema.Number,
-  views: Schema.Number,
-  size: Schema.Number,
-  total_size: Schema.Number,
-  versions: Schema.Number,
-  created_at: Timestamp,
-  expires_at: Schema.NullOr(Timestamp),
-  last_viewed_at: Schema.NullOr(Timestamp),
-  /** Set by an administrator; "Restore" clears only this, never the owner's own revocation. */
-  revoked_by_admin: Schema.Boolean,
-  /** End-to-end encrypted: nobody on the server can read the content. */
-  e2e: Schema.Boolean,
-  /** Tunnels only: the owner's `redrop tunnel` is connected. */
-  online: Schema.Boolean,
 })
 export type AdminArtifact = typeof AdminArtifact.Type
-export const AdminArtifactList = ListOf(AdminArtifact)
+export const AdminArtifactList = narrow(Api.ArtifactList, { items: Schema.NullOr(Schema.Array(AdminArtifact)) })
 
 /** A connected tunnel (GET /admin/tunnels): metadata only, never the link. */
-export const AdminTunnel = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  owner_username: Schema.String,
-  token_name: Schema.String,
-  connected_at: Timestamp,
-  streams: Schema.Number,
-  bytes_this_hour: Schema.Number,
-})
+export const AdminTunnel = Api.Tunnel
 export type AdminTunnel = typeof AdminTunnel.Type
-export const AdminTunnelList = ListOf(AdminTunnel)
+export const AdminTunnelList = Api.TunnelList
 
 /** One audited action on a report. */
-export const ReportAction = Schema.Struct({
-  at: Timestamp,
-  actor: Schema.String,
-  action: Schema.String,
-  detail: Schema.String,
-})
+export const ReportAction = Api.ReportAction
+
+export const ReportStatus = Schema.Literals(['open', 'resolved', 'dismissed'])
+export type ReportStatus = typeof ReportStatus.Type
 
 /**
  * An abuse report (DESIGN.md "Abuse handling"). `details`, `contact` and
  * system findings are untrusted text: render them as text only, never as
  * HTML or a link. `reported_url` is the one artifact link an admin sees:
- * the one the reporter submitted.
+ * the one the reporter submitted. `artifact` is a Go pointer, null once the
+ * artifact is deleted.
  */
-export const Report = Schema.Struct({
-  id: Schema.String,
+export const Report = narrow(Api.Report, {
   source: Schema.Literals(['visitor', 'system']),
-  category: Schema.String,
-  details: Schema.String,
-  contact: Schema.String,
-  reported_url: Schema.String,
-  version: Schema.Number,
-  status: Schema.Literals(['open', 'resolved', 'dismissed']),
-  created_at: Timestamp,
-  closed_at: Schema.NullOr(Timestamp),
-  closed_by: Schema.String,
-  artifact_id: Schema.String,
+  status: ReportStatus,
   artifact: Schema.NullOr(AdminArtifact),
-  owner_username: Schema.String,
-  owner_suspended: Schema.Boolean,
-  history: Schema.NullOr(Schema.Array(ReportAction)),
-})
+}, { nullable: ['artifact'] })
 export type Report = typeof Report.Type
-const NonNegativeInteger = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))
-const PositiveInteger = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1))
-export const ReportList = Schema.Struct({
+export const ReportList = narrow(Api.ReportList, {
   items: Schema.NullOr(Schema.Array(Report)),
-  total: NonNegativeInteger,
-  page: PositiveInteger,
-  page_size: PositiveInteger,
-})
+  total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  page: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  page_size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+}, { nullable: ['artifact'] })
 export type ReportList = typeof ReportList.Type
 
-export const ReportStatus = Schema.Literals(['open', 'resolved', 'dismissed'])
-export type ReportStatus = typeof ReportStatus.Type
-export const ReportStatusUpdate = Schema.Struct({ status: ReportStatus })
+export const ReportStatusUpdate = narrow(Api.ReportStatusUpdate, { status: ReportStatus })
 
 export const ReportStatusFilter = Schema.Literals(['open', 'resolved', 'dismissed', 'all'])
 export type ReportStatusFilter = typeof ReportStatusFilter.Type
@@ -151,55 +105,32 @@ export const reportSearch = (params: URLSearchParams, patch: Partial<ReportFilte
 /** Only an http(s) address becomes a link, whatever the server sent. */
 export const reportedLink = (r: Pick<Report, 'reported_url'>): string | undefined => (/^https?:\/\//i.test(r.reported_url) ? r.reported_url : undefined)
 
-export const Invite = Schema.Struct({
-  id: Schema.String,
-  note: Schema.String,
-  role: Schema.String,
-  quota_bytes: Schema.Number,
-  created_at: Timestamp,
-  expires_at: Timestamp,
-  used_at: Schema.NullOr(Timestamp),
-  used_by: Schema.optionalKey(Schema.String),
-  /** Where the invite link is emailed; empty when the invite has none. */
-  email: Schema.optionalKey(Schema.String),
-  /** Latest send state of the invite email: queued, sending, sent, failed. */
+const InviteFields = {
+  /** Latest send state of the invite email; the API declares a plain string. */
   email_status: Schema.optionalKey(Schema.Literals(['queued', 'sending', 'sent', 'failed'])),
-  /** Why the invite email failed, when it did. */
-  email_error: Schema.optionalKey(Schema.String),
-  /** When the invite email's send state last changed. */
-  email_at: Schema.optionalKey(Schema.NullOr(Timestamp)),
-})
+}
+/** A listed or resent invite: the one-time link is never part of it. */
+export const Invite = Schema.Struct(Struct.omit(narrow(Api.Invite, InviteFields).fields, ['url']))
 export type Invite = typeof Invite.Type
-export const InviteList = ListOf(Invite)
+export const InviteList = narrow(Api.InviteList, { items: Schema.NullOr(Schema.Array(Invite)) })
 
 /**
  * Returned only at creation. A link-only invite carries its URL, the
  * one-time secret. An emailed invite has none: the server mints the link
  * when it sends the email, so the link exists only in the email.
  */
-export const CreatedInvite = Schema.Struct({ ...Invite.fields, url: Schema.optionalKey(Schema.RedactedFromValue(Schema.String)) })
+export const CreatedInvite = narrow(Api.Invite, { ...InviteFields, url: Schema.optionalKey(Schema.RedactedFromValue(Schema.String)) })
 export type CreatedInvite = typeof CreatedInvite.Type
 
-export const ResetLink = Schema.Struct({ url: Schema.RedactedFromValue(Schema.String), expires_at: Timestamp })
+export const ResetLink = narrow(Api.ResetLink, { url: Schema.RedactedFromValue(Schema.String) })
 export type ResetLink = typeof ResetLink.Type
 
-export const AdminUpdateUserRequest = Schema.Struct({
-  quota_bytes: Schema.optionalKey(Schema.Number),
-  disabled: Schema.optionalKey(Schema.Boolean),
-  role: Schema.optionalKey(Schema.Literals(['admin', 'user'])),
-  display_name: Schema.optionalKey(Schema.String),
-})
-export const AdminResetRequest = Schema.Struct({ clear_totp: Schema.Boolean })
-export const CreateInviteRequest = Schema.Struct({
-  note: Schema.String,
-  role: Schema.optionalKey(Schema.Literals(['admin', 'user'])),
-  quota_bytes: Schema.optionalKey(Schema.Number),
-  ttl: Schema.optionalKey(Schema.String),
-  /** Sends the invite link to this address; shown only when mail is configured. */
-  email: Schema.optionalKey(Schema.String),
-})
+export const AdminUpdateUserRequest = Api.AdminUpdateUserRequest
+export const AdminResetRequest = Api.AdminResetRequest
+/** `email` sends the invite link to that address; shown only when mail is configured. */
+export const CreateInviteRequest = Api.CreateInviteRequest
 /** Sets or clears the administrator's revocation; the owner's own revocation is unaffected. */
-export const AdminArtifactUpdate = Schema.Struct({ revoked: Schema.Boolean })
+export const AdminArtifactUpdate = Api.AdminArtifactUpdate
 
 // ---- forms ----
 

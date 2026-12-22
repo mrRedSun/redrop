@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test ../../scripts/openapi-types.test.mjs && node ../../scripts/run.mjs test:dashboard"
+    "test": "node --test ../../scripts/openapi-schemas.test.ts && node ../../scripts/run.mjs test:dashboard"
   },
   "dependencies": {
     "@redrop/artifact-views": "*",

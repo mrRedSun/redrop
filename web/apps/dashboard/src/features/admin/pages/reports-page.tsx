@@ -26,7 +26,7 @@ const filters = ['open', 'resolved', 'dismissed', 'all'] as const
 export function Component() {
   const [search, setSearch] = useSearchParams()
   const filter = reportFilterFromSearch(search)
-  const result = useKeepPrevious(useAtomValue(admin.reports(admin.reportsKey(filter))))
+  const result = useKeepPrevious(useAtomValue(admin.reports(filter)))
   const setFilter = (patch: Partial<ReportFilter>) => setSearch((p) => reportSearch(p, patch), { replace: true })
   return (
     <>

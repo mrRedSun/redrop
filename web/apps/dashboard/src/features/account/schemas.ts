@@ -1,25 +1,20 @@
 import { Schema } from 'effect'
-import { ListOf, Timestamp } from '@/api/codecs'
+import { narrow } from '@/api/codecs'
+import * as Api from '@/lib/openapi.gen'
 import { NewPassword } from '@/features/onboarding/schemas'
 
-// ---- wire ----
+// ---- wire (lib/openapi.gen.ts, narrowed where the dashboard reads more than the API declares) ----
 
-export const Identity = Schema.Struct({
-  id: Schema.String,
-  provider: Schema.String,
-  label: Schema.String,
-  email: Schema.String,
-  created_at: Timestamp,
-})
+export const Identity = Api.Identity
 export type Identity = typeof Identity.Type
-export const IdentityList = ListOf(Identity)
+export const IdentityList = Api.IdentityList
 
-export const UpdateMeRequest = Schema.Struct({ display_name: Schema.String })
-export const ChangePasswordRequest = Schema.Struct({ current_password: Schema.String, new_password: Schema.String })
-export const TotpCodeRequest = Schema.Struct({ code: Schema.String })
+export const UpdateMeRequest = Api.UpdateMeRequest
+export const ChangePasswordRequest = Api.ChangePasswordRequest
+export const TotpCodeRequest = Api.TOTPCode
 
 /** Enrollment secret: shown once while enabling, never logged. */
-export const TotpSetup = Schema.Struct({
+export const TotpSetup = narrow(Api.TOTPSetup, {
   secret: Schema.RedactedFromValue(Schema.String),
   otpauth_url: Schema.RedactedFromValue(Schema.String),
 })

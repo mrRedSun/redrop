@@ -11,7 +11,7 @@ import type { FileEntry, Version } from '../schemas'
 /** Files of the live version or any retained version. */
 export function FilesPanel({ id, versions }: { id: string; versions: ReadonlyArray<Version> }) {
   const [version, setVersion] = useState(0)
-  const result = useAtomValue(artifacts.files(artifacts.filesKey(id, version)))
+  const result = useAtomValue(artifacts.files({ id, version }))
   return (
     <div className="space-y-4">
       {versions.length > 1 && (

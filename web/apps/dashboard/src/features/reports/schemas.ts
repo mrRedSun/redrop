@@ -1,4 +1,6 @@
 import { Schema } from 'effect'
+import { narrow } from '@/api/codecs'
+import * as Api from '@/lib/openapi.gen'
 
 /** Abuse report form (DESIGN.md "Abuse handling"). No account is needed. */
 
@@ -13,14 +15,9 @@ export const categoryLabels: Record<ReportCategory, string> = {
   other: 'Something else',
 }
 
-// ---- wire ----
+// ---- wire (lib/openapi.gen.ts; the API declares the category a plain string) ----
 
-export const ReportRequest = Schema.Struct({
-  url: Schema.String,
-  category: ReportCategory,
-  details: Schema.optionalKey(Schema.String),
-  contact: Schema.optionalKey(Schema.String),
-})
+export const ReportRequest = narrow(Api.ReportRequest, { category: ReportCategory })
 
 // ---- form ----
 

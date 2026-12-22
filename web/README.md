@@ -90,7 +90,7 @@ Use Effect v4, `@effect/platform-browser`'s `BrowserHttpClient.layerFetch`, and 
 
 Forms use React Hook Form and the Standard Schema resolver over Effect Schema. Shared components must not import features. Oxlint checks these boundaries. Full conventions, rationale, and the module map are in [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md).
 
-`npm run gen:api` refreshes `openapi.json` from Go and regenerates `apps/dashboard/src/lib/openapi.gen.ts` (`npm run gen:openapi-types`). Request/response Schemas are handwritten per feature because the tested v4 generator did not emit usable runtime Schemas; `apps/dashboard/src/lib/openapi-contract.ts` locks each one to its generated OpenAPI type at compile time (`npm run typecheck`), and `check:generated` fails when `openapi.gen.ts` is stale. There is no second generated TypeScript client.
+`npm run gen:api` refreshes `openapi.json` from Go and regenerates `apps/dashboard/src/lib/openapi.gen.ts` (`npm run gen:openapi-schemas`, `scripts/gen-openapi-schemas.ts`, no dependencies): one Effect Schema per OpenAPI component schema. Feature `schemas.ts` files use those Schemas directly, or replace a few fields with `narrow` (`src/api/codecs.ts`) where the dashboard reads more than the document declares: literals for an enum declared as a plain string, `Redacted` for a secret, `null` for a Go pointer. `check:generated` fails when `openapi.gen.ts` is stale. There is no second generated TypeScript client.
 
 ## Build
 
