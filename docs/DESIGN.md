@@ -177,7 +177,7 @@ viewer's frame, panel and file-page links) is also built by one helper,
 
 ### Shared presentation tokens
 
-`web/design/tokens.json` is the source for redrop-owned browser pages and
+`web/packages/design/specs/tokens.json` is the source for redrop-owned browser pages and
 emails. Its semantic light/dark colors use sRGB channel values, with alpha
 where needed. It also defines system font stacks, syntax roles, typography,
 spacing, radii, control sizes and focus dimensions. The offline generator
@@ -259,7 +259,7 @@ that only a stylesheet names, and they name nothing.
 * Only the review and landing stylesheets name fonts. The review page's are
   the doc-page template's: Doc Sans (variable 400-700, and italic 400) and
   Doc Mono 400, modified Latin subsets of IBM Plex Sans and IBM Plex Mono
-  renamed because "Plex" is a Reserved Font Name (`web/review/fonts/`, SIL
+  renamed because "Plex" is a Reserved Font Name (`web/packages/ui/src/fonts/`, SIL
   Open Font License); the landing page's are Geist and Geist Mono, the
   Latin subset of each variable font. Other scripts fall back to the system stacks. The
   build records every `url()` in a stylesheet as a font dependency and fails
@@ -308,11 +308,11 @@ Eight entries exist, and every build must contain all of them:
   highlighting or Markdown code; `npm run check:share` enforces that and
   the workers' gzip budgets.
 * `review`, on a review guide's link: the React review page
-  (`web/review/entry.tsx`, see [The page](#the-page)), with full-file diffs
+  (`web/packages/review/src/entry.tsx`, see [The page](#the-page)), with full-file diffs
   and the finish dialog as lazy chunks. It starts the same `highlight` and
   `markdown` workers, at URLs the server passes in as data attributes.
 * `marketing`, on the content apex's `/` with `REDROP_MARKETING_PAGE=true`
-  (`web/marketing/`): a small eager entry (theme switch, copy buttons, the
+  (`web/apps/marketing/`): a small eager entry (theme switch, copy buttons, the
   hero's real info panel with its feedback form posting to an in-page
   endpoint) and one lazy chunk of live components on fixtures: the review
   tour (`review/ui/review-embed.tsx`, its view kept in memory) and the
@@ -326,17 +326,20 @@ Eight entries exist, and every build must contain all of them:
 The build's module rule is per chunk (`web/scripts/share-graph.ts`), by
 the entries that load it. A chunk that any entry other than the two React
 pages (`review` and `marketing`), or any worker, loads may hold only
-`web/share/`, `web/shared/` and the pinned preview packages. A chunk only
-the review entry loads may also hold `web/review/` (never its demo), the
-dashboard's shadcn/ui primitives (`src/components/ui/`, `src/lib/utils.ts`)
-and the review page's packages: React, react-dom, lucide-react,
+`web/apps/share/src/`, `web/packages/security-core/src/`,
+`web/packages/render-workers/src/`, `web/packages/design/src/`, the shared
+recipes (`web/packages/ui/src/styles/recipes.css`) and the pinned preview
+packages. A chunk only the review entry loads may also hold
+`web/packages/review/` (never its demo), the `@redrop/ui` shadcn/ui
+primitives (`web/packages/ui/src/components/ui/`,
+`web/packages/ui/src/lib/utils.ts`, the brand mark, the theme toggle and
+the shared stylesheets) and the review page's packages: React, react-dom, lucide-react,
 the Radix slot and the class helpers, and `@noble/hashes`. A chunk only the
-marketing entry loads may hold those, `web/marketing/`, the demo's
+marketing entry loads may hold those, `web/apps/marketing/`, the demo's
 in-memory review transport, the Radix tabs primitive and exactly the
-presentational dashboard files its islands render (`model.ts`,
-`artifact-table`, `feedback-thread`, `version-list`, the status badges,
-`data-table`, `empty-state`, `format.ts`), and never the router, the atom
-bindings, `atoms.ts`, the HTTP API or Effect. A chunk both React pages load must
+presentational files its islands render (`web/packages/artifact-views/`,
+and the `@redrop/ui` status badge, `data-table` and `empty-state`), and
+nothing from `web/apps/dashboard/`: never the router, the atom bindings, `atoms.ts`, the HTTP API or Effect. A chunk both React pages load must
 pass both rules, so the review page never inherits marketing or dashboard
 code, and no chunk the marketing page loads may hold a preview parser. The
 check runs on the emitted chunks, so a non-React entry that pulls React in,
@@ -785,10 +788,10 @@ index page or SPA fallback.
   snapshot (the page lists up to 1,000); external images and active schemes
   are dropped. A `#L` fragment keeps the source view.
 
-Every limit above comes from `web/design/preview-policy.json`, which
+Every limit above comes from `web/packages/design/specs/preview-policy.json`, which
 generates both `sharing.DefaultSharePreviewPolicy` and the frontend's
 `PREVIEW_LIMITS`; the build fails on drift. File labels, icons, Markdown
-eligibility and prose wrapping come from `web/design/file-types.json`,
+eligibility and prose wrapping come from `web/packages/design/specs/file-types.json`,
 generated into Go's `internal/webcontract` and TypeScript. The encrypted
 browser uses the same labels and icons as plaintext listings.
 
@@ -1181,7 +1184,7 @@ any URL the visitor opened; the viewer can't remove that.
      the slug, counts no view and opens no gate. It is never cached
      (`no-store`), framed (`frame-ancestors 'none'`) or referred
      (`no-referrer`); its policy allows only its own script
-     (`/e2e/intake.js`, built from `web/share/security-core`) and its
+     (`/e2e/intake.js`, built from `web/packages/security-core`) and its
      pinned style.
      It has `Cross-Origin-Opener-Policy: same-origin-allow-popups`, which
      cuts any window that opened it and keeps only the popup it opens
@@ -1429,7 +1432,7 @@ segment  = AES-256-GCM ciphertext of up to 65536 plaintext bytes, then its 16-by
   `application/octet-stream`. It can't check the rest: only a key holder
   can.
 * **Implementations:** `internal/e2e` (Go: the CLI encrypts, tests
-  decrypt) and `web/share/security-core` (strict TypeScript for browsers,
+  decrypt) and `web/packages/security-core` (strict TypeScript for browsers,
   and Node for `scripts/e2e-decrypt.mjs`: decrypt, manifest, path
   resolution). `internal/e2e/testdata/vectors.json`
   holds vectors produced by the Go encryptor with fixed randomness; a Go
@@ -1521,7 +1524,7 @@ something that answers requests on that origin. The options:
 The design stays within the rules of "Viewer frame":
 
 * **It is redrop's script**, `/__redrop/e2e-sw.js` (one self-contained
-  classic script built from `web/share/security-core`; its URL, scope and
+  classic script built from `web/packages/security-core`; its URL, scope and
   messages are stable, so a worker registered by an earlier release is
   replaced in place), served only on the host of an
   end-to-end artifact, only after that artifact's gates, with
@@ -1653,7 +1656,7 @@ directory listings: the server still lists nothing, but the page does.
   browsing is off and reads no file. The viewer's info panel renders its
   "Browse files" link hidden; the viewer's script shows it when the rule
   allows.
-* **Decryption.** `web/share/security-core/browser.ts` is the bootstrap: the
+* **Decryption.** `web/packages/security-core/src/browser.ts` is the bootstrap: the
   viewer's own address checks (`admit.ts`: key attempts in the fragment,
   query or path, no Navigation API) before anything else, then the guard is
   armed, then a key stored by an earlier visit of the full link is read
@@ -1679,7 +1682,7 @@ directory listings: the server still lists nothing, but the page does.
 * **The browse modules, unchanged.** The page builds browse.html's markup
   from decrypted names and mounts the plaintext browser's modules (folder
   expansion, the file view's tools, highlighting, rendered Markdown) over a
-  local adapter (`web/share/e2e-browse/local-fetch.ts`) that answers the
+  local adapter (`web/apps/share/src/e2e-browse/local-fetch.ts`) that answers the
   folder JSON and source contracts from the snapshot. That fetch never
   reaches the network; source URLs carry an opaque handle, folder URLs keep
   their path in the fragment. The preview limits and workers are the
@@ -1920,7 +1923,7 @@ What a pick becomes follows the CLI's reading of the same path:
   several folders dropped together, are packed side by side under their own
   names, with the filename `files`.
 - Folders pass the CLI's skip rule (`skipEntry`, ported to
-  `web/src/features/artifacts/upload/skip-rules.ts`; the two must change
+  `web/apps/dashboard/src/features/artifacts/upload/skip-rules.ts`; the two must change
   together): editor, VCS and OS entries are dropped and counted, secret
   files and folders are dropped with a warning naming their path. Picking a
   secret folder itself is refused. There is no `--include-secrets` on the
@@ -2041,7 +2044,7 @@ network lookups or timestamps in the output.
 Separately, the [code browser](#code-browser) previews raw `.md` files and
 READMEs inside stored artifacts in the visitor's browser. That preview never
 replaces a stored file or a CLI-rendered page, and shares the malicious-input
-corpus (`web/share/markdown/testdata/malicious-inputs.json`) with this
+corpus (`web/packages/render-workers/src/markdown/testdata/malicious-inputs.json`) with this
 renderer's tests.
 
 ### Publishing contract
@@ -2224,7 +2227,7 @@ Questions are written for a reviewer who has never read this code:
 | `recommended` | an option id, or `null`; always `null` without options |
 
 Strictness, the same in Go (`internal/review`) and TypeScript
-(`web/review/contract`): character limits count Unicode code points; invalid
+(`web/packages/review/src/contract`): character limits count Unicode code points; invalid
 UTF-8, lone surrogate escapes, duplicate member names, unknown members
 (names are case-sensitive), trailing data and nesting deeper than 16 are
 refused; one-line fields refuse controls, line breaks, invisible and
@@ -2534,7 +2537,7 @@ database with open review rounds. A CLI older than this release has no
 
 ### The page
 
-The link's `/` is the share build's `review` entry (`web/review/`: React,
+The link's `/` is the share build's `review` entry (`web/packages/review/`: React,
 the dashboard's shadcn/ui primitives, Tailwind, and the doc-page template's
 design: its colors, type scale, spacing and Doc Sans and Doc Mono fonts,
 whose Latin woff2 files the share build serves). The server
@@ -2557,7 +2560,7 @@ for a reload), with `credentials: same-origin`, `redirect: error`,
 rather than truncating). The guide loader then decodes both as UTF-8 with
 errors fatal and checks the digest and every anchor, as the server did.
 
-**The HTTP transport** (`web/review/http/`) posts JSON to the two
+**The HTTP transport** (`web/packages/review/src/http/`) posts JSON to the two
 endpoints with `redirect: error`, reads answers up to 8 MiB with the strict
 JSON reader, and decodes them with the contract's schemas; an
 acknowledgment for another event id is refused. Answers map to what the

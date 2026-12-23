@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { generate, validate } from './gen-preview-policy.mjs'
 
-const policy = JSON.parse(await readFile(new URL('../design/preview-policy.json', import.meta.url), 'utf8'))
+const policy = JSON.parse(await readFile(new URL('../packages/design/specs/preview-policy.json', import.meta.url), 'utf8'))
 const edit = change => {
   const copy = structuredClone(policy)
   change(copy)

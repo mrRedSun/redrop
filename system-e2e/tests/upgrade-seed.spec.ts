@@ -73,7 +73,7 @@ test('the previous release holds every kind of state an upgrade must carry', asy
   }
 
   // A review guide.
-  const demo = '/src/web/review/demo/public'
+  const demo = '/src/web/packages/review/demo/public'
   const review = await cli.json<{ id: string; url: string }>(['review', 'publish', '--guide', `${demo}/guide.json`, '--diff', `${demo}/change.diff`, '--ttl', '7d'])
 
   // A tunnel: registered and serving while its command runs, offline once it stops.

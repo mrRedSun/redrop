@@ -1,0 +1,155 @@
+/* The review page's document: base typography, focus rings, scrolling under
+   the sticky header, the 12rem rail + reading column frame, and the server's
+   fallback without JavaScript. An embedded tour (apps/marketing) leaves
+   these to its host page. */
+@layer components {
+  /* The server's fallback without JavaScript: what the review is and its
+     two files (internal/content/templates/review.html). */
+  .review-fallback {
+    @apply mx-auto grid max-w-2xl gap-4 px-4 py-12 leading-7;
+  }
+  .review-fallback h1 {
+    @apply text-3xl font-bold tracking-tight;
+  }
+  .review-fallback-links {
+    @apply flex flex-wrap gap-3;
+  }
+  .review-fallback-links a {
+    @apply rounded-md border px-3 py-1.5 font-mono text-sm text-link underline-offset-2 hover:underline;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-block: 8rem 2rem;
+  }
+  body {
+    @apply font-sans;
+    overflow-wrap: anywhere;
+  }
+  :focus-visible:not(main, #tour-heading) {
+    outline: var(--rd-focus-width) solid var(--rd-ring);
+    outline-offset: var(--rd-focus-offset);
+  }
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  :root.review-scope body {
+    background: var(--background);
+    color: var(--foreground);
+    font: 400 var(--fs-base) / 1.7 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+@layer components {
+  /* Frame: the header, the rail, and the reading column share one set of
+     tracks:
+       narrow   [reading column ........ wide track]
+       >=1080   [logo / rail] gutter [reading column ... wide track]       */
+  :root.review-scope .frame {
+    width: auto;
+    max-width: calc(var(--wide) + 2 * var(--side));
+    margin: 0 auto;
+    padding-left: max(var(--side), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--side), env(safe-area-inset-right, 0px));
+  }
+  :root.review-scope .top {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    min-height: var(--header-h);
+  }
+  :root.review-scope .top-bar {
+    flex: 1;
+  }
+  :root.review-scope .brand {
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    min-height: 44px;
+  }
+  :root.review-scope .page {
+    padding-bottom: var(--gap-section);
+  }
+  :root.review-scope .page > .workspace {
+    display: block;
+    padding-top: 0;
+  }
+  :root.review-scope .launch {
+    padding-top: var(--hero-pad);
+  }
+  :root.review-scope .decisions {
+    margin-top: var(--gap-section);
+  }
+  :root.review-scope .stop {
+    padding-top: var(--stop-pad);
+  }
+
+  @media (min-width: 1080px) {
+    :root.review-scope .frame {
+      max-width: none;
+      display: grid;
+      grid-template-columns: var(--toc-w) minmax(0, var(--wide));
+      column-gap: var(--gutter);
+      justify-content: center;
+    }
+    /* .workspace is display: contents, so its <main> is a grid item too and
+       needs column 2 explicitly: Agent view takes row 1 of column 2. */
+    :root.review-scope .frame > *,
+    :root.review-scope .workspace > main {
+      grid-column: 2;
+      min-width: 0;
+    }
+    :root.review-scope .top > .brand,
+    :root.review-scope .page .rail {
+      grid-column: 1;
+    }
+    :root.review-scope .page > .workspace {
+      display: contents;
+    }
+    :root.review-scope .top.frame {
+      align-items: center;
+    }
+    :root.review-scope .rail {
+      position: sticky;
+      top: calc(var(--header-h) + var(--s6));
+      align-self: start;
+      max-height: calc(100dvh - var(--header-h) - 2 * var(--s6));
+      overflow-y: auto;
+      margin: var(--stop-pad) calc(-1 * var(--s1)) 0;
+      padding: 0 var(--s1) var(--s2);
+      border: 0;
+    }
+    :root.review-scope .rail .progress > :first-child {
+      min-height: 40px;
+      align-items: center;
+    }
+  }
+
+  @media (width < 1080px) {
+    :root.review-scope .rail {
+      position: static;
+      max-height: none;
+      margin-top: var(--s5);
+      padding: 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    :root.review-scope .rail .progress {
+      padding-top: var(--s3);
+    }
+  }
+
+  :root.review-scope .rail-compact > summary {
+    min-height: 48px;
+    color: var(--foreground);
+    font-weight: 600;
+    font-size: var(--fs-sm);
+  }
+  :root.review-scope .rail-compact .rail-list {
+    margin: 0 0 var(--s3);
+  }
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Decrypts an end-to-end encrypted redrop link the way the viewer does
 // (DESIGN.md "End-to-end encrypted links"), with Node's WebCrypto and the
-// viewer's own decryptor, web/share/security-core (Node strips its types).
+// viewer's own decryptor, web/packages/security-core/src (Node strips its types).
 //
 //   node scripts/e2e-decrypt.mjs [PATH] < link.txt    prints the file at PATH ("" = the start page)
 //   node scripts/e2e-decrypt.mjs --list < link.txt    prints the version's manifest as JSON
@@ -15,10 +15,10 @@
 // for a password-protected or view-limited link. Exit codes: 0 ok, 1
 // failure (including a wrong key or damaged content), 2 usage.
 import { readFileSync } from 'node:fs'
-import { fileBinding, manifestBinding, openBytes } from '../web/share/security-core/decrypt.ts'
-import { splitFragment } from '../web/share/security-core/fragment.ts'
-import { importKey, keyCheck } from '../web/share/security-core/keys.ts'
-import { parseManifest, resolve } from '../web/share/security-core/manifest.ts'
+import { fileBinding, manifestBinding, openBytes } from '../web/packages/security-core/src/decrypt.ts'
+import { splitFragment } from '../web/packages/security-core/src/fragment.ts'
+import { importKey, keyCheck } from '../web/packages/security-core/src/keys.ts'
+import { parseManifest, resolve } from '../web/packages/security-core/src/manifest.ts'
 
 const arg = process.argv[2] ?? ''
 const link = readFileSync(0, 'utf8').trim()

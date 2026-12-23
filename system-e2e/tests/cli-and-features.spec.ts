@@ -191,7 +191,8 @@ test.describe('configuration and exit codes', () => {
       return bin
     }
     const api = (base: string) => ({ REDROP_GITHUB_API: base, REDROP_URL: undefined, REDROP_TOKEN: undefined })
-    // The mock logs every request, its own log reads included; count the others.
+    // The mock logs every request but its healthcheck, its own log reads
+    // included; count the others.
     const releaseRequests = async (): Promise<number> => {
       const log = (await (await fetch(`${env.releasesUrl}/_test/log`)).json()) as Array<{ path: string }>
       return log.filter((r) => !r.path.startsWith('/_test/')).length
@@ -281,7 +282,7 @@ test.describe('viewer features', () => {
   })
 
   test('review guide: publish, answer in the browser, and the CLI reads it', async ({ browser, cli }) => {
-    const demo = '/src/web/review/demo/public'
+    const demo = '/src/web/packages/review/demo/public'
     const check = await cli.ok(['review', 'check', '--guide', `${demo}/guide.json`, '--diff', `${demo}/change.diff`])
     expect(check.stdout).toMatch(/^ok: /)
     const published = await cli.json<{ id: string; url: string; state: string }>(['review', 'publish', '--guide', `${demo}/guide.json`, '--diff', `${demo}/change.diff`, '--ttl', '1d'])

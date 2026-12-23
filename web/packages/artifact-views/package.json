@@ -1,0 +1,22 @@
+{
+  "name": "@redrop/artifact-views",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./artifact-table": "./src/artifact-table.tsx",
+    "./e2e": "./src/e2e.tsx",
+    "./feedback-thread": "./src/feedback-thread.tsx",
+    "./format": "./src/format.ts",
+    "./model": "./src/model.ts",
+    "./status-badge": "./src/status-badge.tsx",
+    "./version-list": "./src/version-list.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node ../../scripts/run.mjs test:artifact-views"
+  },
+  "dependencies": {
+    "@redrop/ui": "*"
+  }
+}

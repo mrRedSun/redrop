@@ -69,7 +69,7 @@ func TestReviewBrowser(t *testing.T) {
 	ctx := context.Background()
 
 	// The demo's sample guide: five stops, questions with options, excerpts.
-	sample := filepath.Join(root, "web/review/demo/public")
+	sample := filepath.Join(root, "web/packages/review/demo/public")
 	files, err := client.ReadReviewFiles(filepath.Join(sample, "guide.json"), filepath.Join(sample, "change.diff"))
 	if err != nil {
 		t.Fatal(err)
