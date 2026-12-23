@@ -293,7 +293,7 @@ func (s *ArtifactRepo) CreateArtifact(ctx context.Context, na *NewArtifact, v *N
 			VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,1,?,?,?,(SELECT disabled FROM users WHERE id = ?))`, id, slug, na.UserID, tok, na.TokenName, na.Title, na.PasswordHash, na.MaxViews, n, n, nullTime(na.ExpiresAt), nullBool(na.InfoButton), na.OldVersions, na.Feedback, na.BrowseFiles, na.E2E, na.E2EKeyCheck, classOf(na, v), na.UserID)
 			return err
 		}); err != nil {
-			if strings.Contains(err.Error(), "UNIQUE constraint failed: artifacts.id") {
+			if isConstraint(err, constraintPrimaryKey, "artifacts.id") {
 				return ErrIDTaken
 			}
 			return err
@@ -683,5 +683,5 @@ func (s *conn) withNewSlug(exec func(slug string) error) error {
 }
 
 func isSlugConflict(err error) bool {
-	return strings.Contains(err.Error(), "UNIQUE constraint failed: artifacts.slug")
+	return isConstraint(err, constraintUnique, "artifacts.slug")
 }

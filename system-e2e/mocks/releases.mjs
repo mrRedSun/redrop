@@ -12,7 +12,8 @@
 //   RELEASES_TAG   the release's tag (default v9.9.9)
 //   PORT           listen port (default 9001)
 //
-//   GET /_test/log  the requests the server handled, newest last
+//   GET /_test/log  the requests the server handled, newest last; the Docker
+//                   healthcheck's GET /healthz is left out
 import crypto from 'node:crypto'
 import http from 'node:http'
 
@@ -60,9 +61,10 @@ const server = http.createServer((req, res) => {
     wrong = true
     path = path.slice('/bad'.length) || '/'
   }
+  // The healthcheck polls every 2s; logging it would race request counts.
+  if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, 'ok\n', 'text/plain')
   record({ method: req.method, path: url.pathname, bad: wrong })
   if (req.method !== 'GET') return send(res, 405, 'method not allowed\n', 'text/plain')
-  if (path === '/healthz') return send(res, 200, 'ok\n', 'text/plain')
   if (path === '/_test/log') return send(res, 200, JSON.stringify(log), 'application/json')
   if (path === `/repos/${repo}/releases/latest` || path === `/repos/${repo}/releases/tags/${tag}`) {
     return send(res, 200, JSON.stringify(release(prefix)), 'application/json')

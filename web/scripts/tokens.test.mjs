@@ -5,22 +5,26 @@ import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { browserCSS, composite, contrast, dashboardCSS, generate, oklchToRgb, validate } from './gen-tokens.mjs'
+import { browserCSS, composite, contrast, dashboardCSS, generate, validate } from './gen-tokens.mjs'
 
 const web = fileURLToPath(new URL('../', import.meta.url))
-const tokens = JSON.parse(await readFile(path.join(web, 'design/tokens.json'), 'utf8'))
+const tokens = JSON.parse(await readFile(path.join(web, 'packages/design/specs/tokens.json'), 'utf8'))
 const generatedFiles = [
-  'shared/tokens.css',
-  'shared/email-tokens.ts',
-  'share/security-core/page-tokens.gen.ts',
-  'src/theme.gen.css',
+  'packages/design/src/tokens.css',
+  'packages/design/src/email-tokens.ts',
+  'packages/security-core/src/page-tokens.gen.ts',
+  'packages/design/src/theme.gen.css',
 ]
 
 const consumerDirectories = [
-  'shared',
-  'share',
-  'src',
-  'emails',
+  'packages/design/src',
+  'packages/ui/src',
+  'packages/artifact-views/src',
+  'packages/security-core/src',
+  'packages/render-workers/src',
+  'apps/share/src',
+  'apps/dashboard/src',
+  'apps/emails/src',
   '../internal/content/templates',
   '../internal/mail/templates',
 ]
@@ -62,7 +66,7 @@ test('generated browser and mail adapters have no drift and retain generated hea
 test('check mode detects drift in every output without overwriting it, and generation repairs it offline', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'redrop-token-test-'))
   try {
-    for (const directory of ['design', 'shared', 'share']) {
+    for (const directory of ['packages/design', 'packages/security-core']) {
       await cp(path.join(web, directory), path.join(root, 'web', directory), { recursive: true })
     }
     const entry = path.join(root, 'web/scripts/gen-tokens.mjs')
@@ -125,7 +129,7 @@ test('invalid structure, names and values fail with their token location', () =>
     [t => { t.fonts['Bad-font'] = 'system-ui' }, /fonts\.Bad-font: invalid token name/],
     [t => { t.themes.light.foreground = 'white' }, /themes\.light: foreground on background contrast .* < 4\.5/],
     [t => { t.themes.dark.ring = 'ink' }, /themes\.dark: focus ring on background contrast .* < 3/],
-    [t => { t.colors.white = [255, 255, 255, 0.5] }, /themes\.light\.background: contrast policy requires an opaque background/],
+    [t => { t.colors.slate50 = [251, 251, 252, 0.5] }, /themes\.light\.background: contrast policy requires an opaque background/],
   ]
   for (const [mutate, message] of cases) {
     const bad = structuredClone(tokens)
@@ -135,57 +139,52 @@ test('invalid structure, names and values fail with their token location', () =>
   assert.throws(() => validate(null), /tokens: expected a non-empty object/)
 })
 
-test('the dashboard theme is shadcn/ui new-york neutral, in OKLCH, with the same dark selection', () => {
+test('the shadcn/ui theme uses the unified Option A palette with the same dark selection', () => {
   const css = dashboardCSS(tokens)
   for (const declaration of [
     '--radius: 0.625rem;',
-    '--background: oklch(1 0 0);',
-    '--foreground: oklch(0.145 0 0);',
-    '--primary: oklch(0.205 0 0);',
-    '--muted-foreground: oklch(0.556 0 0);',
-    '--destructive: oklch(0.577 0.245 27.325);',
-    '--ring: oklch(0.708 0 0);',
-    '--border: oklch(1 0 0 / 10%);',
-    '--sidebar-primary: oklch(0.488 0.243 264.376);',
+    '--background: #fbfbfc;',
+    '--foreground: #16181d;',
+    '--card: #ffffff;',
+    '--primary: #3343d1;',
+    '--primary-foreground: #ffffff;',
+    '--muted: #f3f4f8;',
+    '--muted-foreground: #555b66;',
+    '--destructive: #b3261e;',
+    '--destructive-foreground: #ffffff;',
+    '--border: #e3e5ec;',
+    '--ring: #3343d1;',
+    '--sidebar-primary: #3343d1;',
   ]) assert.ok(css.includes(declaration), declaration)
-  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\n  :root:not\(\.light\):not\(\[data-theme="light"\]\) \{\n    color-scheme: dark;\n    --background: oklch\(0\.145 0 0\);/)
-  assert.match(css, /:root\.dark, :root\[data-theme="dark"\] \{\n  color-scheme: dark;\n  --background: oklch\(0\.145 0 0\);/)
-  assert.doesNotMatch(css, /--rd-/, 'the dashboard theme uses shadcn names, not the shared namespace')
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\n  :root:not\(\.light\):not\(\[data-theme="light"\]\) \{\n    color-scheme: dark;\n    --background: #15171c;/)
+  assert.match(css, /:root\.dark, :root\[data-theme="dark"\] \{\n  color-scheme: dark;\n  --background: #15171c;/)
+  for (const declaration of [
+    '--card: #1b1e25;',
+    '--primary: #a3aeff;',
+    '--primary-foreground: #15171c;',
+    '--destructive: #ff9a8f;',
+    '--destructive-foreground: #15171c;',
+    '--border: #2b2f3a;',
+  ]) assert.ok(css.includes(declaration), declaration)
+  assert.doesNotMatch(css, /--rd-/, 'the shadcn theme uses shadcn names, not the shared namespace')
 })
 
-test('OKLCH converts to sRGB for the contrast checks', () => {
-  const round = rgb => rgb.map(Math.round)
-  assert.deepEqual(round(oklchToRgb([1, 0, 0])), [255, 255, 255])
-  assert.deepEqual(round(oklchToRgb([0, 0, 0])), [0, 0, 0])
-  assert.deepEqual(round(oklchToRgb([0.145, 0, 0])), [10, 10, 10])
-  assert.deepEqual(round(oklchToRgb([0.556, 0, 0])), [115, 115, 115])
-  assert.deepEqual(oklchToRgb([1, 0, 0, 0.1]).slice(3), [0.1])
-  // Out of the sRGB gamut: clipped, never above 255 or below 0.
-  for (const channel of oklchToRgb([0.577, 0.245, 27.325])) assert.ok(channel >= 0 && channel <= 255)
-})
-
-test('invalid dashboard theme values fail with their token location', () => {
+test('shadcn/ui roles and radius validation fail with their token location', () => {
   const cases = [
-    [t => { delete t.dashboard }, /dashboard: expected a non-empty object/],
-    [t => { t.dashboard.colors.white = [255, 255, 255] }, /dashboard\.colors\.white: expected lightness 0-1/],
-    [t => { t.dashboard.colors.white = [1, 0] }, /dashboard\.colors\.white: expected OKLCH lightness/],
-    [t => { t.dashboard.colors.white = [1, 0, 360] }, /dashboard\.colors\.white: expected lightness 0-1/],
-    [t => { t.dashboard.themes.light.foreground = 'ink' }, /dashboard\.themes\.light\.foreground: unknown color reference "ink"/],
-    [t => { delete t.dashboard.themes.dark.success }, /dashboard\.themes\.dark\.success: missing role defined in dashboard\.themes\.light/],
-    [t => { t.dashboard.radius = '10px' }, /dashboard\.radius: expected a rem value/],
-    [t => { t.dashboard.themes.light['muted-foreground'] = 'neutral400' }, /dashboard\.themes\.light: muted-foreground on background contrast .* < 4\.5/],
-    [t => { t.dashboard.themes.dark.success = 'neutral800' }, /dashboard\.themes\.dark: success on background contrast .* < 3/],
-    [t => { t.dashboard.themes.light.background = 'white10' }, /dashboard\.themes\.light\.background: contrast policy requires an opaque background/],
+    [t => { t.dimensions.radius = 257 }, /dimensions\.radius: expected a finite number/],
+    [t => { t.themes.light['muted-foreground'] = 'slate200' }, /themes\.light: muted-foreground on background contrast .* < 4\.5/],
+    [t => { t.themes.dark.success = 'slate850' }, /themes\.dark: success on background contrast .* < 4\.5/],
+    [t => { t.themes.dark['sidebar-ring'] = 'slate900' }, /themes\.dark: sidebar focus ring on sidebar contrast .* < 3/],
   ]
   for (const [mutate, message] of cases) {
     const bad = structuredClone(tokens)
     mutate(bad)
     assert.throws(() => validate(bad), message)
   }
-  for (const role of ['primary-foreground', 'destructive', 'success']) {
+  for (const role of ['card-foreground', 'popover-foreground', 'primary-foreground', 'accent-foreground', 'destructive', 'destructive-foreground', 'success', 'sidebar-foreground', 'sidebar-primary-foreground', 'sidebar-accent-foreground']) {
     const bad = structuredClone(tokens)
-    for (const theme of Object.values(bad.dashboard.themes)) delete theme[role]
-    assert.throws(() => validate(bad), { message: `dashboard.themes.light.${role}: missing role required by contrast policy` })
+    for (const theme of Object.values(bad.themes)) delete theme[role]
+    assert.throws(() => validate(bad), { message: `themes.light.${role}: missing role required by contrast policy` })
   }
 })
 
@@ -255,9 +254,9 @@ test('usage diagnostics name the source, line and unknown variable including fal
 })
 
 test('player runtime properties match their CSS consumers outside the design-token namespace', async () => {
-  const sources = ['share/media/layout.ts', 'share/media/view.ts']
+  const sources = ['apps/share/src/media/layout.ts', 'apps/share/src/media/view.ts']
   const script = (await Promise.all(sources.map(name => readFile(path.join(web, name), 'utf8')))).join('\n')
-  const css = await readFile(path.join(web, 'share/styles/media.css'), 'utf8')
+  const css = await readFile(path.join(web, 'apps/share/src/styles/media.css'), 'utf8')
   assert.doesNotMatch(script, /setProperty\(['"]--rd-/, 'runtime state must not masquerade as a design token')
   const properties = [...script.matchAll(/setProperty\('(--viewer-[\w-]+)'/g)]
   assert.equal(properties.length, 2)
@@ -268,14 +267,50 @@ test('CSS adapters select system dark without JS and preserve dashboard class se
   const css = browserCSS(tokens)
   assert.match(css, /:root:not\(\.light\):not\(\[data-theme="light"\]\)/)
   assert.match(css, /:root\.dark, :root\[data-theme="dark"\]/)
-  assert.match(css, /--rd-border: rgba\(255, 255, 255, 0.1\)/)
+  assert.match(css, /--rd-border: #2b2f3a;/)
 })
 
+async function listSources(directory) {
+  const files = []
+  for (const entry of await readdir(path.resolve(web, directory), { withFileTypes: true })) {
+    const name = path.join(directory, entry.name)
+    if (entry.isDirectory()) {
+      if (entry.name !== 'node_modules') files.push(...await listSources(name))
+    } else if (entry.isFile() && /\.(css|tsx?)$/.test(name)) {
+      files.push(name)
+    }
+  }
+  return files
+}
+
 test('source consumers contain no copied palette or artifact reset', async () => {
-  for (const name of ['share/styles/card.css', 'share/styles/frame.css', 'share/styles/panel.css', 'share/styles/media.css', 'share/styles/browse.css', 'shared/ui/recipes.css', 'src/index.css', 'emails/layout.tsx', 'emails/invite.tsx', 'emails/alert.tsx', 'emails/test.tsx']) {
+  const shareAndEmail = [
+    'apps/share/src/styles/card.css',
+    'apps/share/src/styles/frame.css',
+    'apps/share/src/styles/panel.css',
+    'apps/share/src/styles/media.css',
+    'apps/share/src/styles/browse.css',
+    'packages/ui/src/styles/recipes.css',
+    'apps/dashboard/src/index.css',
+    'apps/emails/src/layout.tsx',
+    'apps/emails/src/invite.tsx',
+    'apps/emails/src/alert.tsx',
+    'apps/emails/src/test.tsx',
+  ]
+  // Enforce the raw-color ban across packages/ui/**, apps/marketing/**, and packages/review/**.
+  const guarded = new Set([
+    ...shareAndEmail,
+    ...(await listSources('packages/ui')),
+    ...(await listSources('apps/marketing')),
+    ...(await listSources('packages/review')),
+  ])
+  for (const name of guarded) {
     const source = await readFile(path.join(web, name), 'utf8')
-    assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|oklch\(|rgba?\(/i, name)
-    if (name.endsWith('.css') && name !== 'src/index.css') {
+    const rawColor = name.endsWith('.css')
+      ? /#[0-9a-f]{3,8}\b|oklch\(|rgba?\(/i
+      : /(?<!\.)#[0-9a-f]{3,8}\b(?!\s*\()|oklch\(|rgba?\(/i
+    assert.doesNotMatch(source, rawColor, name)
+    if (shareAndEmail.includes(name) && name.endsWith('.css') && name !== 'apps/dashboard/src/index.css') {
       assert.doesNotMatch(source, /@import|@apply|--rd-(?:background|foreground):/)
       assert.doesNotMatch(source, /:\s+(?:has|not|is)\(/, 'pseudo-class formatting must preserve selector syntax')
     }
@@ -283,7 +318,7 @@ test('source consumers contain no copied palette or artifact reset', async () =>
 })
 
 test('each page stylesheet only imports, in order, tokens, recipes and its layout parts', async () => {
-  const pages = path.join(web, 'share/styles/pages')
+  const pages = path.join(web, 'apps/share/src/styles/pages')
   const expected = {
     'browse.css': ['card.css', 'panel.css', 'browse.css'],
     'encrypted-browse.css': ['card.css', 'browse.css', 'encrypted-browse.css'],
@@ -295,7 +330,7 @@ test('each page stylesheet only imports, in order, tokens, recipes and its layou
   for (const [name, parts] of Object.entries(expected)) {
     const source = await readFile(path.join(pages, name), 'utf8')
     const imports = [...source.matchAll(/^@import "([^"]+)";$/gm)].map(match => match[1])
-    assert.deepEqual(imports, ['../../../shared/tokens.css', '../../../shared/ui/recipes.css', ...parts.map(part => '../' + part)], name)
+    assert.deepEqual(imports, ['@redrop/design/tokens.css', '@redrop/ui/recipes.css', ...parts.map(part => '../' + part)], name)
     // Card and frame documents never share layout rules.
     assert.ok(!(parts.includes('card.css') && parts.includes('frame.css')), name)
     assert.equal(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^@import "[^"]+";$/gm, '').trim(), '', `${name} holds only imports`)

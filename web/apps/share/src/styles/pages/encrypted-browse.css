@@ -1,0 +1,8 @@
+/* Stylesheet of the encrypted code browser page: the code browser's card,
+   folder column, code view and rendered Markdown, and its notes. It has no
+   info panel. */
+@import "@redrop/design/tokens.css";
+@import "@redrop/ui/recipes.css";
+@import "../card.css";
+@import "../browse.css";
+@import "../encrypted-browse.css";

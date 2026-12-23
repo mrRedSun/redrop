@@ -144,6 +144,13 @@ func Open(path string) (*Store, error) {
 
 func (s *Store) Close() error { return s.DB.Close() }
 
+// Ping checks that the database answers: it takes a connection and reads
+// the schema version from the database header.
+func (s *Store) Ping(ctx context.Context) error {
+	var v int
+	return s.DB.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v)
+}
+
 func (s *Store) migrate(ctx context.Context) error {
 	var v int
 	if err := s.DB.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {

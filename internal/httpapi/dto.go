@@ -10,7 +10,7 @@ import (
 
 // Pure mappings between service results and wire types. No policy lives
 // here: status, links, and privacy are decided by the services, and this file
-// must not import internal/store (see imports_test.go).
+// must not import internal/store (internal/boundary checks the package).
 
 func artifactMetaDTO(m sharing.ArtifactMeta) api.Artifact {
 	return api.Artifact{

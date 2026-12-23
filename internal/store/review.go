@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/domain"
@@ -215,7 +214,7 @@ func (s *ReviewRepo) AppendReviewEvent(ctx context.Context, e ReviewAppend) (int
 		seq = lastSeq + 1
 		if _, err := tx.ExecContext(ctx, `INSERT INTO review_events (artifact_id, version, seq, event_id, request_hash, type, at, payload) VALUES (?,?,?,?,?,?,?,?)`,
 			e.ArtifactID, e.Version, seq, e.EventID, e.RequestHash, e.Type, ms(e.At), string(e.Payload)); err != nil {
-			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			if isConstraint(err, constraintUnique, "review_events.event_id") {
 				return ErrEventTaken
 			}
 			return err

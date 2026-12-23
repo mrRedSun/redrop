@@ -11,7 +11,7 @@ import (
 // Exercise every source extension in both runtimes, including dotfiles and
 // uppercase names; unknown extensions and parent-directory dots stay unknown.
 func TestFileTypeSource(t *testing.T) {
-	data, err := os.ReadFile("../../web/design/file-types.json")
+	data, err := os.ReadFile("../../web/packages/design/specs/file-types.json")
 	if err != nil {
 		t.Fatal(err)
 	}

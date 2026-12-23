@@ -1,4 +1,0 @@
-/* Stylesheet of the card pages: tokens, shared recipes, card rules. */
-@import "../../../shared/tokens.css";
-@import "../../../shared/ui/recipes.css";
-@import "../card.css";

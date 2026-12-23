@@ -8,10 +8,11 @@ import (
 )
 
 // TestWebBundleArchive publishes the archive the dashboard's tar writer
-// builds (web/scripts/upload.test.ts keeps testdata/web-bundle.tar.gz equal
-// to its output): ustar entries, a prefix-split long path, and PAX paths
-// for non-ASCII and unsplittable names must all pass the extractor and
-// validator with their paths and sizes intact.
+// builds (web/apps/dashboard/src/features/artifacts/upload/tar.test.ts
+// keeps testdata/web-bundle.tar.gz equal to its output): ustar entries, a
+// prefix-split long path, and PAX paths for non-ASCII and unsplittable
+// names must all pass the extractor and validator with their paths and
+// sizes intact.
 func TestWebBundleArchive(t *testing.T) {
 	archive, err := os.ReadFile("testdata/web-bundle.tar.gz")
 	if err != nil {
