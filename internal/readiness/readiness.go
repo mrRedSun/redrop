@@ -103,15 +103,18 @@ func (c *Checker) run(r *round) {
 			break
 		}
 	}
+	// Record the round's end before closing done, so that no caller returns
+	// from a round the Checker still counts as in progress. Ready never
+	// holds both locks, so taking r.mu inside c.mu cannot deadlock.
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.current, c.last, c.lastEnd = nil, r, c.now()
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if !r.failed {
 		r.check = ""
 	}
 	close(r.done)
-	r.mu.Unlock()
-	c.mu.Lock()
-	c.current, c.last, c.lastEnd = nil, r, c.now()
-	c.mu.Unlock()
 }
 
 // Writable is a check that dir takes writes: it creates a temporary file in

@@ -65,6 +65,31 @@ func TestReadyReusesAFinishedRoundForASecond(t *testing.T) {
 	}
 }
 
+// A round's end is stamped before its waiters are released. Otherwise a
+// caller could return, and time pass, before the stamp, and the old result
+// would be reused for too long.
+func TestRoundEndIsStampedBeforeWaitersReturn(t *testing.T) {
+	c := New(time.Second, Check{"db", pass})
+	released := make(chan bool, 1)
+	// With no finished round to age, the only clock reading is run's stamp,
+	// taken with c.mu held.
+	c.now = func() time.Time {
+		select {
+		case <-c.current.done:
+			released <- true
+		default:
+			released <- false
+		}
+		return time.Now()
+	}
+	if failed, err := c.Ready(context.Background()); failed != "" || err != nil {
+		t.Fatalf("Ready = %q, %v; want ready", failed, err)
+	}
+	if <-released {
+		t.Fatal("waiters were released before the round's end was stamped")
+	}
+}
+
 func TestReadyWhenEveryCheckPasses(t *testing.T) {
 	c := New(time.Second, Check{"a", pass}, Check{"b", pass})
 	if failed, err := c.Ready(context.Background()); failed != "" || err != nil {
