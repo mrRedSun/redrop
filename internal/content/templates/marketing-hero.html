@@ -1,26 +1,69 @@
-{{/* The landing page's hero: the pitch and a shared report beside its real info panel (templates/marketing.html). Each section renders with the page's data. */}}
+{{/* The landing page's hero: pitch, interactive CLI switcher, and a shared report beside its real info panel (templates/marketing.html). Each section renders with the page's data. */}}
 {{define "mk-hero"}}<section class="mk-hero" id="top" aria-labelledby="hero-title">
   <div class="mk-wrap mk-hero-head">
-    <h1 id="hero-title" class="mk-display">Private links for what your agent makes.</h1>
-    <div class="mk-hero-side">
-      <p class="mk-lead">redrop is a self-hosted link-sharing server. One command turns a page, site, file, review guide or running dev server into a private link.</p>
+    <div class="mk-hero-copy">
+      <p class="mk-badge"><span class="mk-badge-dot" aria-hidden="true"></span>Self-hosted · Single Go binary · MIT license</p>
+      <h1 id="hero-title" class="mk-display">Private links for what your agent makes.</h1>
+      <p class="mk-lead">One command turns an HTML report, static site, code folder, review guide, or running dev server into an expiring link on its own origin.</p>
+      <div class="mk-ctas">
+        <a class="mk-btn mk-btn-primary rd-focus" href="#self-host">Self-host redrop</a>
+        <a class="mk-btn rd-focus" href="https://github.com/mrRedSun/redrop" rel="noopener">View on GitHub</a>
+      </div>
+      <ul class="mk-hero-facts" aria-label="Key properties">
+        <li>Four-word private links</li>
+        <li>Passwords, TTL &amp; view limits</li>
+        <li>Opt-in <code>--e2e</code> encryption</li>
+      </ul>
+    </div>
+    <div class="mk-cli-card" aria-label="CLI examples">
+      <div class="mk-cli-tabs" role="tablist" aria-label="Artifact type">
+        <button class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="true" data-mk-cmd-tab="report" data-mk-cmd="redrop share ./report.html">Report</button>
+        <button class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" data-mk-cmd-tab="site" data-mk-cmd="redrop share ./dist --ttl 7d --password-generate" hidden>Site</button>
+        <button class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" data-mk-cmd-tab="review" data-mk-cmd="redrop review publish --guide guide.json --diff change.diff" hidden>Review</button>
+        <button class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" data-mk-cmd-tab="tunnel" data-mk-cmd="redrop tunnel 5173 --ttl 2h --password-generate" hidden>Tunnel</button>
+        <button class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" data-mk-cmd-tab="e2e" data-mk-cmd="redrop share ./incident-notes --e2e --once" hidden>Encrypted</button>
+      </div>
       <div class="mk-command">
         <code id="mk-cmd-share">redrop share ./report.html</code>
         <button class="mk-copy rd-focus" type="button" data-mk-copy="mk-cmd-share" hidden>Copy</button>
       </div>
-      <p class="mk-ctas">
-        <a class="mk-btn mk-btn-primary rd-focus" href="#self-host">Self-host it</a>
-        <a class="mk-btn rd-focus" href="https://github.com/mrRedSun/redrop" rel="noopener">GitHub</a>
-      </p>
+      <div class="mk-cli-out">
+        <div class="mk-cli-panel" data-mk-cmd-panel="report">
+          <p class="mk-cli-line"><span class="mk-cli-key">url</span><span class="mk-cli-url">https://amber-cedar-river-kite.{{.Data.ContentHost}}/</span></p>
+          <p class="mk-cli-meta">id k7m2q6xd4tr3vb5n · html · expires in 7d · isolated origin</p>
+        </div>
+        <div class="mk-cli-panel" data-mk-cmd-panel="site" hidden>
+          <p class="mk-cli-line"><span class="mk-cli-key">url</span><span class="mk-cli-url">https://maple-harbor-flint-wren.{{.Data.ContentHost}}/</span></p>
+          <p class="mk-cli-meta">password generated · bundle (14 files) · skips .env &amp; node_modules</p>
+        </div>
+        <div class="mk-cli-panel" data-mk-cmd-panel="review" hidden>
+          <p class="mk-cli-line"><span class="mk-cli-key">url</span><span class="mk-cli-url">https://coral-finch-cedar-lamp.{{.Data.ContentHost}}/</span></p>
+          <p class="mk-cli-meta">id r5j2v7ck4xq6dn3w · 3 stops · stream answers with review wait --json</p>
+        </div>
+        <div class="mk-cli-panel" data-mk-cmd-panel="tunnel" hidden>
+          <p class="mk-cli-line"><span class="mk-cli-key">url</span><span class="mk-cli-url">https://cobalt-linen-brook-sage.{{.Data.ContentHost}}/</span></p>
+          <p class="mk-cli-meta">online · proxying localhost:5173 · WebSockets &amp; HMR pass through</p>
+        </div>
+        <div class="mk-cli-panel" data-mk-cmd-panel="e2e" hidden>
+          <p class="mk-cli-line"><span class="mk-cli-key">url</span><span class="mk-cli-url">https://redrop.example.com/e/copper-pine-velvet-drum#k=9xQ7m...</span></p>
+          <p class="mk-cli-meta">AES-256-GCM before upload · one-time link · key never sent to server</p>
+        </div>
+      </div>
     </div>
   </div>
   <div class="mk-wrap">
     <div class="mk-viewer">
-      <p class="mk-viewer-bar">
-        <svg class="mk-viewer-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
-        <span class="mk-viewer-url">https://amber-cedar-river-kite.{{.Data.ContentHost}}</span>
+      <div class="mk-viewer-bar">
+        <span class="mk-viewer-address">
+          <svg class="mk-viewer-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+          <span class="mk-viewer-url">https://amber-cedar-river-kite.{{.Data.ContentHost}}</span>
+        </span>
         <span class="mk-viewer-meta">Shared link · v{{.Data.Panel.Latest}} · expires {{.Data.Expires}}</span>
-      </p>
+      </div>
+      <div class="mk-viewer-cue">
+        <span class="mk-cue-pill">Live preview</span>
+        <span>Click Version 2 or 1 in the panel, or send a comment to see it arrive below.</span>
+      </div>
       <div class="mk-viewer-body">
         <article class="mk-report" aria-labelledby="report-title">
           <div class="rd-bar" role="status" id="mk-notice" hidden>Viewing version <span id="mk-notice-shown"></span> of {{.Data.Panel.Latest}} · <a href="#mk-v{{.Data.Panel.Current}}" id="mk-notice-back">Back to latest</a></div>

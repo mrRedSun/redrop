@@ -1,11 +1,11 @@
 // The content apex's landing page (internal/content/templates/marketing.html,
 // REDROP_MARKETING_PAGE). This eager entry stays small: the theme switch, the
-// copy buttons, and the real info panel in the hero, whose feedback form
-// posts to an in-page endpoint (local-feedback.ts) and whose older versions
-// show the real version notice. The live components below the hero are a
-// lazy chunk (islands.tsx), fetched when the first one nears the viewport
-// or the browser is idle. Without JavaScript the page keeps its
-// server-rendered fallbacks.
+// copy buttons, the hero CLI command switcher, and the real info panel in the
+// hero, whose feedback form posts to an in-page endpoint (local-feedback.ts)
+// and whose older versions show the real version notice. The live components
+// below the hero are a lazy chunk (islands.tsx), fetched when the first one
+// nears the viewport or the browser is idle. Without JavaScript the page keeps
+// its server-rendered fallbacks.
 import './marketing.css'
 import { browserTimers } from '@redrop/render-workers/lifecycle'
 import { mountPanelFeatures } from '@redrop/share/panel'
@@ -47,6 +47,39 @@ for (const button of doc.querySelectorAll<HTMLButtonElement>('[data-mk-copy]')) 
   })
 }
 
+// Hero CLI switcher: reveals the extra artifact tabs and switches the command
+// and its server-rendered output panel with full keyboard support.
+const cmdTabs = [...doc.querySelectorAll<HTMLButtonElement>('[data-mk-cmd-tab]')]
+const cmdCode = doc.getElementById('mk-cmd-share')
+const cmdPanels = [...doc.querySelectorAll<HTMLElement>('[data-mk-cmd-panel]')]
+if (cmdTabs.length > 1 && cmdCode) {
+  const selectTab = (next: HTMLButtonElement, focus = false) => {
+    const key = next.dataset.mkCmdTab
+    const cmd = next.dataset.mkCmd
+    if (!key || !cmd) return
+    cmdCode.textContent = cmd
+    for (const tab of cmdTabs) {
+      const active = tab === next
+      tab.setAttribute('aria-selected', active ? 'true' : 'false')
+      tab.tabIndex = active ? 0 : -1
+    }
+    for (const panel of cmdPanels) panel.hidden = panel.dataset.mkCmdPanel !== key
+    if (focus) next.focus()
+  }
+  cmdTabs.forEach((tab, index) => {
+    tab.hidden = false
+    tab.tabIndex = index === 0 ? 0 : -1
+    tab.addEventListener('click', () => selectTab(tab))
+    tab.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') return
+      event.preventDefault()
+      const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+      const target = event.key === 'Home' ? 0 : event.key === 'End' ? cmdTabs.length - 1 : (index + delta + cmdTabs.length) % cmdTabs.length
+      selectTab(cmdTabs[target]!, true)
+    })
+  })
+}
+
 // The hero's info panel, with the panel's own times, feedback form and
 // version list. Relative times count from the fixtures' "now".
 mountPanelFeatures(doc, null, {
@@ -65,12 +98,20 @@ const showVersion = (version: number) => {
   shown.textContent = String(version)
   for (const part of doc.querySelectorAll<Element>('[data-mk-since]')) part.classList.toggle('mk-off', version < Number(part.getAttribute('data-mk-since')))
   for (const part of doc.querySelectorAll<Element>('[data-mk-until]')) part.classList.toggle('mk-off', version > Number(part.getAttribute('data-mk-until')))
+  for (const item of doc.querySelectorAll<HTMLElement>('.rd-revs li[data-rev]')) {
+    if (Number(item.dataset.rev) === version) item.setAttribute('aria-current', 'page')
+    else item.removeAttribute('aria-current')
+  }
 }
 doc.addEventListener('click', event => {
   const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#mk-v"]') : null
   if (!link) return
   event.preventDefault()
   showVersion(Number(link.getAttribute('href')!.slice('#mk-v'.length)))
+})
+doc.addEventListener('mk:version', event => {
+  const version = (event as CustomEvent<number>).detail
+  if (Number.isInteger(version)) showVersion(version)
 })
 
 // The live components, once.

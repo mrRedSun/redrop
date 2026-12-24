@@ -1,7 +1,7 @@
 /* Page-wide tokens, the body and shared wrappers. */
 
 html {
-  scroll-padding-top: 1.5rem;
+  scroll-padding-top: 5rem;
 }
 body.mk {
   --mk-wrap: 75rem;
@@ -9,6 +9,9 @@ body.mk {
   --mk-hairline: var(--border);
   --mk-tone: var(--muted);
   --mk-soft: var(--muted-foreground);
+  --mk-card-shadow: 0 1px 2px var(--rd-shadow-soft);
+  --mk-elevate:
+    0 1px 2px var(--rd-shadow-soft), 0 20px 44px -24px var(--rd-shadow);
   margin: 0;
   background: var(--background);
   color: var(--foreground);
@@ -35,7 +38,7 @@ body.mk {
   position: absolute;
   left: 1rem;
   top: -4rem;
-  z-index: 10;
+  z-index: 40;
   padding: 0.5rem 0.75rem;
   border-radius: var(--rd-radius-md);
   background: var(--primary);
@@ -53,13 +56,17 @@ body.mk {
   font-family: var(--font-mono);
 }
 .mk-lead-block code,
-.mk-points code,
+.mk-hero-facts code,
+.mk-kind-card p code,
+.mk-pillars code,
 .mk-claims code,
 .mk-agent-list dd code,
 .mk-steps code,
 .mk-note code {
-  font-size: 0.875em;
-  padding: 0.05em 0.3em;
+  font-size: 0.85em;
+  padding: 0.08em 0.35em;
+  border: 1px solid var(--mk-hairline);
   border-radius: var(--rd-radius-sm);
   background: var(--muted);
+  color: var(--foreground);
 }

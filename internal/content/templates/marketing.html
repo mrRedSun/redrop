@@ -39,7 +39,7 @@ JavaScript. External links live here and in its section partials
 {{end}}{{range .Styles}}<link rel="stylesheet" href="{{.}}">
 {{end}}{{with .Script}}<script type="module" src="{{.}}"></script>
 {{end}}</head>
-<body class="mk" data-mk-now="{{.Data.Now}}">
+<body class="mk" data-mk-now="{{.Data.Now}}" data-mk-host="{{.Data.ContentHost}}">
 <a class="mk-skip" href="#main">Skip to content</a>
 {{template "mk-header" .}}
 
