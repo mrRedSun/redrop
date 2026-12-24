@@ -18,6 +18,7 @@ import { createReviewEnvironment } from '@redrop/review/environment'
 import { loadReview } from '@redrop/review/guide/decode'
 import { ReviewEmbed } from '@redrop/review/ui/review-embed'
 import { commentStore, type SentComment } from './comments.ts'
+import { DashboardIslandView, HistoryIsland } from './island-views.tsx'
 import { localFeedback } from './local-feedback.ts'
 import { fixtureWorkers } from './replies.ts'
 import { PATHS } from '@redrop/design/contract'
@@ -221,6 +222,75 @@ test('the in-page feedback endpoint accepts what the server would and announces 
   assert.equal(seen.length, 1)
   await assert.rejects(post('/api/v1/artifacts', { method: 'POST', body: '{}' }), /offline/)
   await assert.rejects(post(PATHS.feedback, { method: 'GET' }), /offline/)
+})
+
+test('DashboardIslandView supports live revoke, restore, rotate and reset', async () => {
+  const page = reactPage()
+  try {
+    const data = {
+      now: NOW,
+      artifacts: [
+        row({ title: 'Locked report', has_password: true, views: 3, max_views: 5, expires_at: at('2026-12-22T12:00:00Z') }),
+        row({ id: 'p4w7c2zj6hn5ra3e', title: 'Checkout', kind: 'tunnel', online: true }),
+      ],
+      versions: [version(3, true), version(2)],
+      comments: [comment({ id: 'a' })],
+    }
+    const root = await page.render(<DashboardIslandView data={data} host="usercontent.example" />)
+    assert.ok(root.textContent!.includes('2 active'))
+    const rotate = root.querySelector<HTMLButtonElement>('button[aria-label="Rotate link for Locked report"]')!
+    await act(() => rotate.click())
+    assert.ok(root.querySelector('[role="status"]')!.textContent!.includes('cedar-harbor-flint-wren.usercontent.example'))
+    const revoke = root.querySelector<HTMLButtonElement>('button[aria-label="Revoke Locked report"]')!
+    await act(() => revoke.click())
+    assert.ok(root.textContent!.includes('1 active'))
+    const restore = root.querySelector<HTMLButtonElement>('button[aria-label="Restore Locked report"]')!
+    await act(() => restore.click())
+    assert.ok(root.textContent!.includes('2 active'))
+    const reset = [...root.querySelectorAll('button')].find(b => b.textContent === 'Reset demo')!
+    await act(() => reset.click())
+    assert.equal(root.querySelector('[role="status"]'), null)
+  } finally {
+    await page.cleanup()
+  }
+})
+
+test('HistoryIsland rolls back versions, syncs mk:version and resolves comments', async () => {
+  const page = reactPage()
+  try {
+    const store = commentStore(page.doc)
+    const synced: number[] = []
+    page.doc.addEventListener('mk:version', event => synced.push((event as CustomEvent<number>).detail))
+    const data = {
+      now: NOW,
+      artifacts: [row({})],
+      versions: [version(3, true), version(2)],
+      comments: [comment({ id: 'a', body: 'Check tail latency' })],
+    }
+    const root = await page.render(<HistoryIsland data={data} comments={store} doc={page.doc} />)
+    const makeLive = [...root.querySelectorAll('button')].find(b => b.textContent === 'Make live')!
+    await act(() => makeLive.click())
+    assert.deepEqual(synced, [2])
+    assert.ok(root.textContent!.includes('Serving v2 on the same link'))
+    const tabOf = (prefix: string) => [...root.querySelectorAll('[role="tab"]')].find(t => t.textContent?.startsWith(prefix))!
+    assert.equal(tabOf('Feedback').getAttribute('aria-selected'), 'false')
+    assert.ok(tabOf('Feedback').textContent!.includes('1 open'))
+    // Dispatching an mk:comment switches the active tab to Feedback and updates the open count.
+    await act(() => page.doc.dispatchEvent(new page.win.CustomEvent('mk:comment', {
+      detail: { id: 'local-1', version: 2, page: '/', body: 'Looks good', name: 'Ada', quote: null, created_at: new Date(NOW), resolved_at: null },
+    })))
+    assert.equal(tabOf('Feedback').getAttribute('aria-selected'), 'true')
+    assert.ok(tabOf('Feedback').textContent!.includes('2 open'))
+    // Mounting with a comment already sent opens Feedback immediately and supports Resolve/Reopen.
+    const root2 = await page.render(<HistoryIsland key="with-sent" data={data} comments={store} doc={page.doc} />)
+    assert.ok(root2.textContent!.includes('Looks good'))
+    const resolveButtons = [...root2.querySelectorAll('button')].filter(b => b.textContent === 'Resolve')
+    assert.equal(resolveButtons.length, 2)
+    await act(() => resolveButtons[0]!.click())
+    assert.ok(root2.textContent!.includes('Reopen'))
+  } finally {
+    await page.cleanup()
+  }
 })
 
 // Every selector of the page's layout starts at html, body.mk or a .mk-*
