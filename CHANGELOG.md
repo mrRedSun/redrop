@@ -15,6 +15,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Changed
 
+- Artifact kinds, classes and statuses, review states, report sources, statuses and categories, and email statuses are named types in `internal/domain`, so the compiler rejects one used as another. The HTTP API, stored values and the `pkg/api` types are unchanged. (#108)
 - Fixed the docs' stale `web/` paths after the workspace reorganization, and a test (`internal/docpaths`) now fails when `docs/*.md` or `README.md` quotes a repository path that does not exist. The boundary tests also keep `internal/httpapi` from importing `internal/store` directly. (#95)
 - The CLI gives command-line mistakes (unknown commands and flags, missing or extra arguments, missing required flags) exit code 2 through typed errors instead of matching cobra's error text. `redrop review <unknown>` now exits 2 instead of printing the `review` help, and every command-line mistake ends with a `--help` hint. (#95)
 - The store recognizes SQLite constraint violations (artifact id and slug collisions, repeated review event ids) by their extended result code instead of matching the error text. (#95)
