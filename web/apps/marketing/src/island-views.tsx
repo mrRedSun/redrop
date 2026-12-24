@@ -88,6 +88,10 @@ export function DashboardIslandView({ data, host = '' }: { data: DashboardIsland
   const rotateLink = (a: ArtifactRow) => {
     const slug = ROTATED_SLUGS[rotationCount % ROTATED_SLUGS.length]!
     setRotationCount(c => c + 1)
+    if (a.e2e) {
+      setNotice(`Rotated "${a.title}" to /e/${slug}#k=<same key>. The previous slug stopped working immediately; the encryption key did not change.`)
+      return
+    }
     const link = host ? `${slug}.${host}` : slug
     setNotice(`Rotated "${a.title}" to ${link}. The previous slug stopped working immediately.`)
   }
@@ -118,36 +122,39 @@ export function DashboardIslandView({ data, host = '' }: { data: DashboardIsland
           {notice}
         </p>
       )}
-      <ArtifactTable
-        rows={rows}
-        now={data.now}
-        empty={<EmptyState title="Nothing matches" hint="No fixture artifact has this status." />}
-        renderTitle={(_, content) => <span className="flex items-center gap-1.5 font-medium">{content}</span>}
-        renderActions={(a) => {
-          if (a.status === 'active') {
-            return (
-              <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-                <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => rotateLink(a)} aria-label={`Rotate link for ${a.title}`}>
-                  Rotate
-                </Button>
-                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => toggleRevoke(a)} aria-label={`Revoke ${a.title}`}>
-                  Revoke
-                </Button>
-              </div>
-            )
-          }
-          if (a.status === 'revoked') {
-            return (
-              <div className="flex items-center justify-end whitespace-nowrap">
-                <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => toggleRevoke(a)} aria-label={`Restore ${a.title}`}>
-                  Restore
-                </Button>
-              </div>
-            )
-          }
-          return null
-        }}
-      />
+      <div className="mk-dashboard-table">
+        <ArtifactTable
+          rows={rows}
+          now={data.now}
+          empty={<EmptyState title="Nothing matches" hint="No fixture artifact has this status." />}
+          renderTitle={(_, content) => <span className="flex items-center gap-1.5 font-medium">{content}</span>}
+          renderActions={(a) => {
+            if (a.status === 'active') {
+              return (
+                <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                  <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => rotateLink(a)} aria-label={`Rotate link for ${a.title}`}>
+                    Rotate
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => toggleRevoke(a)} aria-label={`Revoke ${a.title}`}>
+                    Revoke
+                  </Button>
+                </div>
+              )
+            }
+            if (a.status === 'revoked') {
+              return (
+                <div className="flex items-center justify-end whitespace-nowrap">
+                  <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => toggleRevoke(a)} aria-label={`Restore ${a.title}`}>
+                    Restore
+                  </Button>
+                </div>
+              )
+            }
+            return null
+          }}
+        />
+        <p className="mk-table-hint" aria-hidden="true">Scroll table horizontally for actions</p>
+      </div>
     </div>
   )
 }
@@ -203,7 +210,10 @@ export function HistoryIsland({ data, comments, doc }: { data: DashboardIsland; 
         </div>
       </div>
       <TabsContent value="versions" className="pt-3">
-        <VersionList versions={versions} onActivate={v => activate(v.number)} />
+        <div className="mk-history-versions">
+          <VersionList versions={versions} onActivate={v => activate(v.number)} />
+          <p className="mk-table-hint" aria-hidden="true">Scroll table horizontally for size and notes</p>
+        </div>
       </TabsContent>
       <TabsContent value="feedback" className="pt-3">
         <FeedbackThread

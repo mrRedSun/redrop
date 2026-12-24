@@ -172,12 +172,23 @@
 }
 .mk-mini-term-body {
   margin: 0;
-  padding: 0.8rem 0.9rem;
-  overflow-x: auto;
-  font-size: 0.75rem;
-  line-height: 1.6;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.71875rem;
+  line-height: 1.5;
   color: var(--mk-soft);
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mk-ndjson-line {
+  display: block;
+}
+.mk-ndjson-line + .mk-ndjson-line {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--mk-hairline);
+}
+.mk-table-hint {
+  display: none;
 }
 
 /* Browser-framed interactive islands */

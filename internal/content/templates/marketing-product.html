@@ -65,10 +65,8 @@
         <p class="mk-try">Live demo below: pick a verdict, answer stop 2's question, and finish the last stop to inspect the agent stream.</p>
       </div>
       <div class="mk-mini-term" aria-label="Example agent stream">
-        <p class="mk-mini-term-head"><span>redrop review wait r5j2v7ck --json</span><span class="mk-mini-pill">NDJSON</span></p>
-        <pre class="mk-mini-term-body"><code>{"event":"response","stop":"encode-once","verdict":"looks-good"}
-{"event":"response","question":"cache-control","choice":"revalidate"}
-{"event":"finished","verdict":"approve","cursor":"r5j2v7ck:1:4"}</code></pre>
+        <p class="mk-mini-term-head"><span>redrop review wait r5j2v7ck4xq6dn3w --json</span><span class="mk-mini-pill">NDJSON</span></p>
+        <pre class="mk-mini-term-body"><code class="mk-ndjson-line">{"event":"response","id":"r5j2v7ck4xq6dn3w","version":1,"seq":1,"cursor":"r5j2v7ck4xq6dn3w:1:1","untrusted":true,"response":{"v":1,"type":"verdict.set","id":"vK7mP2qX4nR9tL3wB6yH1c","at":"2026-12-16T10:12:04.120Z","stopId":"encode-once","verdict":"looks-good"}}</code><code class="mk-ndjson-line">{"event":"response","id":"r5j2v7ck4xq6dn3w","version":1,"seq":2,"cursor":"r5j2v7ck4xq6dn3w:1:2","untrusted":true,"response":{"v":1,"type":"answer.set","id":"aN3xJ8cF5vQ2kM7pD4sT9w","at":"2026-12-16T10:13:19.480Z","stopId":"revalidate","questionId":"cache-control","optionId":"revalidate","body":""}}</code><code class="mk-ndjson-line">{"event":"response","id":"r5j2v7ck4xq6dn3w","version":1,"seq":3,"cursor":"r5j2v7ck4xq6dn3w:1:3","untrusted":true,"response":{"v":1,"type":"review.finished","id":"fW6hR9bL2mY4dP8xC1nV5q","at":"2026-12-16T10:14:02.015Z","verdict":"approve","summary":""}}</code></pre>
       </div>
     </div>
     <div class="mk-browser-frame">

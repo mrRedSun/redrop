@@ -17,36 +17,57 @@
     </div>
     <div class="mk-cli-card" aria-label="CLI examples">
       <div class="mk-cli-tabs" role="tablist" aria-label="Artifact type">
-        <button class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="true" data-mk-cmd-tab="report" data-mk-cmd="redrop share ./report.html">Report</button>
-        <button class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" data-mk-cmd-tab="site" data-mk-cmd="redrop share ./dist --ttl 7d --password-generate" hidden>Site</button>
-        <button class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" data-mk-cmd-tab="review" data-mk-cmd="redrop review publish --guide guide.json --diff change.diff" hidden>Review</button>
-        <button class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" data-mk-cmd-tab="tunnel" data-mk-cmd="redrop tunnel 5173 --ttl 2h --password-generate" hidden>Tunnel</button>
-        <button class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" data-mk-cmd-tab="e2e" data-mk-cmd="redrop share ./incident-notes --e2e --once" hidden>Encrypted</button>
+        <button id="mk-cmd-tab-report" class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="true" aria-controls="mk-cmd-panel-report" data-mk-cmd-tab="report" data-mk-cmd="redrop share ./report.html">Report</button>
+        <button id="mk-cmd-tab-site" class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" aria-controls="mk-cmd-panel-site" data-mk-cmd-tab="site" data-mk-cmd="redrop share ./dist --ttl 7d --password-generate" hidden>Site</button>
+        <button id="mk-cmd-tab-review" class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" aria-controls="mk-cmd-panel-review" data-mk-cmd-tab="review" data-mk-cmd="redrop review publish --guide guide.json --diff change.diff" hidden>Review</button>
+        <button id="mk-cmd-tab-tunnel" class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" aria-controls="mk-cmd-panel-tunnel" data-mk-cmd-tab="tunnel" data-mk-cmd="redrop tunnel 5173 --ttl 2h --password-generate" hidden>Tunnel</button>
+        <button id="mk-cmd-tab-e2e" class="mk-cli-tab rd-focus" type="button" role="tab" aria-selected="false" aria-controls="mk-cmd-panel-e2e" data-mk-cmd-tab="e2e" data-mk-cmd="redrop share ./incident-notes --e2e --once" hidden>Encrypted</button>
       </div>
       <div class="mk-command">
-        <code id="mk-cmd-share">redrop share ./report.html</code>
+        <code id="mk-cmd-share" aria-live="polite" aria-atomic="true">redrop share ./report.html</code>
         <button class="mk-copy rd-focus" type="button" data-mk-copy="mk-cmd-share" hidden>Copy</button>
       </div>
       <div class="mk-cli-out">
-        <div class="mk-cli-panel" data-mk-cmd-panel="report">
+        <div id="mk-cmd-panel-report" class="mk-cli-panel" role="tabpanel" aria-labelledby="mk-cmd-tab-report" data-mk-cmd-panel="report">
           <p class="mk-cli-line"><span class="mk-cli-key">url</span><span class="mk-cli-url">https://amber-cedar-river-kite.{{.Data.ContentHost}}/</span></p>
-          <p class="mk-cli-meta">id k7m2q6xd4tr3vb5n · html · expires in 7d · isolated origin</p>
+          <ul class="mk-cli-meta" aria-label="Details">
+            <li>id k7m2q6xd4tr3vb5n</li>
+            <li>html</li>
+            <li>expires in 7d</li>
+            <li>isolated origin</li>
+          </ul>
         </div>
-        <div class="mk-cli-panel" data-mk-cmd-panel="site" hidden>
+        <div id="mk-cmd-panel-site" class="mk-cli-panel" role="tabpanel" aria-labelledby="mk-cmd-tab-site" data-mk-cmd-panel="site" hidden>
           <p class="mk-cli-line"><span class="mk-cli-key">url</span><span class="mk-cli-url">https://maple-harbor-flint-wren.{{.Data.ContentHost}}/</span></p>
-          <p class="mk-cli-meta">password generated · bundle (14 files) · skips .env &amp; node_modules</p>
+          <ul class="mk-cli-meta" aria-label="Details">
+            <li>password generated</li>
+            <li>bundle (14 files)</li>
+            <li>skips .env &amp; node_modules</li>
+          </ul>
         </div>
-        <div class="mk-cli-panel" data-mk-cmd-panel="review" hidden>
+        <div id="mk-cmd-panel-review" class="mk-cli-panel" role="tabpanel" aria-labelledby="mk-cmd-tab-review" data-mk-cmd-panel="review" hidden>
           <p class="mk-cli-line"><span class="mk-cli-key">url</span><span class="mk-cli-url">https://coral-finch-cedar-lamp.{{.Data.ContentHost}}/</span></p>
-          <p class="mk-cli-meta">id r5j2v7ck4xq6dn3w · 3 stops · stream answers with review wait --json</p>
+          <ul class="mk-cli-meta" aria-label="Details">
+            <li>id r5j2v7ck4xq6dn3w</li>
+            <li>3 stops</li>
+            <li>redrop review wait r5j2v7ck4xq6dn3w --json</li>
+          </ul>
         </div>
-        <div class="mk-cli-panel" data-mk-cmd-panel="tunnel" hidden>
+        <div id="mk-cmd-panel-tunnel" class="mk-cli-panel" role="tabpanel" aria-labelledby="mk-cmd-tab-tunnel" data-mk-cmd-panel="tunnel" hidden>
           <p class="mk-cli-line"><span class="mk-cli-key">url</span><span class="mk-cli-url">https://cobalt-linen-brook-sage.{{.Data.ContentHost}}/</span></p>
-          <p class="mk-cli-meta">online · proxying localhost:5173 · WebSockets &amp; HMR pass through</p>
+          <ul class="mk-cli-meta" aria-label="Details">
+            <li>online</li>
+            <li>proxying localhost:5173</li>
+            <li>WebSockets &amp; HMR pass through</li>
+          </ul>
         </div>
-        <div class="mk-cli-panel" data-mk-cmd-panel="e2e" hidden>
+        <div id="mk-cmd-panel-e2e" class="mk-cli-panel" role="tabpanel" aria-labelledby="mk-cmd-tab-e2e" data-mk-cmd-panel="e2e" hidden>
           <p class="mk-cli-line"><span class="mk-cli-key">url</span><span class="mk-cli-url">https://redrop.example.com/e/copper-pine-velvet-drum#k=9xQ7m...</span></p>
-          <p class="mk-cli-meta">AES-256-GCM before upload · one-time link · key never sent to server</p>
+          <ul class="mk-cli-meta" aria-label="Details">
+            <li>AES-256-GCM before upload</li>
+            <li>one-time link</li>
+            <li>key never sent to server</li>
+          </ul>
         </div>
       </div>
     </div>

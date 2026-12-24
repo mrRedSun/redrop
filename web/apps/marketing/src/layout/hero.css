@@ -230,7 +230,18 @@
   color: var(--foreground);
 }
 .mk-cli-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.4rem;
   color: var(--mk-soft);
+}
+.mk-cli-meta li {
+  padding: 0.08rem 0.45rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-sm);
+  background: var(--card);
+  font-size: 0.71875rem;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
