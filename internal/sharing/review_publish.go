@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/review"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
@@ -50,7 +51,7 @@ func (s *publisher) reviewExtraction() extraction {
 // (the server checks anchors and quotes code, so it reads both files), a
 // single-page app, or given an entry page.
 func checkReviewContent(c Content) error {
-	if c.Kind != api.KindReview {
+	if c.Kind != domain.KindReview {
 		if c.Review != nil {
 			return apperr.Invalid("review options are for kind review only")
 		}
@@ -169,13 +170,13 @@ func reviewInvalid(err error) error {
 // refuse, before any archive work: the same checks run again in the
 // commit's transaction.
 func (s *publisher) preflightReviewVersion(ctx context.Context, a *store.Artifact, c Content) error {
-	if c.Kind != api.KindReview {
-		if a.Kind == api.KindReview {
+	if c.Kind != domain.KindReview {
+		if a.Kind == domain.KindReview {
 			return reviewClassErr(c.Kind)
 		}
 		return nil
 	}
-	if a.Kind != api.KindReview {
+	if a.Kind != domain.KindReview {
 		return reviewClassErr(c.Kind)
 	}
 	if c.Review == nil || c.Review.ExpectCurrent < 1 {
@@ -192,16 +193,16 @@ func (s *publisher) preflightReviewVersion(ctx context.Context, a *store.Artifac
 		return apperr.Internal(err)
 	}
 	switch {
-	case r.State == api.ReviewOpen && !c.Review.Supersede:
+	case r.State == domain.ReviewOpen && !c.Review.Supersede:
 		return mapStore(store.ErrReviewOpen)
-	case r.State == api.ReviewFinished && c.Review.Supersede:
+	case r.State == domain.ReviewFinished && c.Review.Supersede:
 		return mapStore(store.ErrReviewFinished)
 	}
 	return nil
 }
 
-func reviewClassErr(kind string) error {
-	if kind == api.KindReview {
+func reviewClassErr(kind domain.Kind) error {
+	if kind == domain.KindReview {
 		return apperr.Conflict("this artifact is not a review guide; publish the review as a new artifact").WithCode(api.CodeNotReview)
 	}
 	return apperr.Conflict("this artifact is a review guide; its versions are reviews only (redrop review publish)").WithCode(api.CodeNotReview)

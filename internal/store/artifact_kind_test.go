@@ -49,7 +49,10 @@ func TestArtifactKindMigration(t *testing.T) {
 		t.Fatalf("user_version %d %v", v, err)
 	}
 
-	want := map[string]struct{ class, kind string }{
+	want := map[string]struct {
+		class domain.Class
+		kind  domain.Kind
+	}{
 		"plain":   {domain.ClassPlain, domain.KindHTML},
 		"e2e":     {domain.ClassE2E, domain.KindBundle},
 		"review":  {domain.ClassReview, domain.KindReview},
@@ -133,7 +136,7 @@ func TestCreateArtifactClass(t *testing.T) {
 	cases := []struct {
 		na    *NewArtifact
 		v     *NewVersion
-		class string
+		class domain.Class
 	}{
 		{&NewArtifact{UserID: user}, html, domain.ClassPlain},
 		{&NewArtifact{UserID: user, E2E: true, E2EKeyCheck: "kc"}, encrypted, domain.ClassE2E},

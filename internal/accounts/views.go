@@ -3,6 +3,7 @@ package accounts
 import (
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
@@ -72,9 +73,9 @@ type Invite struct {
 	// goes only to admins (this view) and the mail queue.
 	Email string
 	// EmailStatus is the latest send state ("" when no email was ever
-	// queued): queued, sending, sent, failed. EmailError holds the failure
+	// queued). EmailError holds the failure
 	// reason then. EmailSentAt is the row's last change.
-	EmailStatus string
+	EmailStatus domain.EmailStatus
 	EmailError  string
 	EmailSentAt *time.Time
 }

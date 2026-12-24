@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/webcontract"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // End-to-end encrypted artifacts (DESIGN.md "End-to-end encrypted links",
@@ -115,7 +115,7 @@ func (h *ArtifactHandler) e2eViewer(w http.ResponseWriter, r *http.Request, a *s
 	info := h.access.ViewerInfo(r.Context(), a, snap)
 	data.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
 	data.Info = panelFor(info, r.URL)
-	data.Info.E2E, data.Info.Download = true, snap.Kind == api.KindFile
+	data.Info.E2E, data.Info.Download = true, snap.Kind == domain.KindFile
 	data.Info.Browse = e2eBrowseHref(a, snap.Version)
 	data.Info.Feedback = data.Panel && h.comments.FeedbackOpen(a)
 	self := h.selfOrigin(a)

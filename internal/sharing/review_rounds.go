@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/review"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // Review rounds as reviewers see them (DESIGN.md "Review guides"): anyone
@@ -34,7 +34,7 @@ const (
 // last sequence number and its projection.
 type ReviewRoundState struct {
 	Version int
-	State   string
+	State   domain.ReviewState
 	LastSeq int
 	Review  review.Projection
 }
@@ -116,7 +116,7 @@ func (s *Reviews) reviewGuide(ctx context.Context, artifactID string, version in
 // ReviewMember returns a stored member (guide.json or change.diff) of snap,
 // a version of a review artifact, or nil.
 func (s *Reviews) ReviewMember(ctx context.Context, snap Snapshot, name string) *store.File {
-	if snap.Kind != api.KindReview || (name != review.GuideMember && name != review.DiffMember) {
+	if snap.Kind != domain.KindReview || (name != review.GuideMember && name != review.DiffMember) {
 		return nil
 	}
 	return s.fileAt(ctx, snap, name)
@@ -124,7 +124,7 @@ func (s *Reviews) ReviewMember(ctx context.Context, snap Snapshot, name string) 
 
 // ReviewGuide is a version's checked guide, for redrop's review page.
 func (s *Reviews) ReviewGuide(ctx context.Context, snap Snapshot) (*review.Checked, error) {
-	if snap.Kind != api.KindReview {
+	if snap.Kind != domain.KindReview {
 		return nil, apperr.NotFound("not a review")
 	}
 	return s.reviewGuide(ctx, snap.ArtifactID, snap.Version)
@@ -164,9 +164,9 @@ func (s *Reviews) AppendReview(ctx context.Context, a *store.Artifact, req revie
 		return c, err == nil, err
 	}
 	switch {
-	case r.row.State == api.ReviewFinished:
+	case r.row.State == domain.ReviewFinished:
 		return CommittedReviewEvent{}, false, apperr.Conflict("This review is finished and can no longer change.").WithCode(ReviewCodeFinished)
-	case r.row.State != api.ReviewOpen:
+	case r.row.State != domain.ReviewOpen:
 		return CommittedReviewEvent{}, false, errStaleVersion
 	case req.ExpectedSeq != r.state.LastSeq:
 		return CommittedReviewEvent{}, false, errStaleState

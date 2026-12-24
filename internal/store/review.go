@@ -46,7 +46,7 @@ type ReviewPublish struct {
 type ReviewRound struct {
 	ArtifactID   string
 	Version      int
-	State        string // domain.ReviewOpen, ReviewFinished or ReviewSuperseded
+	State        domain.ReviewState
 	LastSeq      int
 	EventBytes   int64
 	CreatedAt    time.Time
@@ -70,8 +70,8 @@ func ms(t time.Time) int64 { return t.UnixMilli() }
 // checkReviewClass refuses a version whose kind would mix reviews with
 // other kinds on one artifact, in either direction: a review version only on
 // a review artifact, and the other way round.
-func checkReviewClass(ctx context.Context, tx *sql.Tx, artifactID, kind string) error {
-	var class string
+func checkReviewClass(ctx context.Context, tx *sql.Tx, artifactID string, kind domain.Kind) error {
+	var class domain.Class
 	if err := tx.QueryRowContext(ctx, `SELECT kind FROM artifacts WHERE id = ?`, artifactID).Scan(&class); err != nil {
 		return notFound(err)
 	}
@@ -96,7 +96,7 @@ func prepareReviewVersion(ctx context.Context, tx *sql.Tx, artifactID string, gu
 	if current != guard.ExpectCurrent {
 		return ErrStaleVersion
 	}
-	var state string
+	var state domain.ReviewState
 	err := tx.QueryRowContext(ctx, `SELECT state FROM review_rounds WHERE artifact_id = ? AND version = ?`, artifactID, current).Scan(&state)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -194,7 +194,7 @@ func (s *ReviewRepo) AppendReviewEvent(ctx context.Context, e ReviewAppend) (int
 		var gen, current, lastSeq int
 		var revoked, adminRevoked bool
 		var expires sql.NullInt64
-		var state string
+		var state domain.ReviewState
 		err := tx.QueryRowContext(ctx, `SELECT a.access_gen, a.revoked, a.admin_revoked, a.expires_at, a.current_version, r.state, r.last_seq
 			FROM artifacts a JOIN review_rounds r ON r.artifact_id = a.id AND r.version = ? WHERE a.id = ?`, e.Version, e.ArtifactID).
 			Scan(&gen, &revoked, &adminRevoked, &expires, &current, &state, &lastSeq)
@@ -255,7 +255,7 @@ func (s *ReviewRepo) ReviewResolutions(ctx context.Context, artifactID string, v
 func (s *ReviewRepo) SetReviewResolution(ctx context.Context, artifactID string, version int, commentID string, resolved bool) (*time.Time, error) {
 	var at *time.Time
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
-		var state string
+		var state domain.ReviewState
 		if err := tx.QueryRowContext(ctx, `SELECT state FROM review_rounds WHERE artifact_id = ? AND version = ?`, artifactID, version).Scan(&state); err != nil {
 			return notFound(err)
 		}

@@ -8,34 +8,25 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
-)
-
-// Report sources and statuses (DESIGN.md "Abuse handling").
-const (
-	ReportVisitor = "visitor" // filed through the report form
-	ReportSystem  = "system"  // an upload check's finding
-
-	ReportOpen      = "open"
-	ReportResolved  = "resolved"
-	ReportDismissed = "dismissed"
 )
 
 // Report is one abuse report. It holds no IP address: Network is a keyed
 // hash of the reporter's network, kept only while the report is open.
 type Report struct {
 	ID         string
-	Source     string
+	Source     domain.ReportSource
 	ArtifactID string
 	OwnerID    string
 	Version    int    // system reports: the flagged version
 	Kind       string // system reports: the finding kind
 	URL        string // visitor reports: as submitted
-	Category   string
+	Category   domain.ReportCategory
 	Details    string
 	Contact    string
 	Network    string
-	Status     string
+	Status     domain.ReportStatus
 	CreatedAt  time.Time
 	ClosedAt   *time.Time
 	ClosedBy   string
@@ -80,14 +71,14 @@ func scanReport(r scanner) (*Report, error) {
 }
 
 func insertReport(ctx context.Context, tx *sql.Tx, r *Report) error {
-	r.ID, r.Status, r.CreatedAt = ids.ID(), ReportOpen, time.Now().UTC().Truncate(time.Second)
+	r.ID, r.Status, r.CreatedAt = ids.ID(), domain.ReportOpen, time.Now().UTC().Truncate(time.Second)
 	_, err := tx.ExecContext(ctx, `INSERT INTO reports (id, source, artifact_id, owner_id, version, kind, url, category, details, contact, network, status, created_at)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, r.ID, r.Source, r.ArtifactID, r.OwnerID, r.Version, r.Kind, r.URL, r.Category, r.Details, r.Contact, r.Network, r.Status, r.CreatedAt.Unix())
 	return err
 }
 
 // CountOpenReports counts the open reports from source.
-func (s *ReportRepo) CountOpenReports(ctx context.Context, source string) (int, error) {
+func (s *ReportRepo) CountOpenReports(ctx context.Context, source domain.ReportSource) (int, error) {
 	var n int
 	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM reports WHERE status = 'open' AND source = ?`, source).Scan(&n)
 	return n, err
@@ -109,7 +100,7 @@ func (s *ReportRepo) AddVisitorReport(ctx context.Context, r *Report, maxOpen, m
 		if total >= maxOpen || onArtifact >= maxPerArtifact || dup > 0 {
 			return nil
 		}
-		r.Source = ReportVisitor
+		r.Source = domain.ReportVisitor
 		stored = true
 		return insertReport(ctx, tx, r)
 	})
@@ -134,7 +125,7 @@ func (s *ReportRepo) AddSystemReport(ctx context.Context, r *Report) (bool, erro
 		if onArtifact > 0 || byOwner > 0 {
 			return nil
 		}
-		r.Source = ReportSystem
+		r.Source = domain.ReportSystem
 		stored = true
 		return insertReport(ctx, tx, r)
 	})
@@ -151,7 +142,7 @@ func (s *ReportRepo) ReportByID(ctx context.Context, id string) (*Report, error)
 // for the same filter. Visitor reports come before system reports so a
 // flood of upload flags cannot bury them: within one source, newest first.
 // A page beyond the last one returns no rows, not an error.
-func (s *ReportRepo) ListReports(ctx context.Context, status, source string, limit, offset int) ([]Report, int, error) {
+func (s *ReportRepo) ListReports(ctx context.Context, status domain.ReportStatus, source domain.ReportSource, limit, offset int) ([]Report, int, error) {
 	where, args := []string{}, []any{}
 	if status != "" {
 		where, args = append(where, "r.status = ?"), append(args, status)
@@ -344,14 +335,14 @@ func closeOpen(ctx context.Context, tx *sql.Tx, actor, where string, args ...any
 
 // SetReportStatus sets a report's status and writes its audit entry
 // ("report.<status>"). Reopening clears the closing time and administrator.
-func (s *ReportRepo) SetReportStatus(ctx context.Context, id, status, actor string) error {
+func (s *ReportRepo) SetReportStatus(ctx context.Context, id string, status domain.ReportStatus, actor string) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error {
 		var r Report
 		if err := tx.QueryRowContext(ctx, `SELECT artifact_id, owner_id FROM reports WHERE id = ?`, id).Scan(&r.ArtifactID, &r.OwnerID); err != nil {
 			return notFound(err)
 		}
 		var err error
-		if status == ReportOpen {
+		if status == domain.ReportOpen {
 			_, err = tx.ExecContext(ctx, `UPDATE reports SET status = 'open', closed_at = NULL, closed_by = '' WHERE id = ?`, id)
 		} else {
 			_, err = tx.ExecContext(ctx, `UPDATE reports SET status = ?, closed_at = ?, closed_by = ?, network = '' WHERE id = ?`, status, now(), actor, id)
@@ -359,7 +350,7 @@ func (s *ReportRepo) SetReportStatus(ctx context.Context, id, status, actor stri
 		if err != nil {
 			return err
 		}
-		return audit(ctx, tx, AuditEntry{Actor: actor, Action: "report." + status, ReportID: id, ArtifactID: r.ArtifactID, UserID: r.OwnerID})
+		return audit(ctx, tx, AuditEntry{Actor: actor, Action: "report." + string(status), ReportID: id, ArtifactID: r.ArtifactID, UserID: r.OwnerID})
 	})
 }
 

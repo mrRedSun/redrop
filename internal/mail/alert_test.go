@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	idgen "github.com/mrRedSun/redrop/internal/ids"
 	"github.com/mrRedSun/redrop/internal/store"
 )
@@ -71,7 +72,7 @@ func TestAlertBatchingCursorAndRestart(t *testing.T) {
 		if !strings.Contains(text, q.queueURL) {
 			t.Fatal("no moderation link")
 		}
-		if err = q.db.Mail().CompleteMail(ctx, m, store.MailSent, "", time.Time{}, false, at.Add(interval)); err != nil {
+		if err = q.db.Mail().CompleteMail(ctx, m, domain.EmailSent, "", time.Time{}, false, at.Add(interval)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -147,7 +148,7 @@ func TestAlertStreamGetsOneDigestPerInterval(t *testing.T) {
 		if err != nil {
 			t.Fatalf("window %d: no digest: %v", window, err)
 		}
-		if err := db.Mail().CompleteMail(ctx, m, store.MailSent, "", time.Time{}, false, claimed); err != nil {
+		if err := db.Mail().CompleteMail(ctx, m, domain.EmailSent, "", time.Time{}, false, claimed); err != nil {
 			t.Fatal(err)
 		}
 		if gap := claimed.Sub(start); gap > time.Duration(window)*interval+time.Duration(window+1)*10*time.Millisecond {
@@ -182,7 +183,7 @@ func TestHeldDigestIsLoggedOnceAndSparesOthers(t *testing.T) {
 		if err != nil || m.To != "ops@example.com" {
 			t.Fatalf("window %d: the other recipient got no digest: %v", window, err)
 		}
-		if err := db.Mail().CompleteMail(ctx, m, store.MailSent, "", time.Time{}, false, due); err != nil {
+		if err := db.Mail().CompleteMail(ctx, m, domain.EmailSent, "", time.Time{}, false, due); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -230,7 +231,7 @@ func TestAlertBacklogPagesAndRecipientRemoval(t *testing.T) {
 		if got := strings.Count(mailText(t, m.Body), "(report "); got != want {
 			t.Fatalf("page %d got %d want %d", i, got, want)
 		}
-		if err := db.Mail().CompleteMail(ctx, m, store.MailSent, "", time.Time{}, false, due); err != nil {
+		if err := db.Mail().CompleteMail(ctx, m, domain.EmailSent, "", time.Time{}, false, due); err != nil {
 			t.Fatal(err)
 		}
 	}

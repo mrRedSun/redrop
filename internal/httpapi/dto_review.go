@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/review"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/pkg/api"
@@ -12,7 +13,7 @@ func reviewRefDTO(r review.Ref) api.ReviewRef { return api.ReviewRef{Label: r.La
 
 func reviewStatusDTO(s sharing.ReviewStatus) api.ReviewStatus {
 	return api.ReviewStatus{
-		ID: s.ID, Version: s.Version, State: s.State, ArtifactStatus: s.ArtifactStatus, Current: s.Current, LastSeq: s.LastSeq,
+		ID: s.ID, Version: s.Version, State: string(s.State), ArtifactStatus: string(s.ArtifactStatus), Current: s.Current, LastSeq: s.LastSeq,
 		Comments: s.Comments, Answered: s.Answered, Questions: s.Questions, Verdicts: s.Verdicts, Stops: s.Stops,
 		Base: reviewRefDTO(s.Base), Head: reviewRefDTO(s.Head), DiffSHA256: s.DiffSHA256,
 		FinishedAt: s.FinishedAt, SupersededAt: s.SupersededAt, ExpiresAt: s.ExpiresAt, PurgeAt: s.PurgeAt,
@@ -21,7 +22,7 @@ func reviewStatusDTO(s sharing.ReviewStatus) api.ReviewStatus {
 
 func reviewEventPageDTO(p sharing.ReviewEventPage) api.ReviewEventPage {
 	return api.ReviewEventPage{
-		ID: p.ID, Version: p.Version, LastSeq: p.LastSeq, HasMore: p.HasMore, State: p.State, ArtifactStatus: p.ArtifactStatus,
+		ID: p.ID, Version: p.Version, LastSeq: p.LastSeq, HasMore: p.HasMore, State: string(p.State), ArtifactStatus: string(p.ArtifactStatus),
 		Events: mapItems(p.Events, func(e sharing.ReviewEventRecord) api.ReviewEventRecord {
 			return api.ReviewEventRecord{Seq: e.Seq, Event: e.Event}
 		}),
@@ -41,7 +42,7 @@ func reviewTargetDTO(t review.Target) api.ReviewTarget {
 
 func reviewSummaryDTO(s sharing.ReviewSummary) api.ReviewSummary {
 	out := api.ReviewSummary{
-		ID: s.ID, Version: s.Version, AsOfSeq: s.AsOfSeq, State: s.State, Provisional: s.State == api.ReviewOpen,
+		ID: s.ID, Version: s.Version, AsOfSeq: s.AsOfSeq, State: string(s.State), Provisional: s.State == domain.ReviewOpen,
 		Head: reviewRefDTO(s.Head), DiffSHA256: s.DiffSHA256,
 		Reviewer: api.ReviewReviewers{Names: append([]string{}, s.Names...), Verified: false},
 		Unanswered: mapItems(s.Unanswered, func(q review.QuestionRef) api.ReviewQuestionRef {

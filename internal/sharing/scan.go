@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/net/html"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
@@ -45,7 +46,7 @@ const (
 // finding is one upload check result.
 type finding struct {
 	kind     string
-	category string
+	category domain.ReportCategory
 	detail   string
 }
 
@@ -163,7 +164,7 @@ func scanFiles(ctx context.Context, files []store.File, host string, open func(b
 		if !exe {
 			if what := executableName(f.Path); what != "" {
 				exe = true
-				found = append(found, finding{findingExecutable, CategoryMalware, findingPath(f.Path) + ": " + what})
+				found = append(found, finding{findingExecutable, domain.CategoryMalware, findingPath(f.Path) + ": " + what})
 			}
 		}
 		htmlFile := !form && isHTML(f)
@@ -186,13 +187,13 @@ func scanFiles(ctx context.Context, files []store.File, host string, open func(b
 		if !exe {
 			if what := executableMagic(head); what != "" {
 				exe = true
-				found = append(found, finding{findingExecutable, CategoryMalware, findingPath(f.Path) + ": " + what})
+				found = append(found, finding{findingExecutable, domain.CategoryMalware, findingPath(f.Path) + ": " + what})
 			}
 		}
 		if htmlFile {
 			if target := credentialForm(bytes.NewReader(head), host); target != "" {
 				form = true
-				found = append(found, finding{findingForm, CategoryPhishing, findingPath(f.Path) + ": a password form posts to " + target})
+				found = append(found, finding{findingForm, domain.CategoryPhishing, findingPath(f.Path) + ": a password form posts to " + target})
 			}
 		}
 	}
