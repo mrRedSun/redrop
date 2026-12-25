@@ -97,10 +97,21 @@ function assertImage(image: Element, within: MarkdownSanitizeContext): void {
 
 /**
  * The review's reproduction: one reference definition with a 900-character URL used by 16,000
- * `[a][r]` references. About 97 KB of source rendered to about 15 MB of HTML and stalled the
- * main thread; its HTML is now bounded by the source's length.
+ * `[a][r]` references. About 97 KB of source previously rendered to about 15 MB of HTML and
+ * stalled the main thread; markdown-it's reference budget and `markdownHtmlBudget` keep its
+ * HTML bounded by the source's length.
  */
-export function amplifyingSource(): string {
+export function repeatedReferenceSource(): string {
   const definition = `[r]: https://example.com/${'p'.repeat(900 - 'https://example.com/'.length)}`
   return `${'[a][r]'.repeat(16_000)}\n\n${definition}\n`
+}
+
+/**
+ * A valid Markdown source that still amplifies past `markdownHtmlBudget` without tripping
+ * markdown-it's reference budget: each 3-byte UTF-8 character is 1 UTF-16 code unit in source
+ * (~300 KB UTF-8, under the 512 KiB source cap) and percent-encodes to 9 ASCII characters in
+ * the rendered `href`, exceeding the 8x + 64 KiB HTML budget.
+ */
+export function amplifyingSource(): string {
+  return `[a](https://example.com/${'中'.repeat(100_000)})\n`
 }

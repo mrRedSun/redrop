@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseMarkdown } from './parser'
-import { amplifyingSource, assertPolicy, renderMarkdown } from './test-support'
+import { markdownHtmlBudget } from './protocol'
+import { amplifyingSource, assertPolicy, renderMarkdown, repeatedReferenceSource } from './test-support'
 
 await test('basic GFM renders as allowlisted elements', () => {
   const source = '# Heading\n\n**bold** and *em* and ~~removed~~\n\n> quote\n\n- one\n- two\n\n3. three\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```ts\nconst x: string = "<script>";\n```\n\n---\n'
@@ -59,10 +60,15 @@ await test('pathological nesting does not recurse without bound', () => {
   }
 })
 
-await test('HTML is bounded by the source: one long reference URL repeated is refused', () => {
+await test('HTML is bounded by the source: amplified output is refused and repeated references stay bounded', () => {
   const source = amplifyingSource()
-  assert(source.length > 96_000 && source.length < 98_000, `source is ${source.length} characters`)
   assert.deepEqual(parseMarkdown(source), { ok: false, reason: 'output-too-large' })
+  // One long reference URL repeated 16,000 times must stay within the HTML budget (whether
+  // capped by markdown-it's reference budget or refused by markdownHtmlBudget).
+  const repeated = repeatedReferenceSource()
+  assert(repeated.length > 96_000 && repeated.length < 98_000, `source is ${repeated.length} characters`)
+  const repeatedParsed = parseMarkdown(repeated)
+  assert(!repeatedParsed.ok || repeatedParsed.html.length <= markdownHtmlBudget(repeated.length))
   // The same references to a short URL stay within the budget and render.
   const short = parseMarkdown(`${'[a][r]'.repeat(16_000)}\n\n[r]: https://example.com/\n`)
   assert(short.ok && short.html.length <= 8 * 96_027 + 64 * 1024)
