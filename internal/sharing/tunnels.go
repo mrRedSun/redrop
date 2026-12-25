@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/tunnel"
 	"github.com/mrRedSun/redrop/pkg/api"
@@ -103,12 +104,12 @@ func (s *Tunnels) TunnelOwner(ctx context.Context, actor Actor, id, client strin
 		return tunnel.Owner{}, apperr.Invalid("artifact %s is a %s, not a tunnel; create one with redrop tunnel PORT", a.ID, a.Kind)
 	}
 	switch a.Status(time.Now()) {
-	case api.StatusRevoked:
+	case domain.StatusRevoked:
 		if a.AdminRevoked {
 			return tunnel.Owner{}, apperr.Gone("an administrator revoked this tunnel")
 		}
 		return tunnel.Owner{}, apperr.Gone("this tunnel is revoked; restore it with redrop restore %s", a.ID)
-	case api.StatusExpired:
+	case domain.StatusExpired:
 		return tunnel.Owner{}, apperr.Gone("this tunnel expired; extend it with redrop set %s --ttl 1d", a.ID)
 	}
 	return tunnel.Owner{
@@ -156,12 +157,12 @@ func (s *core) syncTunnel(ctx context.Context, id string) {
 	}
 	why := ""
 	switch a.Status(time.Now()) {
-	case api.StatusRevoked:
+	case domain.StatusRevoked:
 		why = tunnel.WhyRevoked
 		if a.AdminRevoked {
 			why = tunnel.WhyAdminRevoked
 		}
-	case api.StatusExpired:
+	case domain.StatusExpired:
 		why = tunnel.WhyExpired
 	}
 	s.tunnels.reg.Update(id, why == "", a.AccessGen, a.ExpiresAt, why)

@@ -16,11 +16,12 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // uploadContent stages b in chunks and returns publishable content of kind.
-func uploadContent(t *testing.T, s *Service, a Actor, kind string, b []byte) Content {
+func uploadContent(t *testing.T, s *Service, a Actor, kind domain.Kind, b []byte) Content {
 	t.Helper()
 	ctx := context.Background()
 	u, err := s.Uploads().CreateUpload(ctx, a, int64(len(b)), UploadTarget{})
@@ -300,13 +301,13 @@ func TestSixMBPublishWithinTenMBQuota(t *testing.T) {
 	if _, err := rand.Read(data); err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"file", "html", "bundle"} {
-		t.Run(kind, func(t *testing.T) {
+	for _, kind := range []domain.Kind{domain.KindFile, domain.KindHTML, domain.KindBundle} {
+		t.Run(string(kind), func(t *testing.T) {
 			s, a := budgetService(t, 10_000_000, 0)
 			s.cfg.Storage.MaxVersionBytes = 8 << 20
 			s.cfg.Storage.ChunkSize = 4 << 20
 			body := data
-			if kind == "bundle" {
+			if kind == domain.KindBundle {
 				body = budgetArchive(t, []tar.Header{{Name: "index.html", Size: int64(len(data)), Mode: 0o600}}, [][]byte{data})
 			}
 			art, err := s.Artifacts().Create(context.Background(), a, uploadContent(t, s, a, kind, body), Settings{})

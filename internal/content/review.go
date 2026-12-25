@@ -96,7 +96,7 @@ func (h *ArtifactHandler) reviewState(w http.ResponseWriter, r *http.Request, a 
 		h.reviewError(w, err)
 		return
 	}
-	writeReviewJSON(w, http.StatusOK, reviewStateResponse{Version: st.Version, State: st.State, LastSeq: st.LastSeq, Review: st.Review})
+	writeReviewJSON(w, http.StatusOK, reviewStateResponse{Version: st.Version, State: string(st.State), LastSeq: st.LastSeq, Review: st.Review})
 }
 
 func (h *ArtifactHandler) reviewAppend(w http.ResponseWriter, r *http.Request, a *store.Artifact, body []byte) {

@@ -7,18 +7,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
 )
 
-// Mail send states (DESIGN.md "Email").
-const (
-	MailQueued  = "queued"
-	MailSending = "sending"
-	MailSent    = "sent"
-	MailFailed  = "failed"
-	// MaxPendingMail bounds disk usage and the worker's backlog.
-	MaxPendingMail = 128
-)
+// MaxPendingMail bounds disk usage and the worker's backlog.
+const MaxPendingMail = 128
 
 var (
 	ErrMailFull    = errors.New("mail queue is full")
@@ -38,7 +32,7 @@ type OutgoingMail struct {
 	ID, To, Kind, InviteID string
 	Inviter                string // invite mail: who invited, as rendered at creation
 	Body                   []byte
-	Status                 string
+	Status                 domain.EmailStatus
 	Attempts               int
 	Error                  string
 	CreatedAt, UpdatedAt   time.Time
@@ -68,7 +62,7 @@ func insertMail(ctx context.Context, tx *sql.Tx, m *OutgoingMail, at time.Time) 
 	if m.Body == nil {
 		m.Body = []byte{}
 	}
-	m.CreatedAt, m.UpdatedAt, m.Status = at, at, MailQueued
+	m.CreatedAt, m.UpdatedAt, m.Status = at, at, domain.EmailQueued
 	var invite any
 	if m.InviteID != "" {
 		invite = m.InviteID
@@ -149,7 +143,7 @@ func (s *MailRepo) ResendInviteMail(ctx context.Context, id, actor string, at ti
 		if err != nil {
 			return err
 		}
-		if m.Status == MailQueued || m.Status == MailSending {
+		if m.Status == domain.EmailQueued || m.Status == domain.EmailSending {
 			return ErrMailBusy
 		}
 		var active int
@@ -287,7 +281,7 @@ func (s *MailRepo) ClaimMail(ctx context.Context, at time.Time, alertInterval ti
 
 // CompleteMail persists an outcome or the next retry time. Only a recipient
 // refusal suppresses the address. Finished alerts no longer need their body.
-func (s *MailRepo) CompleteMail(ctx context.Context, m *OutgoingMail, status, reason string, next time.Time, bounced bool, at time.Time) error {
+func (s *MailRepo) CompleteMail(ctx context.Context, m *OutgoingMail, status domain.EmailStatus, reason string, next time.Time, bounced bool, at time.Time) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error {
 		if bounced {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO mail_bounced(address,at) VALUES(?,?) ON CONFLICT(address) DO UPDATE SET at=excluded.at`, m.To, at.UnixNano()); err != nil {

@@ -12,10 +12,10 @@ import (
 
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/webcontract"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // The code browser (docs/design/share-frontend.md, "Code browsing contract"):
@@ -50,7 +50,7 @@ func browsable(a *store.Artifact) bool { return sharing.KindOf(a).PlaintextFiles
 // when snap is open to browsing (sharing.BrowseOpen), pinned to an older
 // version when one is shown. It is "" for any other kind of artifact.
 func (h *ArtifactHandler) browseLink(ctx context.Context, a *store.Artifact, snap sharing.Snapshot, p string) string {
-	if (snap.Kind != api.KindBundle && snap.Kind != api.KindFile) || !h.files.BrowseOpen(ctx, a, snap) {
+	if (snap.Kind != domain.KindBundle && snap.Kind != domain.KindFile) || !h.files.BrowseOpen(ctx, a, snap) {
 		return ""
 	}
 	q := browseQuery{}

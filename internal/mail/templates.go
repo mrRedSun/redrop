@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/mrRedSun/redrop/internal/domain"
 )
 
 // Templates for the messages redrop sends. The HTML bodies live in
@@ -122,8 +124,8 @@ func inviterLine(inviter, note string) string {
 // ReportAlert is one line of a batched report alert.
 type ReportAlert struct {
 	ID       string
-	Category string
-	Source   string // visitor | system
+	Category domain.ReportCategory
+	Source   domain.ReportSource
 	Created  time.Time
 }
 
@@ -173,7 +175,7 @@ func (e AlertEmail) Render() (Message, error) {
 	rows := make([]reportAlertData, 0, n)
 	for _, r := range e.Reports {
 		lines = append(lines, "  - "+describeReport(r))
-		rows = append(rows, reportAlertData{ID: r.ID, Category: r.Category, Source: reportSource(r), Created: r.Created.UTC().Format("2006-01-02 15:04")})
+		rows = append(rows, reportAlertData{ID: r.ID, Category: string(r.Category), Source: reportSource(r), Created: r.Created.UTC().Format("2006-01-02 15:04")})
 	}
 	text := strings.Join(nonEmpty(
 		fmt.Sprintf("%d new report%s since the last alert:", n, pluralS),
@@ -220,7 +222,7 @@ func describeReport(r ReportAlert) string {
 
 // reportSource is the reader-facing name of a report's origin.
 func reportSource(r ReportAlert) string {
-	if r.Source == "system" {
+	if r.Source == domain.ReportSystem {
 		return "upload flag"
 	}
 	return "visitor report"

@@ -19,6 +19,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/store"
@@ -193,7 +194,7 @@ func TestInviteTokenIsNeverStored(t *testing.T) {
 	if token != secret || !redeemable(t, db, token) {
 		t.Fatal("the emailed link is not the invite's working link")
 	}
-	if row := mailRow(t, db, o.ID); len(row.Body) != 0 || row.Status != store.MailSent {
+	if row := mailRow(t, db, o.ID); len(row.Body) != 0 || row.Status != domain.EmailSent {
 		t.Fatalf("sent invite row: status %s, %d body bytes", row.Status, len(row.Body))
 	}
 	backup := filepath.Join(t.TempDir(), "backup.db")
@@ -263,7 +264,7 @@ func TestCrashAfterRotationSendsWorkingLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	for mailRow(t, db, o.ID).Status != store.MailSent {
+	for mailRow(t, db, o.ID).Status != domain.EmailSent {
 		if time.Now().After(deadline) {
 			t.Fatal("recovered invite was not sent")
 		}
@@ -313,7 +314,7 @@ func TestRetriesAndRestartsRotateToken(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if row := mailRow(t, db, o.ID); row.Status != store.MailSent || row.Attempts != 4 {
+	if row := mailRow(t, db, o.ID); row.Status != domain.EmailSent || row.Attempts != 4 {
 		t.Fatalf("final state %s after %d attempts", row.Status, row.Attempts)
 	}
 	seen := map[string]bool{}
@@ -409,7 +410,7 @@ func TestCrashOnLastAttemptKeepsDeliveredLink(t *testing.T) {
 		t.Fatalf("the recovered row was claimed: %v", err)
 	}
 	row := mailRow(t, db, o.ID)
-	if row.Status != store.MailFailed || !strings.Contains(row.Error, "Send again") || row.Attempts != 4 {
+	if row.Status != domain.EmailFailed || !strings.Contains(row.Error, "Send again") || row.Attempts != 4 {
 		t.Fatalf("recovered-at-limit row: %s %q attempts=%d", row.Status, row.Error, row.Attempts)
 	}
 	if !redeemable(t, db, s4) {
@@ -442,12 +443,12 @@ func TestQueueRetryScheduleAndPermanentRecipient(t *testing.T) {
 				}
 				row := mailRow(t, db, o.ID)
 				if permanent || attempt == 4 {
-					if row.Status != store.MailFailed {
+					if row.Status != domain.EmailFailed {
 						t.Fatal("not terminal")
 					}
 					break
 				}
-				if row.Status != store.MailQueued || row.Attempts != attempt {
+				if row.Status != domain.EmailQueued || row.Attempts != attempt {
 					t.Fatalf("retry state: %+v", row)
 				}
 				if _, _, err := q.claim(ctx, at.Add(-time.Second)); !errors.Is(err, store.ErrNotFound) {
@@ -491,7 +492,7 @@ func TestInviteBackoffIsMinutesAndBoundedByExpiry(t *testing.T) {
 	if err := q.deliver(ctx, m, secret); err != nil {
 		t.Fatal(err)
 	}
-	if row := mailRow(t, db, long.ID); row.Status != store.MailQueued {
+	if row := mailRow(t, db, long.ID); row.Status != domain.EmailQueued {
 		t.Fatalf("a 451 failed a day-long invite: %s", row.Status)
 	}
 	if _, _, err := q.claim(ctx, at.Add(30*time.Second)); !errors.Is(err, store.ErrNotFound) {
@@ -505,7 +506,7 @@ func TestInviteBackoffIsMinutesAndBoundedByExpiry(t *testing.T) {
 	if err := q.deliver(ctx, m, secret); err != nil {
 		t.Fatal(err)
 	}
-	if row := mailRow(t, db, short.ID); row.Status != store.MailFailed || !strings.Contains(row.Error, "expires before the next retry") {
+	if row := mailRow(t, db, short.ID); row.Status != domain.EmailFailed || !strings.Contains(row.Error, "expires before the next retry") {
 		t.Fatalf("retry scheduled past expiry: %s %q", row.Status, row.Error)
 	}
 }
@@ -575,7 +576,7 @@ func TestOutcomeWriteFailureDoesNotResendSMTP(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("outcome was not retried")
 	}
-	if calls.Load() != 1 || mailRow(t, db, o.ID).Status != store.MailSent {
+	if calls.Load() != 1 || mailRow(t, db, o.ID).Status != domain.EmailSent {
 		t.Fatal("database write retry resent message or left it stuck")
 	}
 }
@@ -624,7 +625,7 @@ func TestWorkerShutdownAndRestart(t *testing.T) {
 		t.Fatal("worker did not start")
 	}
 	q.Close()
-	if got := mailRow(t, db, o.ID); got.Status != store.MailQueued || got.Attempts != 1 {
+	if got := mailRow(t, db, o.ID); got.Status != domain.EmailQueued || got.Attempts != 1 {
 		t.Fatalf("shutdown: %+v", got)
 	}
 	next := newTestQueue(t, db, Discard{}, DefaultQueueConfig())
@@ -636,7 +637,7 @@ func TestWorkerShutdownAndRestart(t *testing.T) {
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
 	for {
-		if m := mailRow(t, db, o.ID); m.Status == store.MailSent {
+		if m := mailRow(t, db, o.ID); m.Status == domain.EmailSent {
 			if m.Attempts != 2 {
 				t.Fatal("lost attempt count")
 			}

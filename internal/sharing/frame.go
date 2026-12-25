@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // The viewer frame (DESIGN.md "Viewer frame"). A top-level page load of an
@@ -31,13 +31,13 @@ const (
 )
 
 // modeFor is the only place that decides which kinds get the frame.
-func modeFor(kind string, infoOn, encrypted bool) Mode {
+func modeFor(kind domain.Kind, infoOn, encrypted bool) Mode {
 	switch {
-	case kind == api.KindReview:
+	case kind == domain.KindReview:
 		return ModeReview
-	case encrypted && kind != api.KindTunnel:
+	case encrypted && kind != domain.KindTunnel:
 		return ModeEncrypted
-	case kind == api.KindFile:
+	case kind == domain.KindFile:
 		return ModeFilePage
 	case infoOn:
 		return ModeFramed

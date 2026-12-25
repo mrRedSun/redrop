@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
@@ -31,7 +32,7 @@ func TestOfflineInviteQueuesWithoutRunningWorker(t *testing.T) {
 		t.Fatalf("invite: %v", err)
 	}
 	row, err := s.Mail().MailByInvite(t.Context(), invites[0].ID)
-	if err != nil || row.Status != store.MailQueued || row.Attempts != 0 || len(row.Body) != 0 {
+	if err != nil || row.Status != domain.EmailQueued || row.Attempts != 0 || len(row.Body) != 0 {
 		t.Fatalf("offline tool started delivery or stored a body: %v", err)
 	}
 }

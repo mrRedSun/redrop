@@ -46,13 +46,13 @@ func KindOf(a *store.Artifact) ArtifactKind {
 func (k ArtifactKind) String() string {
 	switch k {
 	case ArtifactE2E:
-		return "e2e"
+		return string(domain.ClassE2E)
 	case ArtifactReview:
-		return "review"
+		return string(domain.ClassReview)
 	case ArtifactTunnel:
-		return "tunnel"
+		return string(domain.ClassTunnel)
 	}
-	return "plain"
+	return string(domain.ClassPlain)
 }
 
 // HasVersions reports whether versions can be published, activated, deleted

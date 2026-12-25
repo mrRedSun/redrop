@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
 )
 
@@ -193,7 +194,7 @@ func TestExpiredInviteMailIsCancelled(t *testing.T) {
 		t.Fatalf("expired invite sent: %v", err)
 	}
 	row, err := s.Mail().MailByInvite(ctx, o.ID)
-	if err != nil || row.Status != MailFailed {
+	if err != nil || row.Status != domain.EmailFailed {
 		t.Fatal("empty claim rolled back expired-mail cancellation")
 	}
 	if d, err := s.Mail().MailDelay(ctx, at.Add(2*time.Minute), time.Minute); err != nil || d != time.Minute {
