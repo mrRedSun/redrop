@@ -11,6 +11,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Added
 
+- Opt-in marketing site (`REDROP_MARKETING_PAGE=true`) now serves a dedicated `/examples` gallery page showcasing never-expiring example artifacts across every redrop type, with landing-page CTAs, progressive category filtering, zero lazy React transfer on `/examples`, `Allow: /examples$` in the marketing `robots.txt`, startup-validated live URL wiring via `REDROP_MARKETING_EXAMPLES_FILE`, and a ready-to-publish sample kit under `examples/showcase/`.
 - `GET /readyz` reports readiness: `200` when the database answers and the data directory takes writes within 2 seconds, otherwise `503` naming the failed check (`database` or `data_dir`) without error details. Probes within a second of a finished check share its result. `/healthz` stays the liveness check (docs/OPERATIONS.md "Health and readiness"). (#95)
 
 ### Changed

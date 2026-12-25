@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Latency Budget Calculator</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<main class="shell">
+  <header class="head">
+    <p class="eyebrow">Static SPA bundle example</p>
+    <h1>API Latency Budget Calculator</h1>
+    <p class="lead">Adjust each hop in a request path to see how much room remains under your p95 SLO.</p>
+  </header>
+
+  <section class="grid" aria-label="Budget controls and summary">
+    <form class="panel" id="budget-form">
+      <div class="field">
+        <label for="slo">Target p95 SLO <output id="slo-out">250 ms</output></label>
+        <input id="slo" type="range" min="100" max="600" step="10" value="250">
+      </div>
+      <div class="field">
+        <label for="tls">Edge &amp; TLS handshake <output id="tls-out">28 ms</output></label>
+        <input id="tls" type="range" min="5" max="120" step="1" value="28">
+      </div>
+      <div class="field">
+        <label for="auth">Auth &amp; session check <output id="auth-out">18 ms</output></label>
+        <input id="auth" type="range" min="2" max="100" step="1" value="18">
+      </div>
+      <div class="field">
+        <label for="db">Database queries <output id="db-out">82 ms</output></label>
+        <input id="db" type="range" min="5" max="250" step="1" value="82">
+      </div>
+      <div class="field">
+        <label for="upstream">Upstream payment RPC <output id="upstream-out">74 ms</output></label>
+        <input id="upstream" type="range" min="10" max="250" step="1" value="74">
+      </div>
+      <div class="presets">
+        <button type="button" data-preset="fast">Edge cached</button>
+        <button type="button" data-preset="typical">Typical checkout</button>
+        <button type="button" data-preset="degraded">Cold upstream</button>
+      </div>
+    </form>
+
+    <aside class="panel summary" aria-live="polite">
+      <p class="metric-label">Projected p95 total</p>
+      <p class="metric-value" id="total-ms">202 ms</p>
+      <p class="status" id="budget-status">48 ms headroom remaining</p>
+      <div class="meter" role="presentation">
+        <div class="meter-fill" id="meter-fill"></div>
+      </div>
+      <dl class="breakdown" id="breakdown"></dl>
+    </aside>
+  </section>
+</main>
+<script src="./app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+{
+  "format": "redrop.review-guide",
+  "version": 1,
+  "title": "Add full jitter to retry backoff",
+  "tldr": "Backoff now multiplies the capped exponential delay by a uniform random factor in [0, 1) to break up synchronized reconnect waves.",
+  "overview": "Clients previously retried on identical deterministic intervals (`150ms`, `300ms`, `600ms`, ... up to `5s`). After a brief server restart, every reconnecting client hit the edge together. This change adds full jitter through `backoffWith`, keeping deterministic unit tests possible.",
+  "repository": "showcase/retry-client",
+  "base": { "label": "main", "sha": "4b1c90218a4d3f9e72b6c1a8d4e5f60718293a4b" },
+  "head": { "label": "feat/retry-jitter", "sha": "c8a2f7190e3b4c5d6e7f8091a2b3c4d5e6f70819" },
+  "generatedAt": "2026-12-20T10:00:00Z",
+  "diffSha256": "9c70017f4ca677ab4dfe85266741a9788edb2008b5cce95127dd35678376f97d",
+  "author": "showcase kit",
+  "stops": [
+    {
+      "id": "full-jitter",
+      "title": "Apply full jitter in backoffWith",
+      "headline": "Backoff delegates to a pure helper that scales the capped exponential delay by a random unit factor.",
+      "summary": "`Backoff` passes `rand.Float64` from `math/rand/v2` into `backoffWith`. Passing a `nil` sampler falls back to the unjittered cap.",
+      "attention": {
+        "kind": "tradeoff",
+        "note": "Very small draws near 0.0 can retry almost immediately. Decide below whether a minimum floor is needed."
+      },
+      "excerpts": [
+        { "path": "retry.go", "side": "new", "start": 13, "end": 31, "caption": "Jittered backoff helper" }
+      ],
+      "files": [
+        { "path": "retry.go", "note": "Adds math/rand/v2 and backoffWith" }
+      ],
+      "notes": [
+        {
+          "path": "retry.go",
+          "side": "new",
+          "line": 23,
+          "title": "Cap shift before scaling",
+          "body": "`min(attempt, 6)` keeps the bit shift bounded even for large retry counts before multiplying by `unit()`."
+        }
+      ],
+      "questions": [
+        {
+          "id": "jitter-floor",
+          "text": "Should full jitter keep a minimum delay floor (for example, 50% of capDelay)?",
+          "context": "Full jitter spreads load widest across [0, capDelay], while equal jitter guarantees at least half the capped delay.",
+          "options": [
+            {
+              "id": "full",
+              "label": "Keep full jitter [0, capDelay)",
+              "consequence": "Lowest contention under heavy reconnect storms; occasional near-zero retries."
+            },
+            {
+              "id": "equal",
+              "label": "Use equal jitter [capDelay/2, capDelay)",
+              "consequence": "Guarantees a minimum quiet interval before every retry."
+            }
+          ],
+          "recommended": "full"
+        }
+      ]
+    },
+    {
+      "id": "deterministic-tests",
+      "title": "Verify bounds deterministically",
+      "headline": "Unit tests pin the sampler to check both the base scaling and the 5-second ceiling.",
+      "summary": "`TestBackoffBounds` exercises `backoffWith` at `attempt=0` and `attempt=20` with fixed unit values so CI never flakes on RNG draws.",
+      "attention": null,
+      "excerpts": [
+        { "path": "retry_test.go", "side": "new", "start": 8, "end": 15, "caption": "Deterministic bounds test" }
+      ],
+      "files": [
+        { "path": "retry_test.go", "note": "New unit test file" }
+      ],
+      "notes": [],
+      "questions": []
+    }
+  ]
+}
