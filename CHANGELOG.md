@@ -11,10 +11,12 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ### Added
 
+- Opt-in marketing site (`REDROP_MARKETING_PAGE=true`) now serves a dedicated `/examples` gallery page showcasing never-expiring example artifacts across every redrop type, with landing-page CTAs, progressive category filtering, zero lazy React transfer on `/examples`, `Allow: /examples$` in the marketing `robots.txt`, startup-validated live URL wiring via `REDROP_MARKETING_EXAMPLES_FILE`, and a ready-to-publish sample kit under `examples/showcase/`. (#110)
 - `GET /readyz` reports readiness: `200` when the database answers and the data directory takes writes within 2 seconds, otherwise `503` naming the failed check (`database` or `data_dir`) without error details. Probes within a second of a finished check share its result. `/healthz` stays the liveness check (docs/OPERATIONS.md "Health and readiness"). (#95)
 
 ### Changed
 
+- Redesigned the opt-in marketing landing page (`REDROP_MARKETING_PAGE=true`) with a balanced above-the-fold hero, an interactive five-mode CLI switcher, browser-framed product showcases, live in-page link rotation/revocation, version rollback, and comment resolution demos, tightened editorial copy, and a refreshed 1200x630 Open Graph preview image while keeping the strict `marketingPolicy` CSP, Option A design tokens, and bundle budgets intact. (#109)
 - Artifact kinds, classes and statuses, review states, report sources, statuses and categories, and email statuses are named types in `internal/domain`, so the compiler rejects one used as another. The HTTP API, stored values and the `pkg/api` types are unchanged. (#108)
 - Fixed the docs' stale `web/` paths after the workspace reorganization, and a test (`internal/docpaths`) now fails when `docs/*.md` or `README.md` quotes a repository path that does not exist. The boundary tests also keep `internal/httpapi` from importing `internal/store` directly. (#95)
 - The CLI gives command-line mistakes (unknown commands and flags, missing or extra arguments, missing required flags) exit code 2 through typed errors instead of matching cobra's error text. `redrop review <unknown>` now exits 2 instead of printing the `review` help, and every command-line mistake ends with a `--help` hint. (#95)

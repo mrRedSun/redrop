@@ -1,61 +1,91 @@
 {{/* The landing page's security band and feature index (templates/marketing.html). Each section renders with the page's data. */}}
 {{define "mk-security"}}<section class="mk-band" id="security" aria-labelledby="security-title">
   <div class="mk-wrap">
-    <h2 id="security-title" class="mk-h2">Security</h2>
+    <div class="mk-section-head">
+      <p class="mk-eyebrow">05 · Security model</p>
+      <h2 id="security-title" class="mk-h2">Isolated by architecture. Honest about limits.</h2>
+    </div>
     <dl class="mk-claims">
-      <div><dt>Every link is its own origin.</dt><dd>Shared content lives on a separate domain, one subdomain per link, so an uploaded page can't read the dashboard or another link.</dd></div>
-      <div><dt>Your files are served as uploaded.</dt><dd>The viewer frame and info panel sit outside the artifact, under a content security policy that names exact script URLs.</dd></div>
-      <div><dt>Links stay out of search.</dt><dd>Shared pages send noindex and no Referer. A link still shows up in browser history, DNS lookups and TLS SNI.</dd></div>
-      <div><dt>Encryption is opt-in, with limits.</dt><dd>Normal uploads are not encrypted at rest. With <code>--e2e</code> the server stores ciphertext, but titles, notes and comments stay plaintext.</dd></div>
+      <div class="mk-claim-card">
+        <dt>
+          <svg class="mk-claim-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+          Every link is its own origin.
+        </dt>
+        <dd>Shared content runs on a separate registrable domain, one subdomain per slug, so an uploaded page can never read the dashboard or a sibling artifact.</dd>
+      </div>
+      <div class="mk-claim-card">
+        <dt>
+          <svg class="mk-claim-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4Z"/><path d="M9 12l2 2 4-4"/></svg>
+          Your files are served as uploaded.
+        </dt>
+        <dd>redrop never rewrites or appends scripts to an artifact. The viewer frame and info panel run outside it under an exact-URL Content Security Policy.</dd>
+      </div>
+      <div class="mk-claim-card">
+        <dt>
+          <svg class="mk-claim-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/><line x1="3" y1="3" x2="21" y2="21"/></svg>
+          Links stay out of search.
+        </dt>
+        <dd>Shared pages send <code>noindex</code>, <code>no-referrer</code>, and uniform 404 misses with miss rate limits. Slugs still appear in browser history, DNS lookups, and TLS SNI.</dd>
+      </div>
+      <div class="mk-claim-card">
+        <dt>
+          <svg class="mk-claim-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          Encryption is opt-in, with clear scope.
+        </dt>
+        <dd>Standard uploads are stored unencrypted. With <code>--e2e</code> the CLI encrypts files with AES-256-GCM before upload, while titles, change notes, and comments remain plaintext.</dd>
+      </div>
     </dl>
     <p class="mk-links">
-      <a href="https://github.com/mrRedSun/redrop/blob/main/SECURITY.md" rel="noopener">Security policy</a>
-      <a href="https://github.com/mrRedSun/redrop/blob/main/docs/DESIGN.md" rel="noopener">Design and threat model</a>
+      <a href="https://github.com/mrRedSun/redrop/blob/main/SECURITY.md" rel="noopener">Read SECURITY.md</a>
+      <a href="https://github.com/mrRedSun/redrop/blob/main/docs/DESIGN.md" rel="noopener">Design &amp; threat model</a>
     </p>
   </div>
 </section>{{end}}
 
 {{define "mk-features"}}<section class="mk-index" id="features" aria-labelledby="features-title">
   <div class="mk-wrap">
-    <h2 id="features-title" class="mk-h2">Everything included</h2>
+    <div class="mk-section-head">
+      <p class="mk-eyebrow">06 · Capabilities</p>
+      <h2 id="features-title" class="mk-h2">Everything included</h2>
+    </div>
     <div class="mk-index-cols">
       <div>
         <h3>Sharing &amp; viewers</h3>
         <ul>
           <li><strong>HTML and sites.</strong> As uploaded. <code>--no-info</code> hides the panel.</li>
-          <li><strong>Markdown.</strong> Rendered with a TOC and the raw file.</li>
-          <li><strong>Code.</strong> File tree, highlighting, <code>#L20-L24</code> line links.</li>
-          <li><strong>Site files.</strong> Browsable only with <code>--browse-files</code>.</li>
-          <li><strong>Previews.</strong> Images, PDFs, and a download for any file.</li>
-          <li><strong>Players.</strong> Audio and video with speed, loop and seek.</li>
+          <li><strong>Markdown.</strong> Rendered locally with a TOC and raw source download.</li>
+          <li><strong>Code browser.</strong> File tree, syntax highlighting, <code>#L20-L24</code> line links.</li>
+          <li><strong>Site files.</strong> Browsable only when enabled with <code>--browse-files</code>.</li>
+          <li><strong>Previews.</strong> Images with zoom, PDFs, and direct downloads for any file.</li>
+          <li><strong>Media player.</strong> Audio and video with speed, loop, and keyboard seek.</li>
           <li><strong>Review guides.</strong> <code>redrop review</code> and <code>wait --json</code>.</li>
-          <li><strong>Tunnels.</strong> <code>redrop tunnel</code> with password, expiry, revoke.</li>
+          <li><strong>Tunnels.</strong> <code>redrop tunnel</code> with password, expiry, and revoke.</li>
         </ul>
       </div>
       <div>
         <h3>Workflow &amp; agents</h3>
         <ul>
           <li><strong>Live reload.</strong> <code>redrop watch</code> republishes on every save.</li>
-          <li><strong>Versions.</strong> Change notes, rollback, <code>--old-versions</code>.</li>
+          <li><strong>Versions.</strong> Public change notes, rollback, <code>--old-versions</code>.</li>
           <li><strong>Feedback.</strong> Opt-in comments via <code>redrop feedback</code>.</li>
-          <li><strong>Drag and drop.</strong> Resumable. Skips <code>.env</code> and <code>node_modules</code>.</li>
-          <li><strong>Agent skill.</strong> <code>redrop skill install</code> for Claude Code.</li>
-          <li><strong>Scripting.</strong> <code>--json</code> output, exit codes, an OpenAPI spec.</li>
-          <li><strong>CLI builds.</strong> Linux, macOS, Windows, with <code>self-update</code>.</li>
-          <li><strong>Installers.</strong> <code>/install.sh</code>, <code>/install.ps1</code> on your server.</li>
+          <li><strong>Web uploads.</strong> Drag and drop, resumable. Skips <code>.env</code> and <code>node_modules</code>.</li>
+          <li><strong>Agent skill.</strong> <code>redrop skill install</code> for cross-agent &amp; Claude Code.</li>
+          <li><strong>Scripting.</strong> <code>--json</code> output, exit codes, and an OpenAPI spec.</li>
+          <li><strong>CLI builds.</strong> Linux, macOS, Windows, with checksummed <code>self-update</code>.</li>
+          <li><strong>Installers.</strong> <code>/install.sh</code> and <code>/install.ps1</code> served from your instance.</li>
         </ul>
       </div>
       <div>
         <h3>Security &amp; operations</h3>
         <ul>
-          <li><strong>Link limits.</strong> Expiry, password, view limit or <code>--once</code>.</li>
-          <li><strong>Open gate.</strong> Chat previews don't spend a view.</li>
-          <li><strong>Revoke and rotate.</strong> End a link, or replace one that leaked.</li>
-          <li><strong>Encryption.</strong> <code>--e2e</code>, AES-256-GCM, key in <code>#k=</code>.</li>
-          <li><strong>Own origin per link.</strong> Pages can't reach the dashboard.</li>
-          <li><strong>One Go binary.</strong> SQLite, amd64 and arm64 images.</li>
-          <li><strong>Accounts.</strong> Invites, OIDC SSO, TOTP, API tokens, quotas.</li>
-          <li><strong>Moderation.</strong> Reports, webhooks, optional SMTP mail.</li>
+          <li><strong>Link limits.</strong> Expiry, password, view limit, or <code>--once</code>.</li>
+          <li><strong>Open gate.</strong> Chat previews never consume a view.</li>
+          <li><strong>Revoke and rotate.</strong> Disable a link or replace one that leaked.</li>
+          <li><strong>Encryption.</strong> <code>--e2e</code>, AES-256-GCM, key stays in <code>#k=</code>.</li>
+          <li><strong>Per-link origin.</strong> Artifacts cannot reach the dashboard or each other.</li>
+          <li><strong>One Go binary.</strong> Pure-Go SQLite, amd64 and arm64 images.</li>
+          <li><strong>Accounts.</strong> Invites, OIDC SSO, TOTP, named API tokens, quotas.</li>
+          <li><strong>Moderation.</strong> Abuse reports, webhooks, optional SMTP mail.</li>
         </ul>
       </div>
     </div>

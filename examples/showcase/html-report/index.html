@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Checkout API Latency Audit · Release 2.4</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --muted: #f1f5f9;
+    --border: #e2e8f0;
+    --ink: #0f172a;
+    --soft: #475569;
+    --accent: #3343d1;
+    --accent-soft: #eef2ff;
+    --good: #15803d;
+    --bad: #b91c1c;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --muted: #1e293b;
+      --border: #334155;
+      --ink: #f8fafc;
+      --soft: #94a3b8;
+      --accent: #a3aeff;
+      --accent-soft: #1e1b4b;
+      --good: #4ade80;
+      --bad: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2.5rem 1.25rem 4rem;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.6 var(--sans);
+  }
+  main {
+    max-width: 52rem;
+    margin: 0 auto;
+    padding: 2.25rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+  .kicker {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0 0 0.75rem;
+    font: 600 0.75rem/1.4 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .kicker span:last-child { color: var(--soft); }
+  h1 {
+    margin: 0 0 0.75rem;
+    font-size: clamp(1.6rem, 3vw, 2.15rem);
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+  }
+  .lead {
+    margin: 0 0 1.75rem;
+    color: var(--soft);
+    max-width: 44rem;
+  }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin: 0 0 2rem;
+  }
+  .kpi {
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--muted);
+  }
+  .kpi dt {
+    font: 600 0.75rem/1.3 var(--mono);
+    color: var(--soft);
+    text-transform: uppercase;
+  }
+  .kpi dd {
+    margin: 0.35rem 0 0;
+    font-size: 1.65rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
+  .kpi .delta {
+    margin-top: 0.15rem;
+    font: 500 0.8125rem/1.4 var(--mono);
+    color: var(--good);
+  }
+  figure {
+    margin: 0 0 2rem;
+    padding: 1.15rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+  }
+  figcaption {
+    margin-bottom: 0.75rem;
+    font: 600 0.8125rem/1.4 var(--mono);
+    color: var(--soft);
+  }
+  svg { width: 100%; height: auto; display: block; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+  }
+  th, td {
+    padding: 0.65rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  th {
+    font: 600 0.75rem/1.3 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--soft);
+  }
+  td.mono { font-family: var(--mono); font-size: 0.875rem; }
+  .good { color: var(--good); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; }
+  .footnote {
+    margin: 1.5rem 0 0;
+    font-size: 0.875rem;
+    color: var(--soft);
+  }
+  @media (max-width: 640px) {
+    main { padding: 1.25rem; }
+    .kpis { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="kicker"><span>Performance audit · checkout-api</span><span>Release 2.4 · 1.2M traces</span></p>
+  <h1>Checkout API latency after connection pooling</h1>
+  <p class="lead">Release 2.4 reuses keep-alive TLS connections to the payment processor and caches regional tax tables in memory for 60 seconds. Tail latency on <code>POST /checkout</code> dropped 42% with zero regressions above 5%.</p>
+
+  <dl class="kpis">
+    <div class="kpi"><dt>p95 POST /checkout</dt><dd>239 ms</dd><dd class="delta">-42% from 412 ms</dd></div>
+    <div class="kpi"><dt>Checkout error rate</dt><dd>0.21%</dd><dd class="delta">-0.13 pts from 0.34%</dd></div>
+    <div class="kpi"><dt>Queries per request</dt><dd>6</dd><dd class="delta">-8 from 14</dd></div>
+  </dl>
+
+  <figure>
+    <figcaption>Daily p95 latency (ms) before and after rollout on Day 6 (SLO target: 300 ms)</figcaption>
+    <svg viewBox="0 0 640 200" role="img" aria-label="Bar chart showing daily p95 latency dropping from around 410 ms to 239 ms after release 2.4">
+      <line x1="40" y1="24" x2="620" y2="24" stroke="var(--border)" stroke-width="1"/>
+      <line x1="40" y1="88" x2="620" y2="88" stroke="var(--accent)" stroke-width="1.25" stroke-dasharray="5 4"/>
+      <line x1="40" y1="176" x2="620" y2="176" stroke="var(--border)" stroke-width="1.5"/>
+      <text x="620" y="80" text-anchor="end" font-size="11" fill="var(--accent)" font-family="var(--mono)">SLO 300 ms</text>
+      <rect x="56" y="42" width="32" height="134" rx="4" fill="var(--border)"/>
+      <rect x="102" y="38" width="32" height="138" rx="4" fill="var(--border)"/>
+      <rect x="148" y="46" width="32" height="130" rx="4" fill="var(--border)"/>
+      <rect x="194" y="35" width="32" height="141" rx="4" fill="var(--border)"/>
+      <rect x="240" y="44" width="32" height="132" rx="4" fill="var(--border)"/>
+      <rect x="296" y="76" width="32" height="100" rx="4" fill="var(--accent)" opacity="0.65"/>
+      <rect x="342" y="102" width="32" height="74" rx="4" fill="var(--accent)"/>
+      <rect x="388" y="105" width="32" height="71" rx="4" fill="var(--accent)"/>
+      <rect x="434" y="107" width="32" height="69" rx="4" fill="var(--accent)"/>
+      <rect x="480" y="104" width="32" height="72" rx="4" fill="var(--accent)"/>
+      <rect x="526" y="106" width="32" height="70" rx="4" fill="var(--accent)"/>
+      <rect x="572" y="104" width="32" height="72" rx="4" fill="var(--accent)"/>
+      <text x="72" y="194" text-anchor="middle" font-size="11" fill="var(--soft)" font-family="var(--mono)">D1</text>
+      <text x="164" y="194" text-anchor="middle" font-size="11" fill="var(--soft)" font-family="var(--mono)">D3</text>
+      <text x="256" y="194" text-anchor="middle" font-size="11" fill="var(--soft)" font-family="var(--mono)">D5</text>
+      <text x="312" y="194" text-anchor="middle" font-size="11" fill="var(--accent)" font-family="var(--mono)">v2.4</text>
+      <text x="404" y="194" text-anchor="middle" font-size="11" fill="var(--soft)" font-family="var(--mono)">D8</text>
+      <text x="496" y="194" text-anchor="middle" font-size="11" fill="var(--soft)" font-family="var(--mono)">D10</text>
+      <text x="588" y="194" text-anchor="middle" font-size="11" fill="var(--soft)" font-family="var(--mono)">D12</text>
+    </svg>
+  </figure>
+
+  <table>
+    <thead>
+      <tr><th>Endpoint</th><th>p95 before</th><th>p95 after</th><th>Delta</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="mono">POST /checkout</td><td class="mono">412 ms</td><td class="mono">239 ms</td><td class="mono good">-42%</td></tr>
+      <tr><td class="mono">GET /orders/{id}</td><td class="mono">133 ms</td><td class="mono">61 ms</td><td class="mono good">-54%</td></tr>
+      <tr><td class="mono">GET /cart</td><td class="mono">96 ms</td><td class="mono">88 ms</td><td class="mono good">-8%</td></tr>
+      <tr><td class="mono">POST /cart/items</td><td class="mono">71 ms</td><td class="mono">74 ms</td><td class="mono bad">+4%</td></tr>
+    </tbody>
+  </table>
+
+  <p class="footnote">Published as a self-contained HTML artifact on redrop with zero external network requests.</p>
+</main>
+</body>
+</html>

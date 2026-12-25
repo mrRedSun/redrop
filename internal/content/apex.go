@@ -41,6 +41,26 @@ func (h *ApexHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			h.pages.apex(w)
 		}
+	case "/examples":
+		if !h.cfg.MarketingPage {
+			h.notFound(w)
+			return
+		}
+		if !readMethod(r) {
+			methodNotAllowed(w)
+			return
+		}
+		h.pages.examples(w)
+	case "/examples/":
+		if !h.cfg.MarketingPage {
+			h.notFound(w)
+			return
+		}
+		if !readMethod(r) {
+			methodNotAllowed(w)
+			return
+		}
+		http.Redirect(w, r, "/examples", http.StatusMovedPermanently)
 	case "/robots.txt":
 		if h.cfg.MarketingPage {
 			marketingRobotsTxt(w, r)
@@ -93,12 +113,13 @@ func RobotsTxt(w http.ResponseWriter, _ *http.Request) {
 }
 
 // marketingRobotsTxt is the content apex's robots.txt when the marketing
-// page is on: crawlers may fetch the page itself ("/" exactly), the share
-// assets that render it, its link preview image and its favicons, and
-// nothing else. Artifact hosts keep RobotsTxt.
+// page is on: crawlers may fetch the landing page ("/" exactly), the
+// examples gallery ("/examples" exactly), the share assets that render them,
+// their link preview image and their favicons, and nothing else. Artifact
+// hosts keep RobotsTxt.
 func marketingRobotsTxt(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Write([]byte("User-agent: *\nAllow: /$\nAllow: " + webcontract.AssetsPath +
+	w.Write([]byte("User-agent: *\nAllow: /$\nAllow: /examples$\nAllow: " + webcontract.AssetsPath +
 		"\nAllow: " + marketing.Prefix +
 		"\nAllow: /favicon.ico\nAllow: /favicon.svg\nDisallow: /\n"))
 }

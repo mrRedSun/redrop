@@ -2,16 +2,21 @@
 {{define "mk-self-host"}}<section class="mk-section" id="self-host" aria-labelledby="self-host-title">
   <div class="mk-wrap mk-split">
     <div class="mk-lead-block">
-      <h2 id="self-host-title" class="mk-h2">Self-host</h2>
+      <p class="mk-eyebrow">07 · Self-hosting</p>
+      <h2 id="self-host-title" class="mk-h2">Run it on your own server in minutes</h2>
       <ol class="mk-steps">
-        <li><h3>Point two domains at the server</h3><p>One for the dashboard, and one with a wildcard certificate for shared links. They must be separate registrable domains.</p></li>
-        <li><h3>Start the container</h3><p>Set <code>REDROP_IMAGE</code> to a release digest, then run <code>docker compose up -d</code>. Back up the whole <code>/data</code> volume.</p></li>
-        <li><h3>Install the CLI from your server</h3><p><code>curl -fsSL https://redrop.example.com/install.sh | sh</code>, then <code>redrop login</code> with an API token from the dashboard.</p></li>
+        <li><h3>Point two domains at the server</h3><p>One for the dashboard and API, and a second registrable domain with a wildcard TLS certificate for shared links.</p></li>
+        <li><h3>Start the hardened container</h3><p>Pin <code>REDROP_IMAGE</code> to a release digest and run <code>docker compose up -d</code>. Back up the <code>/data</code> volume for SQLite and blobs.</p></li>
+        <li><h3>Install the CLI from your server</h3><p>Run <code>curl -fsSL https://redrop.example.com/install.sh | sh</code>, then sign in with <code>redrop login</code> and an API token from the dashboard.</p></li>
       </ol>
-      <p class="mk-note">The <a href="https://github.com/mrRedSun/redrop#install-with-docker-compose" rel="noopener">README</a> has the full file and the proxy rules. <a href="https://github.com/mrRedSun/redrop/blob/main/docs/OPERATIONS.md" rel="noopener">OPERATIONS.md</a> covers upgrades, backups and rollback.</p>
+      <p class="mk-note">See the <a href="https://github.com/mrRedSun/redrop#install-with-docker-compose" rel="noopener">README</a> for reverse-proxy rules, and <a href="https://github.com/mrRedSun/redrop/blob/main/docs/OPERATIONS.md" rel="noopener">OPERATIONS.md</a> for upgrades, backups, and rollback.</p>
     </div>
     <div class="mk-frame mk-code-frame">
-      <p class="mk-code-head"><span>compose.yaml</span><button class="mk-copy rd-focus" type="button" data-mk-copy="mk-compose" hidden>Copy</button></p>
+      <div class="mk-code-head">
+        <span class="mk-code-title">compose.yaml</span>
+        <span class="mk-code-meta">read-only · non-root · cap_drop ALL</span>
+        <button class="mk-copy rd-focus" type="button" data-mk-copy="mk-compose" hidden>Copy</button>
+      </div>
 <pre class="mk-code" id="mk-compose"><code>services:
   redrop:
     image: ${REDROP_IMAGE:?set REDROP_IMAGE}
@@ -43,6 +48,7 @@ volumes:
   <div class="mk-wrap mk-footer-row">
     <p>{{.Data.ContentHost}} hosts links shared by users of this redrop server. Shared links are not indexed. To report an abusive link, use the <a href="{{.Data.Report}}">report form</a>.</p>
     <nav class="mk-footer-links" aria-label="Project">
+      <a href="/examples">Examples</a>
       <a href="https://github.com/mrRedSun/redrop" rel="noopener">GitHub</a>
       <a href="https://github.com/mrRedSun/redrop/releases" rel="noopener">Releases</a>
       <a href="https://github.com/mrRedSun/redrop/blob/main/SECURITY.md" rel="noopener">Security policy</a>

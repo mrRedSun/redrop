@@ -1,0 +1,326 @@
+{{/* Live examples gallery page on the content apex (/examples), served only
+when REDROP_MARKETING_PAGE is on (pages.examples). Uses the same strict
+marketingPolicy CSP and indexable head as marketing.html, and emits no data
+islands so the browser skips the lazy React chunk completely. */}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}}</title>
+<meta name="description" content="Explore live, never-expiring redrop examples for every artifact type: HTML reports, Markdown docs, SPA bundles, code browsers, image and audio viewers, review tours, password walls, and end-to-end encrypted links.">
+<link rel="canonical" href="{{.Data.Canonical}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="redrop">
+<meta property="og:title" content="redrop examples: live artifacts of every type">
+<meta property="og:description" content="Open never-expiring examples of HTML reports, Markdown docs, static sites, code browsers, media players, review guides, password walls, and encrypted links.">
+<meta property="og:url" content="{{.Data.Canonical}}">
+<meta property="og:image" content="{{.Data.OGImage.URL}}">
+<meta property="og:image:width" content="{{.Data.OGImage.Width}}">
+<meta property="og:image:height" content="{{.Data.OGImage.Height}}">
+<meta property="og:image:alt" content="The redrop landing page: a shared report next to its info panel">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="redrop examples: live artifacts of every type">
+<meta name="twitter:description" content="Open never-expiring examples of HTML reports, Markdown docs, static sites, code browsers, media players, review guides, password walls, and encrypted links.">
+<meta name="twitter:image" content="{{.Data.OGImage.URL}}">
+{{with .IconBase}}<link rel="icon" href="{{.}}favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="{{.}}favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{.}}apple-touch-icon.png">
+{{end}}{{range .Styles}}<link rel="stylesheet" href="{{.}}">
+{{end}}{{with .Script}}<script type="module" src="{{.}}"></script>
+{{end}}</head>
+<body class="mk" data-mk-host="{{.Data.ContentHost}}">
+<a class="mk-skip" href="#main">Skip to content</a>
+{{template "mk-header" .}}
+
+<main id="main">
+<section class="mk-ex-hero" aria-labelledby="examples-title">
+  <div class="mk-wrap">
+    <div class="mk-ex-kicker-row">
+      <a class="mk-ex-back rd-focus" href="/">
+        <svg class="mk-btn-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.5 8h-9"/><path d="M7.5 4l-4 4 4 4"/></svg>
+        <span>Back to redrop</span>
+      </a>
+      <p class="mk-badge"><span class="mk-badge-dot" aria-hidden="true"></span>Live gallery · Never expires</p>
+    </div>
+    <div class="mk-ex-hero-grid">
+      <div class="mk-hero-copy">
+        <h1 id="examples-title" class="mk-display">Every redrop link, served live.</h1>
+        <p class="mk-lead">Open never-expiring examples across every artifact type and viewer mode. Each live link runs on its own isolated subdomain with <code>--ttl never</code> and redrop's real security boundaries.</p>
+      </div>
+      <dl class="mk-ex-stats" aria-label="Gallery summary">
+        <div class="mk-ex-stat">
+          <dt>Artifact types</dt>
+          <dd>{{.Data.TotalCount}}</dd>
+        </div>
+        <div class="mk-ex-stat">
+          <dt>Link lifetime</dt>
+          <dd>Never expires</dd>
+        </div>
+        <div class="mk-ex-stat">
+          <dt>Origin model</dt>
+          <dd>Isolated origins</dd>
+        </div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="mk-ex-gallery" aria-labelledby="gallery-heading">
+  <div class="mk-wrap">
+    <h2 id="gallery-heading" class="mk-sr">Example artifacts</h2>
+    <div class="mk-ex-toolbar">
+      <div class="mk-ex-filters" role="group" aria-label="Filter examples by category" data-mk-filter-group hidden>
+        <button class="mk-ex-filter rd-focus" type="button" data-mk-filter="all" aria-pressed="true">
+          <span>All</span>
+          <span class="mk-ex-filter-n">{{.Data.TotalCount}}</span>
+        </button>
+{{range .Data.Categories}}        <button class="mk-ex-filter rd-focus" type="button" data-mk-filter="{{.ID}}" aria-pressed="false">
+          <span>{{.Label}}</span>
+          <span class="mk-ex-filter-n">{{.Count}}</span>
+        </button>
+{{end}}      </div>
+      <p class="mk-ex-count" data-mk-filter-count aria-live="polite">Showing {{.Data.TotalCount}} of {{.Data.TotalCount}} examples</p>
+    </div>
+
+    <ul class="mk-ex-grid" data-mk-example-grid>
+{{range .Data.Examples}}      <li class="mk-ex-card" data-mk-example-category="{{.Category}}">
+        <div class="mk-ex-visual" aria-hidden="true">
+{{template "mk-ex-motif" .ID}}
+        </div>
+        <div class="mk-ex-body">
+          <div class="mk-ex-badges">
+            <span class="mk-ex-badge mk-ex-badge-viewer">{{.Badge}}</span>
+            <span class="mk-ex-badge mk-ex-badge-life"><span class="mk-ex-life-dot" aria-hidden="true"></span>{{.Lifetime}}</span>
+            <span class="mk-ex-kind-tag">{{.Kind}}</span>
+          </div>
+          <h3 class="mk-ex-title">{{.Title}}</h3>
+          <p class="mk-ex-desc">{{.Summary}}</p>
+{{if .Passphrase}}          <div class="mk-ex-pass">
+            <span class="mk-ex-pass-label">Demo passphrase</span>
+            <code id="mk-ex-pass-{{.ID}}">{{.Passphrase}}</code>
+            <button class="mk-copy rd-focus" type="button" data-mk-copy="mk-ex-pass-{{.ID}}" hidden>Copy</button>
+          </div>
+{{end}}{{if and .Note (not .LiveURL)}}          <p class="mk-ex-note">{{.Note}}</p>
+{{end}}          <div class="mk-ex-cmd">
+            <code id="mk-ex-cmd-{{.ID}}">{{.Command}}</code>
+            <button class="mk-copy rd-focus" type="button" data-mk-copy="mk-ex-cmd-{{.ID}}" hidden>Copy</button>
+          </div>
+{{if or .LiveURL .FallbackHref}}          <div class="mk-ex-actions">
+{{if .LiveURL}}            <a class="mk-btn mk-btn-primary mk-ex-open rd-focus" href="{{.LiveURL}}" target="_blank" rel="noopener noreferrer">
+              <span>Open live example</span>
+              <svg class="mk-btn-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11L11 5"/><path d="M6 5h5v5"/></svg>
+            </a>
+{{else}}            <a class="mk-btn mk-ex-open rd-focus" href="{{.FallbackHref}}">
+              <span>{{.FallbackText}}</span>
+              <svg class="mk-btn-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9"/><path d="M8.5 4l4 4-4 4"/></svg>
+            </a>
+{{end}}          </div>
+{{end}}        </div>
+      </li>
+{{end}}    </ul>
+  </div>
+</section>
+
+<section class="mk-band mk-ex-kit" aria-labelledby="kit-title">
+  <div class="mk-wrap mk-ex-kit-row">
+    <div class="mk-lead-block">
+      <p class="mk-eyebrow">Publish the sample kit</p>
+      <h2 id="kit-title" class="mk-h2">Run this exact gallery on your own instance</h2>
+      <p>The repository ships a ready-to-publish sample kit under <code>examples/showcase/</code>. Run <code>./examples/showcase/publish.sh</code> against your server to publish all never-expiring artifacts and generate the JSON file for <code>REDROP_MARKETING_EXAMPLES_FILE</code>.</p>
+    </div>
+    <div class="mk-ex-kit-actions">
+      <a class="mk-btn mk-btn-primary rd-focus" href="/#self-host">Self-host redrop</a>
+      <a class="mk-btn rd-focus" href="https://github.com/mrRedSun/redrop/tree/main/examples/showcase" rel="noopener">View showcase kit</a>
+    </div>
+  </div>
+  <p class="mk-sr" role="status" data-mk-copy-status></p>
+</section>
+</main>
+
+{{template "mk-footer" .}}
+</body>
+</html>
+
+{{define "mk-ex-motif"}}{{if eq . "html-report"}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="14" y="10" width="252" height="100" rx="8"/>
+  <path class="mk-m-divider" d="M14 28h252"/>
+  <circle class="mk-m-dot" cx="27" cy="19" r="2.5"/><circle class="mk-m-dot" cx="36" cy="19" r="2.5"/><circle class="mk-m-dot" cx="45" cy="19" r="2.5"/>
+  <rect class="mk-m-pill" x="88" y="15" width="104" height="8" rx="4"/>
+  <rect class="mk-m-soft" x="26" y="38" width="66" height="18" rx="4"/>
+  <rect class="mk-m-soft" x="102" y="38" width="66" height="18" rx="4"/>
+  <rect class="mk-m-soft" x="178" y="38" width="76" height="18" rx="4"/>
+  <rect class="mk-m-bar-muted" x="30" y="80" width="14" height="20" rx="2"/>
+  <rect class="mk-m-bar-muted" x="52" y="72" width="14" height="28" rx="2"/>
+  <rect class="mk-m-bar-muted" x="74" y="76" width="14" height="24" rx="2"/>
+  <rect class="mk-m-bar" x="104" y="66" width="14" height="34" rx="2"/>
+  <rect class="mk-m-bar" x="126" y="62" width="14" height="38" rx="2"/>
+  <rect class="mk-m-bar" x="148" y="68" width="14" height="32" rx="2"/>
+  <rect class="mk-m-bar" x="170" y="64" width="14" height="36" rx="2"/>
+  <rect class="mk-m-bar-strong" x="192" y="60" width="14" height="40" rx="2"/>
+  <line class="mk-m-dashed" x1="26" y1="70" x2="254" y2="70"/>
+  <rect class="mk-m-accent-soft" x="216" y="62" width="38" height="38" rx="4"/>
+  <path class="mk-m-stroke-accent" d="M224 85l7-8 6 5 9-11"/>
+</svg>{{else if eq . "markdown-doc"}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="14" y="10" width="252" height="100" rx="8"/>
+  <rect class="mk-m-bar" x="28" y="24" width="34" height="5" rx="2.5"/>
+  <rect class="mk-m-line" x="28" y="35" width="44" height="4" rx="2"/>
+  <rect class="mk-m-line" x="28" y="45" width="38" height="4" rx="2"/>
+  <rect class="mk-m-line" x="28" y="55" width="42" height="4" rx="2"/>
+  <path class="mk-m-divider" d="M86 18v84"/>
+  <rect class="mk-m-strong" x="100" y="22" width="96" height="8" rx="3"/>
+  <rect class="mk-m-line" x="100" y="37" width="150" height="4" rx="2"/>
+  <rect class="mk-m-line" x="100" y="46" width="136" height="4" rx="2"/>
+  <rect class="mk-m-soft" x="100" y="58" width="150" height="26" rx="4"/>
+  <rect class="mk-m-bar" x="108" y="65" width="52" height="4" rx="2"/>
+  <rect class="mk-m-line" x="108" y="74" width="96" height="4" rx="2"/>
+  <rect class="mk-m-line" x="100" y="92" width="122" height="4" rx="2"/>
+</svg>{{else if eq . "bundle-site"}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="14" y="10" width="252" height="100" rx="8"/>
+  <path class="mk-m-divider" d="M14 28h252"/>
+  <rect class="mk-m-pill" x="26" y="15" width="52" height="8" rx="4"/>
+  <rect class="mk-m-pill" x="86" y="15" width="38" height="8" rx="4"/>
+  <rect class="mk-m-pill" x="132" y="15" width="38" height="8" rx="4"/>
+  <rect class="mk-m-bar" x="220" y="15" width="34" height="8" rx="4"/>
+  <rect class="mk-m-soft" x="26" y="38" width="110" height="62" rx="5"/>
+  <rect class="mk-m-strong" x="36" y="48" width="56" height="6" rx="2.5"/>
+  <rect class="mk-m-line" x="36" y="62" width="90" height="4" rx="2"/>
+  <rect class="mk-m-bar" x="36" y="62" width="58" height="4" rx="2"/>
+  <circle class="mk-m-bar-strong" cx="94" cy="64" r="4"/>
+  <rect class="mk-m-line" x="36" y="78" width="90" height="4" rx="2"/>
+  <rect class="mk-m-bar" x="36" y="78" width="40" height="4" rx="2"/>
+  <circle class="mk-m-bar-strong" cx="76" cy="80" r="4"/>
+  <rect class="mk-m-accent-soft" x="146" y="38" width="108" height="28" rx="5"/>
+  <rect class="mk-m-bar" x="156" y="47" width="44" height="9" rx="3"/>
+  <rect class="mk-m-soft" x="146" y="72" width="50" height="28" rx="5"/>
+  <rect class="mk-m-soft" x="204" y="72" width="50" height="28" rx="5"/>
+</svg>{{else if eq . "bundle-code"}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="14" y="10" width="252" height="100" rx="8"/>
+  <path class="mk-m-divider" d="M96 10v100"/>
+  <rect class="mk-m-strong" x="26" y="22" width="48" height="5" rx="2.5"/>
+  <rect class="mk-m-line" x="34" y="35" width="44" height="4" rx="2"/>
+  <rect class="mk-m-accent-soft" x="22" y="44" width="66" height="14" rx="3"/>
+  <rect class="mk-m-bar" x="34" y="49" width="42" height="4" rx="2"/>
+  <rect class="mk-m-line" x="34" y="65" width="48" height="4" rx="2"/>
+  <rect class="mk-m-line" x="34" y="77" width="38" height="4" rx="2"/>
+  <rect class="mk-m-line" x="34" y="89" width="46" height="4" rx="2"/>
+  <rect class="mk-m-bar" x="112" y="24" width="32" height="4.5" rx="2"/>
+  <rect class="mk-m-strong" x="150" y="24" width="60" height="4.5" rx="2"/>
+  <rect class="mk-m-line" x="122" y="37" width="94" height="4.5" rx="2"/>
+  <rect class="mk-m-accent-soft" x="106" y="47" width="150" height="14" rx="3"/>
+  <rect class="mk-m-bar" x="122" y="52" width="46" height="4.5" rx="2"/>
+  <rect class="mk-m-strong" x="174" y="52" width="56" height="4.5" rx="2"/>
+  <rect class="mk-m-line" x="122" y="68" width="110" height="4.5" rx="2"/>
+  <rect class="mk-m-line" x="122" y="80" width="84" height="4.5" rx="2"/>
+  <rect class="mk-m-bar" x="112" y="92" width="24" height="4.5" rx="2"/>
+</svg>{{else if eq . "file-image"}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="14" y="10" width="252" height="100" rx="8"/>
+  <rect class="mk-m-soft" x="32" y="34" width="66" height="42" rx="6"/>
+  <rect class="mk-m-strong" x="42" y="46" width="46" height="5" rx="2.5"/>
+  <rect class="mk-m-line" x="46" y="57" width="38" height="4" rx="2"/>
+  <rect class="mk-m-accent-soft" x="182" y="24" width="66" height="28" rx="6"/>
+  <rect class="mk-m-bar" x="192" y="35" width="46" height="5" rx="2.5"/>
+  <rect class="mk-m-accent-soft" x="182" y="60" width="66" height="28" rx="6"/>
+  <rect class="mk-m-bar" x="192" y="71" width="46" height="5" rx="2.5"/>
+  <path class="mk-m-stroke-accent" d="M98 55h42M140 55V38h42M140 55v19h42"/>
+  <line class="mk-m-dashed" x1="140" y1="18" x2="140" y2="96"/>
+  <rect class="mk-m-pill" x="96" y="96" width="88" height="8" rx="4"/>
+</svg>{{else if eq . "file-media"}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="14" y="16" width="252" height="88" rx="8"/>
+  <circle class="mk-m-bar-strong" cx="46" cy="54" r="16"/>
+  <polygon class="mk-m-card" points="42,47 42,61 54,54"/>
+  <rect class="mk-m-bar" x="76" y="48" width="5" height="14" rx="2.5"/>
+  <rect class="mk-m-bar" x="86" y="38" width="5" height="34" rx="2.5"/>
+  <rect class="mk-m-bar" x="96" y="30" width="5" height="50" rx="2.5"/>
+  <rect class="mk-m-bar" x="106" y="42" width="5" height="26" rx="2.5"/>
+  <rect class="mk-m-bar" x="116" y="26" width="5" height="58" rx="2.5"/>
+  <rect class="mk-m-bar" x="126" y="36" width="5" height="38" rx="2.5"/>
+  <rect class="mk-m-bar" x="136" y="44" width="5" height="22" rx="2.5"/>
+  <rect class="mk-m-bar" x="146" y="32" width="5" height="46" rx="2.5"/>
+  <rect class="mk-m-bar-muted" x="156" y="40" width="5" height="30" rx="2.5"/>
+  <rect class="mk-m-bar-muted" x="166" y="28" width="5" height="54" rx="2.5"/>
+  <rect class="mk-m-bar-muted" x="176" y="42" width="5" height="26" rx="2.5"/>
+  <rect class="mk-m-bar-muted" x="186" y="36" width="5" height="38" rx="2.5"/>
+  <rect class="mk-m-bar-muted" x="196" y="46" width="5" height="18" rx="2.5"/>
+  <rect class="mk-m-bar-muted" x="206" y="34" width="5" height="42" rx="2.5"/>
+  <rect class="mk-m-bar-muted" x="216" y="44" width="5" height="22" rx="2.5"/>
+  <rect class="mk-m-bar-muted" x="226" y="48" width="5" height="14" rx="2.5"/>
+  <rect class="mk-m-bar-muted" x="236" y="51" width="5" height="8" rx="2.5"/>
+  <rect class="mk-m-line" x="30" y="88" width="220" height="4" rx="2"/>
+  <rect class="mk-m-bar" x="30" y="88" width="124" height="4" rx="2"/>
+</svg>{{else if eq . "file-code"}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="14" y="10" width="252" height="100" rx="8"/>
+  <path class="mk-m-divider" d="M14 28h252"/>
+  <rect class="mk-m-strong" x="26" y="16" width="84" height="6" rx="3"/>
+  <rect class="mk-m-pill" x="206" y="15" width="48" height="8" rx="4"/>
+  <rect class="mk-m-line" x="28" y="38" width="12" height="4.5" rx="2"/>
+  <rect class="mk-m-bar" x="40" y="49" width="42" height="4.5" rx="2"/>
+  <rect class="mk-m-strong" x="88" y="49" width="76" height="4.5" rx="2"/>
+  <rect class="mk-m-bar" x="40" y="61" width="54" height="4.5" rx="2"/>
+  <rect class="mk-m-success" x="100" y="61" width="64" height="4.5" rx="2"/>
+  <rect class="mk-m-bar" x="40" y="73" width="38" height="4.5" rx="2"/>
+  <rect class="mk-m-line" x="84" y="73" width="126" height="4.5" rx="2"/>
+  <rect class="mk-m-bar" x="40" y="85" width="48" height="4.5" rx="2"/>
+  <rect class="mk-m-strong" x="94" y="85" width="90" height="4.5" rx="2"/>
+  <rect class="mk-m-line" x="28" y="96" width="12" height="4.5" rx="2"/>
+</svg>{{else if eq . "review-guide"}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="14" y="10" width="252" height="100" rx="8"/>
+  <path class="mk-m-divider" d="M98 10v100"/>
+  <circle class="mk-m-success" cx="32" cy="30" r="6"/>
+  <rect class="mk-m-strong" x="44" y="27" width="42" height="5" rx="2.5"/>
+  <circle class="mk-m-bar-strong" cx="32" cy="56" r="6"/>
+  <rect class="mk-m-bar" x="44" y="53" width="44" height="5" rx="2.5"/>
+  <circle class="mk-m-bar-muted" cx="32" cy="82" r="6"/>
+  <rect class="mk-m-line" x="44" y="79" width="38" height="5" rx="2.5"/>
+  <rect class="mk-m-soft" x="110" y="20" width="144" height="14" rx="3"/>
+  <rect class="mk-m-line" x="118" y="25" width="96" height="4" rx="2"/>
+  <rect class="mk-m-diff-add" x="110" y="38" width="144" height="16" rx="3"/>
+  <rect class="mk-m-success" x="118" y="44" width="108" height="4" rx="2"/>
+  <rect class="mk-m-diff-add" x="110" y="58" width="144" height="16" rx="3"/>
+  <rect class="mk-m-success" x="118" y="64" width="84" height="4" rx="2"/>
+  <rect class="mk-m-accent-soft" x="110" y="80" width="144" height="20" rx="4"/>
+  <rect class="mk-m-bar" x="118" y="88" width="60" height="4.5" rx="2"/>
+  <rect class="mk-m-bar-strong" x="208" y="85" width="38" height="10" rx="3"/>
+</svg>{{else if eq . "e2e-encrypted"}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="14" y="10" width="252" height="100" rx="8"/>
+  <rect class="mk-m-soft" x="26" y="20" width="228" height="18" rx="5"/>
+  <rect class="mk-m-line" x="34" y="27" width="92" height="4.5" rx="2"/>
+  <rect class="mk-m-accent-soft" x="134" y="23" width="112" height="12" rx="4"/>
+  <rect class="mk-m-bar" x="142" y="27" width="96" height="4.5" rx="2"/>
+  <rect class="mk-m-soft" x="32" y="50" width="76" height="46" rx="6"/>
+  <rect class="mk-m-line" x="42" y="61" width="56" height="4" rx="2"/>
+  <rect class="mk-m-line" x="42" y="71" width="44" height="4" rx="2"/>
+  <rect class="mk-m-line" x="42" y="81" width="50" height="4" rx="2"/>
+  <circle class="mk-m-accent-soft" cx="140" cy="73" r="15"/>
+  <rect class="mk-m-stroke-accent" x="133" y="71" width="14" height="10" rx="2"/>
+  <path class="mk-m-stroke-accent" d="M136 71v-4a4 4 0 0 1 8 0v4"/>
+  <rect class="mk-m-accent-soft" x="172" y="50" width="76" height="46" rx="6"/>
+  <rect class="mk-m-bar" x="182" y="61" width="48" height="5" rx="2"/>
+  <rect class="mk-m-strong" x="182" y="72" width="56" height="4" rx="2"/>
+  <rect class="mk-m-strong" x="182" y="82" width="40" height="4" rx="2"/>
+</svg>{{else if eq . "password-gate"}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="56" y="12" width="168" height="96" rx="8"/>
+  <circle class="mk-m-accent-soft" cx="140" cy="34" r="12"/>
+  <rect class="mk-m-stroke-accent" x="134" y="33" width="12" height="8" rx="1.5"/>
+  <path class="mk-m-stroke-accent" d="M137 33v-3a3 3 0 0 1 6 0v3"/>
+  <rect class="mk-m-soft" x="76" y="54" width="128" height="18" rx="4"/>
+  <circle class="mk-m-strong" cx="90" cy="63" r="2.5"/><circle class="mk-m-strong" cx="100" cy="63" r="2.5"/><circle class="mk-m-strong" cx="110" cy="63" r="2.5"/><circle class="mk-m-strong" cx="120" cy="63" r="2.5"/><circle class="mk-m-strong" cx="130" cy="63" r="2.5"/><circle class="mk-m-strong" cx="140" cy="63" r="2.5"/>
+  <rect class="mk-m-bar-strong" x="76" y="80" width="128" height="16" rx="4"/>
+  <rect class="mk-m-card" x="118" y="86" width="44" height="4" rx="2"/>
+</svg>{{else}}<svg class="mk-ex-motif" viewBox="0 0 280 120" focusable="false">
+  <rect class="mk-m-card" x="18" y="24" width="90" height="72" rx="8"/>
+  <path class="mk-m-divider" d="M18 40h90"/>
+  <circle class="mk-m-dot" cx="29" cy="32" r="2"/><circle class="mk-m-dot" cx="37" cy="32" r="2"/>
+  <rect class="mk-m-bar" x="28" y="50" width="54" height="5" rx="2"/>
+  <rect class="mk-m-line" x="28" y="62" width="68" height="4" rx="2"/>
+  <rect class="mk-m-line" x="28" y="73" width="48" height="4" rx="2"/>
+  <line class="mk-m-dashed-accent" x1="112" y1="60" x2="168" y2="60"/>
+  <circle class="mk-m-success" cx="140" cy="60" r="5"/>
+  <rect class="mk-m-card" x="172" y="24" width="90" height="72" rx="8"/>
+  <rect class="mk-m-accent-soft" x="184" y="38" width="66" height="14" rx="4"/>
+  <rect class="mk-m-bar" x="192" y="43" width="50" height="4.5" rx="2"/>
+  <rect class="mk-m-soft" x="184" y="60" width="66" height="24" rx="4"/>
+  <rect class="mk-m-line" x="192" y="68" width="44" height="4" rx="2"/>
+  <rect class="mk-m-line" x="192" y="76" width="32" height="4" rx="2"/>
+</svg>{{end}}{{end}}
