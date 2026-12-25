@@ -1,16 +1,17 @@
 // The content apex's landing page (internal/content/templates/marketing.html,
 // REDROP_MARKETING_PAGE). This eager entry stays small: the theme switch, the
-// copy buttons, and the real info panel in the hero, whose feedback form
-// posts to an in-page endpoint (local-feedback.ts) and whose older versions
-// show the real version notice. The live components below the hero are a
-// lazy chunk (islands.tsx), fetched when the first one nears the viewport
-// or the browser is idle. Without JavaScript the page keeps its
-// server-rendered fallbacks.
+// copy buttons, the hero CLI command switcher, and the real info panel in the
+// hero, whose feedback form posts to an in-page endpoint (local-feedback.ts)
+// and whose older versions show the real version notice. The live components
+// below the hero are a lazy chunk (islands.tsx), fetched when the first one
+// nears the viewport or the browser is idle. Without JavaScript the page keeps
+// its server-rendered fallbacks.
 import './marketing.css'
 import { browserTimers } from '@redrop/render-workers/lifecycle'
 import { mountPanelFeatures } from '@redrop/share/panel'
 import { toggleTheme } from '@redrop/share/theme'
 import { commentStore } from './comments.ts'
+import { mountCmdSwitcher, mountExampleFilter, mountVersionSync, scheduleIslands } from './hero-controls.ts'
 import { localFeedback } from './local-feedback.ts'
 
 const doc = document
@@ -47,47 +48,22 @@ for (const button of doc.querySelectorAll<HTMLButtonElement>('[data-mk-copy]')) 
   })
 }
 
-// The hero's info panel, with the panel's own times, feedback form and
-// version list. Relative times count from the fixtures' "now".
-mountPanelFeatures(doc, null, {
-  win: window, fetch: localFeedback(doc, now), timers: browserTimers, now, page: () => '/',
-})
+// Hero CLI switcher (/) and category filter bar (/examples).
+mountCmdSwitcher(doc)
+mountExampleFilter(doc)
 
-// An older version in the panel shows the version notice above the report
-// and the report as it was: parts marked data-mk-since=N appear from
-// version N, parts marked data-mk-until=N up to it.
-const notice = doc.getElementById('mk-notice')
-const shown = doc.getElementById('mk-notice-shown')
-const latest = Number(doc.getElementById('mk-notice-back')?.getAttribute('href')?.replace('#mk-v', ''))
-const showVersion = (version: number) => {
-  if (!notice || !shown || !Number.isInteger(version)) return
-  notice.hidden = version === latest
-  shown.textContent = String(version)
-  for (const part of doc.querySelectorAll<Element>('[data-mk-since]')) part.classList.toggle('mk-off', version < Number(part.getAttribute('data-mk-since')))
-  for (const part of doc.querySelectorAll<Element>('[data-mk-until]')) part.classList.toggle('mk-off', version > Number(part.getAttribute('data-mk-until')))
+// The hero's info panel (present on /, absent on /examples).
+if (doc.getElementById('rd-info')) {
+  const panel = mountPanelFeatures(doc, null, {
+    win: window, fetch: localFeedback(doc, now), timers: browserTimers, now, page: () => '/',
+  })
+  mountVersionSync(doc, panel)
 }
-doc.addEventListener('click', event => {
-  const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#mk-v"]') : null
-  if (!link) return
-  event.preventDefault()
-  showVersion(Number(link.getAttribute('href')!.slice('#mk-v'.length)))
-})
 
-// The live components, once.
-let started = false
-const islands = [...doc.querySelectorAll('[data-mk-island]')]
-const start = () => {
-  if (started) return
-  started = true
-  observer?.disconnect()
+// The live components, once, and only on pages that declare data islands.
+scheduleIslands(doc, window, () => {
   // No dependencies: the islands' styles are in this entry's stylesheet.
   import('./islands.tsx').then(module => module.mountIslands(doc, comments), () => {
     // A failed chunk leaves the server-rendered fallbacks.
   })
-}
-const observer = 'IntersectionObserver' in window
-  ? new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) start() }, { rootMargin: '800px 0px' })
-  : null
-for (const island of islands) observer?.observe(island)
-if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(start, { timeout: 4000 })
-else setTimeout(start, 2000)
+})

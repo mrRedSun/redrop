@@ -18,7 +18,7 @@ import (
 const (
 	noindexMeta      = `<meta name="robots" content="noindex,nofollow">`
 	robotsDisallow   = "User-agent: *\nDisallow: /\n"
-	robotsMarketing  = "User-agent: *\nAllow: /$\nAllow: /__redrop/assets/\nAllow: /__redrop/marketing/\nAllow: /favicon.ico\nAllow: /favicon.svg\nDisallow: /\n"
+	robotsMarketing  = "User-agent: *\nAllow: /$\nAllow: /examples$\nAllow: /__redrop/assets/\nAllow: /__redrop/marketing/\nAllow: /favicon.ico\nAllow: /favicon.svg\nDisallow: /\n"
 	contentRobotsTag = "noindex, nofollow, noarchive, nosnippet, noimageindex"
 )
 
@@ -90,6 +90,9 @@ func TestApexMarketingFlag(t *testing.T) {
 				`id="mk-dashboard" data-mk-island="dashboard"`, "Checkout redesign on localhost:5173", "tunnel, online", "3 / 5",
 				`id="mk-history" data-mk-island="history"`, "Adds Dec 12 to 15 and the y axis unit",
 				`href="https://redrop.example.com/report"`,
+				`href="/examples"`,
+				"Explore live examples",
+				"Browse live examples",
 				"usercontent.example hosts links shared by users",
 			} {
 				if !strings.Contains(body, tag) {
@@ -255,4 +258,111 @@ func TestRelativeTo(t *testing.T) {
 			t.Errorf("relativeTo(%v) = %q, want %q", c.at.Sub(now), got, c.want)
 		}
 	}
+}
+
+func TestExamplesPage(t *testing.T) {
+	const apex = "usercontent.example"
+
+	// Off by default: /examples and /examples/ return the uniform 404 with noindex.
+	t.Run("flag off returns 404", func(t *testing.T) {
+		f := newFixture(t, uitest.Assets(t))
+		miss := page(f.h, apex, "/__redrop/missing", false)
+		for _, path := range []string{"/examples", "/examples/"} {
+			w := page(f.h, apex, path, true)
+			if w.Code != http.StatusNotFound || w.Body.String() != miss.Body.String() || !strings.Contains(w.Body.String(), noindexMeta) || w.Header().Get("X-Robots-Tag") != contentRobotsTag {
+				t.Fatalf("%s: status=%d X-Robots-Tag=%q, want uniform 404", path, w.Code, w.Header().Get("X-Robots-Tag"))
+			}
+		}
+	})
+
+	// On without configured links: indexable, strict marketing CSP, zero data
+	// islands, graceful fallbacks, and clean 301 from /examples/.
+	t.Run("flag on unconfigured", func(t *testing.T) {
+		f := newFixture(t, uitest.Assets(t), marketingOn)
+		redir := page(f.h, apex, "/examples/", true)
+		if redir.Code != http.StatusMovedPermanently || redir.Header().Get("Location") != "/examples" {
+			t.Fatalf("/examples/: status=%d location=%q, want 301 -> /examples", redir.Code, redir.Header().Get("Location"))
+		}
+		postRec := httptest.NewRecorder()
+		f.h.ServeHTTP(postRec, httptest.NewRequest(http.MethodPost, "https://"+apex+"/examples", nil))
+		if postRec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("POST /examples: status=%d, want 405", postRec.Code)
+		}
+
+		w := page(f.h, apex, "/examples", true)
+		body, csp := w.Body.String(), w.Header().Get("Content-Security-Policy")
+		if w.Code != http.StatusOK {
+			t.Fatalf("/examples status %d", w.Code)
+		}
+		assertPageMatchesPolicy(t, body, csp)
+		if csp != marketingPolicy("https://"+apex, f.h.pages.assets.Entry(ui.MarketingEntry)) {
+			t.Fatalf("examples CSP mismatch: %s", csp)
+		}
+		if strings.Contains(body, noindexMeta) || strings.Contains(body, `name="robots"`) || w.Header().Get("X-Robots-Tag") != "" {
+			t.Fatalf("/examples is not indexable: X-Robots-Tag=%q", w.Header().Get("X-Robots-Tag"))
+		}
+		if strings.Contains(body, "data-mk-island") || strings.Contains(body, `type="application/json"`) {
+			t.Fatal("/examples must not declare data islands so the lazy React chunk stays unfetched")
+		}
+		if strings.Contains(body, `href=""`) {
+			t.Fatal("/examples contains an empty href")
+		}
+		if strings.Contains(body, "Copy command") {
+			t.Fatal("/examples must not render duplicate Copy command buttons")
+		}
+		for _, want := range []string{
+			`<link rel="canonical" href="https://usercontent.example/examples">`,
+			`<meta property="og:url" content="https://usercontent.example/examples">`,
+			`<meta property="og:image" content="https://usercontent.example` + marketing.OG().Path + `">`,
+			`<a href="/examples" aria-current="page">Examples</a>`,
+			`Live gallery · Never expires`,
+			`data-mk-filter-group hidden>`,
+			`href="/#review"`,
+			`Try interactive tour`,
+			`data-mk-filter="all"`,
+			`data-mk-filter="pages"`,
+			`data-mk-filter="files"`,
+			`data-mk-filter="reviews"`,
+			`data-mk-filter="security"`,
+			`HTML report`,
+			`End-to-end encrypted link`,
+			`Live CLI tunnel`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("/examples missing %s", want)
+			}
+		}
+	})
+
+	// On with configured live links + passphrase.
+	t.Run("flag on configured live links", func(t *testing.T) {
+		const htmlLive = "https://amber-cedar-river-kite.usercontent.example/"
+		const gateLive = "https://coral-finch-cedar-lamp.usercontent.example/"
+		const e2eLive = "https://redrop.example.com/e/copper-pine-velvet-drum#k=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+		f := newFixture(t, uitest.Assets(t), marketingOn, func(cfg *config.Config) {
+			cfg.MarketingExamples = map[string]config.MarketingExampleLink{
+				"html-report":   {URL: htmlLive},
+				"password-gate": {URL: gateLive, Passphrase: "redrop-demo"},
+				"e2e-encrypted": {URL: e2eLive},
+			}
+		})
+		w := page(f.h, apex, "/examples", true)
+		body, csp := w.Body.String(), w.Header().Get("Content-Security-Policy")
+		if w.Code != http.StatusOK {
+			t.Fatalf("/examples status %d", w.Code)
+		}
+		assertPageMatchesPolicy(t, body, csp)
+		for _, want := range []string{
+			`href="` + htmlLive + `" target="_blank" rel="noopener noreferrer"`,
+			`href="` + gateLive + `" target="_blank" rel="noopener noreferrer"`,
+			`href="` + e2eLive + `" target="_blank" rel="noopener noreferrer"`,
+			`Demo passphrase`,
+			`<code id="mk-ex-pass-password-gate">redrop-demo</code>`,
+			`Open live example`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("/examples missing configured output %s", want)
+			}
+		}
+	})
 }

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Launch Readiness Brief · Password-Gated Example</title>
+<style>
+  :root {
+    --bg: #f8fafc; --surface: #ffffff; --muted: #f1f5f9; --border: #e2e8f0;
+    --ink: #0f172a; --soft: #475569; --accent: #3343d1; --accent-soft: #eef2ff; --good: #15803d;
+    --mono: ui-monospace, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1120; --surface: #111827; --muted: #1e293b; --border: #334155;
+      --ink: #f8fafc; --soft: #94a3b8; --accent: #a3aeff; --accent-soft: #1e1b4b; --good: #4ade80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 2.5rem 1.25rem 4rem; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); }
+  main { max-width: 46rem; margin: 0 auto; padding: 2.25rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+  .pill { display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: 600 0.75rem/1.4 var(--mono); }
+  h1 { margin: 0.85rem 0 0.5rem; font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -0.03em; }
+  p { color: var(--soft); }
+  table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; font-size: 0.9375rem; }
+  th, td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border); text-align: left; }
+  th { font: 600 0.75rem/1.3 var(--mono); text-transform: uppercase; color: var(--soft); }
+  .ok { font-family: var(--mono); font-weight: 600; color: var(--good); }
+</style>
+</head>
+<body>
+<main>
+  <span class="pill">Unlocked via redrop password wall</span>
+  <h1>Q1 Launch Readiness Brief</h1>
+  <p>Before you entered the demo passphrase, redrop showed a uniform gate page that revealed neither this title nor the artifact kind. Chat unfurlers and link scanners see only that neutral gate.</p>
+
+  <table>
+    <thead><tr><th>Track</th><th>Owner</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Database backup &amp; restore drill</td><td>Platform</td><td class="ok">PASS</td></tr>
+      <tr><td>Wildcard TLS &amp; CSP verification</td><td>Security</td><td class="ok">PASS</td></tr>
+      <tr><td>CLI installer checksums</td><td>Release</td><td class="ok">PASS</td></tr>
+      <tr><td>Canary latency SLO (&lt; 300 ms p95)</td><td>Checkout</td><td class="ok">PASS</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

@@ -34,8 +34,9 @@ export function mountIslands(doc: Document, comments: CommentStore): void {
   } catch {
     return
   }
+  const host = doc.body.dataset.mkHost ?? ''
   const listRoot = doc.getElementById('mk-dashboard')
-  if (listRoot) mount(listRoot, <DashboardIslandView data={dashboard} />)
+  if (listRoot) mount(listRoot, <DashboardIslandView data={dashboard} host={host} />)
   const historyRoot = doc.getElementById('mk-history')
-  if (historyRoot) mount(historyRoot, <HistoryIsland data={dashboard} comments={comments} />)
+  if (historyRoot) mount(historyRoot, <HistoryIsland data={dashboard} comments={comments} doc={doc} />)
 }

@@ -1,15 +1,17 @@
-{{/* The landing page's sticky header: brand, section links, GitHub and the theme switch (templates/marketing.html). Each section renders with the page's data. */}}
+{{/* The marketing site's sticky header: brand, section links, Examples link, GitHub and the theme switch (templates/marketing.html and templates/examples.html). */}}
 {{define "mk-header"}}<header class="mk-header">
   <div class="mk-wrap mk-header-row">
-    <a class="mk-brand" href="#top" aria-label="redrop home">
+    <a class="mk-brand" href="{{if .Data.OnExamples}}/{{else}}#top{{end}}" aria-label="redrop home">
       <svg class="mk-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="mk-mark-bg" width="64" height="64" rx="14"/><path class="mk-mark-fg" d="M32 12L40.66 27A10 10 0 1 1 23.34 27Z"/><rect class="mk-mark-fg" x="16" y="47" width="32" height="5" rx="2.5"/></svg>
       <span>redrop</span>
     </a>
     <nav class="mk-nav" aria-label="Sections">
-      <a href="#review">Review guides</a>
-      <a href="#agents">Agents</a>
-      <a href="#security">Security</a>
-      <a href="#self-host">Self-host</a>
+      <a href="{{if .Data.OnExamples}}/#review{{else}}#review{{end}}">Review guides</a>
+      <a href="{{if .Data.OnExamples}}/#links{{else}}#links{{end}}">Access</a>
+      <a href="{{if .Data.OnExamples}}/#agents{{else}}#agents{{end}}">Agents</a>
+      <a href="{{if .Data.OnExamples}}/#security{{else}}#security{{end}}">Security</a>
+      <a href="{{if .Data.OnExamples}}/#self-host{{else}}#self-host{{end}}">Self-host</a>
+      <a href="/examples"{{if .Data.OnExamples}} aria-current="page"{{end}}>Examples</a>
     </nav>
     <div class="mk-header-actions">
       <a class="mk-icon-link" href="https://github.com/mrRedSun/redrop" rel="noopener">
