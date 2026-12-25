@@ -12,7 +12,7 @@ FROM ${REDROP_IMAGE} AS candidate
 FROM ${REDROP_PREVIOUS_IMAGE} AS previous
 
 # Matches @playwright/test in web/package-lock.json; bump both together.
-FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
 ARG TARGETARCH
 # libnss-myhostname resolves *.localhost to loopback for curl, Python, Node
 # and getent alike, as Chromium already does on its own.
