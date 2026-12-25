@@ -5,7 +5,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/mrRedSun/redrop/pkg/api"
+	"github.com/mrRedSun/redrop/internal/domain"
 )
 
 func fieldNames(v any) []string {
@@ -39,18 +39,18 @@ func TestViewerInfoFields(t *testing.T) {
 // get the decrypting viewer.
 func TestModeFor(t *testing.T) {
 	for _, tc := range []struct {
-		kind      string
+		kind      domain.Kind
 		info, e2e bool
 		want      Mode
 	}{
-		{api.KindHTML, true, false, ModeFramed}, {api.KindBundle, true, false, ModeFramed},
-		{api.KindHTML, false, false, ModeDirect}, {api.KindBundle, false, false, ModeDirect},
-		{api.KindFile, true, false, ModeFilePage}, {api.KindFile, false, false, ModeFilePage},
-		{api.KindHTML, true, true, ModeEncrypted}, {api.KindBundle, false, true, ModeEncrypted},
-		{api.KindFile, true, true, ModeEncrypted}, {api.KindFile, false, true, ModeEncrypted},
+		{domain.KindHTML, true, false, ModeFramed}, {domain.KindBundle, true, false, ModeFramed},
+		{domain.KindHTML, false, false, ModeDirect}, {domain.KindBundle, false, false, ModeDirect},
+		{domain.KindFile, true, false, ModeFilePage}, {domain.KindFile, false, false, ModeFilePage},
+		{domain.KindHTML, true, true, ModeEncrypted}, {domain.KindBundle, false, true, ModeEncrypted},
+		{domain.KindFile, true, true, ModeEncrypted}, {domain.KindFile, false, true, ModeEncrypted},
 		// Tunnels get the frame as HTML does, never the encrypted viewer.
-		{api.KindTunnel, true, false, ModeFramed}, {api.KindTunnel, false, false, ModeDirect},
-		{api.KindTunnel, true, true, ModeFramed}, {api.KindTunnel, false, true, ModeDirect},
+		{domain.KindTunnel, true, false, ModeFramed}, {domain.KindTunnel, false, false, ModeDirect},
+		{domain.KindTunnel, true, true, ModeFramed}, {domain.KindTunnel, false, true, ModeDirect},
 	} {
 		if got := modeFor(tc.kind, tc.info, tc.e2e); got != tc.want {
 			t.Errorf("modeFor(%s, %v, %v) = %v, want %v", tc.kind, tc.info, tc.e2e, got, tc.want)

@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
 	"github.com/mrRedSun/redrop/internal/notify"
 	"github.com/mrRedSun/redrop/internal/security"
@@ -26,17 +27,8 @@ import (
 // through the form on the app origin; administrators work through the queue
 // on the Moderation port. A report never acts on its own.
 
-// Report categories.
-const (
-	CategoryPhishing = "phishing"
-	CategoryMalware  = "malware"
-	CategoryIllegal  = "illegal"
-	CategorySpam     = "spam"
-	CategoryOther    = "other"
-)
-
-// ReportCategories lists the categories a visitor may choose.
-var ReportCategories = []string{CategoryPhishing, CategoryMalware, CategoryIllegal, CategorySpam, CategoryOther}
+// reportCategories lists the categories a visitor may choose.
+var reportCategories = []domain.ReportCategory{domain.CategoryPhishing, domain.CategoryMalware, domain.CategoryIllegal, domain.CategorySpam, domain.CategoryOther}
 
 // Report limits, in Unicode code points except the URL (bytes).
 const (
@@ -49,7 +41,7 @@ const (
 // ReportInput is a report as a visitor files it. Every field is untrusted.
 type ReportInput struct {
 	URL      string
-	Category string
+	Category domain.ReportCategory
 	Details  string
 	Contact  string
 }
@@ -99,7 +91,7 @@ func (s *Reports) SubmitReport(ctx context.Context, network string, in ReportInp
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(ReportCategories, in.Category) {
+	if !slices.Contains(reportCategories, in.Category) {
 		return apperr.Invalid("Choose a category.")
 	}
 	details := strings.TrimSpace(cleanText(in.Details, true))
@@ -110,7 +102,7 @@ func (s *Reports) SubmitReport(ctx context.Context, network string, in ReportInp
 	if utf8.RuneCountInString(contact) > maxReportContact {
 		return apperr.Invalid("The contact can have up to %d characters.", maxReportContact)
 	}
-	if n, err := s.db.Reports().CountOpenReports(ctx, store.ReportVisitor); err != nil {
+	if n, err := s.db.Reports().CountOpenReports(ctx, domain.ReportVisitor); err != nil {
 		return apperr.Internal(err)
 	} else if n >= s.cfg.Abuse.ReportsMaxOpen {
 		return s.queueFull()
@@ -126,7 +118,7 @@ func (s *Reports) SubmitReport(ctx context.Context, network string, in ReportInp
 	// expired or exhausted link is already unavailable to visitors, and
 	// storing (or refusing) a report for one would turn the form into an
 	// oracle for which hidden links still exist.
-	if a.Status(time.Now()) != api.StatusActive {
+	if a.Status(time.Now()) != domain.StatusActive {
 		return nil
 	}
 	r := &store.Report{ArtifactID: a.ID, OwnerID: a.UserID, URL: link, Category: in.Category, Details: details, Contact: contact, Network: s.reports.networkKey(network)}
@@ -200,7 +192,7 @@ func (d *reportDesk) networkKey(network string) string {
 // are untrusted and never leave the server this way.
 func (d *reportDesk) announce(r *store.Report, owner string) {
 	title := "redrop: abuse report"
-	if r.Source == store.ReportSystem {
+	if r.Source == domain.ReportSystem {
 		title = "redrop: upload flagged"
 	}
 	d.notifier.Notify(notify.Message{
@@ -221,13 +213,13 @@ func (d *reportDesk) announce(r *store.Report, owner string) {
 // link a visitor submitted with the report (DESIGN.md "Admin queue").
 type AdminReport struct {
 	ID          string
-	Source      string // visitor | system
-	Category    string
+	Source      domain.ReportSource
+	Category    domain.ReportCategory
 	Details     string // untrusted: the reporter's text, or the finding
 	Contact     string // untrusted, unverified
 	ReportedURL string // visitor reports: the normalized, fragment-free link; "" for system reports
 	Version     int    // system reports: the flagged version
-	Status      string
+	Status      domain.ReportStatus
 	CreatedAt   time.Time
 	ClosedAt    *time.Time
 	ClosedBy    string
@@ -261,26 +253,27 @@ type ReportListPage struct {
 // newest first within each source, so a flood of upload flags cannot bury
 // a visitor's report. page is 1-based; out-of-range pages are empty.
 func (m *Moderation) Reports(ctx context.Context, status, source string, page int) (ReportListPage, error) {
-	switch status {
+	byStatus, bySource := domain.ReportStatus(status), domain.ReportSource(source)
+	switch byStatus {
 	case "":
-		status = store.ReportOpen
+		byStatus = domain.ReportOpen
 	case "all":
-		status = ""
-	case store.ReportOpen, store.ReportResolved, store.ReportDismissed:
+		byStatus = ""
+	case domain.ReportOpen, domain.ReportResolved, domain.ReportDismissed:
 	default:
 		return ReportListPage{}, apperr.Invalid("status must be open, resolved, dismissed or all")
 	}
-	switch source {
+	switch bySource {
 	case "", "all":
-		source = ""
-	case store.ReportVisitor, store.ReportSystem:
+		bySource = ""
+	case domain.ReportVisitor, domain.ReportSystem:
 	default:
 		return ReportListPage{}, apperr.Invalid("source must be visitor, system or all")
 	}
 	if page < 1 {
 		page = 1
 	}
-	rows, total, err := m.db.Reports().ListReports(ctx, status, source, maxReportList, (page-1)*maxReportList)
+	rows, total, err := m.db.Reports().ListReports(ctx, byStatus, bySource, maxReportList, (page-1)*maxReportList)
 	if err != nil {
 		return ReportListPage{}, apperr.Internal(err)
 	}
@@ -335,8 +328,8 @@ func (m *Moderation) report(ctx context.Context, id string) (AdminReport, error)
 }
 
 // SetReportStatus resolves, dismisses or reopens a report.
-func (m *Moderation) SetReportStatus(ctx context.Context, admin, id, status string) (AdminReport, error) {
-	if status != store.ReportOpen && status != store.ReportResolved && status != store.ReportDismissed {
+func (m *Moderation) SetReportStatus(ctx context.Context, admin, id string, status domain.ReportStatus) (AdminReport, error) {
+	if status != domain.ReportOpen && status != domain.ReportResolved && status != domain.ReportDismissed {
 		return AdminReport{}, apperr.Invalid("status must be open, resolved or dismissed")
 	}
 	if err := m.db.Reports().SetReportStatus(ctx, id, status, admin); err != nil {

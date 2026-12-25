@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // The types in this file are what the sharing service returns to transports.
@@ -17,8 +17,8 @@ import (
 type ArtifactMeta struct {
 	ID           string
 	Title        string
-	Kind         string
-	Status       string
+	Kind         domain.Kind
+	Status       domain.Status
 	Size         int64 // current version
 	TotalSize    int64 // all retained versions
 	Files        int
@@ -70,7 +70,7 @@ type AdminArtifact struct {
 // Version is one entry of an artifact's version history.
 type Version struct {
 	Number     int
-	Kind       string
+	Kind       domain.Kind
 	Size       int64
 	Files      int
 	Entry      string
@@ -218,12 +218,12 @@ func (s *core) adminView(a *store.Artifact) AdminArtifact {
 }
 
 // purgeAt returns when an expired or used-up artifact's content is deleted.
-func (s *core) purgeAt(a *store.Artifact, status string) *time.Time {
+func (s *core) purgeAt(a *store.Artifact, status domain.Status) *time.Time {
 	var t time.Time
 	switch {
-	case status == api.StatusExpired && a.ExpiresAt != nil:
+	case status == domain.StatusExpired && a.ExpiresAt != nil:
 		t = a.ExpiresAt.Add(s.cfg.Expiry.ExpiredRetention)
-	case status == api.StatusExhausted && a.ExhaustedAt != nil:
+	case status == domain.StatusExhausted && a.ExhaustedAt != nil:
 		t = a.ExhaustedAt.Add(s.cfg.Views.WindowLimited)
 	default:
 		return nil

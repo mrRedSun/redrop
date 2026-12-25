@@ -142,7 +142,7 @@ func file(path, blob string, b blobs, ct string) store.File {
 func kinds(found []finding) []string {
 	var out []string
 	for _, f := range found {
-		out = append(out, f.kind+" "+f.category+" "+f.detail)
+		out = append(out, f.kind+" "+string(f.category)+" "+f.detail)
 	}
 	sort.Strings(out)
 	return out

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/review"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
@@ -31,8 +32,8 @@ const (
 type ReviewStatus struct {
 	ID             string
 	Version        int
-	State          string
-	ArtifactStatus string
+	State          domain.ReviewState
+	ArtifactStatus domain.Status
 	Current        bool
 	LastSeq        int
 	Comments       int
@@ -56,8 +57,8 @@ type ReviewEventPage struct {
 	Events         []ReviewEventRecord
 	LastSeq        int
 	HasMore        bool
-	State          string
-	ArtifactStatus string
+	State          domain.ReviewState
+	ArtifactStatus domain.Status
 }
 
 // ReviewEventRecord is one committed event: its canonical JSON.
@@ -78,7 +79,7 @@ type ReviewEventsQuery struct {
 type ReviewSummary struct {
 	ID         string
 	Version    int
-	State      string
+	State      domain.ReviewState
 	Head       review.Ref
 	DiffSHA256 string
 	review.Summary
@@ -167,7 +168,7 @@ func (s *Reviews) ReviewEvents(ctx context.Context, actor Actor, id string, q Re
 		if err != nil {
 			return ReviewEventPage{}, err
 		}
-		if len(page.Events) > 0 || w == nil || page.State != api.ReviewOpen || page.ArtifactStatus == api.StatusExpired || page.ArtifactStatus == api.StatusRevoked {
+		if len(page.Events) > 0 || w == nil || page.State != domain.ReviewOpen || page.ArtifactStatus == domain.StatusExpired || page.ArtifactStatus == domain.StatusRevoked {
 			return page, nil
 		}
 		select {

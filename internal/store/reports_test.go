@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/mrRedSun/redrop/internal/domain"
 )
 
 // previousMigrations are the schema before abuse reports. When migrations
@@ -103,7 +105,7 @@ func TestVisitorReportCapsUnderConcurrency(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-	if n, _ := db.Reports().CountOpenReports(ctx, ReportVisitor); stored != 3 || n != 3 {
+	if n, _ := db.Reports().CountOpenReports(ctx, domain.ReportVisitor); stored != 3 || n != 3 {
 		t.Fatalf("stored %d, open %d; want 3", stored, n)
 	}
 	// The same network on the same artifact counts once; global cap.
@@ -131,10 +133,10 @@ func TestSystemReportsDeduplicate(t *testing.T) {
 	if !add("executable", 1) || add("executable", 2) || !add("form", 2) {
 		t.Fatal("one open system report per artifact and kind")
 	}
-	list, _, _ := db.Reports().ListReports(ctx, ReportOpen, ReportSystem, 10, 0)
+	list, _, _ := db.Reports().ListReports(ctx, domain.ReportOpen, domain.ReportSystem, 10, 0)
 	for _, r := range list {
 		if r.Kind == "executable" {
-			if err := db.Reports().SetReportStatus(ctx, r.ID, ReportResolved, "admin"); err != nil {
+			if err := db.Reports().SetReportStatus(ctx, r.ID, domain.ReportResolved, "admin"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -143,7 +145,7 @@ func TestSystemReportsDeduplicate(t *testing.T) {
 		t.Fatal("a new finding after the first was resolved was dropped")
 	}
 	// Visitor reports don't count against system ones, or the other way.
-	if n, _ := db.Reports().CountOpenReports(ctx, ReportVisitor); n != 0 {
+	if n, _ := db.Reports().CountOpenReports(ctx, domain.ReportVisitor); n != 0 {
 		t.Fatalf("visitor count %d", n)
 	}
 }
@@ -177,10 +179,10 @@ func TestSystemReportPerOwnerCap(t *testing.T) {
 		t.Fatal("a different kind on the same owner's artifact refused")
 	}
 	// Closing the owner's first executable flag lets the next one in.
-	list, _, _ := db.Reports().ListReports(ctx, ReportOpen, ReportSystem, 10, 0)
+	list, _, _ := db.Reports().ListReports(ctx, domain.ReportOpen, domain.ReportSystem, 10, 0)
 	for _, r := range list {
 		if r.OwnerID == owner && r.Kind == "executable" {
-			db.Reports().SetReportStatus(ctx, r.ID, ReportResolved, "admin")
+			db.Reports().SetReportStatus(ctx, r.ID, domain.ReportResolved, "admin")
 		}
 	}
 	if !add(second, owner, "executable") {
@@ -202,17 +204,17 @@ func TestReportPagingAndSources(t *testing.T) {
 	}
 	db.Reports().AddSystemReport(ctx, &Report{ArtifactID: id, OwnerID: owner, Kind: "form", Category: "phishing", Version: 1})
 
-	page1, total, err := db.Reports().ListReports(ctx, ReportOpen, "", 5, 0)
+	page1, total, err := db.Reports().ListReports(ctx, domain.ReportOpen, "", 5, 0)
 	if err != nil || total != 13 {
 		t.Fatalf("page1: %d %v", total, err)
 	}
-	if page1[0].Source != ReportVisitor {
+	if page1[0].Source != domain.ReportVisitor {
 		t.Fatalf("first row is %s, want visitor first", page1[0].Source)
 	}
 	// Every page is reachable and the last one holds the remainder.
 	seen := 0
 	for page := 1; ; page++ {
-		rows, _, err := db.Reports().ListReports(ctx, ReportOpen, "", 5, (page-1)*5)
+		rows, _, err := db.Reports().ListReports(ctx, domain.ReportOpen, "", 5, (page-1)*5)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -225,16 +227,16 @@ func TestReportPagingAndSources(t *testing.T) {
 		t.Fatalf("paging saw %d of 13 reports", seen)
 	}
 	// The source filter counts and selects one source.
-	visitors, vtotal, _ := db.Reports().ListReports(ctx, ReportOpen, ReportVisitor, 50, 0)
+	visitors, vtotal, _ := db.Reports().ListReports(ctx, domain.ReportOpen, domain.ReportVisitor, 50, 0)
 	if len(visitors) != 12 || vtotal != 12 {
 		t.Fatalf("visitor filter: %d rows, total %d", len(visitors), vtotal)
 	}
-	system, stotal, _ := db.Reports().ListReports(ctx, ReportOpen, ReportSystem, 50, 0)
+	system, stotal, _ := db.Reports().ListReports(ctx, domain.ReportOpen, domain.ReportSystem, 50, 0)
 	if len(system) != 1 || stotal != 1 {
 		t.Fatalf("system filter: %d rows, total %d", len(system), stotal)
 	}
 	// A page past the end is empty, not an error, with the same total.
-	past, pastTotal, _ := db.Reports().ListReports(ctx, ReportOpen, "", 5, 1000)
+	past, pastTotal, _ := db.Reports().ListReports(ctx, domain.ReportOpen, "", 5, 1000)
 	if len(past) != 0 || pastTotal != 13 {
 		t.Fatalf("past the end: %d rows, total %d", len(past), pastTotal)
 	}
@@ -247,25 +249,25 @@ func TestReportStatusAudit(t *testing.T) {
 	if ok, err := db.Reports().AddVisitorReport(ctx, r, 10, 10); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if err := db.Reports().SetReportStatus(ctx, r.ID, ReportDismissed, "root"); err != nil {
+	if err := db.Reports().SetReportStatus(ctx, r.ID, domain.ReportDismissed, "root"); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := db.Reports().ReportByID(ctx, r.ID)
-	if got.Status != ReportDismissed || got.ClosedBy != "root" || got.ClosedAt == nil || got.Network != "" || got.OwnerUsername != "bob" {
+	if got.Status != domain.ReportDismissed || got.ClosedBy != "root" || got.ClosedAt == nil || got.Network != "" || got.OwnerUsername != "bob" {
 		t.Fatalf("dismissed: %+v", got)
 	}
-	if err := db.Reports().SetReportStatus(ctx, r.ID, ReportOpen, "root"); err != nil {
+	if err := db.Reports().SetReportStatus(ctx, r.ID, domain.ReportOpen, "root"); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = db.Reports().ReportByID(ctx, r.ID)
-	if got.Status != ReportOpen || got.ClosedBy != "" || got.ClosedAt != nil {
+	if got.Status != domain.ReportOpen || got.ClosedBy != "" || got.ClosedAt != nil {
 		t.Fatalf("reopened: %+v", got)
 	}
 	hist, _ := db.Reports().AuditFor(ctx, []Report{*got})
 	if h := hist[r.ID]; len(h) != 2 || h[0].Action != "report.dismissed" || h[1].Action != "report.open" || h[0].Actor != "root" || h[0].ArtifactID != id || h[0].UserID != owner {
 		t.Fatalf("audit: %+v", h)
 	}
-	if err := db.Reports().SetReportStatus(ctx, "missing", ReportResolved, "root"); !errors.Is(err, ErrNotFound) {
+	if err := db.Reports().SetReportStatus(ctx, "missing", domain.ReportResolved, "root"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown report: %v", err)
 	}
 }
@@ -310,7 +312,7 @@ func TestSuspendReported(t *testing.T) {
 	if a, _ := db.Artifacts().ArtifactByID(ctx, mine); a.AdminRevoked {
 		t.Fatal("another user's artifact revoked")
 	}
-	if got, _ := db.Reports().ReportByID(ctx, onMine.ID); got.Status != ReportOpen {
+	if got, _ := db.Reports().ReportByID(ctx, onMine.ID); got.Status != domain.ReportOpen {
 		t.Fatal("another user's report closed")
 	}
 	// A publication that commits after the suspension is revoked from birth.
@@ -374,7 +376,7 @@ func TestRevokeReportedDeletedArtifact(t *testing.T) {
 	// The report and its (empty) history outlive the artifact, and the
 	// failed action wrote nothing.
 	got, err := db.Reports().ReportByID(ctx, r.ID)
-	if err != nil || got.Status != ReportOpen {
+	if err != nil || got.Status != domain.ReportOpen {
 		t.Fatalf("report after delete: %+v %v", got, err)
 	}
 	if arts, _ := db.Reports().ArtifactsByIDs(ctx, []string{id}); len(arts) != 0 {
