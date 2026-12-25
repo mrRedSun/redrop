@@ -19,7 +19,7 @@ import { loadReview } from '@redrop/review/guide/decode'
 import { ReviewEmbed } from '@redrop/review/ui/review-embed'
 import { mountPanelFeatures } from '@redrop/share/panel'
 import { commentStore, type SentComment } from './comments.ts'
-import { mountCmdSwitcher, mountVersionSync } from './hero-controls.ts'
+import { mountCmdSwitcher, mountExampleFilter, mountVersionSync, scheduleIslands } from './hero-controls.ts'
 import { DashboardIslandView, HistoryIsland } from './island-views.tsx'
 import { localFeedback } from './local-feedback.ts'
 import { fixtureWorkers } from './replies.ts'
@@ -496,4 +496,83 @@ test('marketing layout CSS reaches only the page\'s own markup', async () => {
   assert.ok(selectors.length > 50)
   const bad = selectors.filter(s => !/^(?:html(?:\[[^\]]+\]|:not\([^)]*\))*(?:\s+\.mk[\w-]*|$)|body\.mk\b|\.mk(?:-[\w-]+)?\b)/.test(s))
   assert.deepEqual(bad, [])
+})
+
+test('mountExampleFilter filters cards, updates aria-pressed, live count, and supports keyboard navigation', () => {
+  const page = testPage(`<!doctype html><html><body>
+    <div data-mk-filter-group>
+      <button type="button" data-mk-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-mk-filter="pages" aria-pressed="false">Pages</button>
+      <button type="button" data-mk-filter="security" aria-pressed="false">Security</button>
+    </div>
+    <p data-mk-filter-count>Showing 3 of 3 examples</p>
+    <ul>
+      <li id="c1" data-mk-example-category="pages">HTML</li>
+      <li id="c2" data-mk-example-category="pages">SPA</li>
+      <li id="c3" data-mk-example-category="security">E2E</li>
+    </ul>
+  </body></html>`, 'https://usercontent.example/examples')
+  try {
+    mountExampleFilter(page.doc)
+    const buttons = [...page.doc.querySelectorAll<HTMLButtonElement>('[data-mk-filter]')]
+    const count = page.doc.querySelector('[data-mk-filter-count]')!
+    const c1 = page.doc.getElementById('c1')!
+    const c2 = page.doc.getElementById('c2')!
+    const c3 = page.doc.getElementById('c3')!
+
+    buttons[1]!.click()
+    assert.equal(buttons[0]!.getAttribute('aria-pressed'), 'false')
+    assert.equal(buttons[1]!.getAttribute('aria-pressed'), 'true')
+    assert.equal(c1.hidden, false)
+    assert.equal(c2.hidden, false)
+    assert.equal(c3.hidden, true)
+    assert.equal(count.textContent, 'Showing 2 of 3 examples')
+
+    buttons[1]!.dispatchEvent(new page.win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    assert.equal(buttons[2]!.getAttribute('aria-pressed'), 'true')
+    assert.equal(c1.hidden, true)
+    assert.equal(c2.hidden, true)
+    assert.equal(c3.hidden, false)
+    assert.equal(count.textContent, 'Showing 1 of 3 examples')
+
+    buttons[2]!.dispatchEvent(new page.win.KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    assert.equal(buttons[0]!.getAttribute('aria-pressed'), 'true')
+    assert.equal(c1.hidden, false)
+    assert.equal(c2.hidden, false)
+    assert.equal(c3.hidden, false)
+    assert.equal(count.textContent, 'Showing 3 of 3 examples')
+  } finally {
+    page.restore()
+  }
+})
+
+test('scheduleIslands skips lazy island loading when no [data-mk-island] elements exist', () => {
+  const emptyPage = testPage('<!doctype html><html><body><main>Examples</main></body></html>', 'https://usercontent.example/examples')
+  try {
+    let loaded = 0
+    let scheduled = 0
+    const started = scheduleIslands(emptyPage.doc, {
+      setTimeout: ((fn: () => void) => { scheduled++; fn(); return 0 }) as unknown as Window['setTimeout'],
+    }, () => { loaded++ })
+    assert.equal(started, false)
+    assert.equal(scheduled, 0)
+    assert.equal(loaded, 0)
+  } finally {
+    emptyPage.restore()
+  }
+
+  const landingPage = testPage('<!doctype html><html><body><div data-mk-island="review"></div></body></html>', 'https://usercontent.example/')
+  try {
+    let loaded = 0
+    const callbacks: (() => void)[] = []
+    const started = scheduleIslands(landingPage.doc, {
+      setTimeout: ((fn: () => void) => { callbacks.push(fn); return 0 }) as unknown as Window['setTimeout'],
+    }, () => { loaded++ })
+    assert.equal(started, true)
+    assert.equal(callbacks.length, 1)
+    callbacks[0]!()
+    assert.equal(loaded, 1)
+  } finally {
+    landingPage.restore()
+  }
 })

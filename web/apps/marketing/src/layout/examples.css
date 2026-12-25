@@ -1,0 +1,437 @@
+/* Dedicated /examples gallery page: hero, filter bar, visual cards, and kit band. */
+.mk-ex-hero {
+  padding-block: 1.75rem 2.25rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  background: radial-gradient(
+    64rem 24rem at 50% -6rem,
+    color-mix(in oklab, var(--rd-accent-soft) 55%, transparent),
+    transparent 74%
+  );
+}
+.mk-ex-kicker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1.15rem;
+}
+.mk-ex-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem 0.25rem 0.45rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--mk-soft);
+  transition:
+    border-color 150ms,
+    color 150ms,
+    background-color 150ms;
+}
+.mk-ex-back:hover {
+  border-color: color-mix(in oklab, var(--primary) 40%, var(--mk-hairline));
+  background: var(--accent);
+  color: var(--foreground);
+}
+.mk-ex-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
+  gap: 2.25rem;
+  align-items: end;
+}
+.mk-ex-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-lg);
+  background: var(--card);
+  box-shadow: var(--mk-card-shadow);
+  overflow: hidden;
+}
+.mk-ex-stat {
+  display: grid;
+  gap: 0.25rem;
+  padding: 1rem 1.05rem;
+}
+.mk-ex-stat + .mk-ex-stat {
+  border-left: 1px solid var(--mk-hairline);
+}
+.mk-ex-stat dt {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--mk-soft);
+}
+.mk-ex-stat dd {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.mk-ex-gallery {
+  padding-block: 2.5rem 4.25rem;
+}
+.mk-ex-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+  margin-bottom: 1.75rem;
+}
+.mk-ex-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.mk-ex-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.25rem;
+  padding-inline: 0.8rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--mk-soft);
+  font-size: 0.84375rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    color 150ms;
+}
+.mk-ex-filter:hover {
+  border-color: color-mix(in oklab, var(--primary) 40%, var(--mk-hairline));
+  color: var(--foreground);
+}
+.mk-ex-filter[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.mk-ex-filter-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.3rem;
+  height: 1.2rem;
+  padding-inline: 0.35rem;
+  border-radius: 999px;
+  background: var(--mk-tone);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--mk-soft);
+}
+.mk-ex-filter[aria-pressed="true"] .mk-ex-filter-n {
+  background: color-mix(in oklab, var(--primary-foreground) 18%, transparent);
+  color: var(--primary-foreground);
+}
+.mk-ex-count {
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  color: var(--mk-soft);
+}
+
+.mk-ex-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.mk-ex-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-lg);
+  background: var(--card);
+  box-shadow: var(--mk-card-shadow);
+  overflow: hidden;
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+}
+.mk-ex-card[hidden] {
+  display: none;
+}
+.mk-ex-card:hover {
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--mk-hairline));
+  box-shadow:
+    0 1px 2px var(--rd-shadow-soft),
+    0 12px 28px -18px var(--rd-shadow);
+}
+.mk-ex-visual {
+  display: grid;
+  place-items: center;
+  padding: 0.85rem 0.95rem 0.8rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  background: color-mix(in oklab, var(--mk-tone) 72%, var(--card));
+}
+.mk-ex-motif {
+  display: block;
+  width: 100%;
+  max-width: 17.5rem;
+  height: auto;
+  aspect-ratio: 7 / 3;
+}
+.mk-ex-kind-tag {
+  margin-left: auto;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-sm);
+  background: var(--mk-tone);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 550;
+  color: var(--mk-soft);
+}
+
+/* Miniature motif SVG tokens (zero raw color literals). */
+.mk-ex-motif .mk-m-card {
+  fill: var(--card);
+  stroke: var(--mk-hairline);
+  stroke-width: 1.25;
+}
+.mk-ex-motif .mk-m-soft {
+  fill: var(--mk-tone);
+  stroke: var(--mk-hairline);
+  stroke-width: 1;
+}
+.mk-ex-motif .mk-m-divider {
+  fill: none;
+  stroke: var(--mk-hairline);
+  stroke-width: 1;
+}
+.mk-ex-motif .mk-m-dot {
+  fill: color-mix(in oklab, var(--mk-soft) 45%, transparent);
+}
+.mk-ex-motif .mk-m-pill {
+  fill: var(--mk-tone);
+  stroke: var(--mk-hairline);
+  stroke-width: 1;
+}
+.mk-ex-motif .mk-m-line {
+  fill: color-mix(in oklab, var(--mk-soft) 32%, transparent);
+}
+.mk-ex-motif .mk-m-strong {
+  fill: color-mix(in oklab, var(--foreground) 72%, transparent);
+}
+.mk-ex-motif .mk-m-bar {
+  fill: var(--rd-link);
+}
+.mk-ex-motif .mk-m-bar-strong {
+  fill: var(--primary);
+}
+.mk-ex-motif .mk-m-bar-muted {
+  fill: color-mix(in oklab, var(--mk-soft) 28%, transparent);
+}
+.mk-ex-motif .mk-m-accent-soft {
+  fill: var(--rd-accent-soft);
+  stroke: color-mix(in oklab, var(--primary) 26%, var(--mk-hairline));
+  stroke-width: 1;
+}
+.mk-ex-motif .mk-m-stroke-accent {
+  fill: none;
+  stroke: var(--rd-link);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mk-ex-motif .mk-m-dashed {
+  fill: none;
+  stroke: color-mix(in oklab, var(--mk-soft) 45%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.mk-ex-motif .mk-m-dashed-accent {
+  fill: none;
+  stroke: var(--rd-link);
+  stroke-width: 1.75;
+  stroke-dasharray: 4 3;
+}
+.mk-ex-motif .mk-m-success {
+  fill: var(--success);
+}
+.mk-ex-motif .mk-m-diff-add {
+  fill: color-mix(in oklab, var(--success) 16%, transparent);
+  stroke: color-mix(in oklab, var(--success) 32%, transparent);
+  stroke-width: 1;
+}
+
+.mk-ex-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 0.7rem;
+  padding: 1.1rem 1.15rem 1.15rem;
+}
+.mk-ex-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.mk-ex-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.14rem 0.55rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.mk-ex-badge-viewer {
+  border-color: color-mix(in oklab, var(--primary) 25%, var(--mk-hairline));
+  background: var(--rd-accent-soft);
+  color: var(--rd-link);
+}
+.mk-ex-badge-life {
+  background: var(--mk-tone);
+  color: var(--mk-soft);
+}
+.mk-ex-life-dot {
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 50%;
+  background: var(--success);
+}
+.mk-ex-title {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+}
+.mk-ex-desc {
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--mk-soft);
+  text-wrap: pretty;
+}
+.mk-ex-pass {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.55rem 0.45rem 0.7rem;
+  border: 1px solid color-mix(in oklab, var(--primary) 25%, var(--mk-hairline));
+  border-radius: var(--rd-radius-sm);
+  background: color-mix(in oklab, var(--rd-accent-soft) 55%, var(--card));
+  font-size: 0.78125rem;
+}
+.mk-ex-pass-label {
+  color: var(--mk-soft);
+  font-weight: 500;
+}
+.mk-ex-pass code {
+  margin-right: auto;
+  font-weight: 650;
+  color: var(--foreground);
+}
+.mk-ex-note {
+  padding: 0.5rem 0.65rem;
+  border: 1px dashed var(--mk-hairline);
+  border-radius: var(--rd-radius-sm);
+  background: color-mix(in oklab, var(--mk-tone) 55%, var(--card));
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--mk-soft);
+}
+.mk-ex-cmd {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding: 0.45rem 0.5rem 0.45rem 0.7rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-sm);
+  background: color-mix(in oklab, var(--mk-tone) 60%, var(--card));
+  font-size: 0.75rem;
+}
+.mk-ex-cmd code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding-block: 0.1rem;
+  color: var(--foreground);
+}
+.mk-ex-cmd code::before {
+  content: "$ ";
+  color: var(--rd-link);
+  font-weight: 600;
+}
+.mk-ex-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.mk-ex-actions:empty {
+  display: none;
+}
+.mk-ex-open {
+  width: 100%;
+  height: 2.35rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.mk-ex-open[hidden] {
+  display: none;
+}
+
+.mk-ex-kit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem 2.5rem;
+}
+.mk-ex-kit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-ex-back,
+  .mk-ex-filter,
+  .mk-ex-card {
+    transition: none;
+  }
+}
+
+@media (width < 64rem) {
+  .mk-ex-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .mk-ex-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width < 44rem) {
+  .mk-ex-hero {
+    padding-block: 1.5rem 2rem;
+  }
+  .mk-ex-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-ex-stat + .mk-ex-stat {
+    border-left: 0;
+    border-top: 1px solid var(--mk-hairline);
+  }
+  .mk-ex-gallery {
+    padding-block: 2rem 3.25rem;
+  }
+  .mk-ex-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
