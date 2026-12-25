@@ -1,6 +1,6 @@
 module github.com/mrRedSun/redrop
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/alecthomas/chroma/v2 v2.27.0
