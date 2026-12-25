@@ -1,9 +1,7 @@
 /* The hero's showcase: the agent's report and the real info panel. */
 
-/* The page the agent wrote: a latency report, set in the page's sans and
-   mono, filling the pane. */
 .mk-report-body {
-  padding: 1.75rem clamp(1rem, 3.5vw, 2.5rem) 2rem;
+  padding: 1.65rem clamp(1rem, 3.2vw, 2.25rem) 1.85rem;
   font-variant-numeric: tabular-nums;
 }
 .mk-report-kicker {
@@ -17,29 +15,30 @@
 }
 .mk-report-kicker > span:first-child {
   color: var(--rd-link);
-}
-.mk-report-title {
-  margin-top: 0.75rem;
-  font-size: 1.625rem;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
   font-weight: 600;
 }
+.mk-report-title {
+  margin-top: 0.65rem;
+  font-size: 1.5625rem;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+}
 .mk-report-lead {
-  margin-top: 0.6rem;
+  margin-top: 0.5rem;
   max-width: 44rem;
   font-size: 0.9375rem;
-  line-height: 1.6;
+  line-height: 1.58;
   color: var(--mk-soft);
 }
 .mk-kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 1.5rem;
+  margin-top: 1.35rem;
   border-block: 1px solid var(--mk-hairline);
 }
 .mk-kpis > div {
-  padding: 0.9rem 1rem;
+  padding: 0.85rem 1rem;
 }
 .mk-kpis > div:first-child {
   padding-left: 0;
@@ -52,11 +51,11 @@
   color: var(--mk-soft);
 }
 .mk-kpi-value {
-  margin-top: 0.2rem;
-  font-size: 1.75rem;
+  margin-top: 0.15rem;
+  font-size: 1.6875rem;
   line-height: 1.1;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 650;
+  letter-spacing: -0.025em;
 }
 .mk-kpi-value small {
   font-size: 0.875rem;
@@ -65,7 +64,7 @@
   color: var(--mk-soft);
 }
 .mk-kpi-delta {
-  margin-top: 0.3rem;
+  margin-top: 0.25rem;
   font-family: var(--font-mono);
   font-size: 0.75rem;
 }
@@ -76,7 +75,7 @@
   color: var(--destructive);
 }
 .mk-chart {
-  margin-top: 1.5rem;
+  margin-top: 1.35rem;
 }
 .mk-chart svg {
   display: block;
@@ -92,7 +91,7 @@
 }
 .mk-chart-stop-top {
   stop-color: var(--rd-link);
-  stop-opacity: 0.22;
+  stop-opacity: 0.2;
 }
 .mk-chart-stop-bottom {
   stop-color: var(--rd-link);
@@ -101,18 +100,18 @@
 .mk-chart-line {
   fill: none;
   stroke: var(--rd-link);
-  stroke-width: 2;
+  stroke-width: 2.25;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 .mk-chart-point {
   fill: var(--card);
   stroke: var(--rd-link);
-  stroke-width: 2;
+  stroke-width: 2.25;
 }
 .mk-chart-slo,
 .mk-chart-release {
-  stroke: color-mix(in oklab, var(--foreground) 40%, var(--background));
+  stroke: color-mix(in oklab, var(--foreground) 38%, var(--background));
   stroke-dasharray: 3 4;
 }
 .mk-chart text {
@@ -140,13 +139,13 @@
 }
 .mk-report-table {
   width: 100%;
-  margin-top: 1.25rem;
+  margin-top: 1.15rem;
   border-collapse: collapse;
   font-size: 0.8125rem;
 }
 .mk-report-table th,
 .mk-report-table td {
-  padding: 0.5rem 0 0.5rem 1rem;
+  padding: 0.45rem 0 0.45rem 1rem;
   border-bottom: 1px solid var(--mk-hairline);
   text-align: right;
   font-family: var(--font-mono);
@@ -166,7 +165,7 @@
   color: var(--mk-soft);
 }
 .mk-report-note {
-  margin-top: 1rem;
+  margin-top: 0.9rem;
   font-size: 0.75rem;
   color: var(--mk-soft);
 }
@@ -197,6 +196,13 @@
   background: transparent;
   box-shadow: none;
   animation: none;
+}
+.mk-viewer-panel .rd-panel h3 {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--mk-hairline);
+}
+.mk-viewer-panel .rd-fb textarea {
+  min-height: 4.5rem;
 }
 .mk-viewer-panel .rd-fb textarea,
 .mk-viewer-panel .rd-fb input {

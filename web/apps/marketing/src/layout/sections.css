@@ -1,85 +1,241 @@
-/* Bands and sections */
+/* Bands, sections, cards, and framed interactive stages. */
 .mk-band {
   padding-block: 4rem;
   border-block: 1px solid var(--mk-hairline);
   background: var(--mk-tone);
 }
 .mk-hero + .mk-band {
-  margin-top: 5rem;
+  margin-top: 4.5rem;
 }
 .mk-section {
-  padding-block: 4.5rem;
+  padding-block: 4.25rem;
 }
 .mk-section + .mk-section {
-  padding-top: 1.5rem;
+  border-top: 1px solid var(--mk-hairline);
 }
 .mk-band + .mk-section,
 .mk-section + .mk-band {
   margin-top: 0;
 }
+.mk-section-head {
+  display: grid;
+  gap: 0.5rem;
+}
+.mk-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rd-link);
+}
 .mk-h2 {
-  font-size: clamp(1.6rem, 2.6vw, 2.1rem);
-  line-height: 1.15;
+  font-size: clamp(1.625rem, 2.5vw, 2.15rem);
+  line-height: 1.14;
   letter-spacing: -0.03em;
   font-weight: 650;
   text-wrap: balance;
 }
 .mk-lead-block {
   display: grid;
-  gap: 0.9rem;
+  gap: 0.75rem;
   max-width: 44rem;
   align-content: start;
 }
 .mk-lead-block p {
-  font-size: 1.0625rem;
+  font-size: 1.03125rem;
   color: var(--mk-soft);
   text-wrap: pretty;
 }
-.mk-try {
-  font-size: 0.9375rem;
-  color: var(--foreground);
+.mk-lead-block .mk-eyebrow {
+  font-size: 0.75rem;
+  color: var(--rd-link);
 }
 .mk-lead-block .mk-try {
+  font-size: 0.90625rem;
   color: var(--foreground);
-  font-size: 0.9375rem;
+  font-weight: 500;
 }
 
+/* Five artifact cards */
 .mk-kinds {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 2rem;
+  gap: 1rem;
   margin-top: 2rem;
 }
-.mk-kinds li {
-  display: grid;
-  gap: 0.35rem;
-  align-content: start;
+.mk-kind-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1.15rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-md);
+  background: var(--card);
+  box-shadow: var(--mk-card-shadow);
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
 }
-.mk-kinds code {
-  font-size: 0.8125rem;
+.mk-kind-card:hover {
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--mk-hairline));
+}
+.mk-kind-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.mk-kind-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  fill: none;
+  stroke: var(--rd-link);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mk-kind-tag {
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: var(--mk-tone);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--mk-soft);
+  white-space: nowrap;
+}
+.mk-kind-card h3 {
+  margin-top: 0.2rem;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.mk-kind-card p {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--mk-soft);
+}
+.mk-kind-cmd {
+  margin-top: auto;
+  padding: 0.45rem 0.6rem;
+  border-top: 1px solid var(--mk-hairline);
+  margin-inline: -1.15rem;
+  margin-bottom: -1.15rem;
+  background: color-mix(in oklab, var(--mk-tone) 55%, var(--card));
+  border-radius: 0 0 var(--rd-radius-md) var(--rd-radius-md);
+  font-size: 0.75rem;
   color: var(--rd-link);
   overflow-wrap: anywhere;
 }
-.mk-kinds h3 {
-  margin-top: 0.4rem;
+
+/* Review split header + NDJSON preview */
+.mk-section-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 2.5rem;
+  align-items: end;
+}
+.mk-mini-term {
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-md);
+  background: var(--card);
+  box-shadow: var(--mk-card-shadow);
+  overflow: hidden;
+  min-width: 0;
+}
+.mk-mini-term-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.85rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  background: var(--mk-tone);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--foreground);
+}
+.mk-mini-term-head > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mk-mini-pill {
+  flex: none;
+  padding: 0.08rem 0.4rem;
+  border-radius: var(--rd-radius-sm);
+  background: var(--rd-accent-soft);
+  color: var(--rd-link);
+  font-size: 0.6875rem;
   font-weight: 600;
 }
-.mk-kinds p {
-  font-size: 0.9375rem;
+.mk-mini-term-body {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.71875rem;
+  line-height: 1.5;
   color: var(--mk-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mk-ndjson-line {
+  display: block;
+}
+.mk-ndjson-line + .mk-ndjson-line {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--mk-hairline);
+}
+.mk-table-hint {
+  display: none;
 }
 
-.mk-frame {
-  margin-top: 2.25rem;
+/* Browser-framed interactive islands */
+.mk-browser-frame {
+  margin-top: 2rem;
   border: 1px solid var(--mk-hairline);
   border-radius: var(--rd-radius-lg);
   background: var(--background);
+  box-shadow: var(--mk-elevate);
+  overflow: hidden;
+  min-width: 0;
+}
+.mk-stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 1.15rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  background: var(--mk-tone);
+  font-size: 0.8125rem;
+}
+.mk-stage-title {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 0.78125rem;
+  color: var(--foreground);
+}
+.mk-stage-hint {
+  font-size: 0.78125rem;
+  color: var(--mk-soft);
+}
+.mk-frame {
+  margin-top: 2rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-lg);
+  background: var(--background);
+  box-shadow: var(--mk-elevate);
   min-width: 0;
 }
 .mk-frame-review {
   padding: 0.5rem 2rem 2rem;
+  background: var(--background);
+  min-width: 0;
 }
-/* Room for the tour before it mounts, only where it will. */
 @media (scripting: enabled) {
   .mk-frame-review {
     min-height: 42rem;
@@ -95,19 +251,43 @@
   margin-top: 1.5rem;
   box-shadow: none;
 }
-/* The dashboard's components draw their own hairline table, so their
-   stage is a tone, not another border. */
 .mk-stage {
   min-width: 0;
-  margin-top: 2.25rem;
-  padding: var(--s5);
-  border-radius: var(--rd-radius-lg);
-  background: var(--mk-tone);
+  padding: 1.35rem;
+  background: var(--background);
 }
 .mk-stage .mk-fallback-table {
   background: var(--card);
 }
 
+/* Four access control pillars */
+.mk-pillars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.75rem;
+}
+.mk-pillars li {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-md);
+  background: var(--card);
+  box-shadow: var(--mk-card-shadow);
+}
+.mk-pillars h3 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.mk-pillars p {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--mk-soft);
+}
+
+/* Server-rendered fallbacks */
 .mk-fallback {
   display: grid;
   gap: 0.75rem;
@@ -150,7 +330,7 @@
 .mk-split {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 3.5rem;
+  gap: 3rem;
   align-items: start;
 }
 .mk-split > .mk-frame,
@@ -158,55 +338,78 @@
   margin-top: 0;
 }
 
-.mk-points {
-  display: grid;
-  gap: 0.6rem;
-  padding-left: 1.15rem;
-  list-style: disc;
-  color: var(--mk-soft);
-}
-.mk-points li::marker {
-  color: var(--rd-link);
-}
-
+/* Agent workflow grid */
 .mk-agent-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2rem 2.5rem;
-  margin-top: 2.25rem;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+.mk-agent-list > div {
+  padding: 1.2rem 1.25rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-md);
+  background: var(--card);
+  box-shadow: var(--mk-card-shadow);
 }
 .mk-agent-list dt {
   font-weight: 600;
+  font-size: 0.9375rem;
 }
 .mk-agent-list dt code {
-  font-size: 0.875rem;
+  font-size: 0.84375rem;
   color: var(--rd-link);
 }
 .mk-agent-list dd {
-  margin-top: 0.35rem;
-  font-size: 0.9375rem;
+  margin-top: 0.45rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
   color: var(--mk-soft);
 }
 
+/* Security cards inside band */
 .mk-claims {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2rem 3.5rem;
+  gap: 1.25rem;
   margin-top: 2rem;
 }
-.mk-claims dt {
-  font-weight: 600;
+.mk-claim-card {
+  padding: 1.35rem 1.4rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-md);
+  background: var(--card);
+  box-shadow: var(--mk-card-shadow);
 }
-.mk-claims dd {
-  margin-top: 0.35rem;
+.mk-claim-card dt {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+  font-size: 1rem;
+}
+.mk-claim-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: none;
+  fill: none;
+  stroke: var(--rd-link);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mk-claim-card dd {
+  margin-top: 0.5rem;
+  font-size: 0.90625rem;
+  line-height: 1.55;
   color: var(--mk-soft);
-  max-width: 34rem;
 }
 .mk-links {
   display: flex;
   flex-wrap: wrap;
   gap: 1.5rem;
-  margin-top: 2rem;
+  margin-top: 1.75rem;
+  font-size: 0.9375rem;
   font-weight: 550;
 }
 .mk-links a,

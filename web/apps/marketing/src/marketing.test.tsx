@@ -17,7 +17,10 @@ import { createDemoTransport } from '@redrop/review/demo/demo-transport'
 import { createReviewEnvironment } from '@redrop/review/environment'
 import { loadReview } from '@redrop/review/guide/decode'
 import { ReviewEmbed } from '@redrop/review/ui/review-embed'
+import { mountPanelFeatures } from '@redrop/share/panel'
 import { commentStore, type SentComment } from './comments.ts'
+import { mountCmdSwitcher, mountVersionSync } from './hero-controls.ts'
+import { DashboardIslandView, HistoryIsland } from './island-views.tsx'
 import { localFeedback } from './local-feedback.ts'
 import { fixtureWorkers } from './replies.ts'
 import { PATHS } from '@redrop/design/contract'
@@ -221,6 +224,241 @@ test('the in-page feedback endpoint accepts what the server would and announces 
   assert.equal(seen.length, 1)
   await assert.rejects(post('/api/v1/artifacts', { method: 'POST', body: '{}' }), /offline/)
   await assert.rejects(post(PATHS.feedback, { method: 'GET' }), /offline/)
+})
+
+test('DashboardIslandView supports live revoke, restore, rotate (plain and E2E) and reset', async () => {
+  const page = reactPage()
+  try {
+    const data = {
+      now: NOW,
+      artifacts: [
+        row({ title: 'Locked report', has_password: true, views: 3, max_views: 5, expires_at: at('2026-12-22T12:00:00Z') }),
+        row({ id: 't3x6n2bq7vd4mk5s', title: 'Incident notes', kind: 'bundle', e2e: true }),
+        row({ id: 'p4w7c2zj6hn5ra3e', title: 'Checkout', kind: 'tunnel', online: true }),
+      ],
+      versions: [version(3, true), version(2)],
+      comments: [comment({ id: 'a' })],
+    }
+    const root = await page.render(<DashboardIslandView data={data} host="usercontent.example" />)
+    assert.ok(root.textContent!.includes('3 active'))
+    const rotatePlain = root.querySelector<HTMLButtonElement>('button[aria-label="Rotate link for Locked report"]')!
+    await act(() => rotatePlain.click())
+    assert.ok(root.querySelector('[role="status"]')!.textContent!.includes('cedar-harbor-flint-wren.usercontent.example'))
+    const rotateE2E = root.querySelector<HTMLButtonElement>('button[aria-label="Rotate link for Incident notes"]')!
+    await act(() => rotateE2E.click())
+    const e2eNotice = root.querySelector('[role="status"]')!.textContent!
+    assert.ok(e2eNotice.includes('/e/copper-meadow-quilt-lark#k=<same key>'))
+    assert.ok(!e2eNotice.includes('copper-meadow-quilt-lark.usercontent.example'))
+    assert.ok(e2eNotice.includes('encryption key did not change'))
+    const revoke = root.querySelector<HTMLButtonElement>('button[aria-label="Revoke Locked report"]')!
+    await act(() => revoke.click())
+    assert.ok(root.textContent!.includes('2 active'))
+    const restore = root.querySelector<HTMLButtonElement>('button[aria-label="Restore Locked report"]')!
+    await act(() => restore.click())
+    assert.ok(root.textContent!.includes('3 active'))
+    const reset = [...root.querySelectorAll('button')].find(b => b.textContent === 'Reset demo')!
+    await act(() => reset.click())
+    assert.equal(root.querySelector('[role="status"]'), null)
+  } finally {
+    await page.cleanup()
+  }
+})
+
+test('hero CLI switcher handles click and keyboard navigation with ARIA and hidden panels', () => {
+  const page = testPage(`<!doctype html><html><body>
+    <div role="tablist" aria-label="Artifact type">
+      <button id="mk-cmd-tab-report" type="button" role="tab" aria-selected="true" aria-controls="mk-cmd-panel-report" data-mk-cmd-tab="report" data-mk-cmd="redrop share ./report.html">Report</button>
+      <button id="mk-cmd-tab-site" type="button" role="tab" aria-selected="false" aria-controls="mk-cmd-panel-site" data-mk-cmd-tab="site" data-mk-cmd="redrop share ./dist --ttl 7d" hidden>Site</button>
+      <button id="mk-cmd-tab-e2e" type="button" role="tab" aria-selected="false" aria-controls="mk-cmd-panel-e2e" data-mk-cmd-tab="e2e" data-mk-cmd="redrop share ./notes --e2e --once" hidden>Encrypted</button>
+    </div>
+    <code id="mk-cmd-share" aria-live="polite" aria-atomic="true">redrop share ./report.html</code>
+    <div id="mk-cmd-panel-report" role="tabpanel" aria-labelledby="mk-cmd-tab-report" data-mk-cmd-panel="report">report out</div>
+    <div id="mk-cmd-panel-site" role="tabpanel" aria-labelledby="mk-cmd-tab-site" data-mk-cmd-panel="site" hidden>site out</div>
+    <div id="mk-cmd-panel-e2e" role="tabpanel" aria-labelledby="mk-cmd-tab-e2e" data-mk-cmd-panel="e2e" hidden>e2e out</div>
+  </body></html>`)
+  try {
+    mountCmdSwitcher(page.doc)
+    const tabs = [...page.doc.querySelectorAll<HTMLButtonElement>('[data-mk-cmd-tab]')]
+    const panels = [...page.doc.querySelectorAll<HTMLElement>('[data-mk-cmd-panel]')]
+    const code = page.doc.getElementById('mk-cmd-share')!
+
+    assert.equal(code.getAttribute('aria-live'), 'polite')
+    assert.deepEqual(tabs.map(t => t.hidden), [false, false, false])
+    assert.deepEqual(tabs.map(t => t.tabIndex), [0, -1, -1])
+    assert.deepEqual(tabs.map(t => t.getAttribute('aria-controls')), panels.map(p => p.id))
+    assert.deepEqual(panels.map(p => p.getAttribute('aria-labelledby')), tabs.map(t => t.id))
+    assert.deepEqual(panels.map(p => p.hidden), [false, true, true])
+
+    // Click second tab.
+    tabs[1]!.click()
+    assert.equal(code.textContent, 'redrop share ./dist --ttl 7d')
+    assert.deepEqual(tabs.map(t => t.getAttribute('aria-selected')), ['false', 'true', 'false'])
+    assert.deepEqual(tabs.map(t => t.tabIndex), [-1, 0, -1])
+    assert.deepEqual(panels.map(p => p.hidden), [true, false, true])
+
+    // ArrowRight moves to third tab and focuses it; another ArrowRight wraps to first.
+    tabs[1]!.dispatchEvent(new page.win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    assert.equal(code.textContent, 'redrop share ./notes --e2e --once')
+    assert.equal(page.doc.activeElement, tabs[2])
+    assert.deepEqual(panels.map(p => p.hidden), [true, true, false])
+
+    tabs[2]!.dispatchEvent(new page.win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    assert.equal(page.doc.activeElement, tabs[0])
+    assert.equal(tabs[0]!.getAttribute('aria-selected'), 'true')
+
+    // ArrowLeft wraps from first to last; Home/End jump to bounds.
+    tabs[0]!.dispatchEvent(new page.win.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    assert.equal(page.doc.activeElement, tabs[2])
+    assert.equal(tabs[2]!.getAttribute('aria-selected'), 'true')
+
+    tabs[2]!.dispatchEvent(new page.win.KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    assert.equal(page.doc.activeElement, tabs[0])
+    assert.deepEqual(panels.map(p => p.hidden), [false, true, true])
+
+    tabs[0]!.dispatchEvent(new page.win.KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    assert.equal(page.doc.activeElement, tabs[2])
+    assert.deepEqual(panels.map(p => p.hidden), [true, true, false])
+  } finally {
+    page.restore()
+  }
+})
+
+test('mk:version rollback syncs hero report, viewer metadata, panel state, revision links, and feedback version', async () => {
+  const page = testPage(`<!doctype html><html><body data-mk-now="2026-12-16T12:00:00Z">
+    <div class="mk-viewer">
+      <div class="mk-viewer-bar">
+        <span class="mk-viewer-meta">Shared link · v3 · expires in 6 days</span>
+      </div>
+      <div id="mk-notice" hidden>Viewing version <span id="mk-notice-shown"></span> of 3 · <a href="#mk-v3" id="mk-notice-back">Back to latest</a></div>
+      <span id="v3-only" data-mk-since="3">239 ms</span>
+      <span id="v2-only" class="mk-off" data-mk-until="2">244 ms</span>
+      <button type="button" class="rd-i" popovertarget="rd-info">i</button>
+      <details class="rd-info-toggle"><summary>i</summary></details>
+      <div id="rd-info" class="rd-panel" popover>
+        <ul>
+          <li id="rd-shown">Version 3, published <span data-rel="2026-12-16T09:40:00Z">16 Dec 2026, 09:40 UTC</span><small data-abs="2026-12-16T09:40:00Z"></small></li>
+          <li id="rd-size">48.2 kB in 1 file</li>
+        </ul>
+        <ol class="rd-revs">
+          <li data-rev="3" aria-current="page">Version 3 <span class="rd-tag">current</span> · <span data-rel="2026-12-16T09:40:00Z">16 Dec 2026</span><span class="rd-note">Adds Dec 12 to 15</span></li>
+          <li data-rev="2"><a href="#mk-v2">Version 2</a> · <span data-rel="2026-12-15T16:05:00Z">15 Dec 2026</span><span class="rd-note">Adds table</span></li>
+        </ol>
+        <form id="rd-fb" data-version="3" data-current="3" hidden>
+          <div id="rd-fb-quote" hidden><q id="rd-fb-quote-text"></q><button type="button" id="rd-fb-unquote">x</button></div>
+          <textarea id="rd-fb-body" name="body"></textarea>
+          <input id="rd-fb-name" name="name">
+          <button type="submit" id="rd-fb-send">Send</button>
+          <p id="rd-fb-status"></p>
+        </form>
+      </div>
+    </div>
+    <script type="application/json" id="mk-dashboard-data">${JSON.stringify({
+      versions: [
+        { number: 3, size: 48210, files: 1, created_at: '2026-12-16T09:40:00Z' },
+        { number: 2, size: 46980, files: 1, created_at: '2026-12-15T16:05:00Z' },
+      ],
+    })}</script>
+  </body></html>`, 'https://usercontent.example/')
+  const commentTarget = new EventTarget()
+  const store = commentStore(commentTarget)
+  const timers = {
+    setTimeout: page.win.setTimeout.bind(page.win),
+    clearTimeout: page.win.clearTimeout.bind(page.win),
+    setInterval: page.win.setInterval.bind(page.win),
+    clearInterval: page.win.clearInterval.bind(page.win),
+  }
+  const panel = mountPanelFeatures(page.doc, null, {
+    win: page.win,
+    fetch: localFeedback(commentTarget, () => NOW),
+    timers,
+    now: () => NOW,
+    page: () => '/',
+  })
+  const disposeSync = mountVersionSync(page.doc, panel)
+  try {
+    // Roll back to version 2 via mk:version (as HistoryIsland's "Make live" does).
+    page.doc.dispatchEvent(new page.win.CustomEvent('mk:version', { detail: 2 }))
+    assert.equal(page.doc.getElementById('mk-notice')!.hidden, false)
+    assert.equal(page.doc.getElementById('mk-notice-shown')!.textContent, '2')
+    assert.equal(page.doc.getElementById('v3-only')!.classList.contains('mk-off'), true)
+    assert.equal(page.doc.getElementById('v2-only')!.classList.contains('mk-off'), false)
+    assert.equal(page.doc.querySelector('.mk-viewer-meta')!.textContent, 'Shared link · v2 · expires in 6 days')
+    assert.ok(page.doc.getElementById('rd-shown')!.textContent!.startsWith('Version 2, published '))
+    assert.equal(page.doc.getElementById('rd-size')!.textContent, '47.0 kB in 1 file')
+    const rev2 = page.doc.querySelector('.rd-revs li[data-rev="2"]')!
+    const rev3 = page.doc.querySelector('.rd-revs li[data-rev="3"]')!
+    assert.equal(rev2.getAttribute('aria-current'), 'page')
+    assert.equal(rev2.querySelector('.rd-tag')!.textContent, 'current')
+    assert.equal(rev3.getAttribute('aria-current'), null)
+    const rev3Link = rev3.querySelector<HTMLAnchorElement>('a[href="#mk-v3"]')!
+    assert.ok(rev3Link, 'Version 3 becomes clickable in .rd-revs after rolling back to v2')
+
+    // Submitting feedback after rollback tags the comment with Version 2.
+    const form = page.doc.getElementById('rd-fb') as HTMLFormElement
+    const body = page.doc.getElementById('rd-fb-body') as HTMLTextAreaElement
+    body.value = 'Feedback on rolled-back v2'
+    form.dispatchEvent(new page.win.Event('submit', { bubbles: true, cancelable: true }))
+    await act(() => {})
+    assert.equal(store.list().length, 1)
+    assert.equal(store.list()[0]!.version, 2)
+    assert.equal(store.list()[0]!.body, 'Feedback on rolled-back v2')
+
+    // Clicking Version 3 in .rd-revs switches back to v3 and updates feedback target to Version 3.
+    rev3Link.click()
+    assert.equal(page.doc.getElementById('mk-notice')!.hidden, true)
+    assert.equal(page.doc.querySelector('.mk-viewer-meta')!.textContent, 'Shared link · v3 · expires in 6 days')
+    assert.ok(page.doc.getElementById('rd-shown')!.textContent!.startsWith('Version 3, published '))
+    assert.equal(rev3.getAttribute('aria-current'), 'page')
+    assert.ok(rev2.querySelector('a[href="#mk-v2"]'))
+
+    body.value = 'Feedback back on v3'
+    form.dispatchEvent(new page.win.Event('submit', { bubbles: true, cancelable: true }))
+    await act(() => {})
+    assert.equal(store.list().length, 2)
+    assert.equal(store.list()[1]!.version, 3)
+  } finally {
+    disposeSync()
+    panel.dispose()
+    page.restore()
+  }
+})
+
+test('HistoryIsland rolls back versions, syncs mk:version and resolves comments', async () => {
+  const page = reactPage()
+  try {
+    const store = commentStore(page.doc)
+    const synced: number[] = []
+    page.doc.addEventListener('mk:version', event => synced.push((event as CustomEvent<number>).detail))
+    const data = {
+      now: NOW,
+      artifacts: [row({})],
+      versions: [version(3, true), version(2)],
+      comments: [comment({ id: 'a', body: 'Check tail latency' })],
+    }
+    const root = await page.render(<HistoryIsland data={data} comments={store} doc={page.doc} />)
+    const makeLive = [...root.querySelectorAll('button')].find(b => b.textContent === 'Make live')!
+    await act(() => makeLive.click())
+    assert.deepEqual(synced, [2])
+    assert.ok(root.textContent!.includes('Serving v2 on the same link'))
+    const tabOf = (prefix: string) => [...root.querySelectorAll('[role="tab"]')].find(t => t.textContent?.startsWith(prefix))!
+    assert.equal(tabOf('Feedback').getAttribute('aria-selected'), 'false')
+    assert.ok(tabOf('Feedback').textContent!.includes('1 open'))
+    // Dispatching an mk:comment switches the active tab to Feedback and updates the open count.
+    await act(() => page.doc.dispatchEvent(new page.win.CustomEvent('mk:comment', {
+      detail: { id: 'local-1', version: 2, page: '/', body: 'Looks good', name: 'Ada', quote: null, created_at: new Date(NOW), resolved_at: null },
+    })))
+    assert.equal(tabOf('Feedback').getAttribute('aria-selected'), 'true')
+    assert.ok(tabOf('Feedback').textContent!.includes('2 open'))
+    // Mounting with a comment already sent opens Feedback immediately and supports Resolve/Reopen.
+    const root2 = await page.render(<HistoryIsland key="with-sent" data={data} comments={store} doc={page.doc} />)
+    assert.ok(root2.textContent!.includes('Looks good'))
+    const resolveButtons = [...root2.querySelectorAll('button')].filter(b => b.textContent === 'Resolve')
+    assert.equal(resolveButtons.length, 2)
+    await act(() => resolveButtons[0]!.click())
+    assert.ok(root2.textContent!.includes('Reopen'))
+  } finally {
+    await page.cleanup()
+  }
 })
 
 // Every selector of the page's layout starts at html, body.mk or a .mk-*
