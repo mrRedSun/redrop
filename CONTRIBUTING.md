@@ -10,7 +10,7 @@ This document covers working on the source.
 
 ## Toolchain and first build
 
-Use Go **1.26** and Node **24**, with npm. `go.mod` and `web/package-lock.json`
+Use Go **1.27** and Node **24**, with npm. `go.mod` and `web/package-lock.json`
 pin the dependency graph. `@playwright/test` pins the browser tooling.
 The Go server uses pure-Go SQLite; it does not require CGO.
 
