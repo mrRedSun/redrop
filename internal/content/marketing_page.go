@@ -51,7 +51,6 @@ type examplesData struct {
 	Categories []exampleCategoryView
 	Examples   []exampleView
 	TotalCount int
-	LiveCount  int
 }
 
 type exampleCategoryView struct {
@@ -139,14 +138,12 @@ func (p *pages) examples(w http.ResponseWriter) {
 
 	counts := make(map[string]int, len(cat.Categories))
 	items := make([]exampleView, 0, len(cat.Examples))
-	liveCount := 0
 	for _, ex := range cat.Examples {
 		counts[ex.Category]++
 		item := exampleView{Example: ex}
 		if link, ok := p.cfg.MarketingExamples[ex.ID]; ok && link.URL != "" {
 			item.LiveURL = link.URL
 			item.Passphrase = link.Passphrase
-			liveCount++
 		}
 		items = append(items, item)
 	}
@@ -166,7 +163,6 @@ func (p *pages) examples(w http.ResponseWriter) {
 		Categories: cats,
 		Examples:   items,
 		TotalCount: len(items),
-		LiveCount:  liveCount,
 	}
 	page := pageData{layout{Title: "Examples: live redrop artifacts of every type", IconBase: "/"}.loads(entry), data}
 	w.Header().Del("X-Robots-Tag")

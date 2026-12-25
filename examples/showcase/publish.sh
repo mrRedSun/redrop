@@ -71,8 +71,8 @@ curl -fsS -X POST "${review_origin}/__redrop/review/events" \
 e2e_url="$(share_url share "${KIT_DIR}/e2e-encrypted/incident-postmortem.html" \
   --e2e --ttl never --no-feedback --title "Encrypted postmortem")"
 
-gate_url="$(share_url share "${KIT_DIR}/password-gate/launch-brief.html" \
-  --password "$PASS" --ttl never --no-feedback --title "Launch readiness brief")"
+gate_url="$(printf '%s' "$PASS" | "$REDROP" --json share "${KIT_DIR}/password-gate/launch-brief.html" \
+  --password-file - --ttl never --no-feedback --title "Launch readiness brief" | jq -er '.url')"
 
 jq -n \
   --arg html "$html_url" \

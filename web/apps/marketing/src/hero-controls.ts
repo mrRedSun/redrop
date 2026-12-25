@@ -176,9 +176,11 @@ export function mountVersionSync(doc: Document, panel: Pick<PanelFeatures, 'show
 
 /** Wires the /examples category filter buttons, visible count, and keyboard navigation. */
 export function mountExampleFilter(doc: Document): void {
+  const group = doc.querySelector<HTMLElement>('[data-mk-filter-group]')
   const buttons = [...doc.querySelectorAll<HTMLButtonElement>('[data-mk-filter]')]
   const cards = [...doc.querySelectorAll<HTMLElement>('[data-mk-example-category]')]
   if (buttons.length <= 1 || cards.length === 0) return
+  if (group) group.hidden = false
   const countEl = doc.querySelector<HTMLElement>('[data-mk-filter-count]')
   const total = cards.length
 

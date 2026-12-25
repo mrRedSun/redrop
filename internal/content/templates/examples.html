@@ -42,7 +42,7 @@ islands so the browser skips the lazy React chunk completely. */}}<!doctype html
         <svg class="mk-btn-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.5 8h-9"/><path d="M7.5 4l-4 4 4 4"/></svg>
         <span>Back to redrop</span>
       </a>
-      <p class="mk-badge"><span class="mk-badge-dot" aria-hidden="true"></span>Live gallery · Never expired</p>
+      <p class="mk-badge"><span class="mk-badge-dot" aria-hidden="true"></span>Live gallery · Never expires</p>
     </div>
     <div class="mk-ex-hero-grid">
       <div class="mk-hero-copy">
@@ -71,7 +71,7 @@ islands so the browser skips the lazy React chunk completely. */}}<!doctype html
   <div class="mk-wrap">
     <h2 id="gallery-heading" class="mk-sr">Example artifacts</h2>
     <div class="mk-ex-toolbar">
-      <div class="mk-ex-filters" role="group" aria-label="Filter examples by category" data-mk-filter-group>
+      <div class="mk-ex-filters" role="group" aria-label="Filter examples by category" data-mk-filter-group hidden>
         <button class="mk-ex-filter rd-focus" type="button" data-mk-filter="all" aria-pressed="true">
           <span>All</span>
           <span class="mk-ex-filter-n">{{.Data.TotalCount}}</span>
@@ -107,18 +107,17 @@ islands so the browser skips the lazy React chunk completely. */}}<!doctype html
             <code id="mk-ex-cmd-{{.ID}}">{{.Command}}</code>
             <button class="mk-copy rd-focus" type="button" data-mk-copy="mk-ex-cmd-{{.ID}}" hidden>Copy</button>
           </div>
-          <div class="mk-ex-actions">
+{{if or .LiveURL .FallbackHref}}          <div class="mk-ex-actions">
 {{if .LiveURL}}            <a class="mk-btn mk-btn-primary mk-ex-open rd-focus" href="{{.LiveURL}}" target="_blank" rel="noopener noreferrer">
               <span>Open live example</span>
               <svg class="mk-btn-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11L11 5"/><path d="M6 5h5v5"/></svg>
             </a>
-{{else if .FallbackHref}}            <a class="mk-btn mk-ex-open rd-focus" href="{{.FallbackHref}}">
+{{else}}            <a class="mk-btn mk-ex-open rd-focus" href="{{.FallbackHref}}">
               <span>{{.FallbackText}}</span>
               <svg class="mk-btn-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9"/><path d="M8.5 4l4 4-4 4"/></svg>
             </a>
-{{else}}            <button class="mk-btn mk-ex-open rd-focus" type="button" data-mk-copy="mk-ex-cmd-{{.ID}}" hidden>Copy command</button>
 {{end}}          </div>
-        </div>
+{{end}}        </div>
       </li>
 {{end}}    </ul>
   </div>

@@ -103,7 +103,7 @@ func (c *Config) validateMarketingExampleURL(id, raw string, isE2E bool) error {
 		if u.Scheme != c.PublicURL.Scheme || strings.ToLower(u.Host) != c.PublicURL.Host {
 			return fmt.Errorf("e2e example %q must use the app origin %s", id, c.PublicOrigin())
 		}
-		if u.RawQuery != "" || u.RawPath != "" {
+		if u.ForceQuery || u.RawQuery != "" || u.RawPath != "" {
 			return fmt.Errorf("e2e example %q must not contain query parameters or escaped paths", id)
 		}
 		slug, ok := strings.CutPrefix(u.Path, api.E2EIntakePrefix)
@@ -131,7 +131,10 @@ func (c *Config) validateMarketingExampleURL(id, raw string, isE2E bool) error {
 	if !ok || !ids.ValidSlug(slug) {
 		return fmt.Errorf("url host must be <valid-slug>.%s", c.ContentURL.Hostname())
 	}
-	if u.RawQuery != "" || u.RawPath != "" {
+	if strings.ToLower(u.Host) != slug+"."+c.ContentURL.Host {
+		return fmt.Errorf("url host must be %s.%s", slug, c.ContentURL.Host)
+	}
+	if u.ForceQuery || u.RawQuery != "" || u.RawPath != "" {
 		return fmt.Errorf("url must not contain query parameters or escaped paths")
 	}
 	if u.Path != "" {

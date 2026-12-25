@@ -89,6 +89,9 @@
   flex-wrap: wrap;
   gap: 0.45rem;
 }
+.mk-ex-filters[hidden] {
+  display: none;
+}
 .mk-ex-filter {
   display: inline-flex;
   align-items: center;
@@ -373,17 +376,10 @@
   align-items: center;
   gap: 0.5rem;
 }
-.mk-ex-actions:empty {
-  display: none;
-}
 .mk-ex-open {
   width: 100%;
   height: 2.35rem;
   font-size: 0.875rem;
-  cursor: pointer;
-}
-.mk-ex-open[hidden] {
-  display: none;
 }
 
 .mk-ex-kit-row {

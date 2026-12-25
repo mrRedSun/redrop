@@ -498,9 +498,9 @@ test('marketing layout CSS reaches only the page\'s own markup', async () => {
   assert.deepEqual(bad, [])
 })
 
-test('mountExampleFilter filters cards, updates aria-pressed, live count, and supports keyboard navigation', () => {
+test('mountExampleFilter unhides the toolbar, filters cards, updates aria-pressed, live count, and supports keyboard navigation', () => {
   const page = testPage(`<!doctype html><html><body>
-    <div data-mk-filter-group>
+    <div data-mk-filter-group hidden>
       <button type="button" data-mk-filter="all" aria-pressed="true">All</button>
       <button type="button" data-mk-filter="pages" aria-pressed="false">Pages</button>
       <button type="button" data-mk-filter="security" aria-pressed="false">Security</button>
@@ -513,7 +513,10 @@ test('mountExampleFilter filters cards, updates aria-pressed, live count, and su
     </ul>
   </body></html>`, 'https://usercontent.example/examples')
   try {
+    const group = page.doc.querySelector<HTMLElement>('[data-mk-filter-group]')!
+    assert.equal(group.hidden, true)
     mountExampleFilter(page.doc)
+    assert.equal(group.hidden, false)
     const buttons = [...page.doc.querySelectorAll<HTMLButtonElement>('[data-mk-filter]')]
     const count = page.doc.querySelector('[data-mk-filter-count]')!
     const c1 = page.doc.getElementById('c1')!

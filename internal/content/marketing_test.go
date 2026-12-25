@@ -307,11 +307,16 @@ func TestExamplesPage(t *testing.T) {
 		if strings.Contains(body, `href=""`) {
 			t.Fatal("/examples contains an empty href")
 		}
+		if strings.Contains(body, "Copy command") {
+			t.Fatal("/examples must not render duplicate Copy command buttons")
+		}
 		for _, want := range []string{
 			`<link rel="canonical" href="https://usercontent.example/examples">`,
 			`<meta property="og:url" content="https://usercontent.example/examples">`,
 			`<meta property="og:image" content="https://usercontent.example` + marketing.OG().Path + `">`,
 			`<a href="/examples" aria-current="page">Examples</a>`,
+			`Live gallery · Never expires`,
+			`data-mk-filter-group hidden>`,
 			`href="/#review"`,
 			`Try interactive tour`,
 			`data-mk-filter="all"`,
