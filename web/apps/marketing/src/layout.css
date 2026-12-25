@@ -1,0 +1,13 @@
+/* The landing page's layout (marketing.css). Every selector starts at html,
+   body.mk or a .mk-* class, so these rules reach only the page's own
+   markup and the components inside its frames (scripts/marketing.test.ts
+   checks this). One border level everywhere: frames are hairlines, and
+   nothing inside a frame draws another box of its own. The rules live in
+   layout/, one file per part of the page, imported here in page order. */
+
+@import "./layout/base.css";
+@import "./layout/header.css";
+@import "./layout/hero.css";
+@import "./layout/showcase.css";
+@import "./layout/sections.css";
+@import "./layout/features.css";

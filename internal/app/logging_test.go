@@ -3,13 +3,17 @@ package app
 import (
 	"bytes"
 	"context"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
 
 	"github.com/mrRedSun/redrop/internal/accounts"
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
 )
 
@@ -98,6 +102,69 @@ func TestSecretPathsAreNeverLogged(t *testing.T) {
 		}
 		if !strings.Contains(logged, "path="+pre+"…") {
 			t.Errorf("the capture missed redrop's redacted request log for %s", pre)
+		}
+	}
+}
+
+// A content host's server errors are logged, with the status, method,
+// duration and host class only: never the slug, host, path or query. A
+// failed artifact lookup (the database, not a miss) is that neutral 500 for
+// every slug and spends no miss budget.
+func TestContentServerErrorsAreLoggedPrivately(t *testing.T) {
+	t.Setenv("REDROP_CONTENT_MISS_BURST", "2")
+	var out syncBuffer
+	log := slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	h := newHarnessWith(t, log, Options{})
+	c := client.New(h.srv.URL, h.setupAdmin())
+	a := h.share(c, "private content", client.PublishOptions{})
+	u, err := url.Parse(a.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slug := strings.SplitN(u.Host, ".", 2)[0]
+	const secretPath, secretQuery = "/private-dir/page.html", "token=sekret-query-value"
+	visit := func(host string) *http.Response {
+		t.Helper()
+		req, _ := http.NewRequest("GET", h.srv.URL+secretPath+"?"+secretQuery, nil)
+		req.Host = host
+		req.Header.Set("Accept", "text/html")
+		resp, err := h.srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		return resp
+	}
+	if _, err := h.app.db.DB.Exec(`ALTER TABLE artifacts RENAME TO artifacts_unavailable`); err != nil {
+		t.Fatal(err)
+	}
+	before := out.String()
+	// More lookups than the miss burst, on the real slug and an unknown one:
+	// every answer is the same 500, never the miss page or 429.
+	for i := 0; i < 4; i++ {
+		for _, host := range []string{u.Host, "s3eybdkc67r7zegmb7qbugpmvy.content.test"} {
+			if r := visit(host); r.StatusCode != http.StatusInternalServerError {
+				t.Fatalf("lookup failure on %s: status %d, want 500", host, r.StatusCode)
+			}
+		}
+	}
+	if _, err := h.app.db.DB.Exec(`ALTER TABLE artifacts_unavailable RENAME TO artifacts`); err != nil {
+		t.Fatal(err)
+	}
+	if r := visit("s3eybdkc67r7zegmb7qbugpmvy.content.test"); r.StatusCode != http.StatusNotFound {
+		t.Fatalf("a miss after the outage: status %d, want 404 (the outage spent miss budget)", r.StatusCode)
+	}
+	logged := strings.TrimPrefix(out.String(), before)
+	if !strings.Contains(logged, `msg="content http" status=500 method=GET`) || !strings.Contains(logged, "host_class=artifact") {
+		t.Fatalf("content server errors were not logged:\n%s", logged)
+	}
+	if !strings.Contains(logged, `msg="artifact lookup"`) {
+		t.Errorf("the lookup failure was not logged:\n%s", logged)
+	}
+	for _, secret := range []string{slug, "s3eybdkc67r7zegmb7qbugpmvy", "content.test", "private-dir", "page.html", "sekret", "token="} {
+		if strings.Contains(logged, secret) {
+			t.Errorf("%q reached the log:\n%s", secret, logged)
 		}
 	}
 }

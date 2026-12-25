@@ -76,35 +76,46 @@ func (a *API) routes() {
 
 	// Uploads.
 	up := fuego.Group(v1, "/uploads", option.Tags("uploads"))
-	fuego.Post(up, "", a.createUpload, with(anyAuthJSON, append(op("createUpload", "Start a chunked upload"), option.DefaultStatusCode(http.StatusCreated))...)...)
-	fuego.Get(up, "/{id}", a.getUpload, with(anyAuthOpts, op("getUpload", "Upload progress (for resuming)")...)...)
-	fuego.PutStd(up, "/{id}", a.putChunk, with(anyAuthOpts, append(op("putChunk", "Append a chunk at ?offset=N (raw body)"),
+	fuego.Post(up, "", a.uploads.createUpload, with(anyAuthJSON, append(op("createUpload", "Start a chunked upload"), option.DefaultStatusCode(http.StatusCreated))...)...)
+	fuego.Get(up, "/{id}", a.uploads.getUpload, with(anyAuthOpts, op("getUpload", "Upload progress (for resuming)")...)...)
+	fuego.PutStd(up, "/{id}", a.uploads.putChunk, with(anyAuthOpts, append(op("putChunk", "Append a chunk at ?offset=N (raw body)"),
 		option.Query("offset", "Byte offset of this chunk; must equal bytes received so far", fuego.ParamRequired()),
 		option.RequestContentType("application/octet-stream"))...)...)
 
 	// Artifacts.
 	art := fuego.Group(v1, "/artifacts", option.Tags("artifacts"))
-	fuego.Get(art, "", a.listArtifacts, with(anyAuthOpts, append(op("listArtifacts", "List your artifacts"),
+	fuego.Get(art, "", a.owner.listArtifacts, with(anyAuthOpts, append(op("listArtifacts", "List your artifacts"),
 		option.Query("q", "Search title, id, or token name"), option.Query("status", "active, expired, exhausted, revoked, or all"))...)...)
-	fuego.Post(art, "", a.createArtifact, with(anyAuthJSON, append(op("createArtifact", "Publish an upload as a new artifact"), option.DefaultStatusCode(http.StatusCreated))...)...)
-	fuego.Post(art, "/reservations", a.reserveArtifact, with(anyAuthOpts, append(op("reserveArtifact", "Reserve an artifact ID for an end-to-end encrypted share"), option.DefaultStatusCode(http.StatusCreated))...)...)
-	fuego.Get(art, "/{id}", a.getArtifact, with(anyAuthOpts, op("getArtifact", "Get an artifact")...)...)
-	fuego.Patch(art, "/{id}", a.updateArtifact, with(anyAuthJSON, op("updateArtifact", "Change title, expiry, password, view limit, or revoke")...)...)
-	fuego.Delete(art, "/{id}", a.deleteArtifact, with(anyAuthOpts, op("deleteArtifact", "Delete an artifact and all versions")...)...)
-	fuego.Post(art, "/{id}/rotate", a.rotateArtifact, with(anyAuthOpts, op("rotateArtifact", "Replace the link; the old URL stops working")...)...)
-	fuego.Post(art, "/{id}/preview", a.previewArtifact, with(sessionOpts, op("previewArtifact", "Short-lived owner preview link (not counted)")...)...)
-	fuego.Get(art, "/{id}/versions", a.listVersions, with(anyAuthOpts, op("listVersions", "List versions")...)...)
-	fuego.Post(art, "/{id}/versions", a.createVersion, with(anyAuthJSON, append(op("createVersion", "Publish an upload as a new version (same link)"), option.DefaultStatusCode(http.StatusCreated))...)...)
-	fuego.Post(art, "/{id}/versions/{number}/activate", a.activateVersion, with(anyAuthOpts, op("activateVersion", "Make a version current")...)...)
-	fuego.Delete(art, "/{id}/versions/{number}", a.deleteVersion, with(anyAuthOpts, op("deleteVersion", "Delete a non-current version")...)...)
-	fuego.Get(art, "/{id}/files", a.listFiles, with(anyAuthOpts, append(op("listFiles", "Files in a version"), option.QueryInt("version", "Version number (default current)"))...)...)
-	fuego.Get(art, "/{id}/views", a.listViews, with(anyAuthOpts, op("listViews", "Recent access log")...)...)
-	fuego.Get(art, "/{id}/feedback", a.listFeedback, with(anyAuthOpts, append(op("listFeedback", "Viewer comments, oldest first (untrusted text)"),
+	fuego.Post(art, "", a.owner.createArtifact, with(anyAuthJSON, append(op("createArtifact", "Publish an upload as a new artifact"), option.DefaultStatusCode(http.StatusCreated))...)...)
+	fuego.Post(art, "/reservations", a.owner.reserveArtifact, with(anyAuthOpts, append(op("reserveArtifact", "Reserve an artifact ID for an end-to-end encrypted share"), option.DefaultStatusCode(http.StatusCreated))...)...)
+	fuego.Get(art, "/{id}", a.owner.getArtifact, with(anyAuthOpts, op("getArtifact", "Get an artifact")...)...)
+	fuego.Patch(art, "/{id}", a.owner.updateArtifact, with(anyAuthJSON, op("updateArtifact", "Change title, expiry, password, view limit, or revoke")...)...)
+	fuego.Delete(art, "/{id}", a.owner.deleteArtifact, with(anyAuthOpts, op("deleteArtifact", "Delete an artifact and all versions")...)...)
+	fuego.Post(art, "/{id}/rotate", a.owner.rotateArtifact, with(anyAuthOpts, op("rotateArtifact", "Replace the link; the old URL stops working")...)...)
+	fuego.Post(art, "/{id}/preview", a.owner.previewArtifact, with(sessionOpts, op("previewArtifact", "Short-lived owner preview link (not counted)")...)...)
+	fuego.Get(art, "/{id}/versions", a.owner.listVersions, with(anyAuthOpts, op("listVersions", "List versions")...)...)
+	fuego.Post(art, "/{id}/versions", a.owner.createVersion, with(anyAuthJSON, append(op("createVersion", "Publish an upload as a new version (same link)"), option.DefaultStatusCode(http.StatusCreated))...)...)
+	fuego.Post(art, "/{id}/versions/{number}/activate", a.owner.activateVersion, with(anyAuthOpts, op("activateVersion", "Make a version current")...)...)
+	fuego.Delete(art, "/{id}/versions/{number}", a.owner.deleteVersion, with(anyAuthOpts, op("deleteVersion", "Delete a non-current version")...)...)
+	fuego.Get(art, "/{id}/files", a.owner.listFiles, with(anyAuthOpts, append(op("listFiles", "Files in a version"), option.QueryInt("version", "Version number (default current)"))...)...)
+	fuego.Get(art, "/{id}/views", a.owner.listViews, with(anyAuthOpts, op("listViews", "Recent access log")...)...)
+	fuego.Get(art, "/{id}/feedback", a.owner.listFeedback, with(anyAuthOpts, append(op("listFeedback", "Viewer comments, oldest first (untrusted text)"),
 		option.Query("status", "open or all (default all)"), option.QueryInt("version", "Only comments on this version"))...)...)
-	fuego.Patch(art, "/{id}/feedback/{comment}", a.resolveComment, with(anyAuthJSON, op("resolveComment", "Mark a comment resolved or open again")...)...)
-	fuego.Delete(art, "/{id}/feedback/{comment}", a.deleteComment, with(anyAuthOpts, op("deleteComment", "Delete a comment")...)...)
-	fuego.Put(art, "/{id}/live/{session}", a.holdLive, with(anyAuthOpts, op("holdLive", "Start or renew a watch session's live reload lease")...)...)
-	fuego.Delete(art, "/{id}/live/{session}", a.releaseLive, with(anyAuthOpts, op("releaseLive", "End a watch session's live reload lease")...)...)
+	fuego.Patch(art, "/{id}/feedback/{comment}", a.owner.resolveComment, with(anyAuthJSON, op("resolveComment", "Mark a comment resolved or open again")...)...)
+	fuego.Delete(art, "/{id}/feedback/{comment}", a.owner.deleteComment, with(anyAuthOpts, op("deleteComment", "Delete a comment")...)...)
+	// Review rounds (DESIGN.md "Review guides"): reviewer text is untrusted.
+	rev := fuego.Group(art, "/{id}/review", option.Tags("reviews"))
+	fuego.Get(rev, "/status", a.reviews.reviewStatus, with(anyAuthOpts, append(op("reviewStatus", "A review round's state and counts"),
+		option.QueryInt("version", "Version (default: the current one)"))...)...)
+	fuego.Get(rev, "/events", a.reviews.reviewEvents, with(anyAuthOpts, append(op("reviewEvents", "Committed review responses after a cursor; waits up to wait seconds for one"),
+		option.QueryInt("version", "Version (default: the current one)"), option.QueryInt("after", "Sequence number to read after (exclusive); 0 for all"),
+		option.QueryInt("wait", "Seconds to wait when no event follows, 0 to 20 (default 0)"))...)...)
+	fuego.Get(rev, "/summary", a.reviews.reviewSummary, with(anyAuthOpts, append(op("reviewSummary", "A review round folded and joined to its guide"),
+		option.QueryInt("version", "Version (default: the current one)"), option.Query("resolved", "true includes resolved comments"))...)...)
+	fuego.Patch(rev, "/comments/{comment}", a.reviews.resolveReviewComment, with(anyAuthJSON, append(op("resolveReviewComment", "Resolve a comment of a finished review round, or clear that"),
+		option.QueryInt("version", "The comment's version", fuego.ParamRequired()))...)...)
+	fuego.Put(art, "/{id}/live/{session}", a.live.holdLive, with(anyAuthOpts, op("holdLive", "Start or renew a watch session's live reload lease")...)...)
+	fuego.Delete(art, "/{id}/live/{session}", a.live.releaseLive, with(anyAuthOpts, op("releaseLive", "End a watch session's live reload lease")...)...)
 
 	// Tunnels (DESIGN.md "Tunnels"): artifacts of kind tunnel, served live by
 	// the owner's redrop tunnel over the connect WebSocket.
@@ -136,7 +147,8 @@ func (a *API) routes() {
 	fuego.Post(rep, "", a.submitReport, append(op("submitReport", "Report an abusive shared link (no account; same-origin only)"),
 		option.Middleware(a.sameOriginOnly), option.Middleware(a.reportBody), jsonOnly, option.DefaultStatusCode(http.StatusAccepted))...)
 	fuego.Get(adm, "/reports", a.admin.listReports, with(adminOpts, append(op("adminListReports", "Abuse report queue, newest first"),
-		option.Query("status", "open (default), resolved, dismissed, or all"))...)...)
+		option.Query("status", "open (default), resolved, dismissed, or all"),
+		option.Query("source", "visitor, system, or all (default all)"), option.QueryInt("page", "Page number, from 1 (default 1)"))...)...)
 	fuego.Patch(adm, "/reports/{id}", a.admin.updateReport, with(adminJSON, op("adminUpdateReport", "Resolve, dismiss, or reopen a report")...)...)
 	fuego.Post(adm, "/reports/{id}/revoke", a.admin.revokeReported, with(adminOpts, op("adminRevokeReported", "Revoke the reported artifact as an administrator and resolve its reports")...)...)
 	fuego.Post(adm, "/reports/{id}/suspend", a.admin.suspendReportedOwner, with(adminOpts, op("adminSuspendReportedOwner", "Suspend the reported artifact's owner: disable the account and revoke all of its artifacts")...)...)
@@ -145,6 +157,7 @@ func (a *API) routes() {
 		w.Header().Set("Content-Type", "text/plain")
 		w.Write([]byte("ok\n"))
 	}, option.Hide())
+	fuego.GetStd(s, "/readyz", a.readyz, option.Hide())
 	// Unknown /api/ paths, including /api/docs while the docs page is off,
 	// are JSON 404s rather than the dashboard.
 	fuego.GetStd(s, "/api/{path...}", func(w http.ResponseWriter, r *http.Request) {

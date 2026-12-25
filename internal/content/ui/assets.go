@@ -32,9 +32,17 @@ const (
 	// browse modules over a snapshot decrypted in the page, behind the
 	// navigation guard. It starts the same preview workers.
 	EncryptedBrowseEntry = "encrypted-browse"
+	// ReviewEntry is a review guide's page: the React tour over the review
+	// endpoints. It starts the same preview workers.
+	ReviewEntry = "review"
+	// MarketingEntry is the product landing page on the content apex,
+	// served only when REDROP_MARKETING_PAGE is on: a theme switch and the
+	// showcase tabs, with its own stylesheet and the review page's fonts.
+	MarketingEntry = "marketing"
 )
 
-// Worker names (webcontract.Workers). Both code browser entries start both.
+// Worker names (webcontract.Workers). Both code browser entries and the
+// review entry start both.
 const (
 	HighlightWorker = "highlight" // syntax highlighting, with lazy grammar chunks
 	MarkdownWorker  = "markdown"  // Markdown parsing for the rendered preview
@@ -165,8 +173,8 @@ func etagOf(body []byte) string {
 func assetURL(file string) string { return webcontract.AssetsPath + file[len("assets/"):] }
 
 // Entry is what one page needs from the build, as URL paths on its origin.
-// Script and CSS are the HTML tags; Scripts, Styles and Workers are the
-// page's complete policy, lazy chunks included. All lists are sorted.
+// Script and CSS are the HTML tags; Scripts, Styles, Workers and Fonts are
+// the page's complete policy, lazy chunks included. All lists are sorted.
 type Entry struct {
 	Script  string   // the entry module
 	CSS     []string // stylesheets loaded with the entry
@@ -176,12 +184,13 @@ type Entry struct {
 	// static imports. A module worker's static imports are fetched with the
 	// page's policy as worker requests; its dynamic imports, with its own.
 	Workers []string
+	Fonts   []string // font-src: the fonts its stylesheets name
 }
 
 // StylesOnly is e without its scripts: the stylesheet of a page that runs
 // no script, such as a message, a listing or the key intake helper.
 func (e Entry) StylesOnly() Entry {
-	return Entry{CSS: e.CSS, Styles: e.Styles}
+	return Entry{CSS: e.CSS, Styles: e.Styles, Fonts: e.Fonts}
 }
 
 // Stylesheet returns the body and ETag of the asset at URL path, which must
@@ -203,7 +212,7 @@ func (a *Assets) Entry(name string) Entry {
 	if !ok {
 		panic("share assets: unknown entry " + name)
 	}
-	e.CSS, e.Scripts, e.Styles, e.Workers = slices.Clone(e.CSS), slices.Clone(e.Scripts), slices.Clone(e.Styles), slices.Clone(e.Workers)
+	e.CSS, e.Scripts, e.Styles, e.Workers, e.Fonts = slices.Clone(e.CSS), slices.Clone(e.Scripts), slices.Clone(e.Styles), slices.Clone(e.Workers), slices.Clone(e.Fonts)
 	return e
 }
 
@@ -238,13 +247,15 @@ func (m manifest) entry(file string) Entry {
 			return false
 		case typeStyle:
 			e.Styles = append(e.Styles, assetURL(file))
+		case typeFont:
+			e.Fonts = append(e.Fonts, assetURL(file))
 		default:
 			e.Scripts = append(e.Scripts, assetURL(file))
 		}
 		return true
 	})
 	e.Workers = slices.Compact(slices.Sorted(slices.Values(e.Workers)))
-	for _, list := range [][]string{e.CSS, e.Scripts, e.Styles} {
+	for _, list := range [][]string{e.CSS, e.Scripts, e.Styles, e.Fonts} {
 		sort.Strings(list)
 	}
 	return e

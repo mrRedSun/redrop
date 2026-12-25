@@ -18,13 +18,13 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 	"github.com/spf13/cobra"
 )
 
 // captureCLIOutput is deliberately non-parallel: the CLI writes to process
-// stdout/stderr and reads global options.
+// stdout/stderr.
 func captureCLIOutput(t *testing.T, run func()) (string, string) {
 	t.Helper()
 	t.Setenv("REDROP_CONFIG", filepath.Join(t.TempDir(), "missing.json"))
@@ -38,9 +38,9 @@ func captureCLIOutput(t *testing.T, run func()) (string, string) {
 		t.Fatal(err)
 	}
 	defer stderr.Close()
-	oldOut, oldErr, oldOpts := os.Stdout, os.Stderr, g
+	oldOut, oldErr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = stdout, stderr
-	defer func() { os.Stdout, os.Stderr, g = oldOut, oldErr, oldOpts }()
+	defer func() { os.Stdout, os.Stderr = oldOut, oldErr }()
 	run()
 	out, err := os.ReadFile(stdout.Name())
 	if err != nil {
@@ -182,7 +182,7 @@ func TestFolderUploadSkippedNotice(t *testing.T) {
 }
 
 func TestSecretCLIFlagAndWarnings(t *testing.T) {
-	for _, cmd := range []*cobra.Command{shareCmd(), updateCmd(), watchCmd()} {
+	for _, cmd := range []*cobra.Command{shareCmd(&rootOpts{}), updateCmd(&rootOpts{}), watchCmd(&rootOpts{})} {
 		t.Run(cmd.Name(), func(t *testing.T) {
 			flag := cmd.Flags().Lookup("include-secrets")
 			if flag == nil || flag.DefValue != "false" || flag.Value.Type() != "bool" {
@@ -205,7 +205,6 @@ func TestSecretCLIFlagAndWarnings(t *testing.T) {
 		writeCLIFile(t, dir, ".env", "synthetic-marker")
 		var files map[string]string
 		out, errOut := captureCLIOutput(t, func() {
-			g.json = true
 			src, err := f.source(dir)
 			if err != nil {
 				t.Fatal(err)
@@ -394,7 +393,7 @@ func TestRenderFlag(t *testing.T) {
 			}
 		})
 	}
-	for _, cmd := range []*cobra.Command{shareCmd(), updateCmd()} {
+	for _, cmd := range []*cobra.Command{shareCmd(&rootOpts{}), updateCmd(&rootOpts{})} {
 		flag := cmd.Flags().Lookup("render")
 		if flag == nil || flag.DefValue != "auto" {
 			t.Errorf("%s must default --render to auto", cmd.Name())
@@ -428,7 +427,7 @@ func TestMarkdownUsageExitCodes(t *testing.T) {
 }
 
 func TestShareHelpE2EIntake(t *testing.T) {
-	cmd := shareCmd()
+	cmd := shareCmd(&rootOpts{})
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	if err := cmd.Help(); err != nil {

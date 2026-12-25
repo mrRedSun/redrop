@@ -138,7 +138,7 @@ func TestIntakePolicies(t *testing.T) {
 		r := httptest.NewRequest("GET", "https://redrop.example.com/e/"+slug, nil)
 		r.SetPathValue("slug", slug)
 		if name == "helper" {
-			(&Handler{cfg: cfg, pages: i.pages}).e2eIntakeHelper(w, r, slug)
+			(&ArtifactHandler{cfg: cfg, pages: i.pages}).e2eIntakeHelper(w, r, slug)
 		} else {
 			i.Page(w, r)
 		}
@@ -179,6 +179,11 @@ func assertPageMatchesPolicy(t *testing.T, body, csp string) {
 	}
 	for _, tag := range scriptTag.FindAllString(body, -1) {
 		src := regexp.MustCompile(`src="([^"]+)"`).FindStringSubmatch(tag)
+		// A JSON data island is a data block: it never runs, and the policy
+		// has no say over it. It may not name a source.
+		if src == nil && strings.HasPrefix(tag, `<script type="application/json" `) {
+			continue
+		}
 		if src == nil || !strings.Contains(sources["script-src"], src[1]+" ") {
 			t.Fatalf("script %s is not an exact script-src URL", tag)
 		}
@@ -225,4 +230,35 @@ func TestEncryptedBrowsePolicy(t *testing.T) {
 	if got := encryptedBrowsePolicy(o, e); got != want {
 		t.Fatalf("policy\n got %s\nwant %s", got, want)
 	}
+}
+
+// A review page's policy: the review entry's exact files, lazy chunk
+// included, the fonts its stylesheet names, its workers, the two members
+// and, on the current round's page only, the two endpoints; no frame or
+// form, never framed.
+func TestReviewPolicy(t *testing.T) {
+	o := "https://" + strings.Repeat("r", 26) + ".usercontent.example"
+	e := uitest.Entry(t, ui.ReviewEntry)
+	head := "default-src 'none'; script-src " + uitest.Sources(o, e.Scripts) + "; style-src " + uitest.Sources(o, e.Styles) +
+		"; font-src " + o + "/__redrop/assets/sans-12345678.woff2" +
+		"; img-src " + o + "/__redrop/apple-touch-icon.png " + o + "/__redrop/favicon.ico " + o + "/__redrop/favicon.svg" +
+		"; worker-src " + uitest.Sources(o, e.Workers) + "; connect-src " + o + "/change.diff " + o + "/guide.json"
+	const tail = "; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+	for writable, want := range map[bool]string{
+		true:  head + " " + o + "/__redrop/review/events " + o + "/__redrop/review/state" + tail,
+		false: head + tail,
+	} {
+		got := reviewPolicy(o, e, writable)
+		if got != want {
+			t.Fatalf("writable %v policy\n got %s\nwant %s", writable, got, want)
+		}
+		if !strings.Contains(got, o+"/__redrop/assets/finish-12345678.js") {
+			t.Fatal("the lazy chunk is not listed")
+		}
+	}
+	// The page renders exactly the tags the policy allows.
+	h := newFixture(t, uitest.Assets(t)).h
+	w := httptest.NewRecorder()
+	h.pages.review(w, o, reviewPageData{Title: "Review guide", Version: 1, CurrentVersion: 1, Current: true})
+	assertPageMatchesPolicy(t, w.Body.String(), w.Header().Get("Content-Security-Policy"))
 }

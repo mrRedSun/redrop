@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // Live reload (DESIGN.md "Live reload"): the lease API, the stream on the
@@ -424,11 +424,11 @@ func TestLiveStreamEvents(t *testing.T) {
 	// Observe the service's notification independently of the HTTP stream's
 	// periodic rechecks. Removing the release poke must fail this test even
 	// if a later keep-alive would discover that the lease is gone.
-	record, err := h.app.db.ArtifactByID(context.Background(), a.ID)
+	record, err := h.app.db.Artifacts().ArtifactByID(context.Background(), a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	observer, err := h.app.Sharing.OpenLiveStream(record, "release-observer")
+	observer, err := h.app.Sharing.Live().OpenLiveStream(record, "release-observer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +463,7 @@ func TestLiveStreamEvents(t *testing.T) {
 
 	// Graceful shutdown asks for exactly one delayed reconnect. A dropped
 	// connection without this event must not trigger automatic requests.
-	h.app.Sharing.EndLiveStreams()
+	h.app.Sharing.Live().EndLiveStreams()
 	if ev, ok := s.next(t); !ok || ev.Event != "end" || ev.Data != `{"reconnect":true}` {
 		t.Fatalf("shutdown reconnect event: %+v (open=%v)", ev, ok)
 	}

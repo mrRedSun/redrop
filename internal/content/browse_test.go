@@ -193,7 +193,7 @@ func TestBrowseFile(t *testing.T) {
 	for name, want := range map[string]string{
 		"empty.txt":      "This file is empty.",
 		"bin.dat":        "binary or not valid UTF-8",
-		"big.txt":        `Showing the first 2000 lines (32.0 kB) of 160.0 kB.`,
+		"big.txt":        `Showing the first 2000 lines (32.0 kB) of 160 kB.`,
 		"src/%3Cb%3E.go": `<h1 id="rd-doc-title" class="rd-doc-title">`,
 	} {
 		w := f.get("code", "/__redrop/browse/"+name+"?redrop-version=1", "document")

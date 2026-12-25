@@ -14,8 +14,8 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/config"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // The fixture runs the registry behind a visitor-facing test server, a CLI

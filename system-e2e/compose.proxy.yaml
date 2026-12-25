@@ -1,0 +1,219 @@
+# Full-system end-to-end harness, profile "proxy": the candidate image behind a
+# TLS-terminating Caddy, as an operator runs it. Real hostnames
+# (app.redrop.test, <slug>.usercontent.test, oidc.redrop.test,
+# releases.redrop.test) resolve through a small dnsmasq to Caddy, and a
+# throwaway CA signs the certificate (system-e2e/certs/gen.sh), so the CLI,
+# Node and Chromium all verify TLS with no errors ignored. Mailpit takes the
+# server's mail; two small mock services stand in for the identity provider
+# and the GitHub releases API.
+#
+# Driven by system-e2e/run.sh, which sets the project name, REDROP_IMAGE,
+# REDROP_RUNNER_IMAGE, REDROP_LOG_FILE and SYSE2E_CERTS. No container gets the
+# Docker socket.
+name: redrop-syse2e-proxy
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+# Node services from the runner image: no extra image to pull or build.
+x-mock: &mock
+  <<: *hardened
+  image: ${REDROP_RUNNER_IMAGE:?run system-e2e/run.sh}
+  user: "65532:65532"
+  init: true
+  mem_limit: 256m
+  dns: [172.30.77.2]
+  networks: [e2e]
+
+networks:
+  e2e:
+    ipam:
+      config:
+        - subnet: 172.30.77.0/24
+          # Containers without a fixed address (mailpit, the mocks, the
+          # runner) get one from the upper half, so they can never take
+          # the low addresses reserved for dns, Caddy and the server.
+          ip_range: 172.30.77.128/25
+          gateway: 172.30.77.1
+
+services:
+  dns:
+    build:
+      context: ..
+      dockerfile: system-e2e/dns/Dockerfile
+    networks:
+      e2e:
+        ipv4_address: 172.30.77.2
+    # dnsmasq binds a privileged port and drops to its own user.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "nslookup", "app.redrop.test", "172.30.77.2"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    <<: *hardened
+    cap_add: [NET_BIND_SERVICE]
+    tmpfs: ["/data:size=16m", "/config:size=16m"]
+    mem_limit: 128m
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${SYSE2E_CERTS:?run system-e2e/run.sh}:/certs:ro
+    networks:
+      e2e:
+        ipv4_address: 172.30.77.10
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.27.11@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+    <<: *hardened
+    user: "65532:65532"
+    mem_limit: 128m
+    environment:
+      # Mail only the suite can see: no persistence, small and bounded.
+      MP_MAX_MESSAGES: "500"
+      MP_DATABASE: /tmp/mailpit.db
+    tmpfs: ["/tmp:size=32m"]
+    networks: [e2e]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  mock-oidc:
+    <<: *mock
+    entrypoint: ["node", "/src/system-e2e/mocks/oidc.mjs"]
+    environment:
+      OIDC_ISSUER: https://oidc.redrop.test
+      OIDC_CLIENT_ID: redrop-system-e2e
+      OIDC_CLIENT_SECRET: system-e2e-client-secret
+      OIDC_REDIRECT_URI: https://app.redrop.test/api/v1/auth/oidc/mock/callback
+      PORT: "9000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  mock-releases:
+    <<: *mock
+    entrypoint: ["node", "/src/system-e2e/mocks/releases.mjs"]
+    environment:
+      RELEASES_BASE: https://releases.redrop.test
+      RELEASES_TAG: v9.9.9
+      PORT: "9001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9001/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  redrop:
+    image: ${REDROP_IMAGE:-redrop:scan}
+    user: "65532:65532"
+    <<: *hardened
+    tmpfs: ["/tmp:size=64m"]
+    init: true
+    mem_limit: 768m
+    dns: [172.30.77.2]
+    networks:
+      e2e:
+        ipv4_address: 172.30.77.20
+    environment:
+      REDROP_PUBLIC_URL: https://app.redrop.test
+      REDROP_CONTENT_URL: https://usercontent.test
+      # Caddy is the only client the server sees; it appends the address it
+      # saw to X-Forwarded-For, and the server counts one hop from the right.
+      REDROP_TRUSTED_PROXIES: 172.30.77.0/24
+      REDROP_TRUSTED_HOPS: "1"
+      REDROP_MARKETING_PAGE: "true"
+      REDROP_ABUSE_CONTACT: mailto:abuse@usercontent.test
+      REDROP_SMTP_ADDR: mailpit:1025
+      REDROP_SMTP_TLS: plain
+      REDROP_SMTP_INSECURE_ALLOW_PLAIN: "true"
+      REDROP_MAIL_FROM: redrop@usercontent.test
+      REDROP_NOTIFY_EMAIL: owner@usercontent.test
+      REDROP_NOTIFY_EMAIL_INTERVAL: 2s
+      REDROP_OIDC_PROVIDERS: mock
+      REDROP_OIDC_MOCK_LABEL: Mock SSO
+      REDROP_OIDC_MOCK_ISSUER: https://oidc.redrop.test
+      REDROP_OIDC_MOCK_CLIENT_ID: redrop-system-e2e
+      REDROP_OIDC_MOCK_CLIENT_SECRET: system-e2e-client-secret
+      # The server verifies the identity provider's certificate against the
+      # throwaway CA only (the image has no other trust store to extend).
+      SSL_CERT_FILE: /certs/ca.crt
+    volumes:
+      - redrop_data:/data
+      - ${SYSE2E_CERTS:?run system-e2e/run.sh}:/certs:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/redrop-server", "healthcheck"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+    depends_on:
+      dns: {condition: service_healthy}
+      caddy: {condition: service_healthy}
+      mailpit: {condition: service_healthy}
+      mock-oidc: {condition: service_healthy}
+
+  runner:
+    image: ${REDROP_RUNNER_IMAGE:?run system-e2e/run.sh}
+    build:
+      context: ..
+      dockerfile: system-e2e/runner/Dockerfile
+      args:
+        REDROP_IMAGE: ${REDROP_IMAGE:-redrop:scan}
+    entrypoint: ["/usr/local/bin/redrop-system-e2e-proxy"]
+    networks: [e2e]
+    dns: [172.30.77.2]
+    depends_on:
+      redrop: {condition: service_healthy}
+      mock-releases: {condition: service_healthy}
+    # The server's uid, so the leak check can read every stored blob.
+    user: "65532:65532"
+    <<: *hardened
+    tmpfs: ["/tmp:size=1g,exec"]
+    shm_size: 512m
+    mem_limit: 3g
+    environment:
+      HOME: /tmp/home
+      REDROP_CLI: /usr/local/bin/redrop
+      E2E_APP_URL: https://app.redrop.test
+      E2E_CONTENT_HOST: usercontent.test
+      E2E_MAILPIT_URL: http://mailpit:8025
+      E2E_OIDC_URL: https://oidc.redrop.test
+      E2E_RELEASES_URL: https://releases.redrop.test
+      E2E_DATA_DIR: /data
+      E2E_SERVER_LOG: /logs/server.log
+      E2E_STATE_DIR: /state
+      # Playwright's traces and screenshots; run.sh copies them out of a failed run.
+      E2E_RESULTS_DIR: /results/playwright
+      # Node (Playwright's API client), Go (the CLI) and curl all read these;
+      # Chromium trusts the CA through its NSS database (see the entrypoint).
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
+      SSL_CERT_FILE: /certs/ca.crt
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+    volumes:
+      - redrop_data:/data:ro
+      - e2e_state:/state
+      - ${SYSE2E_CERTS:?run system-e2e/run.sh}:/certs:ro
+      - ${REDROP_LOG_FILE:?run system-e2e/run.sh}:/logs/server.log:ro
+      - ${SYSE2E_RESULTS:?run system-e2e/run.sh}:/results
+    profiles: [runner]
+
+volumes:
+  redrop_data:
+  e2e_state:

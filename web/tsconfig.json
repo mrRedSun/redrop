@@ -1,9 +1,16 @@
 {
   "files": [],
-  "compilerOptions": { "paths": { "@/*": ["./src/*"] } },
   "references": [
-    { "path": "./tsconfig.app.json" },
-    { "path": "./tsconfig.node.json" },
-    { "path": "./tsconfig.share.json" }
+    { "path": "./packages/design" },
+    { "path": "./packages/security-core" },
+    { "path": "./packages/render-workers" },
+    { "path": "./packages/ui" },
+    { "path": "./packages/artifact-views" },
+    { "path": "./packages/review" },
+    { "path": "./apps/share" },
+    { "path": "./apps/dashboard" },
+    { "path": "./apps/marketing" },
+    { "path": "./apps/emails" },
+    { "path": "./tsconfig.node.json" }
   ]
 }

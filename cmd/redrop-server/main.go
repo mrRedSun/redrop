@@ -221,7 +221,7 @@ func mailUnbounce(args []string) error {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer db.Close()
-	removed, err := db.UnbounceMail(context.Background(), addr)
+	removed, err := db.Mail().UnbounceMail(context.Background(), addr)
 	if err != nil {
 		return err
 	}
@@ -247,10 +247,10 @@ func mailTest(args []string) error {
 	if err != nil {
 		return err
 	}
-	if !cfg.MailEnabled() {
+	if !cfg.Mail.Enabled() {
 		return fmt.Errorf("mail is not configured; set REDROP_SMTP_ADDR and REDROP_MAIL_FROM")
 	}
-	sm, err := mail.NewSMTP(mail.SMTPConfig{Addr: cfg.SMTPAddr, TLS: mail.TLSMode(cfg.SMTPTLS), Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, CAFile: cfg.SMTPCAFile, From: cfg.MailFrom, InsecurePlain: cfg.MailInsecurePlain})
+	sm, err := mail.NewSMTP(mail.SMTPConfig{Addr: cfg.Mail.SMTPAddr, TLS: mail.TLSMode(cfg.Mail.SMTPTLS), Username: cfg.Mail.SMTPUsername, Password: cfg.Mail.SMTPPassword, CAFile: cfg.Mail.SMTPCAFile, From: cfg.Mail.From, InsecurePlain: cfg.Mail.InsecurePlain})
 	if err != nil {
 		return err
 	}

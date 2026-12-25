@@ -7,18 +7,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
 )
 
-// Mail send states (DESIGN.md "Email").
-const (
-	MailQueued  = "queued"
-	MailSending = "sending"
-	MailSent    = "sent"
-	MailFailed  = "failed"
-	// MaxPendingMail bounds disk usage and the worker's backlog.
-	MaxPendingMail = 128
-)
+// MaxPendingMail bounds disk usage and the worker's backlog.
+const MaxPendingMail = 128
 
 var (
 	ErrMailFull    = errors.New("mail queue is full")
@@ -38,7 +32,7 @@ type OutgoingMail struct {
 	ID, To, Kind, InviteID string
 	Inviter                string // invite mail: who invited, as rendered at creation
 	Body                   []byte
-	Status                 string
+	Status                 domain.EmailStatus
 	Attempts               int
 	Error                  string
 	CreatedAt, UpdatedAt   time.Time
@@ -68,7 +62,7 @@ func insertMail(ctx context.Context, tx *sql.Tx, m *OutgoingMail, at time.Time) 
 	if m.Body == nil {
 		m.Body = []byte{}
 	}
-	m.CreatedAt, m.UpdatedAt, m.Status = at, at, MailQueued
+	m.CreatedAt, m.UpdatedAt, m.Status = at, at, domain.EmailQueued
 	var invite any
 	if m.InviteID != "" {
 		invite = m.InviteID
@@ -113,7 +107,7 @@ func chargeInviteMail(ctx context.Context, tx *sql.Tx, actor string, at time.Tim
 // transaction. hash is the hash of a secret nobody holds: the invite has no
 // working link until the worker mints one at send time. A full queue, a
 // bounce, or the throttle leaves no orphan invite.
-func (s *Store) CreateMailedInvite(ctx context.Context, o *OneTime, hash, actor string, m *OutgoingMail, at time.Time) error {
+func (s *MailRepo) CreateMailedInvite(ctx context.Context, o *OneTime, hash, actor string, m *OutgoingMail, at time.Time) error {
 	if o.ID == "" {
 		o.ID = ids.ID()
 	}
@@ -137,19 +131,19 @@ func (s *Store) CreateMailedInvite(ctx context.Context, o *OneTime, hash, actor 
 	})
 }
 
-func (s *Store) MailByInvite(ctx context.Context, id string) (*OutgoingMail, error) {
+func (s *MailRepo) MailByInvite(ctx context.Context, id string) (*OutgoingMail, error) {
 	return scanMail(s.DB.QueryRowContext(ctx, `SELECT `+mailCols+` FROM mail_out WHERE invite_id=?`, id))
 }
 
 // ResendInviteMail queues the invite's email again. The worker mints a new
 // token when it sends, so the previous email's link stops working.
-func (s *Store) ResendInviteMail(ctx context.Context, id, actor string, at time.Time) error {
+func (s *MailRepo) ResendInviteMail(ctx context.Context, id, actor string, at time.Time) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error {
 		m, err := scanMail(tx.QueryRowContext(ctx, `SELECT `+mailCols+` FROM mail_out WHERE invite_id=?`, id))
 		if err != nil {
 			return err
 		}
-		if m.Status == MailQueued || m.Status == MailSending {
+		if m.Status == domain.EmailQueued || m.Status == domain.EmailSending {
 			return ErrMailBusy
 		}
 		var active int
@@ -170,7 +164,7 @@ func (s *Store) ResendInviteMail(ctx context.Context, id, actor string, at time.
 	})
 }
 
-func (s *Store) MailStatusesForInvites(ctx context.Context, ids []string) (map[string]OutgoingMail, error) {
+func (s *MailRepo) MailStatusesForInvites(ctx context.Context, ids []string) (map[string]OutgoingMail, error) {
 	out := map[string]OutgoingMail{}
 	for len(ids) > 0 {
 		chunk := ids[:min(len(ids), 500)]
@@ -199,7 +193,7 @@ func (s *Store) MailStatusesForInvites(ctx context.Context, ids []string) (map[s
 // RecoverMail returns interrupted attempts to queued. Shutdown calls this
 // after its worker stops; startup also calls it after an unclean exit. A
 // recovered invite gets a new token when it is claimed again.
-func (s *Store) RecoverMail(ctx context.Context) error {
+func (s *MailRepo) RecoverMail(ctx context.Context) error {
 	_, err := s.DB.ExecContext(ctx, `UPDATE mail_out SET status='queued' WHERE status='sending'`)
 	return err
 }
@@ -219,7 +213,7 @@ func (s *Store) RecoverMail(ctx context.Context) error {
 // (first send, retry, Send again, or a retry after a restart) gets a new
 // link, and only the latest email's link works. The token itself stays in
 // the caller's memory. An invite that is used, expired or gone is cancelled.
-func (s *Store) ClaimMail(ctx context.Context, at time.Time, alertInterval time.Duration, maxAttempts int, rotate func() string) (*OutgoingMail, error) {
+func (s *MailRepo) ClaimMail(ctx context.Context, at time.Time, alertInterval time.Duration, maxAttempts int, rotate func() string) (*OutgoingMail, error) {
 	var m *OutgoingMail
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -287,7 +281,7 @@ func (s *Store) ClaimMail(ctx context.Context, at time.Time, alertInterval time.
 
 // CompleteMail persists an outcome or the next retry time. Only a recipient
 // refusal suppresses the address. Finished alerts no longer need their body.
-func (s *Store) CompleteMail(ctx context.Context, m *OutgoingMail, status, reason string, next time.Time, bounced bool, at time.Time) error {
+func (s *MailRepo) CompleteMail(ctx context.Context, m *OutgoingMail, status domain.EmailStatus, reason string, next time.Time, bounced bool, at time.Time) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error {
 		if bounced {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO mail_bounced(address,at) VALUES(?,?) ON CONFLICT(address) DO UPDATE SET at=excluded.at`, m.To, at.UnixNano()); err != nil {
@@ -301,7 +295,7 @@ func (s *Store) CompleteMail(ctx context.Context, m *OutgoingMail, status, reaso
 
 // UnbounceMail removes addr from the bounce list, so invites and alerts may
 // be sent to it again. It reports whether the address was listed.
-func (s *Store) UnbounceMail(ctx context.Context, addr string) (bool, error) {
+func (s *MailRepo) UnbounceMail(ctx context.Context, addr string) (bool, error) {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM mail_bounced WHERE address=?`, addr)
 	if err != nil {
 		return false, err
@@ -311,7 +305,7 @@ func (s *Store) UnbounceMail(ctx context.Context, addr string) (bool, error) {
 }
 
 // MailDelay bounds idle polling but wakes at retry/digest deadlines.
-func (s *Store) MailDelay(ctx context.Context, at time.Time, interval time.Duration) (time.Duration, error) {
+func (s *MailRepo) MailDelay(ctx context.Context, at time.Time, interval time.Duration) (time.Duration, error) {
 	var next sql.NullInt64
 	err := s.DB.QueryRowContext(ctx, `SELECT min(due) FROM (
  SELECT CASE WHEN kind='alert' THEN max(next_at,coalesce((SELECT last_attempt+? FROM mail_alerts WHERE address=to_addr),0)) ELSE next_at END AS due FROM mail_out WHERE status='queued'
@@ -328,14 +322,14 @@ func (s *Store) MailDelay(ctx context.Context, at time.Time, interval time.Durat
 
 // CleanupMail bounds retention of finished alert rows. Invite rows carry no
 // body, so their status stays until the invite is deleted.
-func (s *Store) CleanupMail(ctx context.Context, at time.Time) error {
+func (s *MailRepo) CleanupMail(ctx context.Context, at time.Time) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM mail_out WHERE kind='alert' AND status IN ('sent','failed') AND updated_at<?`, at.Add(-7*24*time.Hour).UnixNano())
 	return err
 }
 
 // InitMailAlerts starts new recipients at the current report high-water mark,
 // rather than emailing historical reports. Existing cursors survive restart.
-func (s *Store) InitMailAlerts(ctx context.Context, addresses []string, interval time.Duration, at time.Time) error {
+func (s *MailRepo) InitMailAlerts(ctx context.Context, addresses []string, interval time.Duration, at time.Time) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error {
 		for _, addr := range addresses {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO mail_alerts(address,cursor,next_at) VALUES(?,coalesce((SELECT max(rowid) FROM reports),0),?) ON CONFLICT(address) DO NOTHING`, addr, at.Add(interval).UnixNano()); err != nil {
@@ -385,7 +379,7 @@ func (s *Store) InitMailAlerts(ctx context.Context, addresses []string, interval
 //
 // held is ErrMailBounced or ErrMailFull when a due digest was held back for
 // that reason (the deadline moves on; nothing is lost), and nil otherwise.
-func (s *Store) QueueMailAlert(ctx context.Context, addr string, interval time.Duration, at time.Time, render func([]Report) (*OutgoingMail, error)) (held error, err error) {
+func (s *MailRepo) QueueMailAlert(ctx context.Context, addr string, interval time.Duration, at time.Time, render func([]Report) (*OutgoingMail, error)) (held error, err error) {
 	err = s.Tx(ctx, func(tx *sql.Tx) error {
 		held = nil
 		var cursor, next, last int64

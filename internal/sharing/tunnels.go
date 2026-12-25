@@ -4,29 +4,49 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/tunnel"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
-// Tunnels (DESIGN.md "Tunnels") are artifacts of kind tunnel: one version
-// with no files, served live by the owner's `redrop tunnel` through the
-// connection registry. This file holds their rules; everything else (links,
-// gates, revocation, deletion) is the artifact code they share.
+// Tunnels (DESIGN.md "Tunnels") are artifacts of class tunnel: no stored
+// version (tunnels from before schema 13 keep one with no files), served
+// live by the owner's `redrop tunnel` through the connection registry.
+// This file holds their rules; everything else (links, gates, revocation,
+// deletion) is the artifact code they share.
 
 // defaultTunnelTitle names a tunnel created without a title.
 const defaultTunnelTitle = "Tunnel"
 
-// SetTunnels connects the service to the registry of live tunnel
-// connections, so changes to a tunnel reach its connection and listings show
-// whether it is online. Without it, tunnels are always offline.
-func (s *Service) SetTunnels(r *tunnel.Registry) { s.tunnels = r }
+// TunnelRegistry is what the service needs of the live tunnel connections
+// (tunnel.Registry): their state, and ending or updating them.
+type TunnelRegistry interface {
+	Online(artifactID string) bool
+	Update(artifactID string, live bool, gen int, expires *time.Time, why string)
+	End(artifactID, why string) bool
+	EndUser(userID string)
+	Connected() []tunnel.Info
+}
 
-// IsTunnel reports whether a is a tunnel.
-func IsTunnel(a *store.Artifact) bool { return a.Kind == api.KindTunnel }
+// noTunnels is the default without WithTunnels: no tunnel is ever online.
+type noTunnels struct{}
+
+func (noTunnels) Online(string) bool                           { return false }
+func (noTunnels) Update(string, bool, int, *time.Time, string) {}
+func (noTunnels) End(string, string) bool                      { return false }
+func (noTunnels) EndUser(string)                               {}
+func (noTunnels) Connected() []tunnel.Info                     { return nil }
+
+// tunnelLink reports access changes to the live tunnel connections.
+type tunnelLink struct {
+	reg TunnelRegistry
+	mu  sync.Mutex // orders syncTunnel's read-then-apply (see there)
+}
 
 // TunnelSettings are the settings of a new tunnel.
 type TunnelSettings struct {
@@ -39,7 +59,7 @@ type TunnelSettings struct {
 
 // CreateTunnel creates a tunnel artifact. It stores no content, so it takes
 // no upload and no quota.
-func (s *Service) CreateTunnel(ctx context.Context, actor Actor, set TunnelSettings) (Artifact, error) {
+func (s *Tunnels) CreateTunnel(ctx context.Context, actor Actor, set TunnelSettings) (Artifact, error) {
 	if !s.cfg.Tunnels.Enabled() {
 		return Artifact{}, apperr.Forbidden("tunnels are turned off on this server")
 	}
@@ -55,7 +75,7 @@ func (s *Service) CreateTunnel(ctx context.Context, actor Actor, set TunnelSetti
 	if title == "" {
 		title = defaultTunnelTitle
 	}
-	id, err := s.db.CreateTunnel(ctx, &store.NewArtifact{
+	id, err := s.db.Tunnels().CreateTunnel(ctx, &store.NewArtifact{
 		UserID: actor.UserID, TokenID: actor.TokenID, TokenName: actor.TokenName,
 		Title: title, PasswordHash: pwHash, ExpiresAt: exp, InfoButton: set.InfoButton, Feedback: set.Feedback,
 	}, s.cfg.Tunnels.Stored)
@@ -72,7 +92,7 @@ func (s *Service) CreateTunnel(ctx context.Context, actor Actor, set TunnelSetti
 // TunnelOwner checks that actor may connect tunnel id now and returns what
 // the registry needs: the artifact must be the actor's tunnel, and its link
 // live. client is the CLI's session value.
-func (s *Service) TunnelOwner(ctx context.Context, actor Actor, id, client string) (tunnel.Owner, error) {
+func (s *Tunnels) TunnelOwner(ctx context.Context, actor Actor, id, client string) (tunnel.Owner, error) {
 	if !s.cfg.Tunnels.Enabled() {
 		return tunnel.Owner{}, apperr.Forbidden("tunnels are turned off on this server")
 	}
@@ -80,16 +100,16 @@ func (s *Service) TunnelOwner(ctx context.Context, actor Actor, id, client strin
 	if err != nil {
 		return tunnel.Owner{}, err
 	}
-	if !IsTunnel(a) {
+	if !KindOf(a).LiveApp() {
 		return tunnel.Owner{}, apperr.Invalid("artifact %s is a %s, not a tunnel; create one with redrop tunnel PORT", a.ID, a.Kind)
 	}
 	switch a.Status(time.Now()) {
-	case api.StatusRevoked:
+	case domain.StatusRevoked:
 		if a.AdminRevoked {
 			return tunnel.Owner{}, apperr.Gone("an administrator revoked this tunnel")
 		}
 		return tunnel.Owner{}, apperr.Gone("this tunnel is revoked; restore it with redrop restore %s", a.ID)
-	case api.StatusExpired:
+	case domain.StatusExpired:
 		return tunnel.Owner{}, apperr.Gone("this tunnel expired; extend it with redrop set %s --ttl 1d", a.ID)
 	}
 	return tunnel.Owner{
@@ -124,36 +144,42 @@ func errTunnelVersions() error {
 // and access generation are updated. Each call reads the committed row and
 // applies it under one lock, so of two changes racing, the one applied last
 // is the newest state, never an older expiry read before the other commit.
-func (s *Service) syncTunnel(ctx context.Context, id string) {
-	if s.tunnels == nil {
-		return
-	}
-	s.tunnelSync.Lock()
-	defer s.tunnelSync.Unlock()
-	a, err := s.db.ArtifactByID(ctx, id)
+func (s *core) syncTunnel(ctx context.Context, id string) {
+	s.tunnels.mu.Lock()
+	defer s.tunnels.mu.Unlock()
+	a, err := s.db.Artifacts().ArtifactByID(ctx, id)
 	if err != nil {
-		s.tunnels.End(id, tunnel.WhyDeleted)
+		s.tunnels.reg.End(id, tunnel.WhyDeleted)
 		return
 	}
-	if !IsTunnel(a) {
+	if !KindOf(a).LiveApp() {
 		return
 	}
 	why := ""
 	switch a.Status(time.Now()) {
-	case api.StatusRevoked:
+	case domain.StatusRevoked:
 		why = tunnel.WhyRevoked
 		if a.AdminRevoked {
 			why = tunnel.WhyAdminRevoked
 		}
-	case api.StatusExpired:
+	case domain.StatusExpired:
 		why = tunnel.WhyExpired
 	}
-	s.tunnels.Update(id, why == "", a.AccessGen, a.ExpiresAt, why)
+	s.tunnels.reg.Update(id, why == "", a.AccessGen, a.ExpiresAt, why)
+}
+
+// endDeletedTunnel ends the connection of a tunnel whose row is already
+// deleted, under the same lock as syncTunnel so a sync that read the row
+// before the delete cannot apply it afterwards.
+func (s *core) endDeletedTunnel(id string) {
+	s.tunnels.mu.Lock()
+	defer s.tunnels.mu.Unlock()
+	s.tunnels.reg.End(id, tunnel.WhyDeleted)
 }
 
 // tunnelOnline reports whether a is a connected tunnel.
-func (s *Service) tunnelOnline(a *store.Artifact) bool {
-	return s.tunnels != nil && IsTunnel(a) && s.tunnels.Online(a.ID)
+func (s *core) tunnelOnline(a *store.Artifact) bool {
+	return KindOf(a).LiveApp() && s.tunnels.reg.Online(a.ID)
 }
 
 // AdminTunnel is a connected tunnel in the administrators' list: metadata
@@ -171,12 +197,9 @@ type AdminTunnel struct {
 // Tunnels lists the connected tunnels.
 func (m *Moderation) Tunnels(ctx context.Context) ([]AdminTunnel, error) {
 	out := []AdminTunnel{}
-	if m.s.tunnels == nil {
-		return out, nil
-	}
-	for _, t := range m.s.tunnels.Connected() {
+	for _, t := range m.tunnels.reg.Connected() {
 		row := AdminTunnel{ID: t.ArtifactID, OwnerUsername: t.Username, TokenName: t.TokenName, ConnectedAt: t.ConnectedAt, Streams: t.Streams, BytesThisHour: t.BytesThisHour}
-		if a, err := m.s.db.ArtifactByID(ctx, t.ArtifactID); err == nil {
+		if a, err := m.db.Artifacts().ArtifactByID(ctx, t.ArtifactID); err == nil {
 			row.Title, row.OwnerUsername = a.Title, a.OwnerUsername
 		}
 		out = append(out, row)
@@ -187,9 +210,9 @@ func (m *Moderation) Tunnels(ctx context.Context) ([]AdminTunnel, error) {
 // EndTunnel ends a tunnel's connection. The CLI exits; the owner may start
 // it again. To keep it off, revoke it.
 func (m *Moderation) EndTunnel(ctx context.Context, admin, id string) error {
-	if m.s.tunnels == nil || !m.s.tunnels.End(id, tunnel.WhyAdmin) {
+	if !m.tunnels.reg.End(id, tunnel.WhyAdmin) {
 		return apperr.NotFound("no tunnel with this ID is connected")
 	}
-	m.s.log.Info("admin ended tunnel", "admin", admin, "id", id)
+	m.log.Info("admin ended tunnel", "admin", admin, "id", id)
 	return nil
 }

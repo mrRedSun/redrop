@@ -47,7 +47,7 @@ func e2eBrowseHref(a *store.Artifact, n int) string {
 // JSON and every other request is the uniform miss, so no name is ever
 // asked of the server. A key that arrived in the query gets the damaged
 // link page, before the gates, as on every page of the link.
-func (h *Handler) e2eBrowse(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+func (h *ArtifactHandler) e2eBrowse(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
 	if h.damagedE2ELink(w, r, a) {
 		return
 	}
@@ -69,12 +69,12 @@ func (h *Handler) e2eBrowse(w http.ResponseWriter, r *http.Request, a *store.Art
 	data := e2eBrowseData{
 		E2E:         e2eViewerData{Artifact: a.ID, Version: snap.Version, Current: a.CurrentVersion, KeyCheck: a.E2EKeyCheck, BrowseFiles: a.BrowseFiles},
 		VersionBase: versionBase(snap.Version) + "/",
-		Pin:         h.sharing.OldVersionsOpen(a),
+		Pin:         h.files.OldVersionsOpen(a),
 		Highlight:   h.pages.assets.Worker(ui.HighlightWorker),
 		Markdown:    h.pages.assets.Worker(ui.MarkdownWorker),
 	}
 	if snap.Version != a.CurrentVersion {
-		info := h.sharing.ViewerInfo(r.Context(), a, snap)
+		info := h.access.ViewerInfo(r.Context(), a, snap)
 		data.Notice = versionNotice{Shown: snap.Version, Latest: info.Latest, Back: e2eBrowseHref(a, a.CurrentVersion)}
 	}
 	title := a.Title

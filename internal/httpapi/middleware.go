@@ -13,6 +13,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/accounts"
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
+	"github.com/mrRedSun/redrop/internal/headers"
 	"github.com/mrRedSun/redrop/internal/sharing"
 )
 
@@ -45,7 +46,7 @@ func (a *API) withCaller(ctx context.Context, p *accounts.Principal, level acces
 		if err := a.accounts.Recheck(ctx, p); err != nil {
 			return err
 		}
-		return authorize(p, level, a.cfg.AdminRequiresSSO)
+		return authorize(p, level, a.cfg.Auth.AdminRequiresSSO)
 	}})
 }
 
@@ -135,7 +136,7 @@ func (a *API) requireAuth(level access) func(http.Handler) http.Handler {
 				err = a.checkCSRF(r)
 			}
 			if err == nil {
-				err = authorize(p, level, a.cfg.AdminRequiresSSO)
+				err = authorize(p, level, a.cfg.Auth.AdminRequiresSSO)
 			}
 			if err != nil {
 				writeError(w, r, err)
@@ -270,24 +271,25 @@ func (a *API) securityHeaders(next http.Handler) http.Handler {
 		"; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "same-origin")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("X-Robots-Tag", "noindex, nofollow")
-		h.Set("Cross-Origin-Opener-Policy", "same-origin")
-		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		h.Set(headers.ContentTypeOptions, headers.NoSniff)
+		h.Set(headers.ReferrerPolicy, headers.ReferrerApp)
+		h.Set(headers.FrameOptions, "DENY")
+		h.Set(headers.RobotsTag, headers.RobotsApp)
+		h.Set(headers.CrossOriginOpenerPolicy, "same-origin")
+		h.Set(headers.PermissionsPolicy, headers.DenyDevices)
 		// The docs page (REDROP_API_DOCS) loads its script from a CDN.
 		if !a.cfg.APIDocs || !strings.HasPrefix(r.URL.Path, "/api/docs") {
-			h.Set("Content-Security-Policy", csp)
+			h.Set(headers.ContentSecurityPolicy, csp)
 		}
-		if a.cfg.PublicURL.Scheme == "https" {
-			h.Set("Strict-Transport-Security", "max-age=31536000")
-		}
+		headers.SetHSTS(h, a.cfg.PublicURL.Scheme)
 		next.ServeHTTP(w, r)
 	})
 }
 
-// --- request logging (shared with the content transport) ---
+// --- request logging (app origin only) ---
+//
+// The content transport is not logged here: internal/app logs only its
+// server errors, without host, path or query (logContentFailures).
 
 type statusRecorder struct {
 	http.ResponseWriter

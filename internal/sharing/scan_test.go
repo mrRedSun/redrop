@@ -142,7 +142,7 @@ func file(path, blob string, b blobs, ct string) store.File {
 func kinds(found []finding) []string {
 	var out []string
 	for _, f := range found {
-		out = append(out, f.kind+" "+f.category+" "+f.detail)
+		out = append(out, f.kind+" "+string(f.category)+" "+f.detail)
 	}
 	sort.Strings(out)
 	return out
@@ -241,7 +241,7 @@ func TestScanFilesBounds(t *testing.T) {
 
 func TestReportedLink(t *testing.T) {
 	content, _ := url.Parse("https://usercontent.example")
-	s := &Service{cfg: &config.Config{ContentURL: content}}
+	s := &Service{&core{cfg: &config.Config{ContentURL: content}}}
 	good := map[string][2]string{
 		"https://amber-otter-quilt-river.usercontent.example/":               {"amber-otter-quilt-river", "https://amber-otter-quilt-river.usercontent.example/"},
 		" https://Amber-Otter-Quilt-River.UserContent.example./p?q=1#frag ":  {"amber-otter-quilt-river", "https://amber-otter-quilt-river.usercontent.example/p?q=1"},
@@ -249,7 +249,7 @@ func TestReportedLink(t *testing.T) {
 		"https://abcdefghijklmnopqrstuvwxyz.usercontent.example/legacy.html": {"abcdefghijklmnopqrstuvwxyz", "https://abcdefghijklmnopqrstuvwxyz.usercontent.example/legacy.html"},
 	}
 	for raw, want := range good {
-		slug, link, err := s.reportedLink(raw)
+		slug, link, err := s.Reports().reportedLink(raw)
 		if err != nil || slug != want[0] || link != want[1] {
 			t.Errorf("%q: %q %q %v, want %v", raw, slug, link, err, want)
 		}
@@ -258,7 +258,7 @@ func TestReportedLink(t *testing.T) {
 		"https://amber-otter-quilt-river.usercontent.example.evil.example/", "https://x.amber-otter-quilt-river.usercontent.example/",
 		"https://user@amber-otter-quilt-river.usercontent.example/", "https://bad_slug.usercontent.example/",
 		"https://amber-otter-quilt-river.usercontent.example/" + strings.Repeat("a", 2048), "//amber-otter-quilt-river.usercontent.example/"} {
-		if _, _, err := s.reportedLink(raw); err == nil {
+		if _, _, err := s.Reports().reportedLink(raw); err == nil {
 			t.Errorf("%q accepted", raw)
 		}
 	}

@@ -8,34 +8,25 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
-)
-
-// Report sources and statuses (DESIGN.md "Abuse handling").
-const (
-	ReportVisitor = "visitor" // filed through the report form
-	ReportSystem  = "system"  // an upload check's finding
-
-	ReportOpen      = "open"
-	ReportResolved  = "resolved"
-	ReportDismissed = "dismissed"
 )
 
 // Report is one abuse report. It holds no IP address: Network is a keyed
 // hash of the reporter's network, kept only while the report is open.
 type Report struct {
 	ID         string
-	Source     string
+	Source     domain.ReportSource
 	ArtifactID string
 	OwnerID    string
 	Version    int    // system reports: the flagged version
 	Kind       string // system reports: the finding kind
 	URL        string // visitor reports: as submitted
-	Category   string
+	Category   domain.ReportCategory
 	Details    string
 	Contact    string
 	Network    string
-	Status     string
+	Status     domain.ReportStatus
 	CreatedAt  time.Time
 	ClosedAt   *time.Time
 	ClosedBy   string
@@ -80,14 +71,14 @@ func scanReport(r scanner) (*Report, error) {
 }
 
 func insertReport(ctx context.Context, tx *sql.Tx, r *Report) error {
-	r.ID, r.Status, r.CreatedAt = ids.ID(), ReportOpen, time.Now().UTC().Truncate(time.Second)
+	r.ID, r.Status, r.CreatedAt = ids.ID(), domain.ReportOpen, time.Now().UTC().Truncate(time.Second)
 	_, err := tx.ExecContext(ctx, `INSERT INTO reports (id, source, artifact_id, owner_id, version, kind, url, category, details, contact, network, status, created_at)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, r.ID, r.Source, r.ArtifactID, r.OwnerID, r.Version, r.Kind, r.URL, r.Category, r.Details, r.Contact, r.Network, r.Status, r.CreatedAt.Unix())
 	return err
 }
 
 // CountOpenReports counts the open reports from source.
-func (s *Store) CountOpenReports(ctx context.Context, source string) (int, error) {
+func (s *ReportRepo) CountOpenReports(ctx context.Context, source domain.ReportSource) (int, error) {
 	var n int
 	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM reports WHERE status = 'open' AND source = ?`, source).Scan(&n)
 	return n, err
@@ -98,7 +89,7 @@ func (s *Store) CountOpenReports(ctx context.Context, source string) (int, error
 // same network (r.Network) already has an open report on it. It reports
 // whether r was stored. The checks and the insert share one immediate
 // transaction, so concurrent reports cannot pass the caps.
-func (s *Store) AddVisitorReport(ctx context.Context, r *Report, maxOpen, maxPerArtifact int) (bool, error) {
+func (s *ReportRepo) AddVisitorReport(ctx context.Context, r *Report, maxOpen, maxPerArtifact int) (bool, error) {
 	stored := false
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		var total, onArtifact, dup int
@@ -109,7 +100,7 @@ func (s *Store) AddVisitorReport(ctx context.Context, r *Report, maxOpen, maxPer
 		if total >= maxOpen || onArtifact >= maxPerArtifact || dup > 0 {
 			return nil
 		}
-		r.Source = ReportVisitor
+		r.Source = domain.ReportVisitor
 		stored = true
 		return insertReport(ctx, tx, r)
 	})
@@ -121,7 +112,7 @@ func (s *Store) AddVisitorReport(ctx context.Context, r *Report, maxOpen, maxPer
 // at most one open system report per owner and kind across all the owner's
 // artifacts. The second bound keeps one account from filling the queue
 // with flags, one artifact at a time. It reports whether r was stored.
-func (s *Store) AddSystemReport(ctx context.Context, r *Report) (bool, error) {
+func (s *ReportRepo) AddSystemReport(ctx context.Context, r *Report) (bool, error) {
 	stored := false
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		var onArtifact, byOwner int
@@ -134,7 +125,7 @@ func (s *Store) AddSystemReport(ctx context.Context, r *Report) (bool, error) {
 		if onArtifact > 0 || byOwner > 0 {
 			return nil
 		}
-		r.Source = ReportSystem
+		r.Source = domain.ReportSystem
 		stored = true
 		return insertReport(ctx, tx, r)
 	})
@@ -142,7 +133,7 @@ func (s *Store) AddSystemReport(ctx context.Context, r *Report) (bool, error) {
 }
 
 // ReportByID returns one report.
-func (s *Store) ReportByID(ctx context.Context, id string) (*Report, error) {
+func (s *ReportRepo) ReportByID(ctx context.Context, id string) (*Report, error) {
 	return scanReport(s.DB.QueryRowContext(ctx, `SELECT `+reportCols+reportFrom+` WHERE r.id = ?`, id))
 }
 
@@ -151,7 +142,7 @@ func (s *Store) ReportByID(ctx context.Context, id string) (*Report, error) {
 // for the same filter. Visitor reports come before system reports so a
 // flood of upload flags cannot bury them: within one source, newest first.
 // A page beyond the last one returns no rows, not an error.
-func (s *Store) ListReports(ctx context.Context, status, source string, limit, offset int) ([]Report, int, error) {
+func (s *ReportRepo) ListReports(ctx context.Context, status domain.ReportStatus, source domain.ReportSource, limit, offset int) ([]Report, int, error) {
 	where, args := []string{}, []any{}
 	if status != "" {
 		where, args = append(where, "r.status = ?"), append(args, status)
@@ -189,7 +180,7 @@ func (s *Store) ListReports(ctx context.Context, status, source string, limit, o
 }
 
 // ArtifactsByIDs returns the artifacts among ids that exist, by ID.
-func (s *Store) ArtifactsByIDs(ctx context.Context, idList []string) (map[string]*Artifact, error) {
+func (s *ReportRepo) ArtifactsByIDs(ctx context.Context, idList []string) (map[string]*Artifact, error) {
 	out := map[string]*Artifact{}
 	for len(idList) > 0 {
 		chunk := idList[:min(len(idList), 500)]
@@ -220,7 +211,7 @@ func (s *Store) ArtifactsByIDs(ctx context.Context, idList []string) (map[string
 // page) are returned under "" and attached to every listed report that
 // names the same artifact or user, so a report's history shows that its
 // revocation or suspension was later reversed.
-func (s *Store) AuditFor(ctx context.Context, reports []Report) (map[string][]AuditEntry, error) {
+func (s *ReportRepo) AuditFor(ctx context.Context, reports []Report) (map[string][]AuditEntry, error) {
 	reportIDs := make([]string, 0, len(reports))
 	for _, r := range reports {
 		reportIDs = append(reportIDs, r.ID)
@@ -260,7 +251,7 @@ func (s *Store) AuditFor(ctx context.Context, reports []Report) (map[string][]Au
 // report_id is empty but whose artifact_id or user_id matches. reports is
 // the full page the history is being built for; own holds each report's
 // own rows, keyed by report ID.
-func (s *Store) auditsForReports(ctx context.Context, reports []Report, own map[string][]AuditEntry) (map[string][]AuditEntry, error) {
+func (s *ReportRepo) auditsForReports(ctx context.Context, reports []Report, own map[string][]AuditEntry) (map[string][]AuditEntry, error) {
 	artifacts, users := map[string]bool{}, map[string]bool{}
 	for _, r := range reports {
 		artifacts[r.ArtifactID] = true
@@ -326,7 +317,7 @@ func audit(ctx context.Context, tx *sql.Tx, e AuditEntry) error {
 // WriteAudit records an action that has no report of its own (an artifact
 // restored or an owner unsuspended from the Artifacts or Users page), so
 // the reports it undoes can show it in their history.
-func (s *Store) WriteAudit(ctx context.Context, e AuditEntry) error {
+func (s *ReportRepo) WriteAudit(ctx context.Context, e AuditEntry) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error { return audit(ctx, tx, e) })
 }
 
@@ -344,14 +335,14 @@ func closeOpen(ctx context.Context, tx *sql.Tx, actor, where string, args ...any
 
 // SetReportStatus sets a report's status and writes its audit entry
 // ("report.<status>"). Reopening clears the closing time and administrator.
-func (s *Store) SetReportStatus(ctx context.Context, id, status, actor string) error {
+func (s *ReportRepo) SetReportStatus(ctx context.Context, id string, status domain.ReportStatus, actor string) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error {
 		var r Report
 		if err := tx.QueryRowContext(ctx, `SELECT artifact_id, owner_id FROM reports WHERE id = ?`, id).Scan(&r.ArtifactID, &r.OwnerID); err != nil {
 			return notFound(err)
 		}
 		var err error
-		if status == ReportOpen {
+		if status == domain.ReportOpen {
 			_, err = tx.ExecContext(ctx, `UPDATE reports SET status = 'open', closed_at = NULL, closed_by = '' WHERE id = ?`, id)
 		} else {
 			_, err = tx.ExecContext(ctx, `UPDATE reports SET status = ?, closed_at = ?, closed_by = ?, network = '' WHERE id = ?`, status, now(), actor, id)
@@ -359,7 +350,7 @@ func (s *Store) SetReportStatus(ctx context.Context, id, status, actor string) e
 		if err != nil {
 			return err
 		}
-		return audit(ctx, tx, AuditEntry{Actor: actor, Action: "report." + status, ReportID: id, ArtifactID: r.ArtifactID, UserID: r.OwnerID})
+		return audit(ctx, tx, AuditEntry{Actor: actor, Action: "report." + string(status), ReportID: id, ArtifactID: r.ArtifactID, UserID: r.OwnerID})
 	})
 }
 
@@ -367,7 +358,7 @@ func (s *Store) SetReportStatus(ctx context.Context, id, status, actor string) e
 // (its links stop at once: the access generation changes), resolves every
 // open report on it, and writes the audit entry, in one transaction. It
 // returns the audit detail.
-func (s *Store) RevokeReported(ctx context.Context, reportID, actor string) (string, error) {
+func (s *ReportRepo) RevokeReported(ctx context.Context, reportID, actor string) (string, error) {
 	var detail string
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		var artifactID, ownerID string
@@ -398,7 +389,7 @@ func (s *Store) RevokeReported(ctx context.Context, reportID, actor string) (str
 // it owns gets an administrator's revocation, every open report on those
 // artifacts is resolved, and the audit entry is written. An administrator
 // account is refused (ErrOwnerIsAdmin). It returns the audit detail.
-func (s *Store) SuspendReported(ctx context.Context, reportID, actor string) (string, error) {
+func (s *ReportRepo) SuspendReported(ctx context.Context, reportID, actor string) (string, error) {
 	var detail string
 	err := s.Tx(ctx, func(tx *sql.Tx) error {
 		var artifactID, ownerID, role string

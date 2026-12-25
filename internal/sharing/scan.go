@@ -5,14 +5,18 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"log/slog"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
@@ -42,17 +46,79 @@ const (
 // finding is one upload check result.
 type finding struct {
 	kind     string
-	category string
+	category domain.ReportCategory
 	detail   string
+}
+
+// scanJob is one committed publication waiting for its upload checks. The
+// files are copied: the publish path's slice is no longer read after the
+// request returns.
+type scanJob struct {
+	artifactID string
+	version    int
+	files      []store.File
+}
+
+// scanQueueSize bounds the backlog of upload checks. A publish with the
+// queue full drops the scan and logs it; publication is never delayed.
+const scanQueueSize = 64
+
+// scanQueue runs upload checks off the publish request path, on one worker.
+// One is enough: the checks are bounded (scanTimeout each) and only a lead,
+// never a guarantee.
+type scanQueue struct {
+	log    *slog.Logger
+	jobs   chan scanJob
+	cancel context.CancelFunc
+	done   chan struct{}
+	once   sync.Once
+}
+
+func startScanQueue(log *slog.Logger, check func(ctx context.Context, artifactID string, version int, files []store.File)) *scanQueue {
+	ctx, cancel := context.WithCancel(context.Background())
+	q := &scanQueue{log: log, jobs: make(chan scanJob, scanQueueSize), cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(q.done)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case job := <-q.jobs:
+				check(ctx, job.artifactID, job.version, job.files)
+			}
+		}
+	}()
+	return q
+}
+
+// offer hands a committed publication to the worker without ever blocking
+// the publish request. With the queue full the scan is dropped and logged:
+// a publication is never delayed by its checks (m-F).
+func (q *scanQueue) offer(artifactID string, version int, files []store.File) {
+	job := scanJob{artifactID: artifactID, version: version, files: slices.Clone(files)}
+	select {
+	case q.jobs <- job:
+	default:
+		q.log.Warn("upload check dropped: queue full", "id", artifactID, "version", version)
+	}
+}
+
+// close stops the worker and waits for it; a check in progress ends at its
+// context. Safe to call more than once.
+func (q *scanQueue) close() {
+	q.once.Do(func() {
+		q.cancel()
+		<-q.done
+	})
 }
 
 // checkUpload scans a committed version of artifactID and stores a system
 // report for each finding. Any failure is logged and ignored. It runs under
 // its own deadline, detached from the publishing request.
-func (s *Service) checkUpload(ctx context.Context, artifactID string, version int, files []store.File) {
+func (s *Uploads) checkUpload(ctx context.Context, artifactID string, version int, files []store.File) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scanTimeout)
 	defer cancel()
-	a, err := s.db.ArtifactByID(ctx, artifactID)
+	a, err := s.db.Artifacts().ArtifactByID(ctx, artifactID)
 	if err != nil {
 		s.log.Warn("upload check skipped", "id", artifactID, "error", err)
 		return
@@ -64,14 +130,14 @@ func (s *Service) checkUpload(ctx context.Context, artifactID string, version in
 	}
 	for _, f := range found {
 		r := &store.Report{ArtifactID: a.ID, OwnerID: a.UserID, Version: version, Kind: f.kind, Category: f.category, Details: f.detail}
-		stored, err := s.db.AddSystemReport(ctx, r)
+		stored, err := s.db.Reports().AddSystemReport(ctx, r)
 		if err != nil {
 			s.log.Error("upload flag", "id", artifactID, "error", err)
 			continue
 		}
 		s.log.Info("upload flagged", "id", artifactID, "version", version, "kind", f.kind, "new", stored)
 		if stored {
-			s.announce(r, a.OwnerUsername)
+			s.reports.announce(r, a.OwnerUsername)
 		}
 	}
 }
@@ -98,7 +164,7 @@ func scanFiles(ctx context.Context, files []store.File, host string, open func(b
 		if !exe {
 			if what := executableName(f.Path); what != "" {
 				exe = true
-				found = append(found, finding{findingExecutable, CategoryMalware, findingPath(f.Path) + ": " + what})
+				found = append(found, finding{findingExecutable, domain.CategoryMalware, findingPath(f.Path) + ": " + what})
 			}
 		}
 		htmlFile := !form && isHTML(f)
@@ -121,13 +187,13 @@ func scanFiles(ctx context.Context, files []store.File, host string, open func(b
 		if !exe {
 			if what := executableMagic(head); what != "" {
 				exe = true
-				found = append(found, finding{findingExecutable, CategoryMalware, findingPath(f.Path) + ": " + what})
+				found = append(found, finding{findingExecutable, domain.CategoryMalware, findingPath(f.Path) + ": " + what})
 			}
 		}
 		if htmlFile {
 			if target := credentialForm(bytes.NewReader(head), host); target != "" {
 				form = true
-				found = append(found, finding{findingForm, CategoryPhishing, findingPath(f.Path) + ": a password form posts to " + target})
+				found = append(found, finding{findingForm, domain.CategoryPhishing, findingPath(f.Path) + ": a password form posts to " + target})
 			}
 		}
 	}

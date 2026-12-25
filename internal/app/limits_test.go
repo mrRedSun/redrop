@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrRedSun/redrop/pkg/client"
+	"github.com/mrRedSun/redrop/internal/client"
 )
 
 // raw sends a request with an explicit body and content type to the app

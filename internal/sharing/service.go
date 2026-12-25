@@ -3,15 +3,12 @@
 package sharing
 
 import (
-	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
-	"sync"
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
@@ -20,7 +17,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/notify"
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/internal/tunnel"
+	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // Actor is who performs an owner operation.
@@ -35,59 +32,131 @@ type Actor struct {
 	TokenExpires *time.Time
 }
 
-type Service struct {
+// Service is the sharing domain: uploads, publication, artifact lifecycle
+// and the access rules of shared links. Its public API is split into
+// capability sub-services, each a narrow view of one shared core; a
+// transport takes only the ones it uses:
+//
+//   - Artifacts: an owner's artifacts, versions and publication
+//   - Uploads: resumable uploads and their background checks
+//   - Access: the link's access decision, gates, views and viewer frame
+//   - Files: stored files as viewers reach them, previews and listings
+//   - Feedback: viewer comments
+//   - Reviews: review rounds, for the reviewer and the owner
+//   - Reports: abuse-report intake
+//   - Tunnels: creating and connecting tunnels
+//   - Live: live reload leases and streams
+//   - Moderation: the administrators' metadata-only view
+//   - Maintenance: retention sweeps and blob garbage collection
+//
+// Close stops every background goroutine the core's components own.
+type Service struct{ *core }
+
+// Artifacts returns the owner artifact operations.
+func (s *Service) Artifacts() *Artifacts { return &Artifacts{core: s.core, pub: publisher{s.core}} }
+
+// Uploads returns the upload operations.
+func (s *Service) Uploads() *Uploads { return &Uploads{s.core} }
+
+// Access returns the link access rules.
+func (s *Service) Access() *Access { return &Access{s.core} }
+
+// Files returns viewer file access and previews.
+func (s *Service) Files() *Files { return &Files{s.core} }
+
+// Feedback returns viewer comments.
+func (s *Service) Feedback() *Feedback { return &Feedback{s.core} }
+
+// Reviews returns review rounds.
+func (s *Service) Reviews() *Reviews { return &Reviews{s.core} }
+
+// Reports returns abuse-report intake.
+func (s *Service) Reports() *Reports { return &Reports{s.core} }
+
+// Tunnels returns tunnel creation and connection checks.
+func (s *Service) Tunnels() *Tunnels { return &Tunnels{s.core} }
+
+// Live returns live reload leases and streams.
+func (s *Service) Live() *Live { return &Live{s.core} }
+
+// Maintenance returns the janitor's sweeps.
+func (s *Service) Maintenance() *Maintenance { return &Maintenance{s.core} }
+
+// The capability sub-services. Each is a view of the one core and holds
+// nothing else, so any number of them may exist.
+type (
+	Artifacts struct {
+		*core
+		pub publisher
+	}
+	Uploads     struct{ *core }
+	Access      struct{ *core }
+	Files       struct{ *core }
+	Feedback    struct{ *core }
+	Reviews     struct{ *core }
+	Reports     struct{ *core }
+	Tunnels     struct{ *core }
+	Live        struct{ *core }
+	Maintenance struct{ *core }
+	// publisher is Artifacts' publication pipeline: the publication slot,
+	// materializing an upload and checking a review's members.
+	publisher struct{ *core }
+)
+
+// core is the state every sub-service shares and the helpers more than one
+// of them uses. Self-contained subsystems hang off it as narrow components,
+// each with its own state and lifecycle:
+//
+//   - sign: one HMAC signer per purpose (signers.go)
+//   - unlock: password-gate rate limits (unlock.go)
+//   - reports: abuse-report intake and announcements (reports.go)
+//   - scans: the background upload-check queue (scan.go)
+//   - live: live reload leases and streams (live.go)
+//   - review: review-guide caches and owner long polls (review_state.go)
+//   - tunnels: the link to live tunnel connections (tunnels.go)
+//
+// Close stops every background goroutine they own.
+type core struct {
 	db        *store.Store
 	blobs     *blob.Store
 	cfg       *config.Config
 	log       *slog.Logger
 	uploadDir string
+	now       func() time.Time // review event times; tests replace it
 
-	accessSigner  *security.Signer // visit grants after Open/unlock
-	previewSigner *security.Signer // owner preview links and cookies
-	seenSigner    *security.Signer // de-duplicates ungated views
-	directSigner  *security.Signer // a visitor's choice of the direct, frameless view
-	// reservationSigner signs artifact IDs reserved for end-to-end shares.
-	reservationSigner *security.Signer
+	sign     signers
+	limiters *security.Limiters // owns every rate limiter below; Close stops them
+	unlock   unlockGate
+	reports  *reportDesk
+	scans    *scanQueue
+	live     *liveHub
+	review   *reviewState
+	tunnels  *tunnelLink
+	uploads  uploadClaims
 
-	// publication serializes materialization, commit/rollback, and GC. Waiting
+	// publication serializes materialization, commit/rollback, and GC's
+	// reference snapshot (not its sweep: see CollectGarbage). Waiting
 	// requests do no decompression and can leave through their context.
-	publication      chan struct{}
-	uploadMu         sync.Mutex
-	activeUploads    map[string]bool // chunks/publication/expiry never overlap for one upload
-	activePublishers map[string]bool // user IDs with a publication running or waiting
-
-	unlockLimiter   *security.Limiter // per client network + artifact
-	unlockIPLimiter *security.Limiter // per client network across artifacts
-	unlockBudget    *security.Limiter // wrong passwords per artifact, from any network
-	reportLimiter   *security.Limiter // abuse reports per client network
-
-	reportKey []byte          // keys the hash of a reporter's network
-	notifier  notify.Notifier // announces new reports (SetNotifier)
-	alerts    ReportAnnouncer // batched report-alert emails (SetAlertNotifier); nil = none
-
-	scanQueue     chan scanJob // upload checks run off the publish request path
-	scanCancel    context.CancelFunc
-	scanDone      chan struct{}
-	scanOnce      sync.Once
-	checkPassword func(hash, password string) bool // security.CheckPassword; tests replace it
-
-	tunnels    *tunnel.Registry // live tunnel connections (SetTunnels); nil = none
-	tunnelSync sync.Mutex       // orders syncTunnel's read-then-apply (see there)
-	live       *liveHub         // live reload leases and open streams (live.go)
+	publication chan struct{}
+	// afterBlobSnapshot runs between CollectGarbage's snapshot and its
+	// sweep; tests use it to act while the sweep is pending. Nil otherwise.
+	afterBlobSnapshot func()
 }
 
-// scanJob is one committed publication waiting for its upload checks. The
-// files are copied: the publish path's slice is no longer read after the
-// request returns.
-type scanJob struct {
-	artifactID string
-	version    int
-	files      []store.File
-}
+// Option wires an optional collaborator at construction.
+type Option func(*core)
 
-// scanQueueSize bounds the backlog of upload checks. A publish with the
-// queue full drops the scan and logs it; publication is never delayed.
-const scanQueueSize = 64
+// WithTunnels connects the service to the live tunnel connections, so
+// changes to a tunnel reach its connection and listings show whether it is
+// online. Without it, tunnels are always offline.
+func WithTunnels(t TunnelRegistry) Option { return func(s *core) { s.tunnels.reg = t } }
+
+// WithReportNotifier announces new reports through n (the webhook).
+// Without it, nothing is sent.
+func WithReportNotifier(n notify.Notifier) Option { return func(s *core) { s.reports.notifier = n } }
+
+// WithReportAlerts wires the batched report-alert emails.
+func WithReportAlerts(a ReportAnnouncer) Option { return func(s *core) { s.reports.alerts = a } }
 
 // maxLimiterKeys bounds each unlock limiter's table (about 10 MiB when
 // full). The per-network tables evict their oldest entry when full: the
@@ -96,79 +165,43 @@ const scanQueueSize = 64
 // its key.
 const maxLimiterKeys = 50_000
 
-func New(db *store.Store, blobs *blob.Store, cfg *config.Config, secret []byte, log *slog.Logger) (*Service, error) {
-	s := &Service{
+func New(db *store.Store, blobs *blob.Store, cfg *config.Config, secret []byte, log *slog.Logger, opts ...Option) (*Service, error) {
+	lim := security.NewLimiters(time.Now)
+	s := &core{
 		db: db, blobs: blobs, cfg: cfg, log: log,
-		publication:       make(chan struct{}, 1),
-		uploadDir:         filepath.Join(cfg.DataDir, "uploads"),
-		accessSigner:      security.NewSigner(secret, "access"),
-		previewSigner:     security.NewSigner(secret, "preview"),
-		seenSigner:        security.NewSigner(secret, "seen"),
-		directSigner:      security.NewSigner(secret, "direct-view"),
-		reservationSigner: security.NewSigner(secret, "artifact-reservation"),
-		unlockLimiter:     security.NewLimiter(5, 5*time.Minute, maxLimiterKeys, security.EvictOldest, time.Now),
-		unlockIPLimiter:   security.NewLimiter(60, time.Hour, maxLimiterKeys, security.EvictOldest, time.Now),
-		unlockBudget:      security.NewLimiter(lockThreshold, time.Hour, maxLimiterKeys, security.RefuseNew, time.Now),
-		reportLimiter:     security.NewLimiter(cfg.ReportsPerHour, time.Hour, maxLimiterKeys, security.EvictOldest, time.Now),
-		reportKey:         derivedKey(secret, "report-network"),
-		scanQueue:         make(chan scanJob, scanQueueSize),
-		notifier:          notify.Discard{},
-		checkPassword:     security.CheckPassword,
-		live:              newLiveHub(cfg.LiveMaxStreams, cfg.LiveMaxStreamsPerArtifact, time.Now),
+		uploadDir:   filepath.Join(cfg.DataDir, "uploads"),
+		now:         time.Now,
+		sign:        newSigners(secret),
+		limiters:    lim,
+		unlock:      newUnlockGate(lim),
+		reports:     newReportDesk(lim, cfg.Abuse.ReportsPerHour, derivedKey(secret, "report-network")),
+		live:        newLiveHub(cfg.Live.MaxStreams, cfg.Live.MaxStreamsPerArtifact, time.Now),
+		review:      newReviewState(cfg.Review),
+		tunnels:     &tunnelLink{reg: noTunnels{}},
+		publication: make(chan struct{}, 1),
+	}
+	for _, o := range opts {
+		o(s)
 	}
 	if err := os.MkdirAll(s.uploadDir, 0o700); err != nil {
-		s.Close()
+		(&Service{s}).Close()
 		return nil, err
 	}
-	s.startScanner()
-	return s, nil
+	s.scans = startScanQueue(s.log, (&Uploads{s}).checkUpload)
+	return &Service{s}, nil
 }
 
-// startScanner runs the one upload-check worker. One is enough: the checks
-// are bounded (scanTimeout each) and only a lead, never a guarantee.
-func (s *Service) startScanner() {
-	ctx, cancel := context.WithCancel(context.Background())
-	s.scanCancel, s.scanDone = cancel, make(chan struct{})
-	go func() {
-		defer close(s.scanDone)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case job := <-s.scanQueue:
-				s.checkUpload(ctx, job.artifactID, job.version, job.files)
-			}
-		}
-	}()
-}
-
-// queueScan offers a committed publication to the worker without ever
-// blocking the publish request. With the queue full the scan is dropped
-// and logged: a publication is never delayed by its checks (m-F).
-func (s *Service) queueScan(artifactID string, version int, files []store.File) {
-	job := scanJob{artifactID: artifactID, version: version, files: slices.Clone(files)}
-	select {
-	case s.scanQueue <- job:
-	default:
-		s.log.Warn("upload check dropped: queue full", "id", artifactID, "version", version)
-	}
-}
-
-// Close stops the rate limiters' background sweepers and the upload-check
-// worker. The service stays usable; call it once requests have drained, at
-// shutdown.
+// Close stops the background work of every component: the upload-check
+// worker, live streams, review long polls, and the rate limiters' sweepers.
+// The service stays usable; call it once requests have drained, at
+// shutdown. It is safe to call more than once.
 func (s *Service) Close() {
-	s.scanOnce.Do(func() {
-		if s.scanCancel != nil {
-			s.scanCancel()
-			<-s.scanDone
-		}
-	})
-	s.EndLiveStreams()
-	s.unlockLimiter.Close()
-	s.unlockIPLimiter.Close()
-	s.unlockBudget.Close()
-	s.reportLimiter.Close()
+	if s.scans != nil {
+		s.scans.close()
+	}
+	s.live.shutdown()
+	s.review.waits.shutdown()
+	s.limiters.Close()
 }
 
 // derivedKey is a key for one purpose, derived from the server secret.
@@ -192,6 +225,14 @@ func mapStore(err error) error {
 		return apperr.Conflict("the reserved artifact ID is already in use; publish again")
 	case errors.Is(err, store.ErrVersionTaken):
 		return apperr.Conflict("another version took this version number first; encrypt for the next number and publish again").WithCode(codeVersionConflict)
+	case errors.Is(err, store.ErrReviewKind):
+		return apperr.Conflict("an artifact's versions are all review guides or none").WithCode(api.CodeNotReview)
+	case errors.Is(err, store.ErrReviewOpen):
+		return apperr.Conflict("the current review round is still open: supersede it explicitly, or wait for the reviewer to finish").WithCode(api.CodeReviewOpen)
+	case errors.Is(err, store.ErrReviewFinished):
+		return apperr.Conflict("the reviewer finished the current round: read their review, then publish without supersede").WithCode(api.CodeReviewFinished)
+	case errors.Is(err, store.ErrStaleVersion):
+		return apperr.Conflict("the current version is not the one you expected; read the artifact again").WithCode(api.CodeStaleVersion)
 	}
 	return apperr.Internal(err)
 }

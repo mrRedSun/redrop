@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mrRedSun/redrop/pkg/client"
+	"github.com/mrRedSun/redrop/internal/client"
 )
 
 // watch holds live reload while it runs (DESIGN.md "Live reload"): the lease

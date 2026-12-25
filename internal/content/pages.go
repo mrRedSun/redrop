@@ -3,7 +3,6 @@ package content
 import (
 	"bytes"
 	"embed"
-	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -13,6 +12,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/config"
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
+	"github.com/mrRedSun/redrop/internal/humanize"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/webcontract"
@@ -32,7 +32,7 @@ type pages struct {
 
 func newPages(cfg *config.Config, assets *ui.Assets) *pages {
 	t := template.Must(template.New("").Funcs(template.FuncMap{
-		"bytes":    humanBytes,
+		"bytes":    humanize.Bytes,
 		"icon":     func(name string) []webcontract.IconPath { return webcontract.Icons[name] },
 		"baseName": baseName,
 		"iso":      func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
@@ -108,6 +108,18 @@ func (p *pages) message(w http.ResponseWriter, origin string, status int, headin
 	styles := p.cardStyles()
 	page := pageData{layout{Title: "redrop", IconBase: serverIcons}.loads(styles), messageData{heading, body}}
 	p.render(w, status, "message.html", page, neutralPolicy(origin, styles, p.embedders))
+}
+
+// review renders a review artifact's page on its origin self: the review
+// entry, the preview workers' URLs it starts, and its own policy. Only the
+// current round's page may reach the review endpoints.
+func (p *pages) review(w http.ResponseWriter, self string, d reviewPageData) {
+	e := p.entry(ui.ReviewEntry)
+	if p.assets != nil {
+		d.HighlightWorker, d.MarkdownWorker = p.assets.Worker(ui.HighlightWorker), p.assets.Worker(ui.MarkdownWorker)
+	}
+	page := pageData{layout{Title: d.Title, IconBase: serverIcons}.loads(e), d}
+	p.render(w, http.StatusOK, "review.html", page, reviewPolicy(self, e, d.Current))
 }
 
 func (p *pages) notFound(w http.ResponseWriter, origin string) {
@@ -279,17 +291,4 @@ func (p *pages) contentOrigin() string {
 // host, and assets are same-origin only (Cross-Origin-Resource-Policy).
 func (p *pages) artifactHosts() string {
 	return p.cfg.ContentURL.Scheme + "://*." + p.cfg.ContentURL.Host
-}
-
-func humanBytes(n int64) string {
-	const unit = 1000
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "kMGTPE"[exp])
 }

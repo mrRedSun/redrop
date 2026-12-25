@@ -7,7 +7,17 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isMain, web } from './generated-files.mjs'
 
-export const CHECKED_DIRECTORIES = ['share', 'shared', 'scripts', 'design']
+export const CHECKED_DIRECTORIES = [
+  'packages/security-core',
+  'packages/render-workers',
+  'packages/design',
+  'packages/ui',
+  'packages/artifact-views',
+  'packages/review',
+  'apps/share',
+  'apps/marketing',
+  'scripts',
+]
 const SOURCE = /\.(ts|mjs|js|css|json|html|md)$/
 const FORBIDDEN = /[\p{Cf}\p{Zl}\p{Zp}]/gu
 

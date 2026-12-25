@@ -8,14 +8,14 @@ import (
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
-// SetAlerts configures report digests before Start. A persisted insertion
+// setAlerts configures report digests before Start. A persisted insertion
 // cursor handles reports with identical timestamps and survives restarts.
-func (q *Queue) SetAlerts(addresses []string, interval time.Duration, queueURL string) {
-	q.addresses = append([]string(nil), addresses...)
-	if interval > 0 {
-		q.interval = interval
+func (q *Queue) setAlerts(a AlertConfig) {
+	q.addresses = append([]string(nil), a.Addresses...)
+	if a.Interval > 0 {
+		q.interval = a.Interval
 	}
-	q.queueURL = queueURL
+	q.queueURL = a.QueueURL
 }
 
 // Notify is the existing sharing report hook's email adapter. It only
@@ -29,7 +29,7 @@ func (q *Queue) Notify(reportID string) { q.Wake() }
 func (q *Queue) queueAlerts(ctx context.Context, at time.Time) error {
 	var first error
 	for i, addr := range q.addresses {
-		held, err := q.db.QueueMailAlert(ctx, addr, q.interval, at, func(reports []store.Report) (*store.OutgoingMail, error) {
+		held, err := q.db.Mail().QueueMailAlert(ctx, addr, q.interval, at, func(reports []store.Report) (*store.OutgoingMail, error) {
 			list := make([]ReportAlert, 0, len(reports))
 			for _, r := range reports {
 				list = append(list, ReportAlert{ID: r.ID, Category: r.Category, Source: r.Source, Created: r.CreatedAt})

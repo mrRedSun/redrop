@@ -52,7 +52,11 @@ jobs:
         timeout-minutes: 5
         run: |
           shellcheck scripts/release-prep.sh scripts/release/*.sh
+          shellcheck system-e2e/run.sh system-e2e/runner/suite.sh system-e2e/runner/proxy-suite.sh system-e2e/runner/upgrade-suite.sh system-e2e/certs/gen.sh
           node --test scripts/release/*.test.mjs
+      - name: Typecheck the full-system end-to-end suite
+        timeout-minutes: 5
+        run: web/node_modules/.bin/tsc -p system-e2e/tsconfig.json
       - name: Demo helpers and process lifecycle
         timeout-minutes: 5
         run: node --test --test-concurrency=1 scripts/demo/*.test.mjs
@@ -61,6 +65,13 @@ jobs:
         run: ./scripts/demo.sh check
       - name: Validate embedded share manifest
         run: go run ./cmd/redrop-server check-assets
+      - name: OpenAPI snapshot is up to date
+        run: |
+          go run ./cmd/redrop-server openapi > "$RUNNER_TEMP/openapi.json"
+          if ! diff -u web/openapi.json "$RUNNER_TEMP/openapi.json"; then
+            echo "web/openapi.json is stale; regenerate with 'npm run gen:api' in web/ and commit the result"
+            exit 1
+          fi
       - name: Email templates are up to date
         working-directory: web
         run: |
@@ -83,7 +94,8 @@ jobs:
   image:
     needs: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Includes the full-system end-to-end runs (loopback, then proxy).
+    timeout-minutes: 75
     permissions:
       contents: read
       packages: write
@@ -150,6 +162,40 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: '1'
+      # The scanned image, hardened as in production, with its own CLI:
+      # scripts/e2e.sh and the API contract check (system-e2e/run.sh).
+      - name: Full-system end-to-end checks (loopback)
+        timeout-minutes: 30
+        env:
+          REDROP_IMAGE: redrop:scan
+        run: ./system-e2e/run.sh --profile loopback --no-build
+      # The same image behind TLS-terminating Caddy with real host names,
+      # mail, a mock identity provider and a server restart: the Playwright
+      # suite in system-e2e/tests.
+      - name: Full-system end-to-end checks (behind a reverse proxy)
+        timeout-minutes: 30
+        env:
+          REDROP_IMAGE: redrop:scan
+          SYSE2E_RESULTS_DIR: ${{ runner.temp }}/system-e2e-results
+        run: ./system-e2e/run.sh --profile proxy --no-build
+      # The previous release (v0.2.0) seeded on a fresh volume, the same
+      # volume upgraded to this image (Chromium checks, then the encrypted
+      # viewer in Firefox and WebKit), and a refused start on a database
+      # copy with a newer schema version that must stay byte-identical.
+      - name: Full-system end-to-end checks (upgrade and rollback refusal)
+        timeout-minutes: 30
+        env:
+          REDROP_IMAGE: redrop:scan
+          SYSE2E_RESULTS_DIR: ${{ runner.temp }}/system-e2e-results
+        run: ./system-e2e/run.sh --profile upgrade --no-build
+      - name: Upload the proxy or upgrade run's failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: system-e2e-results
+          path: ${{ runner.temp }}/system-e2e-results
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Sign in to GHCR
         if: github.event_name == 'push'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -208,15 +254,8 @@ jobs:
           set -eu
           # Commit time in UTC, the same stamp the image job uses.
           DATE=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)
-          mkdir -p dist
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
-            os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe
-            # No VCS build info: the image's CLI (built without .git) has none.
-            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false \
-              -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT::12} -X main.date=${DATE}" \
-              -o "dist/redrop-$os-$arch$ext" ./cmd/redrop
-          done
-          cd dist && sha256sum redrop-* > SHA256SUMS
+          export DATE
+          scripts/build-cli.sh dist
       - name: Provenance attestations for the binaries
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -245,7 +284,7 @@ jobs:
       # Tags with a - (v1.0.0-rc1) are prereleases: they must not become
       # GitHub's "latest", which `redrop self-update` installs by default.
       - name: GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           draft: false
           generate_release_notes: true

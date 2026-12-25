@@ -4,8 +4,10 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
+	"reflect"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-fuego/fuego"
@@ -34,19 +36,40 @@ var (
 const MinCLIVersion = "0.0.0"
 
 type API struct {
-	accounts *accounts.Service
-	sharing  *sharing.Service
-	admin    adminAPI
-	cfg      *config.Config
-	clients  *netutil.ClientResolver
-	log      *slog.Logger
-	cookies  cookies
-	server   *fuego.Server
-	tunnels  *tunnel.Registry // live tunnel connections (SetTunnels)
+	accounts  *accounts.Service
+	owner     ownerAPI
+	uploads   uploadAPI
+	reviews   reviewAPI
+	live      liveAPI
+	tunnelOps tunnelService
+	reports   reportIntake
+	admin     adminAPI
+	cfg       *config.Config
+	clients   *netutil.ClientResolver
+	log       *slog.Logger
+	cookies   cookies
+	server    *fuego.Server
+	tunnels   *tunnel.Registry // live tunnel connections
+	ready     readiness        // /readyz
 }
 
-func New(acc *accounts.Service, sh *sharing.Service, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger) *API {
-	a := &API{accounts: acc, sharing: sh, admin: adminAPI{users: acc.Administration(), moderation: sh.Moderation()}, cfg: cfg, clients: clients, log: log, cookies: cookies{insecure: cfg.Insecure}}
+func New(acc *accounts.Service, sh *sharing.Service, tunnels *tunnel.Registry, ready readiness, cfg *config.Config, clients *netutil.ClientResolver, log *slog.Logger) *API {
+	a := &API{
+		accounts:  acc,
+		owner:     ownerAPI{artifacts: sh.Artifacts(), feedback: sh.Feedback()},
+		uploads:   uploadAPI{uploads: sh.Uploads()},
+		reviews:   reviewAPI{reviews: sh.Reviews()},
+		live:      liveAPI{live: sh.Live()},
+		tunnelOps: sh.Tunnels(),
+		reports:   sh.Reports(),
+		admin:     adminAPI{users: acc.Administration(), moderation: sh.Moderation()},
+		tunnels:   tunnels,
+		ready:     ready,
+		cfg:       cfg,
+		clients:   clients,
+		log:       log,
+		cookies:   cookies{insecure: cfg.Insecure},
+	}
 	a.server = fuego.NewServer(
 		fuego.WithoutStartupMessages(),
 		// Fuego's access log writes raw paths, which can hold one-time
@@ -64,6 +87,7 @@ func New(acc *accounts.Service, sh *sharing.Service, cfg *config.Config, clients
 		}),
 		fuego.WithEngineOptions(
 			fuego.WithErrorHandler(func(ctx context.Context, err error) error { return toProblem(ctx, err) }),
+			fuego.WithOpenAPIGeneratorSchemaCustomizer(rawJSONSchema),
 			fuego.WithOpenAPIConfig(fuego.OpenAPIConfig{
 				DisableLocalSave:     true,
 				DisableMessages:      true,
@@ -119,4 +143,14 @@ func (a *API) Handler() http.Handler {
 // OpenAPI returns the generated OpenAPI document.
 func (a *API) OpenAPI() ([]byte, error) {
 	return a.server.OutputOpenAPISpec().MarshalJSON()
+}
+
+// rawJSONSchema documents a json.RawMessage field (a review event, passed
+// through as its canonical JSON) as the object it always is.
+func rawJSONSchema(_ string, t reflect.Type, _ reflect.StructTag, schema *openapi3.Schema) error {
+	if t == reflect.TypeFor[json.RawMessage]() {
+		schema.Type = &openapi3.Types{openapi3.TypeObject}
+		schema.Nullable = false
+	}
+	return nil
 }

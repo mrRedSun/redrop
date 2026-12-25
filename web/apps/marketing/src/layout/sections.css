@@ -1,0 +1,218 @@
+/* Bands and sections */
+.mk-band {
+  padding-block: 4rem;
+  border-block: 1px solid var(--mk-hairline);
+  background: var(--mk-tone);
+}
+.mk-hero + .mk-band {
+  margin-top: 5rem;
+}
+.mk-section {
+  padding-block: 4.5rem;
+}
+.mk-section + .mk-section {
+  padding-top: 1.5rem;
+}
+.mk-band + .mk-section,
+.mk-section + .mk-band {
+  margin-top: 0;
+}
+.mk-h2 {
+  font-size: clamp(1.6rem, 2.6vw, 2.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.mk-lead-block {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 44rem;
+  align-content: start;
+}
+.mk-lead-block p {
+  font-size: 1.0625rem;
+  color: var(--mk-soft);
+  text-wrap: pretty;
+}
+.mk-try {
+  font-size: 0.9375rem;
+  color: var(--foreground);
+}
+.mk-lead-block .mk-try {
+  color: var(--foreground);
+  font-size: 0.9375rem;
+}
+
+.mk-kinds {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2rem;
+  margin-top: 2rem;
+}
+.mk-kinds li {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+}
+.mk-kinds code {
+  font-size: 0.8125rem;
+  color: var(--rd-link);
+  overflow-wrap: anywhere;
+}
+.mk-kinds h3 {
+  margin-top: 0.4rem;
+  font-weight: 600;
+}
+.mk-kinds p {
+  font-size: 0.9375rem;
+  color: var(--mk-soft);
+}
+
+.mk-frame {
+  margin-top: 2.25rem;
+  border: 1px solid var(--mk-hairline);
+  border-radius: var(--rd-radius-lg);
+  background: var(--background);
+  min-width: 0;
+}
+.mk-frame-review {
+  padding: 0.5rem 2rem 2rem;
+}
+/* Room for the tour before it mounts, only where it will. */
+@media (scripting: enabled) {
+  .mk-frame-review {
+    min-height: 42rem;
+  }
+}
+.mk-frame-review .workspace {
+  padding-top: 1.5rem;
+}
+.mk-frame-review .rail {
+  padding-left: 0;
+}
+.mk-frame-review #agent-view {
+  margin-top: 1.5rem;
+  box-shadow: none;
+}
+/* The dashboard's components draw their own hairline table, so their
+   stage is a tone, not another border. */
+.mk-stage {
+  min-width: 0;
+  margin-top: 2.25rem;
+  padding: var(--s5);
+  border-radius: var(--rd-radius-lg);
+  background: var(--mk-tone);
+}
+.mk-stage .mk-fallback-table {
+  background: var(--card);
+}
+
+.mk-fallback {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.5rem 0;
+}
+.mk-stage .mk-fallback {
+  padding: 0;
+}
+.mk-fallback-title {
+  font-weight: 600;
+}
+.mk-fallback-stops {
+  display: grid;
+  gap: 0.6rem;
+  padding-left: 1.25rem;
+  list-style: decimal;
+}
+.mk-fallback-stops strong {
+  display: block;
+}
+.mk-fallback-list {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+  color: var(--mk-soft);
+}
+.mk-fallback-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.mk-fallback-table th,
+.mk-fallback-table td {
+  padding: 0.5rem 0.5rem 0.5rem 0;
+  border-bottom: 1px solid var(--mk-hairline);
+  text-align: left;
+}
+
+.mk-split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 3.5rem;
+  align-items: start;
+}
+.mk-split > .mk-frame,
+.mk-split > .mk-stage {
+  margin-top: 0;
+}
+
+.mk-points {
+  display: grid;
+  gap: 0.6rem;
+  padding-left: 1.15rem;
+  list-style: disc;
+  color: var(--mk-soft);
+}
+.mk-points li::marker {
+  color: var(--rd-link);
+}
+
+.mk-agent-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem 2.5rem;
+  margin-top: 2.25rem;
+}
+.mk-agent-list dt {
+  font-weight: 600;
+}
+.mk-agent-list dt code {
+  font-size: 0.875rem;
+  color: var(--rd-link);
+}
+.mk-agent-list dd {
+  margin-top: 0.35rem;
+  font-size: 0.9375rem;
+  color: var(--mk-soft);
+}
+
+.mk-claims {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 3.5rem;
+  margin-top: 2rem;
+}
+.mk-claims dt {
+  font-weight: 600;
+}
+.mk-claims dd {
+  margin-top: 0.35rem;
+  color: var(--mk-soft);
+  max-width: 34rem;
+}
+.mk-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin-top: 2rem;
+  font-weight: 550;
+}
+.mk-links a,
+.mk-note a,
+.mk-footer p a {
+  color: var(--rd-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

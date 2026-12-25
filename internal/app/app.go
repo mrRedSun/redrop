@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,11 +23,13 @@ import (
 	"github.com/mrRedSun/redrop/internal/content"
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/dashpaths"
+	"github.com/mrRedSun/redrop/internal/hostclass"
 	"github.com/mrRedSun/redrop/internal/httpapi"
 	"github.com/mrRedSun/redrop/internal/janitor"
 	"github.com/mrRedSun/redrop/internal/mail"
 	"github.com/mrRedSun/redrop/internal/netutil"
 	"github.com/mrRedSun/redrop/internal/notify"
+	"github.com/mrRedSun/redrop/internal/readiness"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/tunnel"
@@ -36,6 +37,10 @@ import (
 	"github.com/mrRedSun/redrop/internal/webcontract"
 	apitypes "github.com/mrRedSun/redrop/pkg/api"
 )
+
+// readyLimit bounds one round of /readyz checks: a database or data
+// directory slower than this counts as unavailable.
+const readyLimit = 2 * time.Second
 
 // Options are runtime inputs that do not come from REDROP_* configuration.
 type Options struct {
@@ -54,9 +59,32 @@ type App struct {
 	API      *httpapi.API
 	Tunnels  *tunnel.Registry
 	janitor  *janitor.Janitor
-	notifier *notify.Webhook // nil without REDROP_NOTIFY_URL
-	mail     *mail.Queue     // nil without REDROP_SMTP_ADDR
+	mail     *mail.Queue // nil without REDROP_SMTP_ADDR
 	handler  http.Handler
+	// closers release what New built, in creation order; Close runs them
+	// in reverse.
+	closers closers
+}
+
+// closers is a stack of release functions. New pushes one per resource as
+// it builds it, so a failure part-way releases exactly what was built.
+type closers []func() error
+
+func (c *closers) push(f func() error) { *c = append(*c, f) }
+
+// pushFunc pushes a release function that cannot fail.
+func (c *closers) pushFunc(f func()) { c.push(func() error { f(); return nil }) }
+
+// close runs every release function, newest first, and returns the first
+// error.
+func (c closers) close() error {
+	var first error
+	for i := len(c) - 1; i >= 0; i-- {
+		if err := c[i](); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // shareAssets loads the share build pages need. Offline administration and
@@ -73,10 +101,16 @@ func shareAssets(opts Options) (*ui.Assets, error) {
 	}
 }
 
-// New opens storage and builds every component.
-func New(cfg *config.Config, log *slog.Logger, opts Options) (*App, error) {
+// New opens storage and builds every component. Each component gets its
+// collaborators at construction, so nothing is wired afterwards. If a step
+// fails, everything built before it is released.
+func New(cfg *config.Config, log *slog.Logger, opts Options) (_ *App, err error) {
 	// Validate the share build before opening storage or starting workers.
 	assets, err := shareAssets(opts)
+	if err != nil {
+		return nil, err
+	}
+	intake, err := content.NewIntake(cfg, assets)
 	if err != nil {
 		return nil, err
 	}
@@ -87,79 +121,63 @@ func New(cfg *config.Config, log *slog.Logger, opts Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	var cl closers
+	defer func() {
+		if err != nil {
+			cl.close()
+		}
+	}()
 	db, err := store.Open(filepath.Join(cfg.DataDir, "redrop.db"))
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
+	cl.push(db.Close)
 	blobs, err := blob.New(cfg.DataDir)
 	if err != nil {
-		db.Close()
 		return nil, err
 	}
-	sh, err := sharing.New(db, blobs, cfg, secret, log)
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-	var webhook *notify.Webhook
-	if cfg.NotifyURL != "" {
-		webhook = notify.New(cfg.NotifyURL, cfg.NotifyToken, log)
-		sh.SetNotifier(webhook)
-	}
-	acc := accounts.New(db, cfg, secret, log)
-	// Outbound mail (DESIGN.md "Email"): one queue, one worker, persisted
-	// send state. Report alerts batch on top of it; the webhook stays the
-	// instant channel. The worker mints invite links through the accounts
-	// service, which owns their path.
-	var mailQueue *mail.Queue
-	if cfg.MailEnabled() {
-		sm, err := mail.NewSMTP(mail.SMTPConfig{
-			Addr: cfg.SMTPAddr, TLS: mail.TLSMode(cfg.SMTPTLS), Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
-			CAFile: cfg.SMTPCAFile, From: cfg.MailFrom, InsecurePlain: cfg.MailInsecurePlain,
-		})
-		if err == nil {
-			mailQueue, err = mail.NewQueue(db, sm, cfg.MailFrom, log, mail.DefaultQueueConfig())
-		}
-		if err == nil {
-			mailQueue.SetInviteLink(acc.InviteURL)
-			mailQueue.SetAlerts(cfg.NotifyEmail, cfg.AlertInterval, cfg.PublicOrigin()+dashpaths.AdminReports)
-			if !opts.Offline {
-				err = mailQueue.Start()
-			}
-		}
-		if err != nil {
-			acc.Close()
-			sh.Close()
-			if webhook != nil {
-				webhook.Close()
-			}
-			db.Close()
-			return nil, err
-		}
-		if len(cfg.NotifyEmail) > 0 {
-			sh.SetAlertNotifier(mailQueue)
-		}
-	}
-	acc.SetMailer(mailQueue)
-	clients := &netutil.ClientResolver{TrustedProxies: cfg.TrustedProxies, IPHeader: cfg.ClientIPHeader, CountryHeader: cfg.CountryHeader, TrustedHops: cfg.TrustedHops}
 	// Live tunnel connections: the sharing service reports access changes
 	// to them, accounts report disabled users and deleted tokens.
 	tunnels := tunnel.New(cfg.Tunnels, log)
-	sh.SetTunnels(tunnels)
-	acc.SetRevocations(tunnels)
+	cl.pushFunc(tunnels.Close)
 
+	shOpts := []sharing.Option{sharing.WithTunnels(tunnels)}
+	if cfg.Abuse.NotifyURL != "" {
+		webhook := notify.New(cfg.Abuse.NotifyURL, cfg.Abuse.NotifyToken, log)
+		cl.pushFunc(webhook.Close)
+		shOpts = append(shOpts, sharing.WithReportNotifier(webhook))
+	}
+	mailQueue, err := newMailQueue(cfg, db, log, opts.Offline)
+	if err != nil {
+		return nil, err
+	}
+	if mailQueue != nil {
+		cl.pushFunc(mailQueue.Close)
+		if len(cfg.Mail.NotifyEmail) > 0 {
+			shOpts = append(shOpts, sharing.WithReportAlerts(mailQueue))
+		}
+	}
+	sh, err := sharing.New(db, blobs, cfg, secret, log, shOpts...)
+	if err != nil {
+		return nil, err
+	}
+	cl.pushFunc(sh.Close)
+	acc := accounts.New(db, cfg, secret, log, accounts.WithMailer(mailQueue), accounts.WithRevocations(tunnels))
+	cl.pushFunc(acc.Close)
+
+	clients := &netutil.ClientResolver{TrustedProxies: cfg.Clients.TrustedProxies, IPHeader: cfg.Clients.IPHeader, CountryHeader: cfg.Clients.CountryHeader, TrustedHops: cfg.Clients.TrustedHops}
 	site := web.New(opts.Dashboard, opts.CLIDir, cfg.PublicOrigin())
-	api := httpapi.New(acc, sh, cfg, clients, log)
-	api.SetTunnels(tunnels)
+	ready := readiness.New(readyLimit,
+		readiness.Check{Name: "database", Run: db.Ping},
+		readiness.Check{Name: "data_dir", Run: readiness.Writable(cfg.DataDir)},
+	)
+	api := httpapi.New(acc, sh, tunnels, ready, cfg, clients, log)
 	installers := site.Installers()
 	api.Mount("/install.sh", installers.ServeHTTP)
 	api.Mount("/install.ps1", installers.ServeHTTP)
 	api.Mount("/download/{file}", installers.ServeHTTP)
 	api.Mount("/robots.txt", content.RobotsTxt)
-	intake, err := content.NewIntake(cfg, assets)
-	if err != nil {
-		return nil, err
-	}
 	api.Mount(apitypes.E2EIntakePrefix+"{slug}", intake.Page)
 	api.Mount(apitypes.E2EIntakePrefix+"{slug}/{$}", intake.Page)
 	api.Mount(webcontract.E2EIntakeScriptPath, intake.Script)
@@ -170,29 +188,55 @@ func New(cfg *config.Config, log *slog.Logger, opts Options) (*App, error) {
 	}
 	api.Mount("/", site.SPA)
 
-	a := &App{
+	hosts := hostclass.New(cfg.ContentHost())
+	contentH := logContentFailures(hosts, log, content.New(sh, tunnels, cfg, clients, log, installers, assets))
+	return &App{
 		cfg: cfg, log: log, db: db, Accounts: acc, Sharing: sh, API: api, Tunnels: tunnels,
-		janitor: janitor.New(sh, db, cfg.DataDir, log), notifier: webhook, mail: mailQueue,
-	}
-	a.handler = hostRouter(cfg.ContentHost(), content.New(sh, cfg, clients, log, installers, assets).WithTunnels(tunnels), api.Handler())
-	return a, nil
+		janitor: janitor.New(sh.Maintenance(), db, cfg.DataDir, log), mail: mailQueue,
+		handler: hostRouter(hosts, contentH, api.Handler()),
+		closers: cl,
+	}, nil
 }
 
-// Close releases what New built: the services' background goroutines and
-// the notification and mail workers, then the database. Call it after Run
-// has returned.
+// newMailQueue builds the outbound mail queue (DESIGN.md "Email"): one
+// queue, one worker, persisted send state. Report alerts batch on top of it;
+// the webhook stays the instant channel. It is nil when mail is off, and its
+// worker starts only in the serving process.
+func newMailQueue(cfg *config.Config, db *store.Store, log *slog.Logger, offline bool) (*mail.Queue, error) {
+	if !cfg.Mail.Enabled() {
+		return nil, nil
+	}
+	m := cfg.Mail
+	sm, err := mail.NewSMTP(mail.SMTPConfig{
+		Addr: m.SMTPAddr, TLS: mail.TLSMode(m.SMTPTLS), Username: m.SMTPUsername, Password: m.SMTPPassword,
+		CAFile: m.SMTPCAFile, From: m.From, InsecurePlain: m.InsecurePlain,
+	})
+	if err != nil {
+		return nil, err
+	}
+	qc := mail.DefaultQueueConfig()
+	// The accounts package owns the invite path; the worker mints the token.
+	qc.InviteLink = func(secret string) string { return accounts.InviteURL(cfg, secret) }
+	qc.Alerts = mail.AlertConfig{Addresses: m.NotifyEmail, Interval: m.AlertInterval, QueueURL: cfg.PublicOrigin() + dashpaths.AdminReports}
+	q, err := mail.NewQueue(db, sm, m.From, log, qc)
+	if err != nil {
+		return nil, err
+	}
+	if !offline {
+		if err := q.Start(); err != nil {
+			q.Close()
+			return nil, err
+		}
+	}
+	return q, nil
+}
+
+// Close releases what New built: the tunnel connections first, then the
+// services' background goroutines, the notification and mail workers, and
+// last the database. Call it after Run has returned.
 func (a *App) Close() error {
 	a.Tunnels.Shutdown(tunnelShutdownWait)
-	a.Tunnels.Close()
-	a.Accounts.Close()
-	a.Sharing.Close()
-	if a.notifier != nil {
-		a.notifier.Close()
-	}
-	if a.mail != nil {
-		a.mail.Close()
-	}
-	return a.db.Close()
+	return a.closers.close()
 }
 
 // tunnelShutdownWait bounds how long shutdown waits for tunnel connections
@@ -203,14 +247,12 @@ const tunnelShutdownWait = 5 * time.Second
 // other host to the API/dashboard.
 func (a *App) Handler() http.Handler { return a.handler }
 
-func hostRouter(contentHost string, contentH, appH http.Handler) http.Handler {
+// hostRouter sends every host under the content domain (the apex, artifact
+// hosts and invalid ones, which get the uniform miss) to the content
+// transport, and every other host to the API and dashboard.
+func hostRouter(hosts hostclass.Classifier, contentH, appH http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := strings.ToLower(r.Host)
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		host = strings.TrimSuffix(host, ".")
-		if host == contentHost || strings.HasSuffix(host, "."+contentHost) {
+		if hosts.Classify(r.Host).Content() {
 			contentH.ServeHTTP(w, r)
 			return
 		}
@@ -240,7 +282,8 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	// Live reload streams never end on their own: end them when shutdown
 	// starts, or Shutdown would wait for them until its timeout.
-	srv.RegisterOnShutdown(a.Sharing.EndLiveStreams)
+	srv.RegisterOnShutdown(a.Sharing.Live().EndLiveStreams)
+	srv.RegisterOnShutdown(a.Sharing.Reviews().EndReviewWaits)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	a.log.Info("redrop listening", "addr", a.cfg.Listen, "public_url", a.cfg.PublicOrigin(), "content_url", a.cfg.ContentURL.String(), "version", httpapi.Version)

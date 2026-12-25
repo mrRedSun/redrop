@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // Viewer feedback (DESIGN.md "Viewer feedback"): the endpoint on the
@@ -271,7 +271,7 @@ func TestFeedbackAccess(t *testing.T) {
 	// the page, not a visit that already began.
 	ctx := context.Background()
 	for range 50 {
-		h.app.db.RecordView(ctx, p.ID, store.OutcomeBadPassword, "", "test")
+		h.app.db.Views().RecordView(ctx, p.ID, store.OutcomeBadPassword, "", "test")
 	}
 	r = h.content("POST", p.URL, "/__redrop/open", url.Values{"password": {"hunter22"}, "next": {"/"}}, "")
 	expectStatus(t, r, http.StatusTooManyRequests, "unlock during a lockout")

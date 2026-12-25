@@ -8,10 +8,11 @@ import (
 )
 
 // TestWebBundleArchive publishes the archive the dashboard's tar writer
-// builds (web/scripts/upload.test.ts keeps testdata/web-bundle.tar.gz equal
-// to its output): ustar entries, a prefix-split long path, and PAX paths
-// for non-ASCII and unsplittable names must all pass the extractor and
-// validator with their paths and sizes intact.
+// builds (web/apps/dashboard/src/features/artifacts/upload/tar.test.ts
+// keeps testdata/web-bundle.tar.gz equal to its output): ustar entries, a
+// prefix-split long path, and PAX paths for non-ASCII and unsplittable
+// names must all pass the extractor and validator with their paths and
+// sizes intact.
 func TestWebBundleArchive(t *testing.T) {
 	archive, err := os.ReadFile("testdata/web-bundle.tar.gz")
 	if err != nil {
@@ -32,21 +33,21 @@ func TestWebBundleArchive(t *testing.T) {
 	c := budgetContent(t, s, a, archive)
 	c.Filename = "site"
 	ctx := context.Background()
-	art, err := s.Create(ctx, a, c, Settings{})
+	art, err := s.Artifacts().Create(ctx, a, c, Settings{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if art.Title != "Web bundle" {
 		t.Errorf("title %q, want the entry page's title", art.Title)
 	}
-	versions, err := s.Versions(ctx, a, art.ID)
+	versions, err := s.Artifacts().Versions(ctx, a, art.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(versions) != 1 || versions[0].Entry != "index.html" {
 		t.Fatalf("versions %+v, want one with entry index.html", versions)
 	}
-	files, err := s.Files(ctx, a, art.ID, 0)
+	files, err := s.Artifacts().Files(ctx, a, art.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

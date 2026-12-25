@@ -4,17 +4,18 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/accounts"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // Pure mappings between service results and wire types. No policy lives
 // here: status, links, and privacy are decided by the services, and this file
-// must not import internal/store (see imports_test.go).
+// must not import internal/store (internal/boundary checks the package).
 
 func artifactMetaDTO(m sharing.ArtifactMeta) api.Artifact {
 	return api.Artifact{
-		ID: m.ID, Title: m.Title, Kind: m.Kind, Status: m.Status,
+		ID: m.ID, Title: m.Title, Kind: string(m.Kind), Status: string(m.Status),
 		Size: m.Size, TotalSize: m.TotalSize, Files: m.Files, Version: m.Version, Versions: m.Versions,
 		HasPassword: m.HasPassword, MaxViews: m.MaxViews, Views: m.Views, Previews: m.Previews,
 		LastViewedAt: m.LastViewedAt, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt, ExpiresAt: m.ExpiresAt,
@@ -52,7 +53,7 @@ func mapItems[T, U any](in []T, f func(T) U) []U {
 }
 
 func versionDTO(v sharing.Version) api.Version {
-	return api.Version{Number: v.Number, Kind: v.Kind, Size: v.Size, Files: v.Files, Entry: v.Entry, SPA: v.SPA,
+	return api.Version{Number: v.Number, Kind: string(v.Kind), Size: v.Size, Files: v.Files, Entry: v.Entry, SPA: v.SPA,
 		Note: v.Note, NotePublic: v.NotePublic, CreatedAt: v.CreatedAt, TokenName: v.TokenName, Current: v.Current, E2E: v.E2E}
 }
 
@@ -105,7 +106,7 @@ func identityDTO(i accounts.Identity) api.Identity {
 
 func inviteDTO(o accounts.Invite) api.Invite {
 	return api.Invite{ID: o.ID, Note: o.Note, Role: o.Role, QuotaBytes: o.QuotaBytes, CreatedAt: o.CreatedAt, ExpiresAt: o.ExpiresAt, UsedAt: o.UsedAt, UsedBy: o.UsedBy,
-		Email: o.Email, EmailStatus: o.EmailStatus, EmailError: o.EmailError, EmailAt: o.EmailSentAt}
+		Email: o.Email, EmailStatus: string(o.EmailStatus), EmailError: o.EmailError, EmailAt: o.EmailSentAt}
 }
 
 func providersDTO(ps []accounts.Provider) []api.AuthProvider {
@@ -115,7 +116,10 @@ func providersDTO(ps []accounts.Provider) []api.AuthProvider {
 // --- requests ---
 
 func contentFromRequest(p api.PublishRequest) sharing.Content {
-	c := sharing.Content{UploadID: p.UploadID, SHA256: p.SHA256, Kind: p.Kind, Filename: p.Filename, Entry: p.Entry, SPA: p.SPA, Note: p.Note}
+	c := sharing.Content{UploadID: p.UploadID, SHA256: p.SHA256, Kind: domain.Kind(p.Kind), Filename: p.Filename, Entry: p.Entry, SPA: p.SPA, Note: p.Note}
+	if p.Review != nil {
+		c.Review = &sharing.ReviewGuard{ExpectCurrent: p.Review.ExpectedCurrentVersion, Supersede: p.Review.Supersede}
+	}
 	if p.E2E != nil {
 		c.E2E = &sharing.E2EContent{KeyCheck: p.E2E.KeyCheck, Version: p.E2E.Version, Reservation: p.E2E.Reservation}
 	}
@@ -143,8 +147,8 @@ func inviteFromRequest(r api.CreateInviteRequest) accounts.InviteRequest {
 }
 
 func reportDTO(r sharing.AdminReport) api.Report {
-	out := api.Report{ID: r.ID, Source: r.Source, Category: r.Category, Details: r.Details, Contact: r.Contact, ReportedURL: r.ReportedURL,
-		Version: r.Version, Status: r.Status, CreatedAt: r.CreatedAt, ClosedAt: r.ClosedAt, ClosedBy: r.ClosedBy,
+	out := api.Report{ID: r.ID, Source: string(r.Source), Category: string(r.Category), Details: r.Details, Contact: r.Contact, ReportedURL: r.ReportedURL,
+		Version: r.Version, Status: string(r.Status), CreatedAt: r.CreatedAt, ClosedAt: r.ClosedAt, ClosedBy: r.ClosedBy,
 		ArtifactID: r.ArtifactID, OwnerUsername: r.OwnerUsername, OwnerSuspended: r.OwnerSuspended,
 		History: mapItems(r.History, func(e sharing.AuditEntry) api.ReportAction {
 			return api.ReportAction{At: e.At, Actor: e.Actor, Action: e.Action, Detail: e.Detail}
@@ -157,7 +161,7 @@ func reportDTO(r sharing.AdminReport) api.Report {
 }
 
 func reportFromRequest(r api.ReportRequest) sharing.ReportInput {
-	return sharing.ReportInput{URL: r.URL, Category: r.Category, Details: r.Details, Contact: r.Contact}
+	return sharing.ReportInput{URL: r.URL, Category: domain.ReportCategory(r.Category), Details: r.Details, Contact: r.Contact}
 }
 
 func liveLeaseDTO(l sharing.LiveLease) api.LiveLease {

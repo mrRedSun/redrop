@@ -45,7 +45,7 @@ type Provider struct {
 
 func (s *Service) initProviders() {
 	s.providers = map[string]*provider{}
-	for _, pc := range s.cfg.OIDC {
+	for _, pc := range s.cfg.Auth.OIDC {
 		s.providers[pc.ID] = &provider{cfg: pc}
 	}
 }
@@ -53,7 +53,7 @@ func (s *Service) initProviders() {
 // WarmUp performs OIDC discovery for every provider so the first sign-in is
 // fast. Failures are logged; discovery retries on use.
 func (s *Service) WarmUp(ctx context.Context) {
-	for _, pc := range s.cfg.OIDC {
+	for _, pc := range s.cfg.Auth.OIDC {
 		dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		if _, err := s.discover(dctx, pc.ID); err != nil {
 			// Don't block startup on an unreachable IdP; discovery retries on use.
@@ -91,15 +91,15 @@ func (s *Service) discover(ctx context.Context, id string) (*provider, error) {
 }
 
 func (s *Service) Providers() []Provider {
-	out := make([]Provider, 0, len(s.cfg.OIDC))
-	for _, pc := range s.cfg.OIDC {
+	out := make([]Provider, 0, len(s.cfg.Auth.OIDC))
+	for _, pc := range s.cfg.Auth.OIDC {
 		out = append(out, Provider{ID: pc.ID, Label: pc.Label})
 	}
 	return out
 }
 
 func (s *Service) providerLabel(id string) string {
-	for _, pc := range s.cfg.OIDC {
+	for _, pc := range s.cfg.Auth.OIDC {
 		if pc.ID == id {
 			return pc.Label
 		}
@@ -156,7 +156,7 @@ func (s *Service) BeginSSO(ctx context.Context, network, providerID, mode string
 		}
 		st.UserID = current.user.ID
 	case SSOInvite:
-		if _, err := s.db.OneTimeByHash(ctx, store.PurposeInvite, ids.Hash(inviteToken)); err != nil {
+		if _, err := s.db.OneTime().OneTimeByHash(ctx, store.PurposeInvite, ids.Hash(inviteToken)); err != nil {
 			return nil, apperr.Gone("this invite link was already used or has expired")
 		}
 		st.Invite = inviteToken
@@ -188,7 +188,7 @@ func (s *Service) mayUnlink(current *Principal) error {
 // adminSSOFor refuses a change to an admin account's identities from a
 // session that is not single sign-on, while admin actions require it.
 func (s *Service) adminSSOFor(current *Principal, msg string) error {
-	if s.cfg.AdminRequiresSSO && current.user.Role == api.RoleAdmin && current.method != MethodOIDC {
+	if s.cfg.Auth.AdminRequiresSSO && current.user.Role == api.RoleAdmin && current.method != MethodOIDC {
 		return apperr.Forbidden("%s", msg)
 	}
 	return nil
@@ -246,7 +246,7 @@ func (s *Service) CompleteSSO(ctx context.Context, providerID, signedState strin
 		}
 	}
 	label := p.cfg.Label
-	existing, lookupErr := s.db.IdentityBySubject(ctx, st.Provider, idt.Subject)
+	existing, lookupErr := s.db.Users().IdentityBySubject(ctx, st.Provider, idt.Subject)
 
 	switch st.Mode {
 	case SSOLogin:
@@ -274,7 +274,7 @@ func (s *Service) CompleteSSO(ctx context.Context, providerID, signedState strin
 			if err := s.mayLink(current); err != nil {
 				return nil, failPath, err
 			}
-			if err := s.db.LinkIdentity(ctx, current.user.ID, st.Provider, idt.Subject, c.Email); err != nil {
+			if err := s.db.Users().LinkIdentity(ctx, current.user.ID, st.Provider, idt.Subject, c.Email); err != nil {
 				return nil, failPath, apperr.Internal(err)
 			}
 			s.log.Info("identity linked", "user", current.user.Username, "provider", st.Provider, "session", current.method)
@@ -289,12 +289,12 @@ func (s *Service) CompleteSSO(ctx context.Context, providerID, signedState strin
 			return nil, failPath, apperr.Conflict("that %s account already has a redrop user; sign in instead", label)
 		}
 		inviteHash := ids.Hash(st.Invite)
-		o, err := s.db.OneTimeByHash(ctx, store.PurposeInvite, inviteHash)
+		o, err := s.db.OneTime().OneTimeByHash(ctx, store.PurposeInvite, inviteHash)
 		if err != nil {
 			return nil, failPath, apperr.Gone("this invite link was already used or has expired")
 		}
 		username := s.uniqueUsername(ctx, c)
-		u, err := s.db.RedeemAccountLink(ctx, o, inviteHash, username, firstNonEmpty(c.Name, username), "", s.cfg.DefaultQuotaBytes, st.Provider, idt.Subject, c.Email)
+		u, err := s.db.OneTime().RedeemAccountLink(ctx, o, inviteHash, username, firstNonEmpty(c.Name, username), "", s.cfg.Storage.DefaultQuotaBytes, st.Provider, idt.Subject, c.Email)
 		if err != nil {
 			return nil, failPath, mapStore(err)
 		}
@@ -321,7 +321,7 @@ func (s *Service) uniqueUsername(ctx context.Context, c claims) string {
 	}
 	name := base
 	for i := 2; ; i++ {
-		if taken, _ := s.db.UsernameTaken(ctx, name); !taken {
+		if taken, _ := s.db.Users().UsernameTaken(ctx, name); !taken {
 			return name
 		}
 		name = fmt.Sprintf("%s%d", base, i)

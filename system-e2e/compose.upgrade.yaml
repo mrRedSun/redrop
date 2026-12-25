@@ -1,0 +1,110 @@
+# Full-system end-to-end harness, profile "upgrade": a live upgrade from the
+# previous release to the candidate on one data volume, then a rollback that
+# must be refused. Loopback topology as in compose.yaml: the runner shares the
+# server's network namespace, so 127.0.0.1:8080 and *.localhost:8080 reach it,
+# and *.localhost is a secure context for the encrypted viewer in Chromium,
+# Firefox and WebKit alike.
+#
+# Driven by system-e2e/run.sh, which sets the project name, REDROP_SERVER_IMAGE
+# (the previous release, then the candidate), REDROP_IMAGE (the candidate),
+# REDROP_UPGRADE_FROM_IMAGE, REDROP_RUNNER_IMAGE, REDROP_LOG_FILE and
+# SYSE2E_RESULTS. No container gets the Docker socket.
+name: redrop-syse2e-upgrade
+
+x-hardened: &hardened
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-server-env: &server-env
+  REDROP_PUBLIC_URL: http://127.0.0.1:8080
+  REDROP_CONTENT_URL: http://usercontent.localhost:8080
+  REDROP_MARKETING_PAGE: "true"
+  REDROP_ABUSE_CONTACT: mailto:abuse@localhost
+
+services:
+  # The previous release first, then the candidate on the same volume.
+  redrop:
+    image: ${REDROP_SERVER_IMAGE:?run system-e2e/run.sh}
+    <<: *hardened
+    tmpfs: ["/tmp:size=64m"]
+    init: true
+    mem_limit: 768m
+    environment: *server-env
+    volumes:
+      - redrop_data:/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/redrop-server", "healthcheck"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  runner:
+    image: ${REDROP_RUNNER_IMAGE:?run system-e2e/run.sh}
+    build:
+      context: ..
+      dockerfile: system-e2e/runner/Dockerfile
+      args:
+        REDROP_IMAGE: ${REDROP_IMAGE:?run system-e2e/run.sh}
+        REDROP_PREVIOUS_IMAGE: ${REDROP_UPGRADE_FROM_IMAGE:?run system-e2e/run.sh}
+    entrypoint: ["/usr/local/bin/redrop-system-e2e-upgrade"]
+    network_mode: "service:redrop"
+    depends_on:
+      redrop: {condition: service_healthy}
+    # The server's uid, so the leak check can read every stored blob.
+    <<: *hardened
+    tmpfs: ["/tmp:size=1g,exec"]
+    shm_size: 512m
+    mem_limit: 3g
+    environment:
+      HOME: /tmp/home
+      REDROP_CLI: /usr/local/bin/redrop
+      REDROP_PREVIOUS_CLI: /usr/local/bin/redrop-previous
+      E2E_APP_URL: http://127.0.0.1:8080
+      E2E_CONTENT_HOST: usercontent.localhost:8080
+      E2E_CONTENT_SCHEME: http
+      E2E_DATA_DIR: /data
+      E2E_SERVER_LOG: /logs/server.log
+      E2E_STATE_DIR: /state
+      E2E_RESULTS_DIR: /results/playwright
+      # Secret-free summary of what the seed phase created (CI may upload /results).
+      E2E_UPGRADE_MANIFEST: /results/upgrade-state.json
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+    volumes:
+      - redrop_data:/data:ro
+      - e2e_state:/state
+      - ${REDROP_LOG_FILE:?run system-e2e/run.sh}:/logs/server.log:ro
+      - ${SYSE2E_RESULTS:?run system-e2e/run.sh}:/results
+    profiles: [runner]
+
+  # Copies the upgraded database and raises its schema version by one.
+  schema-tool:
+    image: ${REDROP_RUNNER_IMAGE:?run system-e2e/run.sh}
+    entrypoint: ["python3", "-I", "/usr/local/lib/redrop-system-e2e/schema-tool.py"]
+    network_mode: none
+    <<: *hardened
+    mem_limit: 256m
+    volumes:
+      - redrop_data:/live:ro
+      - rollback_data:/rollback
+    profiles: [runner]
+
+  # The candidate against that copy: it must refuse to start and leave it alone.
+  rollback:
+    image: ${REDROP_IMAGE:?run system-e2e/run.sh}
+    <<: *hardened
+    tmpfs: ["/tmp:size=64m"]
+    init: true
+    network_mode: none
+    mem_limit: 256m
+    environment: *server-env
+    volumes:
+      - rollback_data:/data
+    profiles: [runner]
+
+volumes:
+  redrop_data:
+  e2e_state:
+  rollback_data:

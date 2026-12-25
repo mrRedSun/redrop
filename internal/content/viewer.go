@@ -22,10 +22,10 @@ import (
 // full-viewport frame of the same path and query on this origin (under
 // /__redrop/v/<N>/ for an older version). Directory redirects and missing
 // paths answer as they would without the viewer; only real pages get it.
-func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision) {
+func (h *ArtifactHandler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision) {
 	// A tunnel has no stored paths: the app answers every one, in the frame.
-	if !sharing.IsTunnel(a) {
-		switch t := h.sharing.ResolvePath(r.Context(), a, snap, r.URL.Path); t.Kind {
+	if !sharing.KindOf(a).LiveApp() {
+		switch t := h.files.ResolvePath(r.Context(), a, snap, r.URL.Path); t.Kind {
 		case sharing.TargetRedirect:
 			redirect(w, r, withQuery(t.Location, r.URL.RawQuery), http.StatusMovedPermanently)
 			return
@@ -37,17 +37,17 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 	h.countView(w, r, a, d)
 	frameSrc := withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo)
 	data := viewerData{FrameSrc: frameSrc, Panel: true}
-	info := h.sharing.ViewerInfo(r.Context(), a, snap)
+	info := h.access.ViewerInfo(r.Context(), a, snap)
 	data.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
 	if data.Notice.Shown != 0 {
 		data.FrameSrc = selfRef(versionBase(snap.Version) + frameSrc)
 	}
 	data.Info = panelFor(info, r.URL)
-	data.Info.Feedback = h.sharing.FeedbackOpen(a)
+	data.Info.Feedback = h.comments.FeedbackOpen(a)
 	data.Info.Browse = h.browseLink(r.Context(), a, snap, "")
 	// Live reload is for the current version only; a page rendered while no
 	// lease is held never opens the stream.
-	data.Info.Live = data.Notice.Shown == 0 && h.sharing.Live(a)
+	data.Info.Live = data.Notice.Shown == 0 && h.reload.Enabled(a)
 	self := h.selfOrigin(a)
 	data.Info.Report = h.reportLink(a, r)
 	// connect-src names exactly the endpoints this page uses.
@@ -65,7 +65,7 @@ func (h *Handler) viewer(w http.ResponseWriter, r *http.Request, a *store.Artifa
 
 // navigable is where a viewer's frame may navigate: the web at large, over
 // HTTPS, or HTTP too on a content domain served over HTTP.
-func (h *Handler) navigable() string {
+func (h *ArtifactHandler) navigable() string {
 	if h.cfg.ContentURL.Scheme == "http" {
 		return "http: https:"
 	}

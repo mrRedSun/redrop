@@ -7,6 +7,7 @@ import (
 	"github.com/go-fuego/fuego"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
@@ -17,13 +18,13 @@ import (
 const maxReportBody = 12 << 10
 
 // submitReport files a visitor's report. The answer is the same whether or
-// not the link exists; see sharing.SubmitReport.
+// not the link exists; see sharing.Reports.SubmitReport.
 func (a *API) submitReport(c fuego.ContextWithBody[api.ReportRequest]) (api.OK, error) {
 	body, err := c.Body()
 	if err != nil {
 		return api.OK{}, err
 	}
-	if err := a.sharing.SubmitReport(c.Context(), a.clients.Network(c.Request()), reportFromRequest(body)); err != nil {
+	if err := a.reports.SubmitReport(c.Context(), a.clients.Network(c.Request()), reportFromRequest(body)); err != nil {
 		return api.OK{}, err
 	}
 	return api.OK{OK: true}, nil
@@ -73,7 +74,7 @@ func (h adminAPI) updateReport(c fuego.ContextWithBody[api.ReportStatusUpdate]) 
 	if err != nil {
 		return api.Report{}, err
 	}
-	r, err := h.moderation.SetReportStatus(c.Context(), principalFrom(c.Context()).Username(), c.PathParam("id"), body.Status)
+	r, err := h.moderation.SetReportStatus(c.Context(), principalFrom(c.Context()).Username(), c.PathParam("id"), domain.ReportStatus(body.Status))
 	if err != nil {
 		return api.Report{}, err
 	}

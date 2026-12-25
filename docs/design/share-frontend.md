@@ -23,7 +23,7 @@ Review follow-ups (code quality rounds on phases 1 to 7 and the code browser) la
 
 These hold today. Each came out of building a phase; the proposal below is silent or says otherwise only where noted.
 
-1. **Rendering.** Go `html/template` renders every page, with typed view models and shared partials; small typed TypeScript enhancements are built in `web/`. No React, dashboard router, API client or Effect runtime on share pages. The artifact is exactly the uploaded bytes (see "Contracts that do not change").
+1. **Rendering.** Go `html/template` renders every page, with typed view models and shared partials; small typed TypeScript enhancements are built in `web/`. No React, dashboard router, API client or Effect runtime on artifact pages. Two redrop-owned pages are React apps over a Go shell, each within its own module allowlist (`web/scripts/share-graph.ts`): a review guide's page and the content apex's opt-in landing page (`web/marketing/`, lazy islands on fixtures). Neither loads the router, the atom bindings or the API client, and a chunk both load must pass both allowlists. The artifact is exactly the uploaded bytes (see "Contracts that do not change").
 2. **Tokens and CSS.** `web/design/tokens.json` generates the browser CSS variables and the email tokens. Share CSS is built per page kind (`card`, `file`, `viewer`, `browse`) from `web/share/styles/`. No `<style>`, `style` attribute, `'unsafe-inline'`, hash or nonce on any page or policy. No lazy chunk carries CSS, and stylesheets are scanned for remote, protocol-relative and imported references.
 3. **Share build.** Manifest format version 2: seven entries (`page`, `gate`, `frame`, `file`, `encrypted`, `browse`, `encrypted-browse`) and a `workers` map (`highlight`, `markdown`). Go validates it at startup and derives tags and CSP sources from it; files are served only by exact manifest lookup under `/__redrop/assets/`. A missing build fails startup. The three security scripts are classic scripts in `dist/security/`, outside the manifest, at stable URLs.
 4. **Gate.** The gate's fragment script is its own entry, run as a classic script right after the form: a module would run after parsing and a quick submit could beat it. The build check keeps it free of module syntax.
@@ -75,7 +75,7 @@ Everything below is the proposal this programme started from, with a few lines c
 
 ## Decision
 
-Keep Go `html/template` rendering and add small, typed TypeScript enhancements built in `web/`. Share design tokens, CSS recipes, icons, and pure utilities with the dashboard and emails. Do not load React, the dashboard router, its authenticated API client, or its Effect runtime into share pages.
+Keep Go `html/template` rendering and add small, typed TypeScript enhancements built in `web/`. Share design tokens, CSS recipes, icons, and pure utilities with the dashboard and emails. Do not load React, the dashboard router, its authenticated API client, or its Effect runtime into artifact pages. (Later, the review guide page and the apex landing page became the two React exceptions, under item 1's allowlists.)
 
 Make code browsing a first-class, explicit view of uploaded files, not a rewrite of those files. Ship the plaintext browser first. Keep encrypted viewing on its existing assets until a separate security-reviewed migration.
 

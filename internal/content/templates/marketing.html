@@ -1,0 +1,70 @@
+{{/* redrop's product landing page on the content apex, served only when
+REDROP_MARKETING_PAGE is on (pages.marketing). Unlike every other content
+page it may be indexed, so it writes its own head: no robots meta, a
+description, Open Graph and a canonical URL.
+
+Its showcase is redrop's own UI on fictional fixtures
+(internal/content/marketing): the real info panel rendered here, and the
+review tour, artifact list, version list and comment thread mounted by the
+marketing entry's lazy islands from the JSON data islands below. Each island
+has a server-rendered fallback, shown before it mounts and without
+JavaScript. External links live here and in its section partials
+(marketing-*.html) only, never in the share scripts or stylesheets
+(check-share.mjs). */}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}}</title>
+<meta name="description" content="redrop is a self-hosted link-sharing server and CLI. One command turns an HTML page, a static site, a folder of code, a review guide or a running dev server into a private link on its own origin.">
+<link rel="canonical" href="{{.Data.Canonical}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="redrop">
+<meta property="og:title" content="redrop: private links for what your agent makes">
+<meta property="og:description" content="A self-hosted server and CLI. One command turns a page, site, file, review guide or running dev server into a private link.">
+<meta property="og:url" content="{{.Data.Canonical}}">
+<meta property="og:image" content="{{.Data.OGImage.URL}}">
+<meta property="og:image:width" content="{{.Data.OGImage.Width}}">
+<meta property="og:image:height" content="{{.Data.OGImage.Height}}">
+<meta property="og:image:alt" content="The redrop landing page: a shared report next to its info panel">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="redrop: private links for what your agent makes">
+<meta name="twitter:description" content="A self-hosted server and CLI. One command turns a page, site, file, review guide or running dev server into a private link.">
+<meta name="twitter:image" content="{{.Data.OGImage.URL}}">
+{{with .IconBase}}<link rel="icon" href="{{.}}favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="{{.}}favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{.}}apple-touch-icon.png">
+{{end}}{{range .Styles}}<link rel="stylesheet" href="{{.}}">
+{{end}}{{with .Script}}<script type="module" src="{{.}}"></script>
+{{end}}</head>
+<body class="mk" data-mk-now="{{.Data.Now}}">
+<a class="mk-skip" href="#main">Skip to content</a>
+{{template "mk-header" .}}
+
+<main id="main">
+{{template "mk-hero" .}}
+
+{{template "mk-share" .}}
+
+{{template "mk-review" .}}
+
+{{template "mk-links" .}}
+
+{{template "mk-history" .}}
+
+{{template "mk-agents" .}}
+
+{{template "mk-security" .}}
+
+{{template "mk-features" .}}
+
+{{template "mk-self-host" .}}
+</main>
+
+{{template "mk-footer" .}}
+<script type="application/json" id="mk-review-data">{{.Data.ReviewIsland}}</script>
+<script type="application/json" id="mk-dashboard-data">{{.Data.DashboardIsland}}</script>
+</body>
+</html>

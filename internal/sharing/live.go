@@ -40,7 +40,7 @@ type LiveLease struct {
 // actor's artifact. It is refused for an artifact without redrop's viewer
 // page (the info button off, or a file artifact) and for a tunnel, which
 // has no versions to publish: its viewers see the running app.
-func (s *Service) HoldLive(ctx context.Context, actor Actor, id, session string) (LiveLease, error) {
+func (s *Live) HoldLive(ctx context.Context, actor Actor, id, session string) (LiveLease, error) {
 	if !liveSessionRE.MatchString(session) {
 		return LiveLease{}, apperr.Invalid("the live session ID must be 16 to 64 letters, digits, '-' or '_'")
 	}
@@ -48,27 +48,29 @@ func (s *Service) HoldLive(ctx context.Context, actor Actor, id, session string)
 	if err != nil {
 		return LiveLease{}, err
 	}
-	if IsTunnel(a) {
+	if !KindOf(a).HasVersions() {
 		return LiveLease{}, errTunnelVersions()
 	}
-	switch s.Mode(a, CurrentSnapshot(a)) {
+	switch s.mode(a, CurrentSnapshot(a)) {
 	case ModeEncrypted:
 		return LiveLease{}, apperr.Conflict("live reload is not supported for end-to-end encrypted artifacts; watch still publishes encrypted versions")
 	case ModeDirect:
 		return LiveLease{}, apperr.Conflict("live reload needs the info button: with it off, pages are served directly, without redrop's viewer page")
 	case ModeFilePage:
 		return LiveLease{}, apperr.Conflict("live reload needs redrop's viewer frame; file artifacts are shown on a file page without one")
+	case ModeReview:
+		return LiveLease{}, apperr.Conflict("live reload is not available for review guides; publish a new round with redrop review publish")
 	}
-	exp, err := s.live.hold(a.ID, a.UserID, session, s.cfg.LiveLease)
+	exp, err := s.live.hold(a.ID, a.UserID, session, s.cfg.Live.Lease)
 	if err != nil {
 		return LiveLease{}, err
 	}
-	return LiveLease{ExpiresAt: exp.UTC(), RenewAfter: s.cfg.LiveLease / 3}, nil
+	return LiveLease{ExpiresAt: exp.UTC(), RenewAfter: s.cfg.Live.Lease / 3}, nil
 }
 
 // ReleaseLive ends a watch session's lease. Releasing an unknown or expired
 // session is not an error. When no lease is left, open streams end at once.
-func (s *Service) ReleaseLive(ctx context.Context, actor Actor, id, session string) error {
+func (s *Live) ReleaseLive(ctx context.Context, actor Actor, id, session string) error {
 	a, err := s.owned(ctx, actor, id)
 	if err != nil {
 		return err
@@ -77,26 +79,38 @@ func (s *Service) ReleaseLive(ctx context.Context, actor Actor, id, session stri
 	return nil
 }
 
-// Live reports whether a's viewers get live reload now: a lease is held and
-// the current version is shown in redrop's viewer frame.
-func (s *Service) Live(a *store.Artifact) bool {
-	return !IsTunnel(a) && s.live.on(a.ID) && s.Mode(a, CurrentSnapshot(a)) == ModeFramed
+// Enabled reports whether a's viewers get live reload now: a lease is held
+// and the current version is shown in redrop's viewer frame.
+func (s *Live) Enabled(a *store.Artifact) bool {
+	return KindOf(a).HasVersions() && s.live.on(a.ID) && s.mode(a, CurrentSnapshot(a)) == ModeFramed
 }
 
 // OpenLiveStream registers a viewer's stream on a from client (a client
 // network key). The caller has checked access and Live. It returns
 // ErrLiveBusy when a limit is reached.
-func (s *Service) OpenLiveStream(a *store.Artifact, client string) (*LiveStream, error) {
+func (s *Live) OpenLiveStream(a *store.Artifact, client string) (*LiveStream, error) {
 	return s.live.open(a.ID, a.UserID, client)
 }
 
 // EndLiveStreams ends every open stream and refuses new ones. The server
 // calls it when it starts shutting down, so streams don't hold it up.
-func (s *Service) EndLiveStreams() { s.live.shutdown() }
+func (s *Live) EndLiveStreams() { s.live.shutdown() }
 
-// changed tells a's open streams to read it again: its current version,
-// settings or access may have changed.
-func (s *Service) changed(id string) { s.live.poke(id) }
+// changed tells a's open streams and review waits to read it again: its
+// current version, settings or access may have changed.
+func (s *core) changed(id string) {
+	s.live.poke(id)
+	s.review.waits.wake(id)
+}
+
+// deleted tells live state that artifact id is gone, whoever removed it (its
+// owner, an administrator, or the sweep): its tunnel connection ends, and
+// live streams and review long polls wake to find it missing. Every caller
+// has already deleted the row, so the tunnel ends without reading it back.
+func (s *core) deleted(id string) {
+	s.endDeletedTunnel(id)
+	s.changed(id)
+}
 
 // LiveStream is one viewer's open stream.
 type LiveStream struct {

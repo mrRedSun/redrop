@@ -1,0 +1,49 @@
+# TLS-terminating reverse proxy for the "proxy" profile: what an operator runs
+# in front of redrop. Certificates come from system-e2e/certs/gen.sh.
+{
+	# Fixed certificates and no ACME; nothing listens on port 80.
+	auto_https off
+	admin off
+	servers {
+		protocols h1 h2
+		# The test runner sits on the private bridge network. Trusting it
+		# makes Caddy keep a client-supplied X-Forwarded-For and append the
+		# address it saw, as a proxy chain does, so the suite can check that
+		# redrop (REDROP_TRUSTED_HOPS=1) counts from the right and a spoofed
+		# left entry changes nothing.
+		trusted_proxies static private_ranges
+	}
+}
+
+(upstream_redrop) {
+	reverse_proxy redrop:8080 {
+		# Server-sent events and WebSocket tunnels must not be buffered.
+		flush_interval -1
+	}
+}
+
+https://app.redrop.test {
+	tls /certs/tls.crt /certs/tls.key
+	import upstream_redrop
+}
+
+# Artifact links: <slug>.usercontent.test, and the apex's landing page.
+https://usercontent.test, https://*.usercontent.test {
+	tls /certs/tls.crt /certs/tls.key
+	import upstream_redrop
+}
+
+https://oidc.redrop.test {
+	tls /certs/tls.crt /certs/tls.key
+	reverse_proxy mock-oidc:9000
+}
+
+https://releases.redrop.test {
+	tls /certs/tls.crt /certs/tls.key
+	reverse_proxy mock-releases:9001
+}
+
+# Compose health check only.
+http://:8081 {
+	respond /healthz "ok" 200
+}

@@ -341,7 +341,7 @@ func (r *Registry) endLocked(l *link, code int, why string) {
 
 // yamuxConfig is the server's session configuration: 256 KiB windows
 // (yamux's minimum), keepalive pings every 30 seconds with 30 seconds to
-// answer (the CLI uses the same, see pkg/client), and yamux's own
+// answer (the CLI uses the same, see internal/client), and yamux's own
 // diagnostics at debug level (they never hold request data). The accept
 // backlog stays at yamux's default: it also sizes the server's own
 // in-flight stream opens, and the CLI may not open streams anyway (see

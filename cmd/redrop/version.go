@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mrRedSun/redrop/pkg/client"
+	"github.com/mrRedSun/redrop/internal/client"
 )
 
 // semverRE matches a plain release version, `vX.Y.Z` or `X.Y.Z`, and nothing
@@ -101,7 +101,7 @@ func versionOutdated(cliVersion, minCLI string) bool {
 	return okC && okM && compareSemver(c, m) < 0
 }
 
-func versionCmd() *cobra.Command {
+func versionCmd(o *rootOpts) *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Print the CLI version (and the server version when configured)",
@@ -115,7 +115,7 @@ func versionCmd() *cobra.Command {
 				out["built"] = date
 			}
 			var warn string
-			if c, err := newClient(); err == nil {
+			if c, err := o.newClient(); err == nil {
 				ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
 				defer cancel()
 				if sv, err := fetchServerVersion(ctx, c); err == nil {
@@ -133,7 +133,7 @@ func versionCmd() *cobra.Command {
 					}
 				}
 			}
-			if g.json {
+			if o.json {
 				return printJSON(out)
 			}
 			fmt.Printf("redrop %s", version)

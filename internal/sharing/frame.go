@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // The viewer frame (DESIGN.md "Viewer frame"). A top-level page load of an
@@ -25,14 +25,19 @@ const (
 	// the decrypting viewer page, whatever the kind and the info button;
 	// everything else is ciphertext (DESIGN.md "End-to-end encrypted links").
 	ModeEncrypted
+	// ModeReview: a review guide. Its link is redrop's review page and two
+	// typed downloads, never the members as a site (DESIGN.md "Review guides").
+	ModeReview
 )
 
 // modeFor is the only place that decides which kinds get the frame.
-func modeFor(kind string, infoOn, encrypted bool) Mode {
+func modeFor(kind domain.Kind, infoOn, encrypted bool) Mode {
 	switch {
-	case encrypted && kind != api.KindTunnel:
+	case kind == domain.KindReview:
+		return ModeReview
+	case encrypted && kind != domain.KindTunnel:
 		return ModeEncrypted
-	case kind == api.KindFile:
+	case kind == domain.KindFile:
 		return ModeFilePage
 	case infoOn:
 		return ModeFramed
@@ -41,7 +46,9 @@ func modeFor(kind string, infoOn, encrypted bool) Mode {
 }
 
 // Mode returns how snap, a version of a, is presented.
-func (s *Service) Mode(a *store.Artifact, snap Snapshot) Mode {
+func (s *Access) Mode(a *store.Artifact, snap Snapshot) Mode { return s.mode(a, snap) }
+
+func (s *core) mode(a *store.Artifact, snap Snapshot) Mode {
 	return modeFor(snap.Kind, s.infoButton(a), snap.E2E)
 }
 
@@ -50,18 +57,18 @@ const directWindow = 30 * time.Minute
 
 // DirectChoice records that the visitor asked for the direct view of a
 // (?redrop-info=0), so the pages it loads stay direct too.
-func (s *Service) DirectChoice(a *store.Artifact) *Grant {
-	return &Grant{Value: s.directSigner.Sign(grantPayload(a, "direct"), time.Now().Add(directWindow)), TTL: directWindow}
+func (s *Access) DirectChoice(a *store.Artifact) *Grant {
+	return &Grant{Value: s.sign.direct.Sign(grantPayload(a, "direct"), time.Now().Add(directWindow)), TTL: directWindow}
 }
 
 // Direct reports whether value is a current direct-view choice for a.
-func (s *Service) Direct(a *store.Artifact, value string) bool {
-	p, ok := s.directSigner.Verify(value)
+func (s *Access) Direct(a *store.Artifact, value string) bool {
+	p, ok := s.sign.direct.Verify(value)
 	return ok && p == grantPayload(a, "direct")
 }
 
 // InfoShown reports whether a's pages carry the info button.
-func (s *Service) InfoShown(a *store.Artifact) bool { return s.infoButton(a) }
+func (s *Access) InfoShown(a *store.Artifact) bool { return s.infoButton(a) }
 
 // ErrVersionUnavailable means a requested older version may not be opened:
 // the owner hasn't enabled it, the info button is off, or the version is not
@@ -70,7 +77,7 @@ var ErrVersionUnavailable = errors.New("version unavailable")
 
 // SelectVersion returns the version a viewer asked for (?redrop-version=N):
 // the current one, or an older one the owner lets viewers open.
-func (s *Service) SelectVersion(ctx context.Context, a *store.Artifact, v int) (Snapshot, error) {
+func (s *Access) SelectVersion(ctx context.Context, a *store.Artifact, v int) (Snapshot, error) {
 	if v == a.CurrentVersion {
 		return CurrentSnapshot(a), nil
 	}
@@ -80,7 +87,7 @@ func (s *Service) SelectVersion(ctx context.Context, a *store.Artifact, v int) (
 // OldVersion returns retained version v of a for the old-version path space,
 // only when the owner lets viewers open older versions. The current version
 // is served there too, so a frame keeps working across a rollback.
-func (s *Service) OldVersion(ctx context.Context, a *store.Artifact, v int) (Snapshot, error) {
+func (s *Access) OldVersion(ctx context.Context, a *store.Artifact, v int) (Snapshot, error) {
 	if !s.oldVersionsOpen(a) || v <= 0 {
 		return Snapshot{}, ErrVersionUnavailable
 	}
@@ -91,4 +98,4 @@ func (s *Service) OldVersion(ctx context.Context, a *store.Artifact, v int) (Sna
 	return snap, nil
 }
 
-func (s *Service) oldVersionsOpen(a *store.Artifact) bool { return a.OldVersions && s.infoButton(a) }
+func (s *core) oldVersionsOpen(a *store.Artifact) bool { return a.OldVersions && s.infoButton(a) }

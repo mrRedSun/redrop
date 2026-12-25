@@ -156,7 +156,7 @@ func TestVersionCommandWarnsOnOldCLI(t *testing.T) {
 			t.Setenv("REDROP_TOKEN", "rdp_test")
 			var err error
 			out, errOut := captureCLIOutput(t, func() {
-				err = versionCmd().Execute()
+				err = versionCmd(&rootOpts{}).Execute()
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -200,7 +200,7 @@ func TestVersionCommandFallsBackToAuthConfig(t *testing.T) {
 	t.Setenv("REDROP_TOKEN", "rdp_test")
 	var err error
 	out, errOut := captureCLIOutput(t, func() {
-		err = versionCmd().Execute()
+		err = versionCmd(&rootOpts{}).Execute()
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -226,9 +226,7 @@ func TestVersionCommandJSON(t *testing.T) {
 	t.Cleanup(func() { version = old })
 	var err error
 	out, _ := captureCLIOutput(t, func() {
-		g.json = true
-		t.Cleanup(func() { g.json = false })
-		err = versionCmd().Execute()
+		err = versionCmd(&rootOpts{json: true}).Execute()
 	})
 	if err != nil {
 		t.Fatal(err)

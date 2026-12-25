@@ -1,9 +1,12 @@
 // Runs the unit tests, the API contract check or one browser harness.
 // Unit tests and the contract check import dashboard modules through the
-// "@" alias, which jiti resolves. Browser harnesses run like every other
+// "@" alias, which jiti resolves, and dashboard tests render .tsx
+// components. Dashboard tests sit next to their code: test:dashboard runs
+// every apps/dashboard/src/**/*.test.ts. Browser harnesses run like every other
 // harness, under plain Node (which strips the types of the .ts modules they
 // import), so a harness runs the same from here as on its own.
 import { createJiti } from 'jiti'
+import { globSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const harnesses = {
@@ -12,8 +15,18 @@ const harnesses = {
   pages: './pages-browser.mjs',
   browse: './browse-browser.mjs',
 }
+const suites = {
+  'test:share': ['./share.test.ts', './share-viewer.test.ts', './share-browse.test.ts'],
+  'test:dashboard': globSync('apps/dashboard/src/**/*.test.ts', { cwd: fileURLToPath(new URL('..', import.meta.url)) }).sort().map(file => `../${file}`),
+  'test:security-core': ['./security-core.test.ts'],
+  'test:render-workers': ['./share-preview.test.ts'],
+  'test:review': ['./review.test.ts'],
+  'test:marketing': ['./marketing.test.ts', './marketing-fixtures.test.ts'],
+  'test:artifact-views': ['./format.test.ts'],
+}
 const aliased = {
-  test: ['./share.test.ts', './unit.test.ts', './share-viewer.test.ts', './security-core.test.ts', './report-e2e.test.ts', './share-preview.test.ts', './share-browse.test.ts', './upload.test.ts'],
+  test: Object.values(suites).flat(),
+  ...suites,
   contract: ['./contract-check.ts'],
 }
 
@@ -22,7 +35,8 @@ if (name in harnesses) {
   await import(harnesses[name])
 } else if (name in aliased) {
   const jiti = createJiti(import.meta.url, {
-    alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) },
+    alias: { '@': fileURLToPath(new URL('../apps/dashboard/src', import.meta.url)) },
+    jsx: { runtime: 'automatic' },
   })
   for (const entry of aliased[name]) await jiti.import(entry)
 } else {

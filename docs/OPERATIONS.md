@@ -16,9 +16,12 @@ All settings are `REDROP_*` environment variables, loaded in
 | `REDROP_TRUSTED_PROXIES`, `REDROP_CLIENT_IP_HEADER`, `REDROP_TRUSTED_HOPS` | client IPs behind a reverse proxy (see [Client addresses](#client-addresses)) |
 | `REDROP_INFO_BUTTON_DEFAULT` | `true` (default): show the info button (and the viewer frame for HTML) on artifacts without their own setting |
 | `REDROP_API_DOCS` | `false` (default): `/api/docs`, the interactive API page, is off. It loads a third-party script without a pinned version and outside the dashboard's CSP, so enable it only on development servers. `/api/openapi.json` is always served |
+| `REDROP_MARKETING_PAGE` | `false` (default): the bare content apex (`https://usercontent.example/`) shows a short neutral notice with `noindex,nofollow`, and its `robots.txt` disallows everything. `true` serves redrop's product landing page there instead, open to search engines: no robots meta or `X-Robots-Tag` on that page, a description, Open Graph tags and a canonical URL, a 1200x630 link preview image at `/__redrop/marketing/og-<hash>.png`, and an apex `robots.txt` that allows only `/`, `/__redrop/assets/`, `/__redrop/marketing/`, `/favicon.ico` and `/favicon.svg`. The page's live components show fictional fixtures and send nothing anywhere: its CSP has no `connect-src`, and a comment typed into its demo panel stays in the page. Artifact hosts keep `Disallow: /`, `noindex` and `X-Robots-Tag` either way, and the installers, `security.txt`, icons and the report link are unchanged. Leave it off unless the content domain should advertise redrop |
 | `REDROP_CONTENT_MISS_BURST`, `REDROP_CONTENT_MISS_PER_MINUTE` | `30`, `5`: unknown or unavailable links a client may request (burst, then per minute) before getting `429` |
 | `REDROP_FEEDBACK_BURST`, `REDROP_FEEDBACK_PER_MINUTE` | `5`, `1`: viewer comments a client may post (burst, then per minute) |
 | `REDROP_FEEDBACK_MAX_PER_ARTIFACT` | `500`: comments one artifact keeps, open or resolved |
+| `REDROP_REVIEW_BURST`, `REDROP_REVIEW_PER_MINUTE` | `10`, `30`: review responses and state reads a client network may make (burst, then per minute) |
+| `REDROP_REVIEW_MAX_WAITS`, `REDROP_REVIEW_MAX_WAITS_PER_USER`, `REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT` | `64`, `4`, `4`: owner long polls (`redrop review wait`) waiting at once on the server, per user (whichever token or session they use) and per review; more get `503 review_busy` with `Retry-After`. The smaller caps keep one user or one review from taking every slot |
 | `REDROP_ABUSE_CONTACT` | unset (default): no `security.txt`. An email address, `mailto:` URI or `https://` URL; serves `/.well-known/security.txt` on the dashboard host and the content apex (see [Abuse handling](#abuse-handling)) |
 | `REDROP_REPORTS_PER_HOUR` | `5`: abuse reports one client network may file per hour |
 | `REDROP_REPORTS_MAX_OPEN`, `REDROP_REPORTS_MAX_OPEN_PER_ARTIFACT` | `1000`, `20`: open visitor reports in all, and on one artifact; past them reports are refused or dropped |
@@ -84,11 +87,45 @@ Storage budgets do not replace filesystem monitoring. Leave headroom for
 SQLite snapshots, pending uploads, logs and backups. Review retained versions
 and per-user quotas before increasing the server cap.
 
+## Health and readiness
+
+The app origin answers two unauthenticated probes:
+
+- `GET /healthz` is liveness: a plain `ok` while the process serves HTTP.
+  The image's `HEALTHCHECK` (`redrop-server healthcheck`) uses it, so a
+  passing health check does not mean the database or the data directory
+  work.
+- `GET /readyz` is readiness: it reads from the database and creates and
+  removes a temporary file in `REDROP_DATA_DIR`, within 2 seconds. It
+  answers `200` with `{"status":"ready"}`, or `503` with
+  `{"status":"unavailable","check":"database"}` (or `"data_dir"`) naming the
+  first check that failed or timed out. The response never carries the
+  error; the server logs it at warning level as `not ready` with the check
+  name. Probes that arrive while the checks run, or within a second after,
+share that result, so the checks run at most about once a second.
+
+Point a load balancer or orchestrator readiness probe at `/readyz`. The
+runtime image has no shell or HTTP client, so probe it from outside the
+container, for example from the host with the README's loopback port
+mapping after an upgrade:
+
+```sh
+curl -fsS http://127.0.0.1:8080/readyz
+```
+
 ## Backups, upgrade and rollback
 
 The janitor writes a consistent SQLite snapshot in `/data/backups` daily and
 keeps seven. These snapshots do not contain blobs or the signing secret, and
 they are on the same disk. They are not disaster recovery by themselves.
+
+A daily snapshot is for recovering from a damaged `redrop.db` against the
+blob store as it is now. It is not a point-in-time restore: blob garbage
+collection runs hourly and removes blobs no current file references (after a
+one-hour grace), so an older snapshot can name versions whose blobs are
+already gone. Those versions then fail to load. For point-in-time recovery,
+restore a whole-data-directory backup, which keeps the database and blobs
+consistent.
 
 For a simple consistent full backup with a short outage:
 
@@ -121,10 +158,37 @@ docker compose exec redrop redrop-server healthcheck
 Check login, an existing shared link, an upload/update and any enabled mail,
 OIDC or tunnel flows. Review migrations and release notes first. To roll back,
 set the previous image reference and run `docker compose up -d`. Do not assume
-every older binary can use a newer schema. If the release requires a data
+every older binary can use a newer schema: releases from this one on refuse to
+start on a database whose schema version is newer than they know ("database
+schema version N is newer than this redrop supports"), and leave it untouched;
+restore the pre-upgrade backup for them. If the release requires a data
 restore, stop the server, preserve the failed-upgrade volume, and restore the
 pre-upgrade backup into a separate volume before starting the previous image.
 Never use `docker compose down -v` as an upgrade or rollback step.
+
+### Rollback across migrations
+
+Each schema migration is one file in `internal/store/migrations/`, and its
+number is the database's `PRAGMA user_version`. Releases that refuse a newer
+schema cannot run on a database a newer release migrated: restore the
+whole-data-directory backup taken before the upgrade. Older releases without
+that check start anyway and ignore what they do not know; the table says what
+that costs, for operators who must run one.
+
+| Version | Adds | An older binary on it |
+| --- | --- | --- |
+| 2 | `artifacts.info_button` | Ignores the per-artifact info button choice. |
+| 3 | Viewer access to older versions, version high-water mark, public notes | Serves artifacts without the viewer choices; can reuse a deleted version's number. |
+| 4 | `artifacts.admin_revoked` | Brings administrator-revoked artifacts back online. Delete or owner-revoke them first. |
+| 5 | `users.totp_last_step` | Accepts a used authenticator code again within its window. |
+| 6 | `uploads.materialized` | Loses unpacked-byte accounting for open uploads. |
+| 7 | Viewer feedback | Closes and hides comments; they stay stored. |
+| 8 | Abuse reports and audit log | Hides the abuse queue; revocations and suspensions made from it stay. |
+| 9 | End-to-end encryption markers | Serves encrypted artifacts as opaque ciphertext bundles; stops refusing plaintext for encrypted artifacts. |
+| 10 | Outbound mail queue, bounces, alert state | Stops sending mail; queued messages wait for the newer binary. |
+| 11 | `artifacts.browse_files` | Ignores the code browser switch. |
+| 12 | Review rounds, events and resolutions | Serves review links as plain bundles of their two files. Never point an older writable server at open review rounds. |
+| 13 | `artifacts.kind` (plain, e2e, review, tunnel), backfilled from each artifact's versions | Sees tunnels created on 13 or later, which have no version row, as empty artifacts: they serve nothing, cannot reconnect and stop counting against the tunnel limit. Tunnels created earlier keep working. Artifacts the older binary creates get the column default `kind = 'plain'`, and migration 13 does not run again to correct them, so restore the pre-upgrade backup instead of running an older binary on it. |
 
 ## Email
 

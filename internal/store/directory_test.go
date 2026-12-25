@@ -34,7 +34,7 @@ func TestDirectoryPage(t *testing.T) {
 	for i := range 5100 {
 		files = append(files, File{Path: fmt.Sprintf("aaa/deep/%05d.txt", i), Size: 1})
 	}
-	id, err := db.CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, &NewVersion{Kind: "bundle", Files: files}, 0)
+	id, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, &NewVersion{Kind: "bundle", Files: files}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestDirectoryPage(t *testing.T) {
 			var all []DirectoryEntry
 			var after *DirectoryEntry
 			for i := 0; i < 20; i++ {
-				page, err := db.DirectoryPage(ctx, id, 1, tt.dir, after, 2)
+				page, err := db.Artifacts().DirectoryPage(ctx, id, 1, tt.dir, after, 2)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -78,30 +78,30 @@ func TestDirectoryPage(t *testing.T) {
 		})
 	}
 	for _, version := range []int{0, 2} {
-		got, err := db.DirectoryPage(ctx, id, version, "", nil, 200)
+		got, err := db.Artifacts().DirectoryPage(ctx, id, version, "", nil, 200)
 		if err != nil || len(got) != 0 {
 			t.Fatalf("version leak: %+v %v", got, err)
 		}
 	}
-	got, err := db.DirectoryPage(ctx, "other", 1, "", nil, 200)
+	got, err := db.Artifacts().DirectoryPage(ctx, "other", 1, "", nil, 200)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("artifact leak: %+v %v", got, err)
 	}
-	if _, err := db.DirectoryPage(ctx, id, 1, "", nil, 0); err == nil {
+	if _, err := db.Artifacts().DirectoryPage(ctx, id, 1, "", nil, 0); err == nil {
 		t.Fatal("accepted zero limit")
 	}
-	if _, err := db.DirectoryPage(ctx, id, 1, "", nil, -1); err == nil {
+	if _, err := db.Artifacts().DirectoryPage(ctx, id, 1, "", nil, -1); err == nil {
 		t.Fatal("accepted negative limit")
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := db.DirectoryPage(cancelled, id, 1, "", nil, 200); !errors.Is(err, context.Canceled) {
+	if _, err := db.Artifacts().DirectoryPage(cancelled, id, 1, "", nil, 200); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation swallowed: %v", err)
 	}
 	if _, err := db.DB.Exec(`DROP TABLE files`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.DirectoryPage(ctx, id, 1, "", nil, 200); err == nil {
+	if _, err := db.Artifacts().DirectoryPage(ctx, id, 1, "", nil, 200); err == nil {
 		t.Fatal("database failure swallowed")
 	}
 }

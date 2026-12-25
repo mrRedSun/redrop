@@ -17,6 +17,10 @@ const (
 	KindHTML   = "html"
 	KindFile   = "file"
 	KindBundle = "bundle"
+	// KindReview is a review guide (DESIGN.md "Review guides"): a typed
+	// document of exactly guide.json and change.diff, shown on redrop's
+	// review page. An artifact's versions are all reviews or none.
+	KindReview = "review"
 )
 
 // Artifact statuses.
@@ -68,7 +72,13 @@ type ServerVersion struct {
 	Commit        string `json:"commit,omitempty" description:"Abbreviated git revision the server was built from"`
 	Date          string `json:"date,omitempty" description:"RFC 3339 build time"`
 	MinCLIVersion string `json:"min_cli_version" description:"Oldest CLI version this server still supports"`
+	// Capabilities name optional server features a client checks before
+	// sending content an older server would misread.
+	Capabilities []string `json:"capabilities" description:"Optional features this server supports, such as review-v1 (review guides, version 1)"`
 }
+
+// CapabilityReview is the ServerVersion capability of review guides v1.
+const CapabilityReview = "review-v1"
 
 type LoginRequest struct {
 	Username string `json:"username" validate:"required"`
@@ -169,13 +179,15 @@ type Upload struct {
 type PublishRequest struct {
 	UploadID string `json:"upload_id" validate:"required"`
 	SHA256   string `json:"sha256" validate:"required"`
-	Kind     string `json:"kind" validate:"required,oneof=html file bundle"`
+	Kind     string `json:"kind" validate:"required,oneof=html file bundle review"`
 	Filename string `json:"filename,omitempty" description:"Original file name for html/file kinds"`
 	Entry    string `json:"entry,omitempty" description:"Entry page for bundles (default index.html)"`
 	SPA      bool   `json:"spa,omitempty" description:"Serve the entry page for unknown extension-less paths"`
 	Note     string `json:"note,omitempty" description:"Change note; viewers see it in the info panel's version list"`
 	// E2E marks end-to-end encrypted content (see E2EPublish).
 	E2E *E2EPublish `json:"e2e,omitempty" description:"Set when the upload is end-to-end encrypted content; omit for plaintext"`
+	// Review guards a new review version (kind review only).
+	Review *ReviewPublish `json:"review,omitempty" description:"Kind review only, on a new version: the version it replaces and whether an open round may be superseded"`
 }
 
 // --- end-to-end encrypted links (DESIGN.md "End-to-end encrypted links") ---

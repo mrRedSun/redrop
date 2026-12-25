@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # End-to-end smoke test against a running dev server (see dev-server.sh).
 # Creates the admin via the setup link on a fresh data dir, then exercises the CLI.
-# Set REDROP_CLI to test a CLI binary other than the dev server's build.
+# Set REDROP_CLI to test a CLI binary other than the dev server's build (by
+# default $REDROP_DEV_ROOT/cli/redrop-linux-amd64, where dev-server.sh puts it),
+# and BASE to test a server other than this host's port 8080.
+# shellcheck disable=SC2015
+# SC2015: "check && check || die" is this script's assertion idiom: die runs
+# when either check fails, which is the point.
 set -euo pipefail
 BASE=${BASE:-http://$(hostname -I | awk '{print $1}'):8080}
 WORK=$(mktemp -d)
@@ -10,7 +15,7 @@ WORK=$(mktemp -d)
 trap 'for p in "${WPID:-}" "${SPID:-}" "${TPID:-}" "${APID:-}"; do [ -z "$p" ] || kill "$p" 2>/dev/null; done; rm -rf "${WORK:?}"' EXIT
 CJ="$WORK/cookies"
 H=(-H 'X-Redrop-Request: 1' -H 'Content-Type: application/json')
-R=${REDROP_CLI:-/root/redrop-dev/cli/redrop-linux-amd64}
+R=${REDROP_CLI:-${REDROP_DEV_ROOT:-$HOME/redrop-dev}/cli/redrop-linux-amd64}
 export REDROP_CONFIG="$WORK/cli.json"
 pass() { printf '  ok  %s\n' "$*"; }
 die() { printf 'FAIL  %s\n' "$*" >&2; exit 1; }
@@ -161,6 +166,7 @@ WPID=$!
 w_versions() { $R info "$WID" --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["versions"])'; }
 w_ready() { grep -q "^watching" "$WORK/watch.err"; }
 w_published() { grep -q "version 2" "$WORK/watch.log"; }
+# shellcheck disable=SC2317 # run through wait_until
 w_exited() { ! kill -0 "$WPID" 2>/dev/null; }
 # "watching" is printed only after the watches are registered, so an edit
 # made after it cannot fall into the startup gap.
@@ -252,7 +258,11 @@ BURL=$($R share "$WORK/site" --spa -q)
 curl -fsS "$BURL" | grep -q spa || die "bundle index"
 curl -fsSI "${BURL}assets/app.css" | grep -qi 'content-type: text/css' || die "css type"
 curl -fsS "${BURL}some/route" | grep -q spa || die "spa fallback"
-curl -fsS "${BURL}docs/" | grep -q readme.txt || die "dir listing"
+# A site keeps the names of files no page links to unlisted (its SPA fallback
+# answers a directory with the entry page); --browse-files lists them.
+curl -fsS "${BURL}docs/" | grep -q readme.txt && die "unlisted site directory leaked a file name"
+LURL=$($R share "$WORK/site" --browse-files -q)
+curl -fsS "${LURL}docs/" | grep -q readme.txt || die "dir listing"
 code=$(curl -s -o /dev/null -w '%{http_code}' "${BURL}missing.js")
 [ "$code" = 404 ] || die "missing asset expected 404 got $code"
 # A browser fetches the icon after the page, carrying the cookie the page set.
@@ -263,7 +273,7 @@ curl -fsS -c "$C3" "$BURL" >/dev/null
 curl -fsS "${BURL}favicon.ico" | cmp -s - "$WORK/default.ico" || die "own favicon leaked without a page view"
 UNKNOWN=$(echo "$BURL" | sed -E 's#//[a-z-]+\.#//amber-otter-quilt-river.#')
 curl -fsS "${UNKNOWN}favicon.ico" | cmp -s - "$WORK/default.ico" || die "unknown slug favicon"
-pass "bundle: index, types, SPA fallback, listing, 404, own favicon only after a page view"
+pass "bundle: index, types, SPA fallback, unlisted unless --browse-files, listing, 404, own favicon only after a page view"
 
 # Markdown: local rendering, original download, update, opt-out, and bundled images.
 printf '# Markdown report\n\n## Details\n\nA **styled** document. Returns List<String>.\n\n[Docs](https://example.com/docs) ![Missing](pic.png) ![Blocked](https://example.com/pixel.png) ![Repeated](https://example.com/pixel.png) ![Empty]() ![Empty again]()\n\n- a\n\n<div>Literal</div>\n\n<!-- hidden-note -->\n\n<!-- note --> important text\n\n<!--\nmulti\n--> visible tail\n' > "$WORK/notes.md"
@@ -599,6 +609,7 @@ $R watch "$EID" "$WORK/e2e-site" --debounce 300ms >"$WORK/e2e-watch.log" 2>"$WOR
 WPID=$!
 e_ready() { grep -q "^watching" "$WORK/e2e-watch.err"; }
 e_published() { grep -q "#k=$EKEY" "$WORK/e2e-watch.log"; }
+# shellcheck disable=SC2317 # run through wait_until
 w_exited() { ! kill -0 "$WPID" 2>/dev/null; }
 wait_until 60 e_ready || { cat "$WORK/e2e-watch.err"; die "watch of an e2e artifact did not start within 60s"; }
 sed "s/<p>v3 /<p>v4 /" "$WORK/e2e-site/index.html" > "$WORK/e2e-index.tmp"
@@ -793,8 +804,9 @@ pass "tunnel: password gate, requests, POST, viewer, WebSocket, --log, offline p
 # (page in the fragment); the endpoint takes same-origin JSON only and
 # answers an unknown link like a real one; the admin queue shows the report
 # with its link, and revoking from it stops the link for good. An upload
-# with an executable is flagged without changing it. Without
-# REDROP_ABUSE_CONTACT there is no security.txt.
+# with an executable is flagged without changing it. security.txt names
+# E2E_ABUSE_CONTACT (the server's REDROP_ABUSE_CONTACT); without one
+# there is no security.txt.
 PUB=$(curl -fsS "$BASE/api/v1/auth/config" | python3 -c 'import json,sys;print(json.load(sys.stdin)["public_url"])')
 RURL=$($R share "$WORK/page-v1.html" --password letmein-please -q)
 RID=$($R info "$RURL" --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
@@ -852,7 +864,13 @@ d=[r for r in json.load(sys.stdin)["items"] if r["artifact_id"]==sys.argv[1]]
 assert len(d)==1 and d[0]["source"]=="system" and d[0]["category"]=="malware" and d[0]["details"]=="setup.exe: Windows program (.exe)" and d[0]["reported_url"]=="", d' "$EID" || die "executable upload flagged"
 curl -fsS "${EURL}setup.exe" | cmp -s - "$WORK/exe-site/setup.exe" || die "flagged file changed"
 APEX=$(python3 -c 'import sys,urllib.parse as u;p=u.urlsplit(sys.argv[1]);print(p.scheme+"://"+p.netloc.split(".",1)[1])' "$RURL")
-[ "$(code_of "$BASE/.well-known/security.txt")" = 404 ] && [ "$(code_of "$APEX/.well-known/security.txt")" = 404 ] || die "security.txt without REDROP_ABUSE_CONTACT"
+if [ -n "${E2E_ABUSE_CONTACT:-}" ]; then
+  for o in "$BASE" "$APEX"; do
+    curl -fsS "$o/.well-known/security.txt" | grep -qxF "Contact: $E2E_ABUSE_CONTACT" || die "security.txt on $o names $E2E_ABUSE_CONTACT"
+  done
+else
+  [ "$(code_of "$BASE/.well-known/security.txt")" = 404 ] && [ "$(code_of "$APEX/.well-known/security.txt")" = 404 ] || die "security.txt without REDROP_ABUSE_CONTACT"
+fi
 pass "abuse reports: gate link, same-origin form, same answer for unknown links, queue, revoke; executable flagged, served unchanged"
 
 # stdin + revoke/restore + rotate
@@ -894,7 +912,7 @@ $R share "$WORK/loop-site" >/dev/null 2> "$WORK/loop-error"; [ $? = 2 ] || die "
 grep -q 'loop.*symlink cycle' "$WORK/loop-error" || die "self-loop diagnostic"
 mkfifo "$WORK/input.md"
 # A blocked open never returns; the bound only has to catch that hang.
-timeout 60s $R share "$WORK/input.md" >/dev/null 2>&1; rc=$?
+timeout 60s "$R" share "$WORK/input.md" >/dev/null 2>&1; rc=$?
 [ $rc != 124 ] || die "non-regular Markdown source blocked for 60s"
 [ $rc = 2 ] || die "non-regular Markdown source must exit 2, got $rc"
 ln -s "$WORK/notes.md" "$WORK/md-bundle/outside.md"

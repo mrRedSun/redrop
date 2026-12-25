@@ -10,12 +10,12 @@ func TestOpenUploadLimit(t *testing.T) {
 	t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
 	t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
 	c, err := Load()
-	if err != nil || c.MaxOpenUploads != 8 {
+	if err != nil || c.Storage.MaxOpenUploads != 8 {
 		t.Fatalf("default: %+v, %v", c, err)
 	}
 	t.Setenv("REDROP_MAX_OPEN_UPLOADS", "3")
 	c, err = Load()
-	if err != nil || c.MaxOpenUploads != 3 {
+	if err != nil || c.Storage.MaxOpenUploads != 3 {
 		t.Fatalf("override: %+v, %v", c, err)
 	}
 	for _, value := range []string{"0", "-1", "many", "1.5"} {
@@ -33,13 +33,13 @@ func TestContentMissLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.ContentMissBurst != 30 || c.ContentMissPerMinute != 5 {
-		t.Fatalf("defaults: burst=%d perMinute=%d", c.ContentMissBurst, c.ContentMissPerMinute)
+	if c.ContentMisses.Burst != 30 || c.ContentMisses.PerMinute != 5 {
+		t.Fatalf("defaults: burst=%d perMinute=%d", c.ContentMisses.Burst, c.ContentMisses.PerMinute)
 	}
 
 	t.Setenv("REDROP_CONTENT_MISS_BURST", "100")
 	t.Setenv("REDROP_CONTENT_MISS_PER_MINUTE", "12")
-	if c, err = Load(); err != nil || c.ContentMissBurst != 100 || c.ContentMissPerMinute != 12 {
+	if c, err = Load(); err != nil || c.ContentMisses.Burst != 100 || c.ContentMisses.PerMinute != 12 {
 		t.Fatalf("overrides: %+v %v", c, err)
 	}
 
@@ -65,16 +65,43 @@ func TestFeedbackLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.FeedbackBurst != 5 || c.FeedbackPerMinute != 1 || c.FeedbackMaxPerArtifact != 500 {
-		t.Fatalf("defaults: burst=%d perMinute=%d max=%d", c.FeedbackBurst, c.FeedbackPerMinute, c.FeedbackMaxPerArtifact)
+	if c.Feedback.Burst != 5 || c.Feedback.PerMinute != 1 || c.Feedback.MaxPerArtifact != 500 {
+		t.Fatalf("defaults: burst=%d perMinute=%d max=%d", c.Feedback.Burst, c.Feedback.PerMinute, c.Feedback.MaxPerArtifact)
 	}
 	t.Setenv("REDROP_FEEDBACK_BURST", "2")
 	t.Setenv("REDROP_FEEDBACK_PER_MINUTE", "3")
 	t.Setenv("REDROP_FEEDBACK_MAX_PER_ARTIFACT", "50")
-	if c, err = Load(); err != nil || c.FeedbackBurst != 2 || c.FeedbackPerMinute != 3 || c.FeedbackMaxPerArtifact != 50 {
+	if c, err = Load(); err != nil || c.Feedback.Burst != 2 || c.Feedback.PerMinute != 3 || c.Feedback.MaxPerArtifact != 50 {
 		t.Fatalf("overrides: %+v %v", c, err)
 	}
 	for _, key := range []string{"REDROP_FEEDBACK_BURST", "REDROP_FEEDBACK_PER_MINUTE", "REDROP_FEEDBACK_MAX_PER_ARTIFACT"} {
+		t.Run(key, func(t *testing.T) {
+			for _, v := range []string{"0", "-1", "lots"} {
+				t.Setenv(key, v)
+				if _, err := Load(); err == nil || !strings.Contains(err.Error(), key) {
+					t.Fatalf("%s=%q: err %v, want an error naming the variable", key, v, err)
+				}
+			}
+		})
+	}
+}
+
+func TestReviewLimits(t *testing.T) {
+	t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
+	t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Review.Burst != 10 || c.Review.PerMinute != 30 || c.Review.MaxWaits != 64 || c.Review.MaxWaitsPerUser != 4 || c.Review.MaxWaitsPerArtifact != 4 {
+		t.Fatalf("defaults: burst=%d perMinute=%d waits=%d per user=%d per artifact=%d", c.Review.Burst, c.Review.PerMinute, c.Review.MaxWaits, c.Review.MaxWaitsPerUser, c.Review.MaxWaitsPerArtifact)
+	}
+	t.Setenv("REDROP_REVIEW_MAX_WAITS_PER_USER", "2")
+	t.Setenv("REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT", "3")
+	if c, err = Load(); err != nil || c.Review.MaxWaitsPerUser != 2 || c.Review.MaxWaitsPerArtifact != 3 {
+		t.Fatalf("overrides: %+v %v", c, err)
+	}
+	for _, key := range []string{"REDROP_REVIEW_BURST", "REDROP_REVIEW_PER_MINUTE", "REDROP_REVIEW_MAX_WAITS", "REDROP_REVIEW_MAX_WAITS_PER_USER", "REDROP_REVIEW_MAX_WAITS_PER_ARTIFACT"} {
 		t.Run(key, func(t *testing.T) {
 			for _, v := range []string{"0", "-1", "lots"} {
 				t.Setenv(key, v)
@@ -93,14 +120,14 @@ func TestLiveLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.LiveLease != time.Minute || c.LiveKeepAlive != 20*time.Second || c.LiveMaxStreams != 1000 || c.LiveMaxStreamsPerArtifact != 100 {
-		t.Fatalf("defaults: lease=%s keepalive=%s max=%d per artifact=%d", c.LiveLease, c.LiveKeepAlive, c.LiveMaxStreams, c.LiveMaxStreamsPerArtifact)
+	if c.Live.Lease != time.Minute || c.Live.KeepAlive != 20*time.Second || c.Live.MaxStreams != 1000 || c.Live.MaxStreamsPerArtifact != 100 {
+		t.Fatalf("defaults: lease=%s keepalive=%s max=%d per artifact=%d", c.Live.Lease, c.Live.KeepAlive, c.Live.MaxStreams, c.Live.MaxStreamsPerArtifact)
 	}
 	t.Setenv("REDROP_LIVE_LEASE", "2m")
 	t.Setenv("REDROP_LIVE_KEEPALIVE", "15s")
 	t.Setenv("REDROP_LIVE_MAX_STREAMS", "10")
 	t.Setenv("REDROP_LIVE_MAX_STREAMS_PER_ARTIFACT", "3")
-	if c, err = Load(); err != nil || c.LiveLease != 2*time.Minute || c.LiveKeepAlive != 15*time.Second || c.LiveMaxStreams != 10 || c.LiveMaxStreamsPerArtifact != 3 {
+	if c, err = Load(); err != nil || c.Live.Lease != 2*time.Minute || c.Live.KeepAlive != 15*time.Second || c.Live.MaxStreams != 10 || c.Live.MaxStreamsPerArtifact != 3 {
 		t.Fatalf("overrides: %+v %v", c, err)
 	}
 	bad := map[string][]string{
@@ -179,14 +206,34 @@ func TestAPIDocsSetting(t *testing.T) {
 	}
 }
 
+func TestMarketingPageSetting(t *testing.T) {
+	t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
+	t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
+	if c, err := Load(); err != nil || c.MarketingPage {
+		t.Fatalf("default: marketing=%v err=%v, want off", c != nil && c.MarketingPage, err)
+	}
+	t.Setenv("REDROP_MARKETING_PAGE", "true")
+	if c, err := Load(); err != nil || !c.MarketingPage {
+		t.Fatalf("REDROP_MARKETING_PAGE=true: %v", err)
+	}
+	t.Setenv("REDROP_MARKETING_PAGE", "false")
+	if c, err := Load(); err != nil || c.MarketingPage {
+		t.Fatalf("REDROP_MARKETING_PAGE=false: marketing=%v err=%v", c != nil && c.MarketingPage, err)
+	}
+	t.Setenv("REDROP_MARKETING_PAGE", "yes please")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "REDROP_MARKETING_PAGE") {
+		t.Fatalf("invalid value: %v", err)
+	}
+}
+
 func TestTrustedHopsSetting(t *testing.T) {
 	t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
 	t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
-	if c, err := Load(); err != nil || c.TrustedHops != 0 {
+	if c, err := Load(); err != nil || c.Clients.TrustedHops != 0 {
 		t.Fatalf("default: %v %v", c, err)
 	}
 	t.Setenv("REDROP_TRUSTED_HOPS", "2")
-	if c, err := Load(); err != nil || c.TrustedHops != 2 {
+	if c, err := Load(); err != nil || c.Clients.TrustedHops != 2 {
 		t.Fatalf("REDROP_TRUSTED_HOPS=2: %v", err)
 	}
 	for _, bad := range []string{"-1", "two", "1.5", "11"} {

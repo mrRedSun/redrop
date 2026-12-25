@@ -25,7 +25,7 @@
               "@effect/platform-browser",
               "@effect/platform-browser/*"
             ],
-            "message": "Only src/features/*/endpoints.ts talk HTTP (through RedropApi); UI code uses the feature's atoms."
+            "message": "Only apps/dashboard/src/features/*/endpoints.ts talk HTTP (through RedropApi); UI code uses the feature's atoms."
           }
         ]
       }
@@ -39,32 +39,223 @@
   },
   "overrides": [
     {
-      "files": ["share/**", "shared/**"],
+      "files": [
+        "packages/design/**"
+      ],
       "rules": {
-        "no-restricted-imports": ["error", {
-          "patterns": [{
-            "group": ["@/**", "**/src/**", "react", "react-dom", "react-dom/**", "react-router", "effect", "effect/**", "@effect/**"],
-            "message": "Share and shared modules cannot import dashboard or application runtimes. The build also checks resolved transitive imports."
-          }]
-        }]
-      }
-    },
-    {
-      "files": ["share/security-core/**"],
-      "rules": {
-        "no-restricted-imports": ["error", {
-          "patterns": [{
-            "group": ["../*", "../**", "@/**", "**/src/**", "react", "react-dom", "react-dom/**", "react-router", "effect", "effect/**", "@effect/**", "markdown-it", "markdown-it/**", "dompurify", "highlight.js", "highlight.js/**"],
-            "message": "security-core imports only its own modules: no UI, Markdown, highlighting, media, analytics or dashboard code. This list repeats the share/** list on purpose, as defence in depth: an override replaces the rule, so security-core restates every runtime ban. The security build also checks resolved modules."
-          }]
-        }]
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "**/apps/**",
+                  "@redrop/**",
+                  "react",
+                  "react-dom",
+                  "react-dom/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**",
+                  "markdown-it",
+                  "markdown-it/**",
+                  "dompurify",
+                  "highlight.js",
+                  "highlight.js/**"
+                ],
+                "message": "Design tokens and contracts have no workspace or runtime dependencies."
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "files": [
-        "src/features/*/endpoints.ts",
-        "src/api/**",
-        "src/runtime/runtime.ts",
+        "packages/render-workers/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "**/apps/**",
+                  "@redrop/security-core",
+                  "@redrop/security-core/**",
+                  "@redrop/share",
+                  "@redrop/share/**",
+                  "@redrop/ui",
+                  "@redrop/ui/**",
+                  "@redrop/artifact-views",
+                  "@redrop/artifact-views/**",
+                  "@redrop/review",
+                  "@redrop/review/**",
+                  "@redrop/dashboard",
+                  "@redrop/dashboard/**",
+                  "@redrop/marketing",
+                  "@redrop/marketing/**",
+                  "@redrop/emails",
+                  "@redrop/emails/**",
+                  "react",
+                  "react-dom",
+                  "react-dom/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**"
+                ],
+                "message": "render-workers depends only on @redrop/design and its preview parsers/sanitizer: no React, Effect, UI, security-core, or app imports."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/share/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "**/apps/dashboard/**",
+                  "**/apps/marketing/**",
+                  "**/apps/emails/**",
+                  "@redrop/ui",
+                  "@redrop/ui/**",
+                  "@redrop/artifact-views",
+                  "@redrop/artifact-views/**",
+                  "@redrop/review",
+                  "@redrop/review/**",
+                  "@redrop/dashboard",
+                  "@redrop/dashboard/**",
+                  "@redrop/marketing",
+                  "@redrop/marketing/**",
+                  "@redrop/emails",
+                  "@redrop/emails/**",
+                  "react",
+                  "react-dom",
+                  "react-dom/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**"
+                ],
+                "message": "Share app modules cannot import dashboard, marketing, review, UI scripts, or application runtimes. The build also checks resolved transitive imports."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/security-core/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../*",
+                  "../**",
+                  "@/**",
+                  "@redrop/**",
+                  "**/apps/**",
+                  "react",
+                  "react-dom",
+                  "react-dom/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**",
+                  "markdown-it",
+                  "markdown-it/**",
+                  "dompurify",
+                  "highlight.js",
+                  "highlight.js/**"
+                ],
+                "message": "security-core imports only its own modules: no UI, Markdown, highlighting, media, analytics or dashboard code. This list repeats the share list on purpose, as defence in depth: an override replaces the rule, so security-core restates every runtime ban. The security build also checks resolved modules."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/ui/**",
+        "packages/artifact-views/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "**/apps/**",
+                  "@redrop/dashboard",
+                  "@redrop/dashboard/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**"
+                ],
+                "message": "Shared UI and artifact-views packages stay generic: no Effect, react-router, or dashboard imports."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/marketing/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "**/apps/dashboard/**",
+                  "@redrop/dashboard",
+                  "@redrop/dashboard/**",
+                  "@redrop/security-core",
+                  "@redrop/security-core/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**"
+                ],
+                "message": "Marketing imports shared packages (@redrop/ui, @redrop/artifact-views, @redrop/review, @redrop/render-workers, @redrop/design) and the public @redrop/share panel/theme surface, never apps/dashboard, security-core, react-router, or Effect."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/dashboard/src/features/*/endpoints.ts",
+        "apps/dashboard/src/api/**",
+        "apps/dashboard/src/runtime/runtime.ts",
         "scripts/**"
       ],
       "rules": {
@@ -74,7 +265,7 @@
     },
     {
       "files": [
-        "src/**/*.tsx"
+        "apps/dashboard/src/**/*.tsx"
       ],
       "rules": {
         "no-restricted-globals": [
@@ -106,7 +297,7 @@
     },
     {
       "files": [
-        "src/components/**"
+        "apps/dashboard/src/components/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -130,8 +321,8 @@
     },
     {
       "files": [
-        "src/components/ui/**",
-        "emails/**"
+        "packages/ui/src/components/ui/**",
+        "apps/emails/**"
       ],
       "rules": {
         "react/only-export-components": "off"
@@ -139,12 +330,99 @@
     },
     {
       "files": [
-        "src/components/ui/sidebar.tsx",
-        "src/hooks/use-mobile.ts"
+        "packages/ui/src/components/ui/sidebar.tsx",
+        "packages/ui/src/hooks/use-mobile.ts"
       ],
       "rules": {
         "react/purity": "off",
         "react/set-state-in-effect": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/review/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "**/apps/**",
+                  "@redrop/dashboard",
+                  "@redrop/dashboard/**",
+                  "@redrop/marketing",
+                  "@redrop/marketing/**",
+                  "@redrop/share",
+                  "@redrop/share/**",
+                  "@redrop/security-core",
+                  "@redrop/security-core/**",
+                  "@redrop/artifact-views",
+                  "@redrop/artifact-views/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**"
+                ],
+                "message": "Review guide modules use @redrop/ui, @redrop/render-workers, @redrop/design, and their own; not apps/share, security-core, dashboard features, API clients, react-router, or Effect."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/review/src/ui/**",
+        "packages/review/src/hooks/**"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          "fetch",
+          "XMLHttpRequest",
+          "localStorage",
+          "sessionStorage"
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "**/apps/**",
+                  "@redrop/dashboard",
+                  "@redrop/dashboard/**",
+                  "react-router",
+                  "effect",
+                  "effect/**",
+                  "@effect/**",
+                  "**/demo/**",
+                  "../demo/*",
+                  "../../demo/*",
+                  "**/transport",
+                  "**/transport.ts"
+                ],
+                "message": "Review UI renders and calls hooks: no dashboard features, no demo or transport implementations, no network or storage access."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/review/**/*.test.ts",
+        "packages/review/**/test-support.ts",
+        "packages/review/src/testdata/**",
+        "apps/dashboard/src/**/*.test.ts",
+        "apps/dashboard/src/**/test-support.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
       }
     }
   ]

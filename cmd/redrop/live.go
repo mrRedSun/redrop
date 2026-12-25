@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/mrRedSun/redrop/pkg/client"
+	"github.com/mrRedSun/redrop/internal/client"
 )
 
 // keepLive is client.KeepLive; tests replace it.

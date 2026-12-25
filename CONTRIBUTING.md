@@ -41,14 +41,18 @@ The Dockerfile and release workflow show the version-stamping flags.
 | Path | Owns |
 | --- | --- |
 | `cmd/redrop-server` | Server entrypoint, invite/reset/mail commands, OpenAPI and asset validation |
-| `cmd/redrop`, `pkg/client`, `pkg/api` | CLI, Go client and JSON wire types |
+| `cmd/redrop`, `internal/client`, `pkg/api` | CLI, its API client, and the public JSON wire types (`pkg/api` is the only importable package) |
+| `internal/agentskill` | The agent skill embedded in the CLI (`skill/`) and its installer |
+| `internal/cliconfig` | CLI config file, flag/environment/login precedence and the end-to-end key store |
 | `internal/accounts`, `internal/sharing` | Account and artifact business rules |
 | `internal/httpapi`, `internal/content` | API and artifact HTTP transports |
 | `internal/store`, `internal/blob` | SQLite persistence and content-addressed blobs |
 | `internal/tunnel` | WebSocket/yamux tunnel sessions and proxying |
 | `internal/e2e`, `internal/security` | Encryption format, hashing, grants and rate limits |
-| `web/src` | React dashboard, Effect services, atoms, forms and routes |
-| `web/share`, `web/shared`, `web/design` | Content viewer, shared browser code and generated-contract inputs |
+| `web/apps/dashboard` | React dashboard (`@redrop/dashboard`), Effect services, atoms, forms and routes |
+| `web/apps/share` | Zero-React share viewer, code browser, and E2E page entries (`@redrop/share`) |
+| `web/apps/marketing`, `web/apps/emails` | Content-apex landing page (`@redrop/marketing`) and React Email templates (`@redrop/emails`) |
+| `web/packages/*` | Shared frontend workspaces: `design`, `security-core`, `render-workers`, `ui`, `artifact-views`, and `review` |
 | `web/demo`, `scripts/demo`, `docs/images` | Screenshot tests, disposable demo and committed captures |
 
 [ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the modules and request paths in
@@ -63,13 +67,15 @@ starts or replaces the `redrop-dev` transient systemd service. It is a
 its header and defaults before using it. It writes outside the checkout and
 stops an existing service of the same name.
 
-Configure `REDROP_DEV_IP`, `REDROP_DEV_DATA` and `REDROP_DEV_CLI` to select its
-address and data/build paths. Content routing uses sslip.io. Do not point test
+Configure `REDROP_DEV_ROOT` (default `$HOME/redrop-dev`), `REDROP_DEV_DATA`,
+`REDROP_DEV_CLI`, `REDROP_DEV_BIN`, `REDROP_DEV_UNIT` and `REDROP_DEV_IP` to
+select its state paths, unit name and address. `scripts/e2e.sh` reads the same
+`REDROP_DEV_ROOT`. Content routing uses sslip.io. Do not point test
 scripts at someone else's server or production data. Prefer the isolated demo
 below for screenshots and a fresh instance for end-to-end tests.
 
 For dashboard-only editing, `cd web && npm run dev` starts Vite; its proxy
-configuration is in `web/vite.config.ts`. The served embedded dashboard only
+configuration is in `web/apps/dashboard/vite.config.ts`. The served embedded dashboard only
 changes after `npm run build` and a server rebuild/restart.
 
 **CLI safety:** always set `REDROP_CONFIG` to a task-local file when testing.
@@ -127,8 +133,8 @@ share the frontend build directories.
 ### Browser setup
 
 The demo imports the same `web/scripts/browser-launch.ts` policy as the other
-browser tests. On CT 111 it automatically finds `chromium-sandboxed`. To select
-that wrapper explicitly:
+browser tests. It automatically uses a `chromium-sandboxed` wrapper on `PATH` when
+there is one. To select such a wrapper explicitly:
 
 ```sh
 CHROMIUM=/usr/local/bin/chromium-sandboxed ./scripts/demo.sh screenshots
@@ -256,6 +262,12 @@ requirements. `scripts/e2e-upgrade.sh OLD_REF` checks encrypted-viewer upgrade
 and rollback in a persistent browser profile on disposable data. Its legacy
 worker fixture requires a compatible old ref; read the script's header.
 
+`system-e2e/run.sh` runs the candidate container image, hardened as in
+production, through those scripts (`--profile loopback`) and through a
+Playwright suite behind TLS-terminating Caddy with mail, a mock identity
+provider and a server restart (`--profile proxy`). It needs only Docker;
+CI runs both profiles on the scanned image. See `system-e2e/README.md`.
+
 Fuzz seed corpora run with `go test`. For a bounded fuzzing session, run one
 target at a time, for example:
 
@@ -270,14 +282,15 @@ go test ./internal/sharing -run '^$' -fuzz FuzzTextPreview -fuzztime 30s -parall
 
 | Source | Regenerate | Verify |
 | --- | --- | --- |
-| `web/design/tokens.json` | `npm run gen:tokens` | `npm run check:tokens` |
-| `web/design/preview-policy.json` | `npm run gen:policy` | `npm run check:policy` |
-| `web/design/share-contract.json` | `npm run gen:contract` | `npm run check:contract-gen` |
-| `web/design/file-types.json` | `npm run gen:file-types` | `npm run check:file-types` |
-| `web/emails` and design tokens | `npm run gen:emails` | Regenerate and check `git diff --exit-code -- internal/mail/templates` from the root |
+| `web/packages/design/specs/tokens.json` | `npm run gen:tokens` | `npm run check:tokens` |
+| `web/packages/design/specs/preview-policy.json` | `npm run gen:policy` | `npm run check:policy` |
+| `web/packages/design/specs/share-contract.json` | `npm run gen:contract` | `npm run check:contract-gen` |
+| `web/packages/design/specs/file-types.json` | `npm run gen:file-types` | `npm run check:file-types` |
+| `web/apps/emails` and design tokens | `npm run gen:emails` | Regenerate and check `git diff --exit-code -- internal/mail/templates` from the root |
 | Go API definitions | `npm run gen:api` | Review the OpenAPI diff and run the contract check |
+| `cmd/redrop/guide.md` (`docs/CLI.md`) | `go generate ./cmd/redrop` (from the root) | `go test ./cmd/redrop -run TestCLIDocIsGenerated` |
 
-Run npm commands from `web/`. `check:generated` groups the token, policy,
+Run npm commands from `web/`. Never edit `docs/CLI.md` by hand. `check:generated` groups the token, policy,
 contract and file-type drift checks. `npm run build` validates the share asset
 manifest, dependency graph and security boundaries. Generated CSS, Go/TS
 contracts and mail templates are checked in; embedded bundles are not.
@@ -292,7 +305,7 @@ separate from owner operations that return secret links or content.
 Dashboard components submit form values to feature atoms. Feature endpoints
 own request construction and schema decoding through the Effect API service.
 Do not add a second fetch/cache layer inside a component. Shared viewer code
-belongs in `web/share` or `web/shared`, not in the dashboard bundle.
+belongs in `web/apps/share`, `web/packages/render-workers`, `web/packages/security-core`, or `web/packages/design`, not in the dashboard bundle.
 
 Keep tests beside the behavior they cover. Test denied access, malformed input,
 shutdown, privacy and failure paths as well as successful rendering. A visual

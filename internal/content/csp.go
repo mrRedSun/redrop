@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/review"
 	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
@@ -159,6 +160,49 @@ func encryptedBrowsePolicy(origin string, e ui.Entry) string {
 		add("base-uri", srcNone).
 		add("frame-ancestors", srcNone).String()
 }
+
+// reviewPolicy is a review guide's page: the review entry with its lazy
+// chunks, the review stylesheet, worker-src naming exactly the preview
+// workers and their static imports, font-src naming exactly the fonts its
+// stylesheet names, and connect-src naming the two members and, on the
+// current round's page only, the two review endpoints. Members are exact
+// paths: a source expression has no query, so the page's ?redrop-version
+// pin is not part of it. Its only images are redrop's icons
+// (img-src names exactly the three the layout links); it has no frame or
+// form, and it is never framed.
+func reviewPolicy(origin string, e ui.Entry, writable bool) string {
+	connect := []string{origin + "/" + review.DiffMember, origin + "/" + review.GuideMember}
+	if writable {
+		connect = append(connect, origin+webcontract.ReviewEventsPath, origin+webcontract.ReviewStatePath)
+	}
+	icons := []string{serverIcons + "apple-touch-icon.png", serverIcons + "favicon.ico", serverIcons + "favicon.svg"}
+	return newCSP().entry(origin, e).
+		add("font-src", exact(origin, e.Fonts)...).
+		add("img-src", exact(origin, icons)...).
+		add("worker-src", exact(origin, e.Workers)...).
+		add("connect-src", connect...).
+		add("form-action", srcNone).
+		add("base-uri", srcNone).
+		add("frame-ancestors", srcNone).String()
+}
+
+// marketingPolicy is the product landing page's on the content apex
+// (REDROP_MARKETING_PAGE): the marketing entry and its imports,
+// its stylesheet, font-src naming exactly the fonts that stylesheet names,
+// and img-src naming exactly the three root icons the page links. It
+// fetches nothing else, has no form, and is never framed.
+func marketingPolicy(origin string, e ui.Entry) string {
+	return newCSP().entry(origin, e).
+		add("font-src", exact(origin, e.Fonts)...).
+		add("img-src", exact(origin, apexIcons)...).
+		add("form-action", srcNone).
+		add("base-uri", srcNone).
+		add("frame-ancestors", srcNone).String()
+}
+
+// apexIcons are the root icon paths the content apex serves and its
+// marketing page links.
+var apexIcons = []string{"/apple-touch-icon.png", "/favicon.ico", "/favicon.svg"}
 
 // intakePolicy is the policy of the key intake page on the app origin and
 // of its helper on an artifact origin: one exact script and one exact

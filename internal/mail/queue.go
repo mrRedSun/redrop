@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
 	"github.com/mrRedSun/redrop/internal/store"
 )
@@ -43,6 +44,20 @@ type Queue struct {
 type QueueConfig struct {
 	MaxAttempts int
 	Backoff     []time.Duration
+
+	// InviteLink turns an invite token into its absolute link (the accounts
+	// package owns the path). Start refuses a queue without one.
+	InviteLink func(secret string) string
+	// Alerts configures report digests; the zero value sends none.
+	Alerts AlertConfig
+}
+
+// AlertConfig is who receives report digests, how often at most (0 = the
+// 10-minute default), and the dashboard page they link to.
+type AlertConfig struct {
+	Addresses []string
+	Interval  time.Duration
+	QueueURL  string
 }
 
 // DefaultQueueConfig retries over about 36 minutes, so a relay restart or a
@@ -57,12 +72,10 @@ func NewQueue(db *store.Store, m Mailer, from string, log *slog.Logger, cfg Queu
 	if cfg.MaxAttempts < 1 || cfg.MaxAttempts > 4 || len(cfg.Backoff) < cfg.MaxAttempts-1 {
 		return nil, errors.New("invalid mail retry schedule")
 	}
-	return &Queue{db: db, mailer: m, from: from, log: log, cfg: cfg, wake: make(chan struct{}, 1), interval: 10 * time.Minute, held: map[string]bool{}}, nil
+	q := &Queue{db: db, mailer: m, from: from, log: log, cfg: cfg, inviteLink: cfg.InviteLink, wake: make(chan struct{}, 1), interval: 10 * time.Minute, held: map[string]bool{}}
+	q.setAlerts(cfg.Alerts)
+	return q, nil
 }
-
-// SetInviteLink sets how an invite token becomes its absolute link (the
-// accounts service owns the path). Call it before Start.
-func (q *Queue) SetInviteLink(link func(secret string) string) { q.inviteLink = link }
 
 // Prepare renders a message that holds no secret (a report digest) for
 // storage. Invite rows are never prepared: they are rendered at send time.
@@ -96,10 +109,10 @@ func (q *Queue) Start() error {
 		return errors.New("mail queue started without an invite link builder")
 	}
 	ctx := context.Background()
-	if err := q.db.RecoverMail(ctx); err != nil {
+	if err := q.db.Mail().RecoverMail(ctx); err != nil {
 		return err
 	}
-	if err := q.db.InitMailAlerts(ctx, q.addresses, q.interval, time.Now()); err != nil {
+	if err := q.db.Mail().InitMailAlerts(ctx, q.addresses, q.interval, time.Now()); err != nil {
 		return err
 	}
 	ctx, q.cancel = context.WithCancel(ctx)
@@ -123,7 +136,7 @@ func (q *Queue) Close() {
 // last attempt keeps a working link.
 func (q *Queue) claim(ctx context.Context, at time.Time) (*store.OutgoingMail, string, error) {
 	var secret string
-	m, err := q.db.ClaimMail(ctx, at, q.interval, q.cfg.MaxAttempts, func() string {
+	m, err := q.db.Mail().ClaimMail(ctx, at, q.interval, q.cfg.MaxAttempts, func() string {
 		secret = ids.Secret()
 		return ids.Hash(secret)
 	})
@@ -135,14 +148,14 @@ func (q *Queue) run(ctx context.Context) {
 	defer func() {
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := q.db.RecoverMail(c); err != nil {
+		if err := q.db.Mail().RecoverMail(c); err != nil {
 			q.log.Error("mail shutdown state could not be saved")
 		}
 	}()
 	var lastClean time.Time
 	for ctx.Err() == nil {
 		if time.Since(lastClean) >= time.Hour {
-			if err := q.db.CleanupMail(ctx, time.Now()); err != nil {
+			if err := q.db.Mail().CleanupMail(ctx, time.Now()); err != nil {
 				q.log.Error("mail cleanup failed")
 			}
 			lastClean = time.Now()
@@ -162,7 +175,7 @@ func (q *Queue) run(ctx context.Context) {
 				continue
 			}
 		case errors.Is(err, store.ErrNotFound):
-			if d, e := q.db.MailDelay(ctx, time.Now(), q.interval); e == nil {
+			if d, e := q.db.Mail().MailDelay(ctx, time.Now(), q.interval); e == nil {
 				delay = d
 			}
 		case ctx.Err() != nil:
@@ -210,11 +223,11 @@ func (q *Queue) deliver(ctx context.Context, m *store.OutgoingMail, secret strin
 	// The store fails rows that already reached the limit before rotating;
 	// this guards a row claimed with a lower limit than this queue's.
 	if m.Attempts > q.cfg.MaxAttempts {
-		return q.complete(ctx, m, store.MailFailed, "retry limit reached", time.Time{}, false, time.Now())
+		return q.complete(ctx, m, domain.EmailFailed, "retry limit reached", time.Time{}, false, time.Now())
 	}
 	raw, err := q.message(m, secret)
 	if err != nil {
-		return q.complete(ctx, m, store.MailFailed, "email could not be rendered", time.Time{}, false, time.Now())
+		return q.complete(ctx, m, domain.EmailFailed, "email could not be rendered", time.Time{}, false, time.Now())
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, Timeout)
 	err = q.mailer.Send(sendCtx, Message{To: m.To, Raw: raw})
@@ -222,11 +235,11 @@ func (q *Queue) deliver(ctx context.Context, m *store.OutgoingMail, secret strin
 	if ctx.Err() != nil && err != nil {
 		return ctx.Err()
 	} // an interrupted attempt is queued again by shutdown recovery
-	status, reason := store.MailSent, ""
+	status, reason := domain.EmailSent, ""
 	next := time.Time{}
 	bounced := false
 	if err != nil {
-		status, reason = store.MailFailed, "mail delivery failed"
+		status, reason = domain.EmailFailed, "mail delivery failed"
 		// Only our SMTP error type has safe, stage/status-only text. Never
 		// persist or log arbitrary implementation errors or remote replies.
 		var se *SMTPError
@@ -248,7 +261,7 @@ func (q *Queue) deliver(ctx context.Context, m *store.OutgoingMail, secret strin
 			if m.Kind == "invite" && !next.Before(m.Expires) {
 				reason += "; the invite expires before the next retry"
 			} else {
-				status = store.MailQueued
+				status = domain.EmailQueued
 			}
 		}
 	}
@@ -262,11 +275,11 @@ func (q *Queue) deliver(ctx context.Context, m *store.OutgoingMail, secret strin
 
 // Retry a failed outcome commit, never the SMTP send that already finished.
 // Give an accepted message one bounded commit even during shutdown.
-func (q *Queue) complete(ctx context.Context, m *store.OutgoingMail, status, reason string, next time.Time, bounced bool, at time.Time) error {
+func (q *Queue) complete(ctx context.Context, m *store.OutgoingMail, status domain.EmailStatus, reason string, next time.Time, bounced bool, at time.Time) error {
 	logged := false
 	for {
 		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		err := q.db.CompleteMail(writeCtx, m, status, reason, next, bounced, at)
+		err := q.db.Mail().CompleteMail(writeCtx, m, status, reason, next, bounced, at)
 		cancel()
 		if err == nil {
 			return nil

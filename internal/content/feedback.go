@@ -44,13 +44,15 @@ type feedbackRequest struct {
 // budget, like every miss. The checks then run cheapest and most general
 // first: origin, content type, access, the per-client limit, the body.
 // Posting never records or consumes a view.
-func (h *Handler) feedback(w http.ResponseWriter, r *http.Request, slug string) {
-	a, d := h.lookup(r, slug)
+func (h *ArtifactHandler) feedback(w http.ResponseWriter, r *http.Request, slug string) {
+	a, d, ok := h.lookup(w, r, slug)
 	switch {
+	case !ok:
+		return
 	case d == sharing.ShowGone:
 		h.unavailableMethod(w, r)
 		return
-	case !h.sharing.FeedbackOpen(a):
+	case !h.comments.FeedbackOpen(a):
 		methodNotAllowed(w)
 		return
 	case !sameOriginPost(r, h.selfOrigin(a)):
@@ -63,7 +65,7 @@ func (h *Handler) feedback(w http.ResponseWriter, r *http.Request, slug string) 
 		feedbackAnswer(w, http.StatusForbidden, "access_required", "Your access to this page has ended. Reload it to continue.")
 		return
 	case !h.posts.Take(h.clients.Network(r)):
-		w.Header().Set("Retry-After", strconv.Itoa((60+h.cfg.FeedbackPerMinute-1)/h.cfg.FeedbackPerMinute))
+		w.Header().Set("Retry-After", strconv.Itoa((60+h.cfg.Feedback.PerMinute-1)/h.cfg.Feedback.PerMinute))
 		feedbackAnswer(w, http.StatusTooManyRequests, "rate_limited", "Too much feedback from your network. Wait a minute and try again.")
 		return
 	}
@@ -76,7 +78,7 @@ func (h *Handler) feedback(w http.ResponseWriter, r *http.Request, slug string) 
 	if q := req.Quote; q != nil {
 		post.Quote = &sharing.TextQuote{Exact: q.Exact, Prefix: q.Prefix, Suffix: q.Suffix}
 	}
-	if err := h.sharing.PostFeedback(r.Context(), a, post); err != nil {
+	if err := h.comments.PostFeedback(r.Context(), a, post); err != nil {
 		switch e := apperr.As(err); e.Kind {
 		case apperr.KindInvalid:
 			feedbackAnswer(w, http.StatusBadRequest, "invalid", e.Msg)

@@ -7,6 +7,16 @@
 FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
+COPY web/packages/design/package.json ./packages/design/package.json
+COPY web/packages/security-core/package.json ./packages/security-core/package.json
+COPY web/packages/render-workers/package.json ./packages/render-workers/package.json
+COPY web/packages/ui/package.json ./packages/ui/package.json
+COPY web/packages/artifact-views/package.json ./packages/artifact-views/package.json
+COPY web/packages/review/package.json ./packages/review/package.json
+COPY web/apps/share/package.json ./apps/share/package.json
+COPY web/apps/dashboard/package.json ./apps/dashboard/package.json
+COPY web/apps/marketing/package.json ./apps/marketing/package.json
+COPY web/apps/emails/package.json ./apps/emails/package.json
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 COPY internal/webui/dist/.gitkeep /src/internal/webui/dist/.gitkeep
@@ -27,14 +37,8 @@ FROM gobase AS cli
 ARG VERSION=dev
 ARG COMMIT=
 ARG DATE=
-RUN set -eu; mkdir -p /out/cli; \
-    for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do \
-      os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe; \
-      CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-        -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
-        -o "/out/cli/redrop-$os-$arch$ext" ./cmd/redrop; \
-    done; \
-    cd /out/cli && sha256sum redrop-* > SHA256SUMS
+COPY scripts/build-cli.sh ./scripts/build-cli.sh
+RUN VERSION="${VERSION}" COMMIT="${COMMIT}" DATE="${DATE}" scripts/build-cli.sh /out/cli
 
 # --- Server for the target platform ---
 FROM gobase AS server

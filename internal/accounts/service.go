@@ -103,12 +103,24 @@ type Service struct {
 	ssoMu     sync.Mutex
 	providers map[string]*provider
 
-	revocations Revocations // told about disabled users and deleted tokens; may be nil
+	limiters *security.Limiters // owns every Limiter above; Close stops them
 
-	// mail sends invite emails (SetMailer); nil = mail is off and invite
+	revocations Revocations // told about disabled users and deleted tokens
+
+	// mail sends invite emails (WithMailer); nil = mail is off and invite
 	// emails are refused up front.
 	mail *mail.Queue
 }
+
+// Option wires an optional collaborator at construction.
+type Option func(*Service)
+
+// WithMailer sends invite emails through q. Without it mail is off.
+func WithMailer(q *mail.Queue) Option { return func(s *Service) { s.mail = q } }
+
+// WithRevocations tells r about disabled users and deleted tokens. Without
+// it nothing is told.
+func WithRevocations(r Revocations) Option { return func(s *Service) { s.revocations = r } }
 
 // maxLimiterKeys bounds each rate limiter's table. A key costs at most about
 // 200 bytes (keys over 64 bytes are hashed), so a full limiter holds about
@@ -134,37 +146,34 @@ const (
 // per hour, at sign-in and when turning the authenticator off.
 const totpFailuresPerHour = 5
 
-func New(db *store.Store, cfg *config.Config, secret []byte, log *slog.Logger) *Service {
-	return newService(db, cfg, secret, log, time.Now)
+func New(db *store.Store, cfg *config.Config, secret []byte, log *slog.Logger, opts ...Option) *Service {
+	return newService(db, cfg, secret, log, time.Now, opts...)
 }
 
-func newService(db *store.Store, cfg *config.Config, secret []byte, log *slog.Logger, now func() time.Time) *Service {
+func newService(db *store.Store, cfg *config.Config, secret []byte, log *slog.Logger, now func() time.Time, opts ...Option) *Service {
+	lim := security.NewLimiters(now)
 	s := &Service{
 		db: db, cfg: cfg, log: log, now: now,
-		stateSigner: security.NewSigner(secret, "oidc-state"),
+		stateSigner:    security.NewSigner(secret, "oidc-state"),
+		limiters:       lim,
+		loginLimiter:   lim.New(5, 5*time.Minute, maxLimiterKeys, security.EvictOldest),
+		loginIPLimiter: lim.New(30, 15*time.Minute, maxLimiterKeys, security.EvictOldest),
+		ssoLimiter:     lim.New(30, 15*time.Minute, maxLimiterKeys, security.EvictOldest),
+		linkLimiter:    lim.New(60, 10*time.Minute, maxLimiterKeys, security.EvictOldest),
+		accountBackoff: security.NewBackoff(accountSlots, accountFreeAttempts, accountBaseDelay, accountMaxDelay, accountForget, now),
+		totpLimiter:    lim.New(totpFailuresPerHour, time.Hour, maxLimiterKeys, security.RefuseNew),
+		revocations:    noRevocations{},
 	}
-	s.loginLimiter = security.NewLimiter(5, 5*time.Minute, maxLimiterKeys, security.EvictOldest, now)
-	s.loginIPLimiter = security.NewLimiter(30, 15*time.Minute, maxLimiterKeys, security.EvictOldest, now)
-	s.ssoLimiter = security.NewLimiter(30, 15*time.Minute, maxLimiterKeys, security.EvictOldest, now)
-	s.linkLimiter = security.NewLimiter(60, 10*time.Minute, maxLimiterKeys, security.EvictOldest, now)
-	s.accountBackoff = security.NewBackoff(accountSlots, accountFreeAttempts, accountBaseDelay, accountMaxDelay, accountForget, now)
-	s.totpLimiter = security.NewLimiter(totpFailuresPerHour, time.Hour, maxLimiterKeys, security.RefuseNew, now)
+	for _, o := range opts {
+		o(s)
+	}
 	s.initProviders()
 	return s
 }
 
-// SetMailer wires the mail queue. Call it before serving.
-func (s *Service) SetMailer(q *mail.Queue) { s.mail = q }
-
 // Close stops the rate limiters' background sweepers. The service stays
 // usable; call it once requests have drained, at shutdown.
-func (s *Service) Close() {
-	s.loginLimiter.Close()
-	s.loginIPLimiter.Close()
-	s.ssoLimiter.Close()
-	s.linkLimiter.Close()
-	s.totpLimiter.Close()
-}
+func (s *Service) Close() { s.limiters.Close() }
 
 // --- authentication ---
 
@@ -174,7 +183,7 @@ func (s *Service) AuthenticateToken(ctx context.Context, raw string) (*Principal
 	if !strings.HasPrefix(raw, TokenPrefix) {
 		return nil, apperr.Unauthorized("malformed API token")
 	}
-	t, err := s.db.TokenByHash(ctx, ids.Hash(raw))
+	t, err := s.db.Users().TokenByHash(ctx, ids.Hash(raw))
 	if err != nil {
 		return nil, apperr.Unauthorized("invalid or expired API token")
 	}
@@ -182,7 +191,7 @@ func (s *Service) AuthenticateToken(ctx context.Context, raw string) (*Principal
 	if err != nil {
 		return nil, err
 	}
-	s.db.TouchToken(ctx, t.ID)
+	s.db.Users().TouchToken(ctx, t.ID)
 	return &Principal{user: u, method: MethodToken, token: t}, nil
 }
 
@@ -192,7 +201,7 @@ func (s *Service) AuthenticateSession(ctx context.Context, secret string) (*Prin
 		return nil, apperr.Unauthorized("not signed in")
 	}
 	hash := ids.Hash(secret)
-	se, err := s.db.SessionByHash(ctx, hash)
+	se, err := s.db.Users().SessionByHash(ctx, hash)
 	if err != nil {
 		return nil, apperr.Unauthorized("session expired")
 	}
@@ -200,7 +209,7 @@ func (s *Service) AuthenticateSession(ctx context.Context, secret string) (*Prin
 	if err != nil {
 		return nil, err
 	}
-	s.db.TouchSession(ctx, hash)
+	s.db.Users().TouchSession(ctx, hash)
 	return &Principal{user: u, method: se.Method, sessionHash: hash}, nil
 }
 
@@ -211,10 +220,10 @@ func (s *Service) AuthenticateSession(ctx context.Context, secret string) (*Prin
 // on it.
 func (s *Service) Recheck(ctx context.Context, p *Principal) error {
 	if p.token != nil {
-		if _, err := s.db.TokenByID(ctx, p.token.ID); err != nil {
+		if _, err := s.db.Users().TokenByID(ctx, p.token.ID); err != nil {
 			return apperr.Unauthorized("invalid or expired API token")
 		}
-	} else if _, err := s.db.SessionByHash(ctx, p.sessionHash); err != nil {
+	} else if _, err := s.db.Users().SessionByHash(ctx, p.sessionHash); err != nil {
 		return apperr.Unauthorized("session expired")
 	}
 	u, err := s.activeUser(ctx, p.user.ID)
@@ -226,7 +235,7 @@ func (s *Service) Recheck(ctx context.Context, p *Principal) error {
 }
 
 func (s *Service) activeUser(ctx context.Context, id string) (*store.User, error) {
-	u, err := s.db.UserByID(ctx, id)
+	u, err := s.db.Users().UserByID(ctx, id)
 	if err != nil || u.Disabled {
 		return nil, apperr.Unauthorized("account disabled")
 	}
@@ -235,7 +244,7 @@ func (s *Service) activeUser(ctx context.Context, id string) (*store.User, error
 
 func (s *Service) newSession(ctx context.Context, u *store.User, method string) (*Session, error) {
 	secret := ids.Secret()
-	if err := s.db.CreateSession(ctx, ids.Hash(secret), u.ID, method, SessionTTL); err != nil {
+	if err := s.db.Users().CreateSession(ctx, ids.Hash(secret), u.ID, method, SessionTTL); err != nil {
 		return nil, apperr.Internal(err)
 	}
 	return &Session{Secret: secret, ExpiresAt: time.Now().Add(SessionTTL), Principal: &Principal{user: u, method: method, sessionHash: ids.Hash(secret)}}, nil
@@ -247,7 +256,7 @@ func wrongLogin() error { return apperr.Unauthorized("wrong username or password
 
 // Login verifies a password (and TOTP when enabled) and opens a session.
 func (s *Service) Login(ctx context.Context, network, username, password, totpCode string) (*Session, error) {
-	if !s.cfg.PasswordLogin {
+	if !s.cfg.Auth.PasswordLogin {
 		return nil, apperr.Forbidden("password login is disabled; use single sign-on")
 	}
 	// An invalid name can never sign in. Rejecting it before any limiter or
@@ -268,7 +277,7 @@ func (s *Service) Login(ctx context.Context, network, username, password, totpCo
 	if ok, wait := s.accountBackoff.Begin(username); !ok {
 		return nil, apperr.RateLimited("too many failed sign-in attempts for this account; try again in %s", waitText(wait)).WithRetryAfter(wait)
 	}
-	u, err := s.db.UserByUsername(ctx, username)
+	u, err := s.db.Users().UserByUsername(ctx, username)
 	hash := ""
 	if err == nil {
 		hash = u.PasswordHash
@@ -317,18 +326,18 @@ func waitText(d time.Duration) string {
 // Logout ends a session (unknown secrets are ignored).
 func (s *Service) Logout(ctx context.Context, secret string) {
 	if secret != "" {
-		s.db.DeleteSession(ctx, ids.Hash(secret))
+		s.db.Users().DeleteSession(ctx, ids.Hash(secret))
 	}
 }
 
 // Me describes the caller, including storage usage.
 func (s *Service) Me(ctx context.Context, p *Principal) (Me, error) {
-	usage, err := s.db.UserUsage(ctx, p.user.ID)
+	usage, err := s.db.Users().UserUsage(ctx, p.user.ID)
 	if err != nil {
 		return Me{}, apperr.Internal(err)
 	}
 	_, tokenName := p.Token()
-	return Me{User: userView(p.user, usage), AuthMethod: p.method, TokenName: tokenName, CanAdmin: p.CanAdmin(s.cfg.AdminRequiresSSO)}, nil
+	return Me{User: userView(p.user, usage), AuthMethod: p.method, TokenName: tokenName, CanAdmin: p.CanAdmin(s.cfg.Auth.AdminRequiresSSO)}, nil
 }
 
 // --- validation helpers ---

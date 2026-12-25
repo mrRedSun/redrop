@@ -92,7 +92,7 @@ func TestTOTPFailureCeiling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.SetTOTP(context.Background(), u.ID, key.Secret(), true); err != nil {
+	if err := s.db.Users().SetTOTP(context.Background(), u.ID, key.Secret(), true); err != nil {
 		t.Fatal(err)
 	}
 	// try waits out the account backoff, from a new network each time, so
@@ -129,7 +129,7 @@ func TestTOTPFailureCeiling(t *testing.T) {
 	}
 
 	// Turning the authenticator off counts against the same ceiling.
-	u, _ = s.db.UserByID(context.Background(), u.ID)
+	u, _ = s.db.Users().UserByID(context.Background(), u.ID)
 	p := &Principal{user: u, method: MethodPassword}
 	for i := range totpFailuresPerHour {
 		if err := s.DisableTOTP(context.Background(), p, "000000"); !apperr.Is(err, apperr.KindInvalid) {

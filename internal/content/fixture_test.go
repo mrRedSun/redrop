@@ -22,9 +22,11 @@ import (
 	"github.com/mrRedSun/redrop/internal/config"
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/contenttype"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/netutil"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/tunnel"
 )
 
 // The one fixture every content test builds on: a real handler, sharing
@@ -45,12 +47,11 @@ func testConfig(dir string, modify ...func(*config.Config)) *config.Config {
 		PublicURL:  &url.URL{Scheme: "https", Host: "redrop.example.com"},
 		ContentURL: &url.URL{Scheme: "https", Host: "usercontent.example"},
 
-		ContentMissBurst: 10_000, ContentMissPerMinute: 1,
-		ViewWindowLimited: time.Hour, ViewWindowPassword: 12 * time.Hour,
+		ContentMisses:     config.RateBurst{Burst: 10_000, PerMinute: 1},
+		Views:             config.Views{WindowLimited: time.Hour, WindowPassword: 12 * time.Hour},
 		InfoButtonDefault: true,
-		LiveLease:         time.Minute, LiveKeepAlive: 20 * time.Second,
-		LiveMaxStreams: 1000, LiveMaxStreamsPerArtifact: 100,
-		FeedbackBurst: 20, FeedbackPerMinute: 60, FeedbackMaxPerArtifact: 100,
+		Live:              config.Live{Lease: time.Minute, KeepAlive: 20 * time.Second, MaxStreams: 1000, MaxStreamsPerArtifact: 100},
+		Feedback:          config.Feedback{RateBurst: config.RateBurst{Burst: 20, PerMinute: 60}, MaxPerArtifact: 100},
 	}
 	for _, m := range modify {
 		m(cfg)
@@ -64,7 +65,7 @@ func loopbackHosts(port string) func(*config.Config) {
 	return func(cfg *config.Config) {
 		cfg.PublicURL = &url.URL{Scheme: "http", Host: "127.0.0.1:" + port}
 		cfg.ContentURL = &url.URL{Scheme: "http", Host: "localhost:" + port}
-		cfg.LiveLease, cfg.LiveMaxStreams, cfg.LiveMaxStreamsPerArtifact = time.Hour, 100, 10
+		cfg.Live.Lease, cfg.Live.MaxStreams, cfg.Live.MaxStreamsPerArtifact = time.Hour, 100, 10
 	}
 }
 
@@ -76,9 +77,10 @@ type fixture struct {
 	assets  *ui.Assets
 	sharing *sharing.Service
 	h       *Handler
-	// current is the handler a browser fixture serves; start replaces it
-	// while requests are in flight.
-	current atomic.Pointer[Handler]
+	// current is the handler a browser fixture serves, and currentSharing
+	// its service; start replaces both while requests are in flight.
+	current        atomic.Pointer[Handler]
+	currentSharing atomic.Pointer[sharing.Service]
 }
 
 // newFixture starts a handler on empty state with one owner, serving the
@@ -114,7 +116,10 @@ func (f *fixture) start() {
 	}
 	f.t.Cleanup(sh.Close)
 	f.sharing = sh
-	f.h = New(sh, f.cfg, &netutil.ClientResolver{}, log, http.NotFoundHandler(), f.assets)
+	tunnels := tunnel.New(f.cfg.Tunnels, log)
+	f.t.Cleanup(tunnels.Close)
+	f.h = New(sh, tunnels, f.cfg, &netutil.ClientResolver{}, log, http.NotFoundHandler(), f.assets)
+	f.currentSharing.Store(sh)
 	f.current.Store(f.h)
 }
 
@@ -200,8 +205,9 @@ func requireBrowserGates(t *testing.T) {
 // rule (contenttype.For). Kind defaults to a bundle.
 type publication struct {
 	store.NewArtifact
-	Kind, Entry string
-	Files       map[string]string
+	Kind  domain.Kind
+	Entry string
+	Files map[string]string
 }
 
 // publish creates the artifact and its first version through the store.
@@ -210,7 +216,7 @@ func (f *fixture) publish(p publication) *store.Artifact {
 	p.UserID = testOwner
 	v := f.version(p.Kind, p.Entry, p.Files)
 	v.E2E = p.E2E
-	id, err := f.db.CreateArtifact(context.Background(), &p.NewArtifact, v, 0)
+	id, err := f.db.Artifacts().CreateArtifact(context.Background(), &p.NewArtifact, v, 0)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -218,9 +224,9 @@ func (f *fixture) publish(p publication) *store.Artifact {
 }
 
 // addVersion publishes the next version of id and makes it current.
-func (f *fixture) addVersion(id, kind, entry string, files map[string]string) int {
+func (f *fixture) addVersion(id string, kind domain.Kind, entry string, files map[string]string) int {
 	f.t.Helper()
-	n, err := f.db.AddVersion(context.Background(), id, testOwner, f.version(kind, entry, files), 0, 0)
+	n, err := f.db.Artifacts().AddVersion(context.Background(), id, testOwner, f.version(kind, entry, files), 0, 0)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -228,10 +234,10 @@ func (f *fixture) addVersion(id, kind, entry string, files map[string]string) in
 }
 
 // version stores files' blobs and describes the version holding them.
-func (f *fixture) version(kind, entry string, files map[string]string) *store.NewVersion {
+func (f *fixture) version(kind domain.Kind, entry string, files map[string]string) *store.NewVersion {
 	f.t.Helper()
 	if kind == "" {
-		kind = "bundle"
+		kind = domain.KindBundle
 	}
 	v := &store.NewVersion{Kind: kind, Entry: entry}
 	for name, body := range files {
@@ -247,7 +253,7 @@ func (f *fixture) version(kind, entry string, files map[string]string) *store.Ne
 // update applies owner-style changes to id.
 func (f *fixture) update(id string, u store.ArtifactUpdate) {
 	f.t.Helper()
-	if err := f.db.UpdateArtifact(context.Background(), id, u); err != nil {
+	if err := f.db.Artifacts().UpdateArtifact(context.Background(), id, u); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -255,14 +261,14 @@ func (f *fixture) update(id string, u store.ArtifactUpdate) {
 // setCurrent makes version n of id the current one.
 func (f *fixture) setCurrent(id string, n int) {
 	f.t.Helper()
-	if err := f.db.SetCurrentVersion(context.Background(), id, n); err != nil {
+	if err := f.db.Artifacts().SetCurrentVersion(context.Background(), id, n); err != nil {
 		f.t.Fatal(err)
 	}
 }
 
 func (f *fixture) artifact(id string) *store.Artifact {
 	f.t.Helper()
-	a, err := f.db.ArtifactByID(context.Background(), id)
+	a, err := f.db.Artifacts().ArtifactByID(context.Background(), id)
 	if err != nil {
 		f.t.Fatal(err)
 	}

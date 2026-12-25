@@ -19,5 +19,10 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "vite.share.config.ts", "scripts/share-graph.ts"]
+  "include": [
+    "apps/dashboard/vite.config.ts",
+    "vite.share.config.ts",
+    "vite.review.config.ts",
+    "scripts/share-graph.ts"
+  ]
 }

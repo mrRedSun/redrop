@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/content/ui/uitest"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 	"golang.org/x/net/html"
 )
 
@@ -55,7 +55,7 @@ func TestFileMediaViewer(t *testing.T) {
 						t.Error("file viewer main lacks data-file-viewer")
 					}
 					classes, _ := fileViewerAttr(main[0], "class")
-					for _, class := range []string{"card", "wide"} {
+					for _, class := range []string{"rd-card", "rd-card-wide"} {
 						if !slices.Contains(strings.Fields(classes), class) {
 							t.Errorf("file viewer main lacks class %q", class)
 						}
@@ -68,7 +68,7 @@ func TestFileMediaViewer(t *testing.T) {
 						t.Errorf("media info spans = %d, want 1", len(metadata))
 					} else {
 						classes, _ := fileViewerAttr(metadata[0].Parent, "class")
-						if !slices.Contains(strings.Fields(classes), "meta") {
+						if !slices.Contains(strings.Fields(classes), "rd-metadata") {
 							t.Error("media info span is not in the metadata line")
 						}
 					}

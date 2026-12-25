@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/mrRedSun/redrop/internal/content/ui"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 	"github.com/mrRedSun/redrop/internal/webcontract"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // End-to-end encrypted artifacts (DESIGN.md "End-to-end encrypted links",
@@ -29,8 +29,8 @@ import (
 // gets, and so does every host without a share build (offline
 // administration, which serves no pages). The browser revalidates the worker
 // on every update check, so a new release replaces registered workers.
-func (h *Handler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
-	if !a.E2E || sharing.IsTunnel(a) || h.pages.assets == nil {
+func (h *ArtifactHandler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *store.Artifact) {
+	if !sharing.KindOf(a).Encrypted() || h.pages.assets == nil {
 		h.notFound(w, r)
 		return
 	}
@@ -44,7 +44,7 @@ func (h *Handler) e2eWorkerScript(w http.ResponseWriter, r *http.Request, a *sto
 // version space: the viewer page for a top-level page load, else a redirect
 // into the version space, where the worker answers frames and scripts find
 // the objects.
-func (h *Handler) serveE2E(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision, direct bool) {
+func (h *ArtifactHandler) serveE2E(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, d sharing.Decision, direct bool) {
 	w.Header().Add("Vary", "Sec-Fetch-Dest")
 	if !wantsViewer(r) {
 		redirect(w, r, versionBase(snap.Version)+withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo, webcontract.ParamE2E), http.StatusSeeOther)
@@ -58,8 +58,8 @@ func (h *Handler) serveE2E(w http.ResponseWriter, r *http.Request, a *store.Arti
 // link: a stored object as ciphertext, for the current version, or an older
 // one while the owner lets viewers open them. A top-level page load goes to
 // the viewer form of the page.
-func (h *Handler) serveE2EVersion(w http.ResponseWriter, r *http.Request, a *store.Artifact, n int, num, rest, sub string) {
-	snap, err := h.sharing.SelectVersion(r.Context(), a, n)
+func (h *ArtifactHandler) serveE2EVersion(w http.ResponseWriter, r *http.Request, a *store.Artifact, n int, num, rest, sub string) {
+	snap, err := h.access.SelectVersion(r.Context(), a, n)
 	if err != nil {
 		h.miss(w, r)
 		return
@@ -78,7 +78,7 @@ func (h *Handler) serveE2EVersion(w http.ResponseWriter, r *http.Request, a *sto
 		redirect(w, r, withQuery((&url.URL{Path: "/" + sub}).EscapedPath(), q.Encode()), http.StatusSeeOther)
 		return
 	}
-	f := h.sharing.E2EObject(r.Context(), snap, sub)
+	f := h.files.E2EObject(r.Context(), snap, sub)
 	if f == nil {
 		h.notFound(w, r)
 		return
@@ -105,19 +105,19 @@ type e2eViewerData struct {
 // empty: the script points it at the version space once the worker has the
 // key. With the info button off, or a direct-view choice, it has no panel;
 // there is no direct view of ciphertext.
-func (h *Handler) e2eViewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, direct bool) {
+func (h *ArtifactHandler) e2eViewer(w http.ResponseWriter, r *http.Request, a *store.Artifact, snap sharing.Snapshot, direct bool) {
 	page := withoutParams(r.URL, webcontract.ParamVersion, webcontract.ParamInfo, webcontract.ParamE2E)
 	data := viewerData{
 		FrameSrc: selfRef(versionBase(snap.Version) + page),
-		Panel:    !direct && h.sharing.InfoShown(a),
+		Panel:    !direct && h.access.InfoShown(a),
 		E2E:      &e2eViewerData{Artifact: a.ID, Version: snap.Version, Current: a.CurrentVersion, KeyCheck: a.E2EKeyCheck, BrowseFiles: a.BrowseFiles},
 	}
-	info := h.sharing.ViewerInfo(r.Context(), a, snap)
+	info := h.access.ViewerInfo(r.Context(), a, snap)
 	data.Notice = noticeFor(info, withoutParams(r.URL, webcontract.ParamVersion))
 	data.Info = panelFor(info, r.URL)
-	data.Info.E2E, data.Info.Download = true, snap.Kind == api.KindFile
+	data.Info.E2E, data.Info.Download = true, snap.Kind == domain.KindFile
 	data.Info.Browse = e2eBrowseHref(a, snap.Version)
-	data.Info.Feedback = data.Panel && h.sharing.FeedbackOpen(a)
+	data.Info.Feedback = data.Panel && h.comments.FeedbackOpen(a)
 	self := h.selfOrigin(a)
 	// The reporter shares the artifact's address, never its decryption key.
 	data.Info.Report = h.pages.reportLink(self + "/")

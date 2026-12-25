@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 // The types in this file are what the sharing service returns to transports.
@@ -17,8 +17,8 @@ import (
 type ArtifactMeta struct {
 	ID           string
 	Title        string
-	Kind         string
-	Status       string
+	Kind         domain.Kind
+	Status       domain.Status
 	Size         int64 // current version
 	TotalSize    int64 // all retained versions
 	Files        int
@@ -70,7 +70,7 @@ type AdminArtifact struct {
 // Version is one entry of an artifact's version history.
 type Version struct {
 	Number     int
-	Kind       string
+	Kind       domain.Kind
 	Size       int64
 	Files      int
 	Entry      string
@@ -126,7 +126,7 @@ type Stats struct {
 	MaxVersionBytes int64
 }
 
-func (s *Service) meta(a *store.Artifact, now time.Time) ArtifactMeta {
+func (s *core) meta(a *store.Artifact, now time.Time) ArtifactMeta {
 	status := a.Status(now)
 	return ArtifactMeta{
 		ID: a.ID, Title: a.Title, Kind: a.Kind, Status: status,
@@ -134,11 +134,11 @@ func (s *Service) meta(a *store.Artifact, now time.Time) ArtifactMeta {
 		HasPassword: a.PasswordHash != "", MaxViews: a.MaxViews, Views: a.Views, Previews: a.Previews,
 		LastViewedAt: a.LastViewedAt, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, ExpiresAt: a.ExpiresAt,
 		PurgeAt: s.purgeAt(a, status), TokenName: a.TokenName, InfoButton: s.infoButton(a), OldVersions: a.OldVersions, Feedback: a.Feedback,
-		BrowseFiles: a.BrowseFiles, RevokedByAdmin: a.AdminRevoked, E2E: a.E2E, Online: s.tunnelOnline(a),
+		BrowseFiles: a.BrowseFiles, RevokedByAdmin: a.AdminRevoked, E2E: KindOf(a).Encrypted(), Online: s.tunnelOnline(a),
 	}
 }
 
-func (s *Service) infoButton(a *store.Artifact) bool {
+func (s *core) infoButton(a *store.Artifact) bool {
 	if a.InfoButton != nil {
 		return *a.InfoButton
 	}
@@ -178,11 +178,11 @@ type Revision struct {
 }
 
 // ViewerInfo returns the info panel contents for shown, a version of a.
-func (s *Service) ViewerInfo(ctx context.Context, a *store.Artifact, shown Snapshot) ViewerInfo {
+func (s *Access) ViewerInfo(ctx context.Context, a *store.Artifact, shown Snapshot) ViewerInfo {
 	info := ViewerInfo{
 		Title: a.Title, Version: shown.Version, Published: shown.Published, ExpiresAt: a.ExpiresAt,
 		Password: a.PasswordHash != "", Size: shown.Size, Files: shown.Files,
-		Current: a.CurrentVersion, Latest: a.CurrentVersion, CanOpen: s.oldVersionsOpen(a), Tunnel: IsTunnel(a),
+		Current: a.CurrentVersion, Latest: a.CurrentVersion, CanOpen: s.oldVersionsOpen(a), Tunnel: KindOf(a).LiveApp(),
 	}
 	if a.MaxViews > 0 {
 		info.MaxViews, info.ViewsLeft = a.MaxViews, max(a.MaxViews-a.Views, 0)
@@ -190,7 +190,7 @@ func (s *Service) ViewerInfo(ctx context.Context, a *store.Artifact, shown Snaps
 	if shown.E2E && info.Files > 1 {
 		info.Files-- // the manifest is not one of the visitor's files
 	}
-	rows, err := s.db.ListVersions(ctx, a.ID)
+	rows, err := s.db.Artifacts().ListVersions(ctx, a.ID)
 	if err != nil {
 		s.log.Error("list versions for viewer", "error", err)
 	}
@@ -205,26 +205,26 @@ func (s *Service) ViewerInfo(ctx context.Context, a *store.Artifact, shown Snaps
 	return info
 }
 
-func (s *Service) ownerView(a *store.Artifact) Artifact {
+func (s *core) ownerView(a *store.Artifact) Artifact {
 	out := Artifact{ArtifactMeta: s.meta(a, time.Now()), URL: s.cfg.ArtifactURL(a.Slug), E2EKeyCheck: a.E2EKeyCheck, NextVersion: a.LastVersion + 1}
-	if a.E2E {
+	if KindOf(a).Encrypted() {
 		out.E2ELink = s.cfg.E2ELink(a.Slug)
 	}
 	return out
 }
 
-func (s *Service) adminView(a *store.Artifact) AdminArtifact {
+func (s *core) adminView(a *store.Artifact) AdminArtifact {
 	return AdminArtifact{ArtifactMeta: s.meta(a, time.Now()), OwnerUsername: a.OwnerUsername}
 }
 
 // purgeAt returns when an expired or used-up artifact's content is deleted.
-func (s *Service) purgeAt(a *store.Artifact, status string) *time.Time {
+func (s *core) purgeAt(a *store.Artifact, status domain.Status) *time.Time {
 	var t time.Time
 	switch {
-	case status == api.StatusExpired && a.ExpiresAt != nil:
-		t = a.ExpiresAt.Add(s.cfg.ExpiredRetention)
-	case status == api.StatusExhausted && a.ExhaustedAt != nil:
-		t = a.ExhaustedAt.Add(s.cfg.ViewWindowLimited)
+	case status == domain.StatusExpired && a.ExpiresAt != nil:
+		t = a.ExpiresAt.Add(s.cfg.Expiry.ExpiredRetention)
+	case status == domain.StatusExhausted && a.ExhaustedAt != nil:
+		t = a.ExhaustedAt.Add(s.cfg.Views.WindowLimited)
 	default:
 		return nil
 	}
@@ -256,6 +256,6 @@ func viewsView(rows []store.ViewRow) []View {
 	return out
 }
 
-func (s *Service) uploadView(u *store.Upload) *Upload {
-	return &Upload{ID: u.ID, Size: u.Size, Received: u.Received, ChunkSize: s.cfg.ChunkSize, ExpiresAt: u.ExpiresAt}
+func (s *core) uploadView(u *store.Upload) *Upload {
+	return &Upload{ID: u.ID, Size: u.Size, Received: u.Received, ChunkSize: s.cfg.Storage.ChunkSize, ExpiresAt: u.ExpiresAt}
 }

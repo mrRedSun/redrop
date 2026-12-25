@@ -1,9 +1,9 @@
 {{template "document-start" .}}
-{{- with .Data}}{{template "version-notice" .Notice}}<main class="card wide" data-file-viewer>
+{{- with .Data}}{{template "version-notice" .Notice}}<main class="rd-card rd-card-wide" data-file-viewer>
 <div class="row">
   <div>
     <h1>{{.Name}}</h1>
-    <div class="meta rd-metadata">{{bytes .Size}} · {{.Type}}<span id="rd-media-info"></span></div>
+    <div class="rd-metadata">{{bytes .Size}} · {{.Type}}<span id="rd-media-info"></span></div>
   </div>
   {{template "file-actions" .Actions}}
 </div>
@@ -20,7 +20,7 @@
 {{else if .Text -}}
 {{with .Text}}{{if eq .State "text" -}}
 <div class="preview"><pre>{{.Decoded}}</pre></div>
-{{if .Truncated}}<p class="meta note">Showing the beginning of this file. Download for the full file.</p>
+{{if .Truncated}}<p class="rd-card-meta note">Showing the beginning of this file. Download for the full file.</p>
 {{end -}}
 {{else -}}
 {{template "text-state" .}}

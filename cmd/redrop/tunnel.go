@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/pkg/api"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // tunnelEvent is one --json output line of redrop tunnel.
@@ -28,10 +28,12 @@ type tunnelEvent struct {
 	At       string `json:"at"`
 }
 
-func tunnelCmd() *cobra.Command {
-	var id, title, ttl, password, passwordFile string
-	var genPassword, info, noInfo, fb, noFb, allowRemote, logRequests, quiet, once bool
-	var maxViews int
+func tunnelCmd(o *rootOpts) *cobra.Command {
+	af := newAccessFlags(accessCaps{Password: true, RefuseViewLimit: "a tunnel can't have a view limit (--once, --max-views); use --ttl or a password", Help: accessHelp{
+		TTL: "lifetime such as 30m, 12h, 7d, or never (default: server default, usually 7d)",
+	}})
+	var id, title string
+	var info, noInfo, fb, noFb, allowRemote, logRequests, quiet bool
 	cmd := &cobra.Command{
 		Use:   "tunnel TARGET",
 		Short: "Share an app running on this computer through a private link",
@@ -70,8 +72,9 @@ the tunnel (revoked, deleted, expired, or ended by an administrator).`,
   redrop tunnel 192.0.2.10:8080 --allow-remote-target`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if once || cmd.Flags().Changed("max-views") {
-				return withCode(exitUsage, "a tunnel can't have a view limit (--once, --max-views); use --ttl or a password")
+			access, err := af.Resolve(false)
+			if err != nil {
+				return err
 			}
 			infoSetting, err := pair(info, noInfo, "--info", "--no-info")
 			if err != nil {
@@ -81,10 +84,7 @@ the tunnel (revoked, deleted, expired, or ended by an administrator).`,
 			if err != nil {
 				return err
 			}
-			pw, generated, err := tunnelPassword(password, passwordFile, genPassword, cmd.Flags().Changed("password"))
-			if err != nil {
-				return err
-			}
+			pw := deref(access.Password)
 			ctx := cmd.Context()
 			target, err := client.ResolveTunnelTarget(ctx, args[0], allowRemote, nil)
 			if err != nil {
@@ -93,7 +93,7 @@ the tunnel (revoked, deleted, expired, or ended by an administrator).`,
 			if target.Class != client.ClassLoopback {
 				fmt.Fprintf(os.Stderr, "warning: %s is on the %s, not this computer. Anyone with the link can reach it through this computer.\n", target, target.Class)
 			}
-			c, err := newClient()
+			c, err := o.newClient()
 			if err != nil {
 				return err
 			}
@@ -102,15 +102,15 @@ the tunnel (revoked, deleted, expired, or ended by an administrator).`,
 				if title == "" {
 					title = target.Host
 				}
-				a, err = c.CreateTunnel(ctx, &api.CreateTunnelRequest{Title: title, TTL: ttl, Password: pw, InfoButton: infoSetting, Feedback: fbSetting != nil && *fbSetting})
+				a, err = c.CreateTunnel(ctx, &api.CreateTunnelRequest{Title: title, TTL: deref(access.TTL), Password: pw, InfoButton: infoSetting, Feedback: fbSetting != nil && *fbSetting})
 			} else {
-				a, err = reuseTunnel(ctx, c, id, cmd, title, ttl, pw, infoSetting, fbSetting)
+				a, err = reuseTunnel(ctx, c, id, cmd, title, access, infoSetting, fbSetting)
 			}
 			if err != nil {
 				return mapErr(err)
 			}
-			printTunnel(a, target, generated, quiet)
-			err = c.RunTunnel(ctx, client.TunnelOptions{ID: a.ID, Target: target, OnEvent: tunnelEvents(a.ID), OnRequest: requestLogger(logRequests)})
+			o.printTunnel(a, target, access.Generated, quiet)
+			err = c.RunTunnel(ctx, client.TunnelOptions{ID: a.ID, Target: target, OnEvent: o.tunnelEvents(a.ID), OnRequest: requestLogger(logRequests)})
 			var ended *client.TunnelEndedError
 			switch {
 			case errors.As(err, &ended):
@@ -118,7 +118,7 @@ the tunnel (revoked, deleted, expired, or ended by an administrator).`,
 			case err != nil:
 				return mapErr(err)
 			}
-			if !g.json {
+			if !o.json {
 				fmt.Fprintln(os.Stderr, "redrop: tunnel stopped")
 			}
 			return nil
@@ -127,10 +127,7 @@ the tunnel (revoked, deleted, expired, or ended by an administrator).`,
 	f := cmd.Flags()
 	f.StringVar(&id, "id", "", "reuse this tunnel's link (an ID or the link) instead of creating one")
 	f.StringVarP(&title, "title", "t", "", "title shown in the dashboard and the info button (default: the target)")
-	f.StringVar(&ttl, "ttl", "", "lifetime such as 30m, 12h, 7d, or never (default: server default, usually 7d)")
-	f.StringVarP(&password, "password", "p", "", "require this password (visible in process lists; prefer --password-file or --password-generate)")
-	f.StringVar(&passwordFile, "password-file", "", "read the password from FILE (- for stdin)")
-	f.BoolVarP(&genPassword, "password-generate", "g", false, "generate a strong password and print it with the link")
+	af.register(cmd)
 	f.BoolVar(&info, "info", false, "show the info button; pages open in redrop's viewer frame")
 	f.BoolVar(&noInfo, "no-info", false, "hide the info button; the app is served directly, without the viewer frame")
 	f.BoolVar(&fb, "feedback", false, "let viewers leave comments from the info panel (read them with redrop feedback)")
@@ -138,44 +135,12 @@ the tunnel (revoked, deleted, expired, or ended by an administrator).`,
 	f.BoolVar(&allowRemote, "allow-remote-target", false, "allow a target that is not on this computer (a LAN or internet address)")
 	f.BoolVar(&logRequests, "log", false, "print one line per request to stderr: method, path, status, time")
 	f.BoolVarP(&quiet, "quiet", "q", false, "print only the URL (and generated password)")
-	// Accepted only to explain why they don't apply.
-	f.BoolVar(&once, "once", false, "not for tunnels")
-	f.IntVar(&maxViews, "max-views", 0, "not for tunnels")
-	f.MarkHidden("once")
-	f.MarkHidden("max-views")
 	return cmd
-}
-
-// tunnelPassword picks the password from at most one source. generated is
-// set when it was generated, to print it.
-func tunnelPassword(password, file string, generate, given bool) (pw, generated string, err error) {
-	n := 0
-	for _, set := range []bool{given, file != "", generate} {
-		if set {
-			n++
-		}
-	}
-	switch {
-	case n > 1:
-		return "", "", withCode(exitUsage, "use only one of --password, --password-file, --password-generate")
-	case file != "":
-		if pw, err = readSecretFile(file); err != nil {
-			return "", "", withCode(exitUsage, "read password: %v", err)
-		}
-		if pw == "" {
-			return "", "", withCode(exitUsage, "password file is empty")
-		}
-		return pw, "", nil
-	case generate:
-		pw = generatePassword()
-		return pw, pw, nil
-	}
-	return password, "", nil
 }
 
 // reuseTunnel looks up --id, checks it is a tunnel, and applies any settings
 // given on the command line.
-func reuseTunnel(ctx context.Context, c *client.Client, arg string, cmd *cobra.Command, title, ttl, pw string, info, fb *bool) (*api.Artifact, error) {
+func reuseTunnel(ctx context.Context, c *client.Client, arg string, cmd *cobra.Command, title string, access accessSettings, info, fb *bool) (*api.Artifact, error) {
 	id, err := resolveID(ctx, c, arg)
 	if err != nil {
 		return nil, err
@@ -192,21 +157,16 @@ func reuseTunnel(ctx context.Context, c *client.Client, arg string, cmd *cobra.C
 	if f.Changed("title") {
 		req.Title = &title
 	}
-	if f.Changed("ttl") {
-		req.TTL = &ttl
-	}
-	if pw != "" {
-		req.Password = &pw
-	}
+	req.TTL, req.Password = access.TTL, access.Password
 	if req.Title == nil && req.TTL == nil && req.Password == nil && info == nil && fb == nil {
 		return a, nil
 	}
 	return c.UpdateArtifact(ctx, a.ID, req)
 }
 
-func printTunnel(a *api.Artifact, target *client.TunnelTarget, password string, quiet bool) {
+func (o *rootOpts) printTunnel(a *api.Artifact, target *client.TunnelTarget, password string, quiet bool) {
 	switch {
-	case g.json:
+	case o.json:
 		printJSONLine(tunnelEvent{Event: "tunnel", ID: a.ID, URL: a.URL, Target: target.String(), Password: password, At: time.Now().Format(time.RFC3339)})
 	case quiet:
 		fmt.Println(a.URL)
@@ -237,9 +197,9 @@ func printTunnel(a *api.Artifact, target *client.TunnelTarget, password string, 
 
 // tunnelEvents reports connection changes: JSON lines on stdout with --json,
 // otherwise short lines on stderr.
-func tunnelEvents(id string) func(client.TunnelEvent) {
+func (o *rootOpts) tunnelEvents(id string) func(client.TunnelEvent) {
 	return func(e client.TunnelEvent) {
-		if g.json {
+		if o.json {
 			ev := tunnelEvent{Event: string(e.Kind), ID: id, Attempt: e.Attempt, DelayMS: e.Delay.Milliseconds(), At: time.Now().Format(time.RFC3339)}
 			if e.Err != nil {
 				ev.Error = e.Err.Error()

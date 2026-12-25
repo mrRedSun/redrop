@@ -1,0 +1,27 @@
+/* Doc Sans (variable 400-700, italic 400) and Doc Mono 400, shared by
+   Dashboard, Review, and Marketing: modified Latin subsets of IBM Plex Sans
+   and IBM Plex Mono, renamed because "Plex" is a Reserved Font Name (SIL
+   Open Font License 1.1, packages/ui/src/fonts/OFL.txt).
+   Share pages stay on system fonts (zero web-font transfer on cold
+   artifact origins). */
+@font-face {
+  font-family: "Doc Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/doc-sans-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Doc Sans";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/doc-sans-latin-400-italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Doc Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/doc-mono-latin-400-normal.woff2") format("woff2");
+}

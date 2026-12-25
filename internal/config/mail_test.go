@@ -18,14 +18,14 @@ func TestMailConfiguration(t *testing.T) {
 	mailEnv(t)
 	t.Run("off", func(t *testing.T) {
 		c := &Config{}
-		if err := c.loadMail(); err != nil || c.MailEnabled() {
+		if err := c.Mail.load(); err != nil || c.Mail.Enabled() {
 			t.Fatalf("off: %+v %v", c, err)
 		}
 	})
 	t.Run("off ignores recipients", func(t *testing.T) {
 		t.Setenv("REDROP_NOTIFY_EMAIL", "ops@example.com")
 		c := &Config{}
-		if err := c.loadMail(); err != nil || len(c.NotifyEmail) > 0 {
+		if err := c.Mail.load(); err != nil || len(c.Mail.NotifyEmail) > 0 {
 			t.Fatalf("off: %v", err)
 		}
 	})
@@ -40,14 +40,14 @@ func TestMailConfiguration(t *testing.T) {
 		t.Setenv("REDROP_SMTP_PASSWORD_FILE", pass)
 		t.Setenv("REDROP_NOTIFY_EMAIL", "ops@example.com, ops@EXAMPLE.com, Second@Example.COM")
 		c := &Config{}
-		if err := c.loadMail(); err != nil {
+		if err := c.Mail.load(); err != nil {
 			t.Fatal(err)
 		}
-		if !c.MailEnabled() || c.SMTPTLS != "starttls" || c.SMTPPassword != "password-for-tests" || len(c.NotifyEmail) != 2 || c.AlertInterval != 10*time.Minute {
+		if !c.Mail.Enabled() || c.Mail.SMTPTLS != "starttls" || c.Mail.SMTPPassword != "password-for-tests" || len(c.Mail.NotifyEmail) != 2 || c.Mail.AlertInterval != 10*time.Minute {
 			t.Fatalf("settings: %+v", c)
 		}
-		if c.NotifyEmail[0] != "ops@example.com" || c.NotifyEmail[1] != "Second@example.com" {
-			t.Fatalf("recipient domains not normalized: %v", c.NotifyEmail)
+		if c.Mail.NotifyEmail[0] != "ops@example.com" || c.Mail.NotifyEmail[1] != "Second@example.com" {
+			t.Fatalf("recipient domains not normalized: %v", c.Mail.NotifyEmail)
 		}
 	})
 	for _, test := range []struct{ key, value string }{
@@ -58,7 +58,7 @@ func TestMailConfiguration(t *testing.T) {
 	} {
 		t.Run(test.key+"="+test.value, func(t *testing.T) {
 			t.Setenv(test.key, test.value)
-			if err := (&Config{}).loadMail(); err == nil {
+			if err := (&Config{}).Mail.load(); err == nil {
 				t.Fatal("expected invalid configuration")
 			}
 		})
@@ -66,7 +66,7 @@ func TestMailConfiguration(t *testing.T) {
 	t.Run("explicit insecure plain", func(t *testing.T) {
 		t.Setenv("REDROP_SMTP_TLS", "plain")
 		t.Setenv("REDROP_SMTP_INSECURE_ALLOW_PLAIN", "true")
-		if err := (&Config{}).loadMail(); err != nil {
+		if err := (&Config{}).Mail.load(); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -76,7 +76,7 @@ func TestMailConfiguration(t *testing.T) {
 			addr = append(addr, strings.Repeat("a", len(addr)+1)+"@example.com")
 		}
 		t.Setenv("REDROP_NOTIFY_EMAIL", strings.Join(addr, ","))
-		if err := (&Config{}).loadMail(); err == nil {
+		if err := (&Config{}).Mail.load(); err == nil {
 			t.Fatal("expected recipient bound")
 		}
 	})

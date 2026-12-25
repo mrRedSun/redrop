@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/client"
 	"github.com/mrRedSun/redrop/internal/config"
-	"github.com/mrRedSun/redrop/pkg/client"
 )
 
 // TestE2EBrowser runs web/scripts/e2e-security-browser.mjs in Chromium,

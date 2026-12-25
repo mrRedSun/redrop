@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
@@ -25,15 +24,22 @@ const (
 	backupDirName = "backups"
 )
 
+// Maintenance is the sharing work the janitor schedules
+// (sharing.Maintenance).
+type Maintenance interface {
+	Sweep(ctx context.Context)
+	CollectGarbage(ctx context.Context)
+}
+
 type Janitor struct {
-	sharing *sharing.Service
+	sharing Maintenance
 	db      *store.Store
 	dataDir string
 	log     *slog.Logger
 }
 
-func New(sh *sharing.Service, db *store.Store, dataDir string, log *slog.Logger) *Janitor {
-	return &Janitor{sharing: sh, db: db, dataDir: dataDir, log: log}
+func New(m Maintenance, db *store.Store, dataDir string, log *slog.Logger) *Janitor {
+	return &Janitor{sharing: m, db: db, dataDir: dataDir, log: log}
 }
 
 // Run blocks until ctx is cancelled.

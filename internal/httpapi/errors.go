@@ -23,6 +23,7 @@ var statusByKind = map[apperr.Kind]int{
 	apperr.KindGone:         http.StatusGone,
 	apperr.KindTooLarge:     http.StatusRequestEntityTooLarge,
 	apperr.KindRateLimited:  http.StatusTooManyRequests,
+	apperr.KindUnavailable:  http.StatusServiceUnavailable,
 }
 
 // StatusOf returns the HTTP status for an application error kind.
@@ -67,7 +68,7 @@ func toProblem(ctx context.Context, err error) fuego.HTTPError {
 // rate-limited error that knows its wait.
 func setRetryAfter(w http.ResponseWriter, err error) {
 	var e *apperr.Error
-	if errors.As(err, &e) && e.Kind == apperr.KindRateLimited && e.RetryAfter > 0 {
+	if errors.As(err, &e) && (e.Kind == apperr.KindRateLimited || e.Kind == apperr.KindUnavailable) && e.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(e.RetryAfter.Seconds()))))
 	}
 }

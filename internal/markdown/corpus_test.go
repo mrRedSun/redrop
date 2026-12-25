@@ -12,7 +12,7 @@ import (
 )
 
 // corpus is the share frontend's language-neutral malicious-input corpus
-// (web/share/markdown/testdata/malicious-inputs.json). The browser preview
+// (web/packages/render-workers/src/markdown/testdata/malicious-inputs.json). The browser preview
 // checks its exact link and image expectations; the CLI renderer, which
 // resolves local URLs for a portable page instead of the code browser,
 // shares its policy: nothing executable, no event or style attributes, no
@@ -30,7 +30,7 @@ type corpus struct {
 }
 
 func TestSharedMaliciousCorpus(t *testing.T) {
-	raw, err := os.ReadFile("../../web/share/markdown/testdata/malicious-inputs.json")
+	raw, err := os.ReadFile("../../web/packages/render-workers/src/markdown/testdata/malicious-inputs.json")
 	if err != nil {
 		t.Fatal(err)
 	}

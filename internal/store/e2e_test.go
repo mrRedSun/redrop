@@ -15,7 +15,7 @@ import (
 func TestE2EMigrationFromPreviousVersion(t *testing.T) {
 	const version = 9
 	prev := version - 1
-	if len(migrations) < version || migrations[version-1] != schemaV9 {
+	if len(migrations) < version || !strings.Contains(migrations[version-1], "ALTER TABLE artifacts ADD COLUMN e2e INTEGER") {
 		t.Fatal("end-to-end migration must stay at version 9")
 	}
 	path := filepath.Join(t.TempDir(), "migration.db")
@@ -45,14 +45,14 @@ func TestE2EMigrationFromPreviousVersion(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT (SELECT count(*) FROM reports), (SELECT count(*) FROM audit)`).Scan(&reports, &audit); err != nil || reports != 1 || audit != 1 {
 		t.Fatalf("schema 8 reports/audit changed: %d/%d: %v", reports, audit, err)
 	}
-	a, err := db.ArtifactByID(context.Background(), "a")
+	a, err := db.Artifacts().ArtifactByID(context.Background(), "a")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if a.E2E || a.E2EKeyCheck != "" || a.CurrentE2E {
 		t.Fatalf("migrated artifact is not plaintext: %+v", a)
 	}
-	v, err := db.VersionAt(context.Background(), "a", 1)
+	v, err := db.Artifacts().VersionAt(context.Background(), "a", 1)
 	if err != nil || v.E2E {
 		t.Fatalf("migrated version: %+v %v", v, err)
 	}
@@ -73,40 +73,40 @@ func TestE2EArtifactsAndVersionNumbers(t *testing.T) {
 		return &NewVersion{Kind: "bundle", E2E: true, Expect: expect, Files: []File{{Path: "manifest", Blob: "b", Size: 1, ContentType: "application/octet-stream"}}}
 	}
 	const id = "k2j4m9qx7d4abcde"
-	got, err := db.CreateArtifact(ctx, &NewArtifact{ID: id, UserID: u.ID, E2E: true, E2EKeyCheck: "check"}, version(1), 0)
+	got, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{ID: id, UserID: u.ID, E2E: true, E2EKeyCheck: "check"}, version(1), 0)
 	if err != nil || got != id {
 		t.Fatalf("create with a reserved ID: %q %v", got, err)
 	}
-	if _, err := db.CreateArtifact(ctx, &NewArtifact{ID: id, UserID: u.ID, E2E: true, E2EKeyCheck: "check"}, version(1), 0); !errors.Is(err, ErrIDTaken) {
+	if _, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{ID: id, UserID: u.ID, E2E: true, E2EKeyCheck: "check"}, version(1), 0); !errors.Is(err, ErrIDTaken) {
 		t.Fatalf("reusing an ID: %v", err)
 	}
-	if _, err := db.CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, version(2), 0); !errors.Is(err, ErrVersionTaken) {
+	if _, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: u.ID}, version(2), 0); !errors.Is(err, ErrVersionTaken) {
 		t.Fatalf("a new artifact's version expecting 2: %v", err)
 	}
-	a, err := db.ArtifactByID(ctx, id)
+	a, err := db.Artifacts().ArtifactByID(ctx, id)
 	if err != nil || !a.E2E || a.E2EKeyCheck != "check" || !a.CurrentE2E || a.LastVersion != 1 {
 		t.Fatalf("stored artifact: %+v %v", a, err)
 	}
-	if _, err := db.AddVersion(ctx, id, u.ID, version(3), 0, 0); !errors.Is(err, ErrVersionTaken) {
+	if _, err := db.Artifacts().AddVersion(ctx, id, u.ID, version(3), 0, 0); !errors.Is(err, ErrVersionTaken) {
 		t.Fatalf("version expecting 3 when 2 is next: %v", err)
 	}
-	if n, err := db.AddVersion(ctx, id, u.ID, version(2), 0, 0); err != nil || n != 2 {
+	if n, err := db.Artifacts().AddVersion(ctx, id, u.ID, version(2), 0, 0); err != nil || n != 2 {
 		t.Fatalf("version expecting 2: %d %v", n, err)
 	}
 	// Numbers are never reused, so a deleted version's number stays taken.
-	if err := db.SetCurrentVersion(ctx, id, 1); err != nil {
+	if err := db.Artifacts().SetCurrentVersion(ctx, id, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.DeleteVersion(ctx, id, 2); err != nil {
+	if err := db.Artifacts().DeleteVersion(ctx, id, 2); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddVersion(ctx, id, u.ID, version(2), 0, 0); !errors.Is(err, ErrVersionTaken) {
+	if _, err := db.Artifacts().AddVersion(ctx, id, u.ID, version(2), 0, 0); !errors.Is(err, ErrVersionTaken) {
 		t.Fatalf("reusing a deleted version's number: %v", err)
 	}
-	if n, err := db.AddVersion(ctx, id, u.ID, version(3), 0, 0); err != nil || n != 3 {
+	if n, err := db.Artifacts().AddVersion(ctx, id, u.ID, version(3), 0, 0); err != nil || n != 3 {
 		t.Fatalf("version expecting 3: %d %v", n, err)
 	}
-	v, err := db.VersionAt(ctx, id, 3)
+	v, err := db.Artifacts().VersionAt(ctx, id, 3)
 	if err != nil || !v.E2E {
 		t.Fatalf("version 3: %+v %v", v, err)
 	}
@@ -114,11 +114,11 @@ func TestE2EArtifactsAndVersionNumbers(t *testing.T) {
 	if _, err := db.DB.Exec(`UPDATE users SET disabled=1 WHERE id=?`, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	blockedID, err := db.CreateArtifact(ctx, &NewArtifact{UserID: u.ID, E2E: true, E2EKeyCheck: "check"}, version(1), 0)
+	blockedID, err := db.Artifacts().CreateArtifact(ctx, &NewArtifact{UserID: u.ID, E2E: true, E2EKeyCheck: "check"}, version(1), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	blocked, err := db.ArtifactByID(ctx, blockedID)
+	blocked, err := db.Artifacts().ArtifactByID(ctx, blockedID)
 	if err != nil || !blocked.AdminRevoked || !blocked.E2E || !blocked.CurrentE2E || blocked.E2EKeyCheck != "check" {
 		t.Fatalf("encrypted publication by suspended owner: %+v %v", blocked, err)
 	}

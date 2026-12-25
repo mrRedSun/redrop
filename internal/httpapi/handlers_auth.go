@@ -31,12 +31,12 @@ func (a *API) getAuthConfig(c fuego.ContextNoBody) (api.AuthConfig, error) {
 	return api.AuthConfig{
 		Version:          Version,
 		SetupRequired:    setup,
-		PasswordLogin:    a.cfg.PasswordLogin,
+		PasswordLogin:    a.cfg.Auth.PasswordLogin,
 		Providers:        providersDTO(a.accounts.Providers()),
-		AdminRequiresSSO: a.cfg.AdminRequiresSSO,
+		AdminRequiresSSO: a.cfg.Auth.AdminRequiresSSO,
 		PublicURL:        a.cfg.PublicOrigin(),
 		ContentURL:       a.cfg.ContentURL.String(),
-		Mail:             a.cfg.MailEnabled(),
+		Mail:             a.cfg.Mail.Enabled(),
 	}, nil
 }
 
@@ -44,7 +44,7 @@ func (a *API) getAuthConfig(c fuego.ContextNoBody) (api.AuthConfig, error) {
 // the build is not secret, and installers or monitoring can read it without
 // a token.
 func (a *API) getVersion(fuego.ContextNoBody) (api.ServerVersion, error) {
-	return api.ServerVersion{Version: Version, Commit: Commit, Date: Date, MinCLIVersion: MinCLIVersion}, nil
+	return api.ServerVersion{Version: Version, Commit: Commit, Date: Date, MinCLIVersion: MinCLIVersion, Capabilities: []string{api.CapabilityReview}}, nil
 }
 
 func (a *API) login(c fuego.ContextWithBody[api.LoginRequest]) (api.Me, error) {

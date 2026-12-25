@@ -44,7 +44,7 @@ type fileInput struct {
 }
 
 // fileData builds the page of in.File, reading its preview when it is text.
-func (h *Handler) fileData(ctx context.Context, in fileInput) fileData {
+func (h *ArtifactHandler) fileData(ctx context.Context, in fileInput) fileData {
 	f := in.File
 	raw := rawHref(f.Path, in.Base)
 	ct := f.ContentType
@@ -62,7 +62,7 @@ func (h *Handler) fileData(ctx context.Context, in fileInput) fileData {
 		// Only a text file has a code view worth offering; media, PDFs and
 		// other binary files keep Open raw and Download.
 		d.Actions.Browse = in.Browse
-		if r, err := h.sharing.PreviewText(ctx, f); err == nil {
+		if r, err := h.files.PreviewText(ctx, f); err == nil {
 			preview := newTextPreview(r, raw)
 			d.Text = &preview
 		}

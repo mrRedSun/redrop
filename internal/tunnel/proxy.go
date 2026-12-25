@@ -10,11 +10,14 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/http/httputil"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/mrRedSun/redrop/internal/headers"
 )
 
 // Visit is a visitor's request that passed the access check (the content
@@ -243,10 +246,10 @@ func (b *noTrailers) Close() error {
 
 // forcedHeaders are set by the content handler for every content response
 // and are not the app's to choose; the app's own values are dropped.
-var forcedHeaders = []string{"X-Robots-Tag", "Referrer-Policy", "X-Content-Type-Options", "Strict-Transport-Security",
+var forcedHeaders = append(slices.Clone(headers.ContentForced),
 	// "cookies" would clear every artifact's grants on the content domain,
 	// which is one site; "storage" and "cache" are no app's to send either.
-	"Clear-Site-Data"}
+	headers.ClearSiteData)
 
 // cacheHeaders could let a CDN keep a response and serve it without the
 // access check; the content handler's private Cache-Control stands instead.
@@ -272,9 +275,9 @@ func cleanResponseHeader(own, app http.Header, reserved func(string) bool) {
 	}
 	// Artifacts' Permissions-Policy would switch camera, microphone and the
 	// like off for an app under development: the app's own policy applies.
-	own.Del("Permissions-Policy")
-	if app.Get("Cross-Origin-Resource-Policy") != "" {
-		own.Del("Cross-Origin-Resource-Policy")
+	own.Del(headers.PermissionsPolicy)
+	if app.Get(headers.CrossOriginResourcePolicy) != "" {
+		own.Del(headers.CrossOriginResourcePolicy)
 	}
 	cookies := app.Values("Set-Cookie")
 	app.Del("Set-Cookie")

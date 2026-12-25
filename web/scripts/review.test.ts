@@ -1,0 +1,18 @@
+// Entry for the unit runner (scripts/run.mjs): one import per review guide
+// test module (@redrop/review).
+import '../packages/review/src/contract/decoder.test.ts'
+import '../packages/review/src/contract/fixtures.test.ts'
+import '../packages/review/src/diff/parse.test.ts'
+import '../packages/review/src/diff/selection.test.ts'
+import '../packages/review/src/guide/decode.test.ts'
+import '../packages/review/src/guide/anchors.test.ts'
+import '../packages/review/src/guide/sample.test.ts'
+import '../packages/review/src/guide/title.test.ts'
+import '../packages/review/src/responses/state.test.ts'
+import '../packages/review/src/responses/session.test.ts'
+import '../packages/review/demo/demo-transport.test.ts'
+import '../packages/review/src/render/render.test.ts'
+import '../packages/review/src/navigation/navigation.test.ts'
+import '../packages/review/src/theme/theme.test.ts'
+import '../packages/review/src/http/http.test.ts'
+import '../packages/review/src/hooks/identity.test.ts'

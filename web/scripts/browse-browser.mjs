@@ -8,7 +8,7 @@ import path from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { launchOptions } from './browser-launch.ts'
 import { directive, fixtureHosts, localContext, noViolations, runGates, watchCSP } from './browser-harness.mjs'
-import { PATHS } from '../share/contract.gen.ts'
+import { PATHS } from '@redrop/design/contract'
 import { assetURL, filesOf, manifest, workerClosure, workerSources } from './share-build.mjs'
 
 const [raw, output] = process.argv.slice(3)

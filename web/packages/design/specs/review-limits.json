@@ -1,0 +1,300 @@
+{
+  "formatVersion": 1,
+  "description": "Bounds on a review guide's untrusted inputs and on what reviewers write, in one place. scripts/gen-review-limits.mjs generates internal/review/limits_gen.go and web/review/contract/limits.gen.ts from it, and fails when internal/review/guide.schema.json disagrees with a limit that names schema pointers. Character limits count Unicode code points; byte limits count UTF-8 bytes.",
+  "limits": {
+    "guideBytes": {
+      "value": 1048576,
+      "go": "GuideBytes",
+      "doc": "guide.json, UTF-8 bytes"
+    },
+    "diffBytes": {
+      "value": 8388608,
+      "go": "DiffBytes",
+      "doc": "change.diff, UTF-8 bytes"
+    },
+    "diffFiles": {
+      "value": 2000,
+      "go": "DiffFiles",
+      "doc": "changed files, at least one"
+    },
+    "diffLines": {
+      "value": 100000,
+      "go": "DiffLines",
+      "doc": "physical lines of change.diff"
+    },
+    "diffLineBytes": {
+      "value": 65536,
+      "go": "DiffLineBytes",
+      "doc": "One line of change.diff, in UTF-8 bytes."
+    },
+    "diffHunks": {
+      "value": 10000,
+      "go": "DiffHunks",
+      "doc": "Hunks in change.diff."
+    },
+    "stops": {
+      "value": 12,
+      "go": "Stops",
+      "doc": "Tours are short: readers keep a few stops and questions in mind.",
+      "schema": [
+        "/properties/stops/maxItems"
+      ]
+    },
+    "excerptsPerStop": {
+      "value": 4,
+      "go": "ExcerptsPerStop",
+      "doc": "Excerpts one stop may show.",
+      "schema": [
+        "/$defs/stop/properties/excerpts/maxItems"
+      ]
+    },
+    "filesPerStop": {
+      "value": 200,
+      "go": "FilesPerStop",
+      "doc": "Files one stop may list.",
+      "schema": [
+        "/$defs/stop/properties/files/maxItems"
+      ]
+    },
+    "notesPerStop": {
+      "value": 50,
+      "go": "NotesPerStop",
+      "doc": "Line notes one stop may carry.",
+      "schema": [
+        "/$defs/stop/properties/notes/maxItems"
+      ]
+    },
+    "questionsPerStop": {
+      "value": 3,
+      "go": "QuestionsPerStop",
+      "doc": "Questions one stop may ask.",
+      "schema": [
+        "/$defs/stop/properties/questions/maxItems"
+      ]
+    },
+    "excerptLines": {
+      "value": 400,
+      "go": "ExcerptLines",
+      "doc": "Lines one excerpt may span."
+    },
+    "commentLines": {
+      "value": 400,
+      "go": "CommentLines",
+      "doc": "Lines one line comment may span."
+    },
+    "excerptRowsPerStop": {
+      "value": 4000,
+      "go": "ExcerptRowsPerStop",
+      "doc": "Diff rows a stop's excerpts may expand to, rows of the other side included."
+    },
+    "maxLine": {
+      "value": 100000000,
+      "go": "MaxLine",
+      "doc": "Largest line number an anchor may name.",
+      "schema": [
+        "/$defs/line/maximum"
+      ]
+    },
+    "titleChars": {
+      "value": 200,
+      "go": "TitleChars",
+      "doc": "the guide's and each stop's title",
+      "schema": [
+        "/properties/title/maxLength",
+        "/$defs/stop/properties/title/maxLength"
+      ]
+    },
+    "labelChars": {
+      "value": 200,
+      "go": "LabelChars",
+      "doc": "repository, author and ref labels",
+      "schema": [
+        "/properties/repository/maxLength",
+        "/properties/author/maxLength",
+        "/$defs/ref/properties/label/maxLength"
+      ]
+    },
+    "tldrChars": {
+      "value": 200,
+      "go": "TLDRChars",
+      "doc": "the guide's one-line plain-text gist, shown first",
+      "schema": [
+        "/properties/tldr/maxLength"
+      ]
+    },
+    "overviewChars": {
+      "value": 3000,
+      "go": "OverviewChars",
+      "doc": "Markdown",
+      "schema": [
+        "/properties/overview/maxLength"
+      ]
+    },
+    "headlineChars": {
+      "value": 160,
+      "go": "HeadlineChars",
+      "doc": "a stop's one-line plain-text point",
+      "schema": [
+        "/$defs/stop/properties/headline/maxLength"
+      ]
+    },
+    "summaryChars": {
+      "value": 1500,
+      "go": "SummaryChars",
+      "doc": "a stop's Markdown",
+      "schema": [
+        "/$defs/stop/properties/summary/maxLength"
+      ]
+    },
+    "attentionChars": {
+      "value": 400,
+      "go": "AttentionChars",
+      "doc": "attention.note",
+      "schema": [
+        "/$defs/stop/properties/attention/oneOf/1/properties/note/maxLength"
+      ]
+    },
+    "questionChars": {
+      "value": 300,
+      "go": "QuestionChars",
+      "doc": "questions[].text: one self-contained sentence",
+      "schema": [
+        "/$defs/stop/properties/questions/items/properties/text/maxLength"
+      ]
+    },
+    "contextChars": {
+      "value": 800,
+      "go": "ContextChars",
+      "doc": "questions[].context, Markdown: what a newcomer needs to answer",
+      "schema": [
+        "/$defs/stop/properties/questions/items/properties/context/maxLength"
+      ]
+    },
+    "optionsPerQuestion": {
+      "value": 4,
+      "go": "OptionsPerQuestion",
+      "doc": "Options a question offers (0 to 4).",
+      "schema": [
+        "/$defs/stop/properties/questions/items/properties/options/maxItems"
+      ]
+    },
+    "optionLabelChars": {
+      "value": 80,
+      "go": "OptionLabelChars",
+      "doc": "An option label.",
+      "schema": [
+        "/$defs/stop/properties/questions/items/properties/options/items/properties/label/maxLength"
+      ]
+    },
+    "optionConsequenceChars": {
+      "value": 300,
+      "go": "OptionConsequenceChars",
+      "doc": "What choosing an option means.",
+      "schema": [
+        "/$defs/stop/properties/questions/items/properties/options/items/properties/consequence/maxLength"
+      ]
+    },
+    "captionChars": {
+      "value": 200,
+      "go": "CaptionChars",
+      "doc": "excerpts[].caption",
+      "schema": [
+        "/$defs/stop/properties/excerpts/items/properties/caption/maxLength"
+      ]
+    },
+    "noteTitleChars": {
+      "value": 120,
+      "go": "NoteTitleChars",
+      "doc": "notes[].title",
+      "schema": [
+        "/$defs/stop/properties/notes/items/properties/title/maxLength"
+      ]
+    },
+    "noteBodyChars": {
+      "value": 1000,
+      "go": "NoteBodyChars",
+      "doc": "notes[].body, Markdown",
+      "schema": [
+        "/$defs/stop/properties/notes/items/properties/body/maxLength"
+      ]
+    },
+    "fileNoteChars": {
+      "value": 300,
+      "go": "FileNoteChars",
+      "doc": "files[].note",
+      "schema": [
+        "/$defs/stop/properties/files/items/properties/note/maxLength"
+      ]
+    },
+    "pathChars": {
+      "value": 4096,
+      "go": "PathChars",
+      "doc": "A repository-relative path.",
+      "schema": [
+        "/$defs/path/maxLength"
+      ]
+    },
+    "responseChars": {
+      "value": 10000,
+      "go": "ResponseChars",
+      "doc": "A comment, an answer or the finishing summary."
+    },
+    "nameChars": {
+      "value": 80,
+      "go": "NameChars",
+      "doc": "The reviewer's optional, unverified display name."
+    },
+    "jsonDepth": {
+      "value": 16,
+      "go": "JSONDepth",
+      "doc": "Nesting of guide.json and of event requests."
+    },
+    "maxProblems": {
+      "value": 50,
+      "go": "MaxProblems",
+      "doc": "Problems a check lists; the rest are counted.",
+      "ts": false
+    },
+    "quoteBytes": {
+      "value": 4096,
+      "go": "QuoteBytes",
+      "doc": "A line comment's code quote, in UTF-8 bytes."
+    }
+  },
+  "round": {
+    "roundEvents": {
+      "value": 2000,
+      "go": "RoundEvents",
+      "doc": "committed events"
+    },
+    "roundBytes": {
+      "value": 4194304,
+      "go": "RoundBytes",
+      "doc": "committed event payload bytes",
+      "ts": false
+    },
+    "finishReserveBytes": {
+      "value": 65536,
+      "go": "FinishReserveBytes",
+      "doc": "Event bytes kept for review.finished, so a full round can still be finished.",
+      "ts": false
+    },
+    "liveComments": {
+      "value": 500,
+      "go": "LiveComments",
+      "doc": "comments not deleted"
+    },
+    "stateRequestBytes": {
+      "value": 1024,
+      "go": "StateRequestBytes",
+      "doc": "POST /__redrop/review/state",
+      "ts": false
+    },
+    "eventRequestBytes": {
+      "value": 65536,
+      "go": "EventRequestBytes",
+      "doc": "POST /__redrop/review/events",
+      "ts": false
+    }
+  }
+}
