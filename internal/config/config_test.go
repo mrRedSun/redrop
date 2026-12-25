@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -224,6 +226,145 @@ func TestMarketingPageSetting(t *testing.T) {
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "REDROP_MARKETING_PAGE") {
 		t.Fatalf("invalid value: %v", err)
 	}
+}
+
+func TestMarketingExamplesFile(t *testing.T) {
+	const validKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	writeFile := func(t *testing.T, body string) string {
+		t.Helper()
+		p := filepath.Join(t.TempDir(), "examples.json")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	// Unset: clean and nil.
+	t.Run("unset", func(t *testing.T) {
+		t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
+		t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
+		t.Setenv("REDROP_MARKETING_PAGE", "true")
+		c, err := Load()
+		if err != nil || len(c.MarketingExamples) != 0 {
+			t.Fatalf("unset: examples=%v err=%v", c.MarketingExamples, err)
+		}
+	})
+
+	// Ignored when REDROP_MARKETING_PAGE is false, even if pointing at a missing file.
+	t.Run("ignored when marketing page is off", func(t *testing.T) {
+		t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
+		t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
+		t.Setenv("REDROP_MARKETING_PAGE", "false")
+		t.Setenv("REDROP_MARKETING_EXAMPLES_FILE", filepath.Join(t.TempDir(), "missing.json"))
+		c, err := Load()
+		if err != nil || len(c.MarketingExamples) != 0 {
+			t.Fatalf("off: examples=%v err=%v", c.MarketingExamples, err)
+		}
+	})
+
+	// Valid subdomain, browse path, legacy slug, passphrase, and E2E link.
+	t.Run("valid links", func(t *testing.T) {
+		t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
+		t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
+		t.Setenv("REDROP_MARKETING_PAGE", "true")
+		p := writeFile(t, `{
+			"html-report": { "url": "https://amber-cedar-river-kite.usercontent.example/" },
+			"bundle-code": { "url": "https://maple-harbor-flint-wren.usercontent.example/__redrop/browse/" },
+			"file-code": { "url": "https://abcdefghijklmnopqrstuvwxyz.usercontent.example/" },
+			"e2e-encrypted": { "url": "https://redrop.example.com/e/copper-pine-velvet-drum#k=`+validKey+`" },
+			"password-gate": { "url": "https://coral-finch-cedar-lamp.usercontent.example/", "passphrase": "redrop-demo" }
+		}`)
+		t.Setenv("REDROP_MARKETING_EXAMPLES_FILE", p)
+		c, err := Load()
+		if err != nil {
+			t.Fatalf("valid file: %v", err)
+		}
+		if len(c.MarketingExamples) != 5 {
+			t.Fatalf("got %d examples, want 5", len(c.MarketingExamples))
+		}
+		if got := c.MarketingExamples["password-gate"]; got.Passphrase != "redrop-demo" || got.URL != "https://coral-finch-cedar-lamp.usercontent.example/" {
+			t.Fatalf("password-gate = %+v", got)
+		}
+		if got := c.MarketingExamples["bundle-code"].URL; got != "https://maple-harbor-flint-wren.usercontent.example/__redrop/browse/" {
+			t.Fatalf("bundle-code = %q", got)
+		}
+	})
+
+	// Local HTTP dev origins accept http:// matching ContentURL and PublicURL.
+	t.Run("local http dev", func(t *testing.T) {
+		t.Setenv("REDROP_PUBLIC_URL", "http://127.0.0.1:8080")
+		t.Setenv("REDROP_CONTENT_URL", "http://localhost:8080")
+		t.Setenv("REDROP_MARKETING_PAGE", "true")
+		p := writeFile(t, `{
+			"html-report": { "url": "http://amber-cedar-river-kite.localhost:8080/" },
+			"e2e-encrypted": { "url": "http://127.0.0.1:8080/e/copper-pine-velvet-drum#k=`+validKey+`" }
+		}`)
+		t.Setenv("REDROP_MARKETING_EXAMPLES_FILE", p)
+		if _, err := Load(); err != nil {
+			t.Fatalf("local http: %v", err)
+		}
+	})
+
+	// Empty JSON object is valid.
+	t.Run("empty object", func(t *testing.T) {
+		t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
+		t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
+		t.Setenv("REDROP_MARKETING_PAGE", "true")
+		t.Setenv("REDROP_MARKETING_EXAMPLES_FILE", writeFile(t, `{}`))
+		c, err := Load()
+		if err != nil || len(c.MarketingExamples) != 0 {
+			t.Fatalf("empty object: %v %v", c.MarketingExamples, err)
+		}
+	})
+
+	// Invalid files and URLs fail startup with a clear error naming the env var.
+	badCases := map[string]string{
+		"malformed json":       `{`,
+		"json null":            `null`,
+		"trailing json":        `{} {}`,
+		"unknown field":        `{"html-report": {"url": "https://amber-cedar-river-kite.usercontent.example/", "extra": true}}`,
+		"unknown id":           `{"not-a-real-example": {"url": "https://amber-cedar-river-kite.usercontent.example/"}}`,
+		"empty url":            `{"html-report": {"url": ""}}`,
+		"javascript scheme":    `{"html-report": {"url": "javascript:alert(1)"}}`,
+		"data scheme":          `{"html-report": {"url": "data:text/html,hi"}}`,
+		"wrong scheme":         `{"html-report": {"url": "http://amber-cedar-river-kite.usercontent.example/"}}`,
+		"userinfo":             `{"html-report": {"url": "https://user:pass@amber-cedar-river-kite.usercontent.example/"}}`,
+		"foreign host":         `{"html-report": {"url": "https://amber-cedar-river-kite.evil.example/"}}`,
+		"apex without slug":    `{"html-report": {"url": "https://usercontent.example/"}}`,
+		"invalid slug":         `{"html-report": {"url": "https://bad-slug.usercontent.example/"}}`,
+		"nested subdomain":     `{"html-report": {"url": "https://sub.amber-cedar-river-kite.usercontent.example/"}}`,
+		"wrong port":           `{"html-report": {"url": "https://amber-cedar-river-kite.usercontent.example:8443/"}}`,
+		"dot segment path":     `{"html-report": {"url": "https://amber-cedar-river-kite.usercontent.example/../secret"}}`,
+		"double slash path":    `{"html-report": {"url": "https://amber-cedar-river-kite.usercontent.example//browse/"}}`,
+		"query string":         `{"html-report": {"url": "https://amber-cedar-river-kite.usercontent.example/?a=1"}}`,
+		"e2e on content host":  `{"e2e-encrypted": {"url": "https://amber-cedar-river-kite.usercontent.example/#k=` + validKey + `"}}`,
+		"e2e missing fragment": `{"e2e-encrypted": {"url": "https://redrop.example.com/e/copper-pine-velvet-drum"}}`,
+		"e2e short key":        `{"e2e-encrypted": {"url": "https://redrop.example.com/e/copper-pine-velvet-drum#k=short"}}`,
+		"e2e bad slug":         `{"e2e-encrypted": {"url": "https://redrop.example.com/e/not-a-slug#k=` + validKey + `"}}`,
+		"plain given e2e url":  `{"html-report": {"url": "https://redrop.example.com/e/copper-pine-velvet-drum#k=` + validKey + `"}}`,
+		"control char in pass": `{"password-gate": {"url": "https://coral-finch-cedar-lamp.usercontent.example/", "passphrase": "bad\nline"}}`,
+	}
+	for name, body := range badCases {
+		t.Run("reject/"+name, func(t *testing.T) {
+			t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
+			t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
+			t.Setenv("REDROP_MARKETING_PAGE", "true")
+			t.Setenv("REDROP_MARKETING_EXAMPLES_FILE", writeFile(t, body))
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), "REDROP_MARKETING_EXAMPLES_FILE") {
+				t.Fatalf("%s: got err=%v, want error naming REDROP_MARKETING_EXAMPLES_FILE", name, err)
+			}
+		})
+	}
+
+	t.Run("reject/missing file", func(t *testing.T) {
+		t.Setenv("REDROP_PUBLIC_URL", "https://redrop.example.com")
+		t.Setenv("REDROP_CONTENT_URL", "https://usercontent.example")
+		t.Setenv("REDROP_MARKETING_PAGE", "true")
+		t.Setenv("REDROP_MARKETING_EXAMPLES_FILE", filepath.Join(t.TempDir(), "does-not-exist.json"))
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "REDROP_MARKETING_EXAMPLES_FILE") {
+			t.Fatalf("missing file: got err=%v", err)
+		}
+	})
 }
 
 func TestTrustedHopsSetting(t *testing.T) {

@@ -15,27 +15,55 @@ import (
 	"github.com/mrRedSun/redrop/internal/webcontract"
 )
 
+// marketingShell carries the shared header, footer, canonical, and Open Graph
+// metadata used by both the landing page (/) and the examples gallery (/examples).
+type marketingShell struct {
+	Canonical   string // the page's own URL, for search engines and link previews
+	ContentHost string
+	Report      string
+	OGImage     marketingImage
+	OnExamples  bool
+}
+
 // marketingData is the landing page's view model (templates/marketing.html).
 // Its live components render fixtures: Panel is the real info panel for the
 // first fixture artifact, and the fallbacks are what the page shows before
 // its islands mount, or without JavaScript.
 type marketingData struct {
-	Canonical   string // the apex's own URL, for search engines and link previews
-	ContentHost string
-	Report      string
-	OGImage     marketingImage
-	Now         string // RFC 3339; relative times on the page count from here
-	Expires     string // the hero artifact's expiry, relative to Now
-	Panel       panelData
-	Review      marketingReview
-	Rows        []marketingRow
-	Versions    []marketing.Version
-	Comments    []marketing.Comment
+	marketingShell
+	Now      string // RFC 3339; relative times on the page count from here
+	Expires  string // the hero artifact's expiry, relative to Now
+	Panel    panelData
+	Review   marketingReview
+	Rows     []marketingRow
+	Versions []marketing.Version
+	Comments []marketing.Comment
 	// The data islands, written as JSON into <script type="application/json">
 	// elements: html/template encodes them, so no fixture text can end the
 	// element or run as script.
 	ReviewIsland    marketingReviewIsland
 	DashboardIsland json.RawMessage
+}
+
+// examplesData is the /examples gallery page's view model (templates/examples.html).
+type examplesData struct {
+	marketingShell
+	Categories []exampleCategoryView
+	Examples   []exampleView
+	TotalCount int
+	LiveCount  int
+}
+
+type exampleCategoryView struct {
+	ID    string
+	Label string
+	Count int
+}
+
+type exampleView struct {
+	marketing.Example
+	LiveURL    string
+	Passphrase string
 }
 
 type marketingImage struct {
@@ -78,8 +106,12 @@ func (p *pages) marketing(w http.ResponseWriter) {
 	report := p.reportLink("")
 	og := marketing.OG()
 	data := marketingData{
-		Canonical: origin + "/", ContentHost: p.cfg.ContentURL.Host, Report: report,
-		OGImage:         marketingImage{URL: origin + og.Path, Width: og.Width, Height: og.Height},
+		marketingShell: marketingShell{
+			Canonical:   origin + "/",
+			ContentHost: p.cfg.ContentURL.Host,
+			Report:      report,
+			OGImage:     marketingImage{URL: origin + og.Path, Width: og.Width, Height: og.Height},
+		},
 		Now:             f.Dashboard.Now.UTC().Format(time.RFC3339),
 		Expires:         relativeTo(f.Dashboard.Artifacts[0].ExpiresAt, f.Dashboard.Now),
 		Panel:           marketingPanel(f.Dashboard, report),
@@ -93,6 +125,52 @@ func (p *pages) marketing(w http.ResponseWriter) {
 	page := pageData{layout{Title: "redrop: private links for what your agent makes", IconBase: "/"}.loads(entry), data}
 	w.Header().Del("X-Robots-Tag")
 	p.render(w, http.StatusOK, "marketing.html", page, marketingPolicy(origin, entry))
+}
+
+// examples renders the /examples gallery page on the content apex when
+// REDROP_MARKETING_PAGE is on. Like /, it may be indexed and uses the same
+// strict marketingPolicy CSP; it emits no data islands, so the browser never
+// fetches the lazy React chunk.
+func (p *pages) examples(w http.ResponseWriter) {
+	entry := p.entry(ui.MarketingEntry)
+	origin := p.contentOrigin()
+	cat := marketing.Load().Examples
+	og := marketing.OG()
+
+	counts := make(map[string]int, len(cat.Categories))
+	items := make([]exampleView, 0, len(cat.Examples))
+	liveCount := 0
+	for _, ex := range cat.Examples {
+		counts[ex.Category]++
+		item := exampleView{Example: ex}
+		if link, ok := p.cfg.MarketingExamples[ex.ID]; ok && link.URL != "" {
+			item.LiveURL = link.URL
+			item.Passphrase = link.Passphrase
+			liveCount++
+		}
+		items = append(items, item)
+	}
+	cats := make([]exampleCategoryView, 0, len(cat.Categories))
+	for _, c := range cat.Categories {
+		cats = append(cats, exampleCategoryView{ID: c.ID, Label: c.Label, Count: counts[c.ID]})
+	}
+
+	data := examplesData{
+		marketingShell: marketingShell{
+			Canonical:   origin + "/examples",
+			ContentHost: p.cfg.ContentURL.Host,
+			Report:      p.reportLink(""),
+			OGImage:     marketingImage{URL: origin + og.Path, Width: og.Width, Height: og.Height},
+			OnExamples:  true,
+		},
+		Categories: cats,
+		Examples:   items,
+		TotalCount: len(items),
+		LiveCount:  liveCount,
+	}
+	page := pageData{layout{Title: "Examples: live redrop artifacts of every type", IconBase: "/"}.loads(entry), data}
+	w.Header().Del("X-Robots-Tag")
+	p.render(w, http.StatusOK, "examples.html", page, marketingPolicy(origin, entry))
 }
 
 // marketingPanel is the info panel a viewer of the first fixture artifact
