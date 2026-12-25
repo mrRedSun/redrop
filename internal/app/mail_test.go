@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/client"
-	"github.com/mrRedSun/redrop/internal/store"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
@@ -141,7 +141,7 @@ func smtpPlainText(t *testing.T, b []byte) string {
 	}
 	return string(text)
 }
-func waitMailState(t *testing.T, h *harness, id, status string) api.Invite {
+func waitMailState(t *testing.T, h *harness, id string, status domain.EmailStatus) api.Invite {
 	t.Helper()
 	deadline := time.NewTimer(5 * time.Second)
 	defer deadline.Stop()
@@ -150,7 +150,7 @@ func waitMailState(t *testing.T, h *harness, id, status string) api.Invite {
 	for {
 		rows := decode[api.InviteList](t, h.do("GET", "/api/v1/admin/invites", nil, false))
 		for _, r := range rows.Items {
-			if r.ID == id && r.EmailStatus == status {
+			if r.ID == id && r.EmailStatus == string(status) {
 				return r
 			}
 		}
@@ -197,7 +197,7 @@ func TestInviteEmailRequestReturnsBeforeDelivery(t *testing.T) {
 	expectStatus(t, h.do("POST", "/api/v1/admin/invites/"+inv.ID+"/resend", nil, false), 403, "resend needs CSRF")
 	expectStatus(t, h.do("POST", "/api/v1/admin/invites/"+inv.ID+"/resend", nil, true), 409, "already sending")
 	sink.unblock()
-	sent := waitMailState(t, h, inv.ID, store.MailSent)
+	sent := waitMailState(t, h, inv.ID, domain.EmailSent)
 	if sent.URL != "" || sent.EmailAt == nil {
 		t.Fatal("list leaked URL or lost send timestamp")
 	}
@@ -210,7 +210,7 @@ func TestInviteEmailRequestReturnsBeforeDelivery(t *testing.T) {
 	if second == first || emailMessageID(t, again) == emailMessageID(t, body) {
 		t.Fatal("Send again resent the same link or Message-ID")
 	}
-	waitMailState(t, h, inv.ID, store.MailSent)
+	waitMailState(t, h, inv.ID, domain.EmailSent)
 	for _, secret := range []string{first, second} {
 		if strings.Contains(logs.String(), secret) {
 			t.Fatal("link appeared in logs")
@@ -295,7 +295,7 @@ func TestSMTPDeliveryRetriesTransientButNotPermanent(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if row.Status == store.MailQueued && row.Attempts == 1 {
+					if row.Status == domain.EmailQueued && row.Attempts == 1 {
 						break
 					}
 					if time.Now().After(deadline) {
@@ -308,13 +308,13 @@ func TestSMTPDeliveryRetriesTransientButNotPermanent(t *testing.T) {
 				}
 				h.app.mail.Wake()
 				sink.next(t)
-				waitMailState(t, h, inv.ID, store.MailSent)
+				waitMailState(t, h, inv.ID, domain.EmailSent)
 				row, err := h.app.db.Mail().MailByInvite(t.Context(), inv.ID)
 				if err != nil || row.Attempts != 2 {
 					t.Fatal("4xx was not retried exactly once")
 				}
 			} else {
-				failed := waitMailState(t, h, inv.ID, store.MailFailed)
+				failed := waitMailState(t, h, inv.ID, domain.EmailFailed)
 				if !strings.Contains(failed.EmailError, "550") || sink.attempts.Load() != 1 {
 					t.Fatal("permanent failure lost reason or retried")
 				}

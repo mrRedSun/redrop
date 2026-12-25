@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
 	"github.com/mrRedSun/redrop/internal/store"
 )
@@ -222,11 +223,11 @@ func (q *Queue) deliver(ctx context.Context, m *store.OutgoingMail, secret strin
 	// The store fails rows that already reached the limit before rotating;
 	// this guards a row claimed with a lower limit than this queue's.
 	if m.Attempts > q.cfg.MaxAttempts {
-		return q.complete(ctx, m, store.MailFailed, "retry limit reached", time.Time{}, false, time.Now())
+		return q.complete(ctx, m, domain.EmailFailed, "retry limit reached", time.Time{}, false, time.Now())
 	}
 	raw, err := q.message(m, secret)
 	if err != nil {
-		return q.complete(ctx, m, store.MailFailed, "email could not be rendered", time.Time{}, false, time.Now())
+		return q.complete(ctx, m, domain.EmailFailed, "email could not be rendered", time.Time{}, false, time.Now())
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, Timeout)
 	err = q.mailer.Send(sendCtx, Message{To: m.To, Raw: raw})
@@ -234,11 +235,11 @@ func (q *Queue) deliver(ctx context.Context, m *store.OutgoingMail, secret strin
 	if ctx.Err() != nil && err != nil {
 		return ctx.Err()
 	} // an interrupted attempt is queued again by shutdown recovery
-	status, reason := store.MailSent, ""
+	status, reason := domain.EmailSent, ""
 	next := time.Time{}
 	bounced := false
 	if err != nil {
-		status, reason = store.MailFailed, "mail delivery failed"
+		status, reason = domain.EmailFailed, "mail delivery failed"
 		// Only our SMTP error type has safe, stage/status-only text. Never
 		// persist or log arbitrary implementation errors or remote replies.
 		var se *SMTPError
@@ -260,7 +261,7 @@ func (q *Queue) deliver(ctx context.Context, m *store.OutgoingMail, secret strin
 			if m.Kind == "invite" && !next.Before(m.Expires) {
 				reason += "; the invite expires before the next retry"
 			} else {
-				status = store.MailQueued
+				status = domain.EmailQueued
 			}
 		}
 	}
@@ -274,7 +275,7 @@ func (q *Queue) deliver(ctx context.Context, m *store.OutgoingMail, secret strin
 
 // Retry a failed outcome commit, never the SMTP send that already finished.
 // Give an accepted message one bounded commit even during shutdown.
-func (q *Queue) complete(ctx context.Context, m *store.OutgoingMail, status, reason string, next time.Time, bounced bool, at time.Time) error {
+func (q *Queue) complete(ctx context.Context, m *store.OutgoingMail, status domain.EmailStatus, reason string, next time.Time, bounced bool, at time.Time) error {
 	logged := false
 	for {
 		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

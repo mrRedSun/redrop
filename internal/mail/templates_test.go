@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mrRedSun/redrop/internal/domain"
 )
 
 // The HTML templates are committed exports of the React Email components in
@@ -164,7 +166,7 @@ func TestTemplatesEscapeHostileInput(t *testing.T) {
 			t.Fatal("unescaped template action syntax in output")
 		}
 	}
-	alert, err := (AlertEmail{QueueURL: "https://redrop.example.com/admin/reports", Interval: 10 * time.Minute, Reports: []ReportAlert{{ID: attack, Category: attack, Source: "visitor", Created: time.Now()}}}).Render()
+	alert, err := (AlertEmail{QueueURL: "https://redrop.example.com/admin/reports", Interval: 10 * time.Minute, Reports: []ReportAlert{{ID: attack, Category: domain.ReportCategory(attack), Source: "visitor", Created: time.Now()}}}).Render()
 	if err != nil {
 		t.Fatal(err)
 	}

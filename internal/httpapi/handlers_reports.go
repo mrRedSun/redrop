@@ -7,6 +7,7 @@ import (
 	"github.com/go-fuego/fuego"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/pkg/api"
 )
 
@@ -73,7 +74,7 @@ func (h adminAPI) updateReport(c fuego.ContextWithBody[api.ReportStatusUpdate]) 
 	if err != nil {
 		return api.Report{}, err
 	}
-	r, err := h.moderation.SetReportStatus(c.Context(), principalFrom(c.Context()).Username(), c.PathParam("id"), body.Status)
+	r, err := h.moderation.SetReportStatus(c.Context(), principalFrom(c.Context()).Username(), c.PathParam("id"), domain.ReportStatus(body.Status))
 	if err != nil {
 		return api.Report{}, err
 	}

@@ -25,7 +25,7 @@ func TestArtifactForServingMatchesArtifactBySlug(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	version := func(kind string, e2e bool, size int64) *NewVersion {
+	version := func(kind domain.Kind, e2e bool, size int64) *NewVersion {
 		return &NewVersion{Kind: kind, Entry: "index.html", SPA: kind == domain.KindBundle, E2E: e2e,
 			Files: []File{{Path: "index.html", Blob: strings.Repeat("a", 64), Size: size, ContentType: "text/html"}}}
 	}
@@ -104,12 +104,12 @@ func TestArtifactForServingMatchesArtifactBySlug(t *testing.T) {
 		}
 	}
 	// The cases above cover every status.
-	seen := map[string]bool{}
+	seen := map[domain.Status]bool{}
 	for _, id := range cases {
 		a, _ := db.Artifacts().ArtifactByID(ctx, id)
 		seen[a.Status(time.Now())] = true
 	}
-	for _, st := range []string{domain.StatusActive, domain.StatusRevoked, domain.StatusExpired, domain.StatusExhausted} {
+	for _, st := range []domain.Status{domain.StatusActive, domain.StatusRevoked, domain.StatusExpired, domain.StatusExhausted} {
 		if !seen[st] {
 			t.Errorf("no case with status %s", st)
 		}

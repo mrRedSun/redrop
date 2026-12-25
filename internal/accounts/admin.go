@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
 	"github.com/mrRedSun/redrop/internal/mail"
 	"github.com/mrRedSun/redrop/internal/store"
@@ -173,7 +174,7 @@ func (a *Administration) CreateInvite(ctx context.Context, createdBy string, req
 	}
 	a.s.mail.Wake()
 	v := inviteView(o)
-	v.EmailStatus = store.MailQueued
+	v.EmailStatus = domain.EmailQueued
 	return CreatedInvite{Invite: v}, nil
 }
 

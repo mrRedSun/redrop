@@ -22,6 +22,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/config"
 	"github.com/mrRedSun/redrop/internal/content/ui"
 	"github.com/mrRedSun/redrop/internal/contenttype"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/netutil"
 	"github.com/mrRedSun/redrop/internal/sharing"
 	"github.com/mrRedSun/redrop/internal/store"
@@ -204,8 +205,9 @@ func requireBrowserGates(t *testing.T) {
 // rule (contenttype.For). Kind defaults to a bundle.
 type publication struct {
 	store.NewArtifact
-	Kind, Entry string
-	Files       map[string]string
+	Kind  domain.Kind
+	Entry string
+	Files map[string]string
 }
 
 // publish creates the artifact and its first version through the store.
@@ -222,7 +224,7 @@ func (f *fixture) publish(p publication) *store.Artifact {
 }
 
 // addVersion publishes the next version of id and makes it current.
-func (f *fixture) addVersion(id, kind, entry string, files map[string]string) int {
+func (f *fixture) addVersion(id string, kind domain.Kind, entry string, files map[string]string) int {
 	f.t.Helper()
 	n, err := f.db.Artifacts().AddVersion(context.Background(), id, testOwner, f.version(kind, entry, files), 0, 0)
 	if err != nil {
@@ -232,10 +234,10 @@ func (f *fixture) addVersion(id, kind, entry string, files map[string]string) in
 }
 
 // version stores files' blobs and describes the version holding them.
-func (f *fixture) version(kind, entry string, files map[string]string) *store.NewVersion {
+func (f *fixture) version(kind domain.Kind, entry string, files map[string]string) *store.NewVersion {
 	f.t.Helper()
 	if kind == "" {
-		kind = "bundle"
+		kind = domain.KindBundle
 	}
 	v := &store.NewVersion{Kind: kind, Entry: entry}
 	for name, body := range files {

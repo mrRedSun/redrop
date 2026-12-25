@@ -14,6 +14,7 @@ import (
 	"github.com/mrRedSun/redrop/internal/apperr"
 	"github.com/mrRedSun/redrop/internal/blob"
 	"github.com/mrRedSun/redrop/internal/contenttype"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/humanize"
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/store"
@@ -31,7 +32,7 @@ const (
 type Content struct {
 	UploadID string
 	SHA256   string
-	Kind     string
+	Kind     domain.Kind
 	Filename string
 	Entry    string
 	SPA      bool
@@ -148,7 +149,7 @@ func (s *publisher) materialize(ctx context.Context, actor Actor, c Content, tar
 	if err := checkReviewContent(c); err != nil {
 		return nil, "", err
 	}
-	if c.Kind == api.KindReview {
+	if c.Kind == domain.KindReview {
 		files, err := s.materializeReview(ctx, f, attempt)
 		if err != nil {
 			return nil, "", err
@@ -163,7 +164,7 @@ func (s *publisher) materialize(ctx context.Context, actor Actor, c Content, tar
 		// Ciphertext objects: the kind is the owner's label only, and there
 		// is no title, entry or type the server could read.
 		switch c.Kind {
-		case api.KindHTML, api.KindFile, api.KindBundle:
+		case domain.KindHTML, domain.KindFile, domain.KindBundle:
 		default:
 			return nil, "", apperr.Invalid("kind must be html, file, or bundle")
 		}
@@ -179,7 +180,7 @@ func (s *publisher) materialize(ctx context.Context, actor Actor, c Content, tar
 	}
 	var title string
 	switch c.Kind {
-	case api.KindHTML:
+	case domain.KindHTML:
 		head := &headCapture{max: 64 << 10}
 		sum, size, err := attempt.put(io.TeeReader(f, head), up.Size)
 		if err != nil {
@@ -188,7 +189,7 @@ func (s *publisher) materialize(ctx context.Context, actor Actor, c Content, tar
 		v.Entry = "index.html"
 		v.Files = []store.File{{Path: "index.html", Blob: sum, Size: size, ContentType: "text/html; charset=utf-8"}}
 		title = htmlTitle(head.buf.Bytes())
-	case api.KindFile:
+	case domain.KindFile:
 		name := sanitizeFilename(c.Filename)
 		head := &headCapture{max: 512}
 		sum, size, err := attempt.put(io.TeeReader(f, head), up.Size)
@@ -198,7 +199,7 @@ func (s *publisher) materialize(ctx context.Context, actor Actor, c Content, tar
 		v.Entry = name
 		v.Files = []store.File{{Path: name, Blob: sum, Size: size, ContentType: contenttype.For(name, head.buf.Bytes())}}
 		title = name
-	case api.KindBundle:
+	case domain.KindBundle:
 		files, err := s.extractBundle(f, attempt, s.bundleExtraction(false))
 		if err != nil {
 			return nil, "", err
@@ -299,7 +300,7 @@ func (s *Artifacts) create(ctx context.Context, actor Actor, c Content, set Sett
 	if err != nil {
 		return Artifact{}, nil, err
 	}
-	if c.Kind == api.KindReview {
+	if c.Kind == domain.KindReview {
 		if err := checkReviewSettings(set.Feedback, set.BrowseFiles, c.SPA); err != nil {
 			return Artifact{}, nil, err
 		}
@@ -395,7 +396,7 @@ func (s *core) list(ctx context.Context, f store.ListFilter, status string) ([]*
 	now := time.Now()
 	out := all[:0]
 	for _, a := range all {
-		if a.Status(now) == status {
+		if a.Status(now) == domain.Status(status) {
 			out = append(out, a)
 		}
 	}
