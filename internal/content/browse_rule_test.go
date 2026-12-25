@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/store"
 )
 
 // addArtifact stores a one-version plaintext artifact with browsing off.
-func (f *browseFixture) addArtifact(id, kind, entry string, files map[string]string) {
+func (f *browseFixture) addArtifact(id string, kind domain.Kind, entry string, files map[string]string) {
 	f.t.Helper()
 	f.publish(publication{NewArtifact: store.NewArtifact{ID: id, Title: "Rule fixture"}, Kind: kind, Entry: entry, Files: files})
 }

@@ -87,6 +87,32 @@ Storage budgets do not replace filesystem monitoring. Leave headroom for
 SQLite snapshots, pending uploads, logs and backups. Review retained versions
 and per-user quotas before increasing the server cap.
 
+## Health and readiness
+
+The app origin answers two unauthenticated probes:
+
+- `GET /healthz` is liveness: a plain `ok` while the process serves HTTP.
+  The image's `HEALTHCHECK` (`redrop-server healthcheck`) uses it, so a
+  passing health check does not mean the database or the data directory
+  work.
+- `GET /readyz` is readiness: it reads from the database and creates and
+  removes a temporary file in `REDROP_DATA_DIR`, within 2 seconds. It
+  answers `200` with `{"status":"ready"}`, or `503` with
+  `{"status":"unavailable","check":"database"}` (or `"data_dir"`) naming the
+  first check that failed or timed out. The response never carries the
+  error; the server logs it at warning level as `not ready` with the check
+  name. Probes that arrive while the checks run, or within a second after,
+share that result, so the checks run at most about once a second.
+
+Point a load balancer or orchestrator readiness probe at `/readyz`. The
+runtime image has no shell or HTTP client, so probe it from outside the
+container, for example from the host with the README's loopback port
+mapping after an upgrade:
+
+```sh
+curl -fsS http://127.0.0.1:8080/readyz
+```
+
 ## Backups, upgrade and rollback
 
 The janitor writes a consistent SQLite snapshot in `/data/backups` daily and

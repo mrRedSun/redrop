@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mrRedSun/redrop/internal/domain"
 )
 
 func TestValidAddress(t *testing.T) {
@@ -163,7 +165,7 @@ func TestTemplatesEscapeHTML(t *testing.T) {
 	if !strings.Contains(invite.Text, attack) || !strings.Contains(invite.Text, link) || !strings.Contains(invite.Subject, "administrator") || !strings.Contains(invite.Text, "28 November 2026") {
 		t.Fatal("invite lost required text")
 	}
-	alert, err := (AlertEmail{QueueURL: "https://redrop.example.com/admin/reports", Interval: 10 * time.Minute, Reports: []ReportAlert{{ID: attack, Category: attack, Source: "visitor", Created: time.Now()}}}).Render()
+	alert, err := (AlertEmail{QueueURL: "https://redrop.example.com/admin/reports", Interval: 10 * time.Minute, Reports: []ReportAlert{{ID: attack, Category: domain.ReportCategory(attack), Source: "visitor", Created: time.Now()}}}).Render()
 	if err != nil {
 		t.Fatal(err)
 	}

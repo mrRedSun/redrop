@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/apperr"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/ids"
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/store"
-	"github.com/mrRedSun/redrop/pkg/api"
 )
 
 const (
@@ -149,14 +149,14 @@ const (
 // the access generation changes (password change, rotation, revocation).
 func (s *Access) Decide(a *store.Artifact, g Grants, now time.Time) Decision {
 	status := a.Status(now)
-	if status != api.StatusRevoked && s.validGrant(s.sign.preview, g.Preview, a, "preview") {
+	if status != domain.StatusRevoked && s.validGrant(s.sign.preview, g.Preview, a, "preview") {
 		return ServeOwnerPreview
 	}
 	visit := s.validGrant(s.sign.access, g.Visit, a, "visit")
 	switch {
-	case status == api.StatusRevoked || status == api.StatusExpired:
+	case status == domain.StatusRevoked || status == domain.StatusExpired:
 		return ShowGone
-	case status == api.StatusExhausted && !visit:
+	case status == domain.StatusExhausted && !visit:
 		return ShowGone
 	case Gated(a) && !visit:
 		return ShowGate
@@ -201,7 +201,7 @@ func (s *Access) RecordGateImpression(ctx context.Context, a *store.Artifact, v 
 // Open handles the gate: verifies the password (rate limited), consumes a
 // view when limited, and returns a visit grant.
 func (s *Access) Open(ctx context.Context, a *store.Artifact, v Visitor, password string) (*Grant, error) {
-	if a.Status(time.Now()) != api.StatusActive {
+	if a.Status(time.Now()) != domain.StatusActive {
 		return nil, apperr.Gone("this link is no longer available")
 	}
 	if a.PasswordHash != "" {
@@ -270,7 +270,7 @@ type Target struct {
 type Snapshot struct {
 	ArtifactID string
 	Version    int
-	Kind       string
+	Kind       domain.Kind
 	Entry      string
 	SPA        bool
 	Size       int64
@@ -313,20 +313,20 @@ func (s *core) fileAt(ctx context.Context, snap Snapshot, p string) *store.File 
 // while a's file names are open (BrowseOpen); otherwise it is not found,
 // like any other path no link leads to.
 func (s *Files) ResolvePath(ctx context.Context, a *store.Artifact, snap Snapshot, urlPath string) Target {
-	if !KindOf(a).ServesPaths() || snap.E2E || snap.Kind == api.KindReview {
+	if !KindOf(a).ServesPaths() || snap.E2E || snap.Kind == domain.KindReview {
 		// A review's two members are typed downloads (ReviewMember), never
 		// paths of a site; a tunnel's app answers its own paths.
 		return Target{}
 	}
 	switch snap.Kind {
-	case api.KindHTML:
+	case domain.KindHTML:
 		if urlPath == "/" || urlPath == "/index.html" {
 			if f := s.fileAt(ctx, snap, "index.html"); f != nil {
 				return Target{Kind: TargetFile, File: f}
 			}
 		}
 		return Target{}
-	case api.KindFile:
+	case domain.KindFile:
 		f := s.fileAt(ctx, snap, snap.Entry)
 		switch {
 		case f == nil:
@@ -392,9 +392,9 @@ func (s *Files) rootEntry(ctx context.Context, snap Snapshot) (*store.File, erro
 // answers closed.
 func (s *Files) BrowseOpen(ctx context.Context, a *store.Artifact, snap Snapshot) bool {
 	switch {
-	case !KindOf(a).ServesPaths() || snap.E2E || snap.Kind == api.KindReview:
+	case !KindOf(a).ServesPaths() || snap.E2E || snap.Kind == domain.KindReview:
 		return false
-	case a.BrowseFiles || snap.Kind != api.KindBundle:
+	case a.BrowseFiles || snap.Kind != domain.KindBundle:
 		return true
 	}
 	entry, err := s.rootEntry(ctx, snap)

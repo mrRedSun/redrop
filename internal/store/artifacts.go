@@ -39,12 +39,12 @@ type Artifact struct {
 	LastVersion    int    // highest version number ever used
 	E2E            bool   // end-to-end encrypted: every version is ciphertext
 	E2EKeyCheck    string // the key check every version must match ("" when plaintext)
-	// Class is artifacts.kind (domain.Class*): plain, e2e, review or tunnel.
-	Class string
+	// Class is artifacts.kind.
+	Class domain.Class
 
 	// Current version details (joined). A tunnel without a version row
 	// reads as kind tunnel, published when it was created.
-	Kind      string
+	Kind      domain.Kind
 	Published time.Time // when the current version was published
 	Size      int64
 	Files     int
@@ -57,7 +57,7 @@ type Artifact struct {
 }
 
 // Status computes the lifecycle state at time t.
-func (a *Artifact) Status(t time.Time) string {
+func (a *Artifact) Status(t time.Time) domain.Status {
 	switch {
 	case a.Revoked || a.AdminRevoked:
 		return domain.StatusRevoked
@@ -78,7 +78,7 @@ type File struct {
 
 type NewVersion struct {
 	UploadID  string // reservation converted to committed bytes in the same transaction
-	Kind      string
+	Kind      domain.Kind
 	Entry     string
 	SPA       bool
 	Note      string
@@ -250,7 +250,7 @@ type NewArtifact struct {
 }
 
 // classOf is the class a new artifact's first version gives it.
-func classOf(na *NewArtifact, v *NewVersion) string {
+func classOf(na *NewArtifact, v *NewVersion) domain.Class {
 	switch {
 	case v.Kind == domain.KindReview:
 		return domain.ClassReview
@@ -293,7 +293,7 @@ func (s *ArtifactRepo) CreateArtifact(ctx context.Context, na *NewArtifact, v *N
 			VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,1,?,?,?,(SELECT disabled FROM users WHERE id = ?))`, id, slug, na.UserID, tok, na.TokenName, na.Title, na.PasswordHash, na.MaxViews, n, n, nullTime(na.ExpiresAt), nullBool(na.InfoButton), na.OldVersions, na.Feedback, na.BrowseFiles, na.E2E, na.E2EKeyCheck, classOf(na, v), na.UserID)
 			return err
 		}); err != nil {
-			if strings.Contains(err.Error(), "UNIQUE constraint failed: artifacts.id") {
+			if isConstraint(err, constraintPrimaryKey, "artifacts.id") {
 				return ErrIDTaken
 			}
 			return err
@@ -487,7 +487,7 @@ func (s *ArtifactRepo) DeleteArtifact(ctx context.Context, id string) error {
 
 type VersionRow struct {
 	Number     int
-	Kind       string
+	Kind       domain.Kind
 	Size       int64
 	Files      int
 	Entry      string
@@ -683,5 +683,5 @@ func (s *conn) withNewSlug(exec func(slug string) error) error {
 }
 
 func isSlugConflict(err error) bool {
-	return strings.Contains(err.Error(), "UNIQUE constraint failed: artifacts.slug")
+	return isConstraint(err, constraintUnique, "artifacts.slug")
 }

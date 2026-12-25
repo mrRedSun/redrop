@@ -9,8 +9,17 @@ release notes, generated from pull-request titles, are the uncurated list.
 
 ## [Unreleased]
 
+### Added
+
+- `GET /readyz` reports readiness: `200` when the database answers and the data directory takes writes within 2 seconds, otherwise `503` naming the failed check (`database` or `data_dir`) without error details. Probes within a second of a finished check share its result. `/healthz` stays the liveness check (docs/OPERATIONS.md "Health and readiness"). (#95)
+
 ### Changed
 
+- Artifact kinds, classes and statuses, review states, report sources, statuses and categories, and email statuses are named types in `internal/domain`, so the compiler rejects one used as another. The HTTP API, stored values and the `pkg/api` types are unchanged. (#108)
+- Fixed the docs' stale `web/` paths after the workspace reorganization, and a test (`internal/docpaths`) now fails when `docs/*.md` or `README.md` quotes a repository path that does not exist. The boundary tests also keep `internal/httpapi` from importing `internal/store` directly. (#95)
+- The CLI gives command-line mistakes (unknown commands and flags, missing or extra arguments, missing required flags) exit code 2 through typed errors instead of matching cobra's error text. `redrop review <unknown>` now exits 2 instead of printing the `review` help, and every command-line mistake ends with a `--help` hint. (#95)
+- The store recognizes SQLite constraint violations (artifact id and slug collisions, repeated review event ids) by their extended result code instead of matching the error text. (#95)
+- Import boundary tests now also fail when `internal/store` imports a service, a transport, `pkg/api`, `net/http` or Fuego, when `internal/sharing` imports a transport, Fuego or `net/http` itself, and when any package other than `internal/httpapi` imports Fuego. (#95)
 - The dashboard's wire Schemas are generated from `web/openapi.json` (`npm run gen:openapi-schemas`, checked by `check:generated`) instead of handwritten next to a compile-time type lock. Feature schemas only narrow the few fields the OpenAPI document cannot describe. Dashboard unit tests sit next to the code they cover. Atom families take structural keys instead of strings joined with `@` or `|` and split again. (#94)
 - Aligned the zero-JS share page CSS recipes (`@redrop/ui/recipes.css` and `apps/share/src/styles/{card,panel,browse,media,frame}.css`) with `@redrop/ui`, unifying button/input height (`36px`), `var(--rd-radius-md)` / `var(--rd-radius-lg)` geometry, `.rd-tag` pill badges, cool-slate surface hierarchy, `--rd-s1..--rd-s9` spacing rhythm, and focus/hover states across share cards, gates, listings, info panels, code browser, and media viewer while keeping zero web fonts and zero React/Tailwind on share pages.
 - Aligned the dashboard and marketing landing page onto `@redrop/ui` and the Option A aesthetic (`BrandMark`, header `ThemeToggleButton` backed by `next-themes`, semantic surface tokens across dashboard cards/tables/embeds, and unified indigo primary CTAs, header brand/theme controls, and `@redrop/design` tokens across Marketing).
@@ -21,6 +30,7 @@ release notes, generated from pull-request titles, are the uncurated list.
 ### Fixed
 
 - The system end-to-end releases mock no longer logs its Docker healthcheck, which polled `/healthz` every 2 seconds and could land between the self-update test's two reads of the request log and fail it. (#96)
+- A `/readyz` check records its end before it answers the probes waiting on it. A probe could return first, so the finished result was reused for slightly longer than a second, which also made a readiness test flaky. (#98)
 
 ## [0.3.0] - 2026-12-18
 

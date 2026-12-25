@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mrRedSun/redrop/internal/config"
+	"github.com/mrRedSun/redrop/internal/domain"
 	"github.com/mrRedSun/redrop/internal/security"
 	"github.com/mrRedSun/redrop/internal/store"
 )
@@ -84,11 +85,11 @@ func TestSubmitReportE2EStoresKeylessURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, link := range []string{s.cfg.E2ELink(a.Slug), s.cfg.E2ELink(a.Slug) + "/", s.cfg.ArtifactURL(a.Slug)} {
-		if err := s.Reports().SubmitReport(ctx, fmt.Sprintf("192.0.2.%d", i+1), ReportInput{URL: link + "#k=report-test-key", Category: CategoryPhishing}); err != nil {
+		if err := s.Reports().SubmitReport(ctx, fmt.Sprintf("192.0.2.%d", i+1), ReportInput{URL: link + "#k=report-test-key", Category: domain.CategoryPhishing}); err != nil {
 			t.Fatal("e2e report rejected")
 		}
 	}
-	rows, total, err := s.db.Reports().ListReports(ctx, "", store.ReportVisitor, 10, 0)
+	rows, total, err := s.db.Reports().ListReports(ctx, "", domain.ReportVisitor, 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
