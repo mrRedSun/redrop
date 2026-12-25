@@ -82,6 +82,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.4rem;
   height: 2.625rem;
   padding-inline: 1.15rem;
   border: 1px solid var(--border);
@@ -95,6 +96,16 @@
     background-color 150ms,
     border-color 150ms,
     color 150ms;
+}
+.mk-btn-arrow {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .mk-btn:hover {
   background: var(--accent);

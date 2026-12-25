@@ -173,3 +173,72 @@ export function mountVersionSync(doc: Document, panel: Pick<PanelFeatures, 'show
     doc.removeEventListener('mk:version', onVersion)
   }
 }
+
+/** Wires the /examples category filter buttons, visible count, and keyboard navigation. */
+export function mountExampleFilter(doc: Document): void {
+  const group = doc.querySelector<HTMLElement>('[data-mk-filter-group]')
+  const buttons = [...doc.querySelectorAll<HTMLButtonElement>('[data-mk-filter]')]
+  const cards = [...doc.querySelectorAll<HTMLElement>('[data-mk-example-category]')]
+  if (buttons.length <= 1 || cards.length === 0) return
+  if (group) group.hidden = false
+  const countEl = doc.querySelector<HTMLElement>('[data-mk-filter-count]')
+  const total = cards.length
+
+  const select = (next: HTMLButtonElement, focus = false) => {
+    const category = next.dataset.mkFilter ?? 'all'
+    let visible = 0
+    for (const card of cards) {
+      const show = category === 'all' || card.dataset.mkExampleCategory === category
+      card.hidden = !show
+      if (show) visible++
+    }
+    for (const button of buttons) {
+      button.setAttribute('aria-pressed', button === next ? 'true' : 'false')
+    }
+    if (countEl) {
+      countEl.textContent = `Showing ${visible} of ${total} ${total === 1 ? 'example' : 'examples'}`
+    }
+    if (focus) next.focus()
+  }
+
+  buttons.forEach((button, index) => {
+    button.addEventListener('click', () => select(button))
+    button.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') return
+      event.preventDefault()
+      const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+      const target = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + delta + buttons.length) % buttons.length
+      select(buttons[target]!, true)
+    })
+  })
+}
+
+/**
+ * Schedules the lazy islands loader only when the page has `[data-mk-island]`
+ * elements. Pages with none (such as /examples) never fetch the lazy React chunk.
+ */
+export function scheduleIslands(
+  doc: Document,
+  win: Pick<Window, 'setTimeout'> & {
+    IntersectionObserver?: typeof IntersectionObserver
+    requestIdleCallback?: Window['requestIdleCallback']
+  },
+  load: () => void,
+): boolean {
+  const islands = [...doc.querySelectorAll('[data-mk-island]')]
+  if (islands.length === 0) return false
+  let started = false
+  const start = () => {
+    if (started) return
+    started = true
+    observer?.disconnect()
+    load()
+  }
+  const observer = typeof win.IntersectionObserver === 'function'
+    ? new win.IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) start() }, { rootMargin: '800px 0px' })
+    : null
+  for (const island of islands) observer?.observe(island)
+  if (typeof win.requestIdleCallback === 'function') win.requestIdleCallback(start, { timeout: 4000 })
+  else win.setTimeout(start, 2000)
+  return true
+}

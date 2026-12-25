@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/mrRedSun/redrop/internal/config"
 	"github.com/mrRedSun/redrop/internal/ids"
 )
 
@@ -98,5 +99,40 @@ func TestPreviewImage(t *testing.T) {
 		if _, ok := Lookup(p); ok {
 			t.Errorf("Lookup(%q) found the image", p)
 		}
+	}
+}
+
+func TestExamplesCatalogMatchesConfig(t *testing.T) {
+	cat := Load().Examples
+	known := config.KnownMarketingExampleIDs()
+	cats := map[string]bool{}
+	for _, c := range cat.Categories {
+		if c.ID == "" || c.Label == "" || cats[c.ID] {
+			t.Errorf("bad category %+v", c)
+		}
+		cats[c.ID] = true
+	}
+	seen := map[string]bool{}
+	for _, ex := range cat.Examples {
+		if ex.ID == "" || ex.Title == "" || ex.Summary == "" || ex.Command == "" || ex.Badge == "" || ex.Lifetime == "" {
+			t.Errorf("incomplete example %+v", ex)
+		}
+		if !cats[ex.Category] {
+			t.Errorf("example %q references unknown category %q", ex.ID, ex.Category)
+		}
+		if seen[ex.ID] {
+			t.Errorf("duplicate example id %q", ex.ID)
+		}
+		seen[ex.ID] = true
+		isE2E, ok := known[ex.ID]
+		if !ok {
+			t.Errorf("example %q missing from config.KnownMarketingExampleIDs", ex.ID)
+		}
+		if (ex.Kind == "e2e") != isE2E {
+			t.Errorf("example %q kind=%q disagrees with config e2e=%v", ex.ID, ex.Kind, isE2E)
+		}
+	}
+	if len(seen) != len(known) {
+		t.Errorf("catalog has %d examples, config knows %d", len(seen), len(known))
 	}
 }

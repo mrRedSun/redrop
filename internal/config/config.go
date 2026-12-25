@@ -55,6 +55,12 @@ type Config struct {
 	// is off, so a self-hosted server never advertises redrop by default.
 	MarketingPage bool
 
+	// MarketingExamplesFile is the optional JSON file mapping /examples
+	// catalog IDs to live never-expiring artifact URLs
+	// (REDROP_MARKETING_EXAMPLES_FILE). Loaded only when MarketingPage is on.
+	MarketingExamplesFile string
+	MarketingExamples     map[string]MarketingExampleLink
+
 	Expiry        Expiry    // link lifetimes and retention
 	Storage       Storage   // sizes, quotas and upload limits
 	Views         Views     // view-counting windows
@@ -328,6 +334,12 @@ func Load() (*Config, error) {
 	}
 	if c.MarketingPage, err = envBool("REDROP_MARKETING_PAGE", false); err != nil {
 		return nil, err
+	}
+	c.MarketingExamplesFile = env("REDROP_MARKETING_EXAMPLES_FILE", "")
+	if c.MarketingPage && c.MarketingExamplesFile != "" {
+		if c.MarketingExamples, err = c.loadMarketingExamples(c.MarketingExamplesFile); err != nil {
+			return nil, err
+		}
 	}
 	if c.Tunnels, err = loadTunnels(); err != nil {
 		return nil, err

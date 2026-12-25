@@ -1,0 +1,123 @@
+{
+  "categories": [
+    { "id": "pages", "label": "Pages & sites" },
+    { "id": "files", "label": "Files & code" },
+    { "id": "reviews", "label": "Reviews" },
+    { "id": "security", "label": "Security & live" }
+  ],
+  "examples": [
+    {
+      "id": "html-report",
+      "category": "pages",
+      "title": "HTML report",
+      "summary": "A self-contained HTML performance audit served byte for byte in redrop's viewer frame with version history and the info panel.",
+      "kind": "plain/html",
+      "badge": "Framed viewer",
+      "lifetime": "Never expires",
+      "command": "redrop share ./html-report/index.html --ttl never --no-feedback --title \"Checkout latency report\""
+    },
+    {
+      "id": "markdown-doc",
+      "category": "pages",
+      "title": "Markdown doc page",
+      "summary": "Markdown rendered locally with redrop's doc-page template, a table of contents, and a download link to the raw .md source.",
+      "kind": "plain/html",
+      "badge": "Markdown doc",
+      "lifetime": "Never expires",
+      "command": "redrop share ./markdown-doc/architecture-notes.md --ttl never --no-feedback --title \"Storage architecture notes\""
+    },
+    {
+      "id": "bundle-site",
+      "category": "pages",
+      "title": "Static site / SPA bundle",
+      "summary": "A multi-file interactive latency budget calculator published as a folder bundle with --spa routing and automatic secret-file filtering.",
+      "kind": "plain/bundle",
+      "badge": "SPA bundle",
+      "lifetime": "Never expires",
+      "command": "redrop share ./bundle-site --spa --ttl never --no-feedback --title \"Latency budget calculator\""
+    },
+    {
+      "id": "bundle-code",
+      "category": "files",
+      "title": "Code folder browser",
+      "summary": "A small repository snapshot opened with --browse-files: file tree, syntax highlighting, rendered README, and #L line links.",
+      "kind": "plain/bundle",
+      "badge": "Code browser",
+      "lifetime": "Never expires",
+      "command": "redrop share ./bundle-code --browse-files --ttl never --no-feedback --title \"Cache middleware sample\""
+    },
+    {
+      "id": "file-image",
+      "category": "files",
+      "title": "SVG / Image viewer",
+      "summary": "An architecture diagram served on redrop's native file page with inline preview, actual-size zoom, raw view, and direct download.",
+      "kind": "plain/file",
+      "badge": "Image viewer",
+      "lifetime": "Never expires",
+      "command": "redrop share ./file-image/topology.svg --ttl never --no-feedback --title \"Origin isolation topology\""
+    },
+    {
+      "id": "file-media",
+      "category": "files",
+      "title": "Audio media player",
+      "summary": "An audio clip rendered with redrop's lazy media player: keyboard seek, playback speed, loop control, and zero player JS on non-media pages.",
+      "kind": "plain/file",
+      "badge": "Audio player",
+      "lifetime": "Never expires",
+      "command": "redrop share ./file-media/chime.wav --ttl never --no-feedback --title \"Build completion chime\""
+    },
+    {
+      "id": "file-code",
+      "category": "files",
+      "title": "Single file & JSON preview",
+      "summary": "A release manifest served with server-rendered text preview, syntax-safe display, raw bytes view, and one-click download.",
+      "kind": "plain/file",
+      "badge": "Text + JSON",
+      "lifetime": "Never expires",
+      "command": "redrop share ./file-code/release-manifest.json --ttl never --no-feedback --title \"Release manifest JSON\""
+    },
+    {
+      "id": "review-guide",
+      "category": "reviews",
+      "title": "Guided review tour",
+      "summary": "A reading-order diff tour with stops, code excerpts, explicit design questions, and an NDJSON response stream for coding agents.",
+      "kind": "review/review",
+      "badge": "Review tour",
+      "lifetime": "Never expires",
+      "command": "redrop review publish --guide ./review-guide/guide.json --diff ./review-guide/change.diff --ttl never --title \"Retry jitter review\"",
+      "fallback_href": "/#review",
+      "fallback_text": "Try interactive tour"
+    },
+    {
+      "id": "e2e-encrypted",
+      "category": "security",
+      "title": "End-to-end encrypted link",
+      "summary": "Encrypted on the client with AES-256-GCM before upload. The decryption key lives only in the #k= URL fragment and never reaches the server.",
+      "kind": "e2e",
+      "badge": "AES-256-GCM",
+      "lifetime": "Never expires",
+      "command": "redrop share ./e2e-encrypted/incident-postmortem.html --e2e --ttl never --no-feedback --title \"Encrypted postmortem\""
+    },
+    {
+      "id": "password-gate",
+      "category": "security",
+      "title": "Password-gated link",
+      "summary": "A server-side password wall that hides the artifact title and type until unlocked. Link unfurlers never see behind the gate.",
+      "kind": "gate",
+      "badge": "Password wall",
+      "lifetime": "Never expires",
+      "command": "redrop share ./password-gate/launch-brief.html --password redrop-demo --ttl never --no-feedback --title \"Launch readiness brief\""
+    },
+    {
+      "id": "tunnel-live",
+      "category": "security",
+      "title": "Live CLI tunnel",
+      "summary": "Proxies HTTP and WebSocket traffic from localhost through a private subdomain while the CLI runs, and shows an offline notice after Ctrl-C.",
+      "kind": "tunnel",
+      "badge": "HTTP + WebSocket",
+      "lifetime": "Never expires",
+      "command": "redrop tunnel 5173 --ttl never --password-generate --title \"Local dev preview\"",
+      "note": "Online only while the CLI stays connected. Run redrop tunnel locally to expose your own dev server."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+diff --git a/retry.go b/retry.go
+index 4b1c902..c8a2f71 100644
+--- a/retry.go
++++ b/retry.go
+@@ -1,22 +1,31 @@
+ package client
+ 
+ import (
++	"math/rand/v2"
+ 	"time"
+ )
+ 
+ const (
+ 	baseDelay = 150 * time.Millisecond
+ 	maxDelay  = 5 * time.Second
+ )
+ 
+-// Backoff returns the wait before retry attempt n (0-indexed).
+-func Backoff(attempt int) time.Duration {
++// Backoff returns a bounded exponential wait with full jitter for retry
++// attempt n (0-indexed), preventing synchronized reconnect storms.
++func Backoff(attempt int) time.Duration {
++	return backoffWith(attempt, rand.Float64)
++}
++
++func backoffWith(attempt int, unit func() float64) time.Duration {
+ 	if attempt < 0 {
+ 		attempt = 0
+ 	}
+-	delay := baseDelay << min(attempt, 6)
+-	if delay > maxDelay {
+-		return maxDelay
++	capDelay := baseDelay << min(attempt, 6)
++	if capDelay > maxDelay {
++		capDelay = maxDelay
+ 	}
+-	return delay
++	if unit == nil {
++		return capDelay
++	}
++	return time.Duration(float64(capDelay) * unit())
+ }
+diff --git a/retry_test.go b/retry_test.go
+new file mode 100644
+index 0000000..f12d84a
+--- /dev/null
++++ b/retry_test.go
+@@ -0,0 +1,15 @@
++package client
++
++import (
++	"testing"
++	"time"
++)
++
++func TestBackoffBounds(t *testing.T) {
++	if got := backoffWith(0, func() float64 { return 0.5 }); got != 75*time.Millisecond {
++		t.Fatalf("attempt 0 at 0.5 = %s, want 75ms", got)
++	}
++	if got := backoffWith(20, func() float64 { return 1.0 }); got != maxDelay {
++		t.Fatalf("capped attempt at 1.0 = %s, want %s", got, maxDelay)
++	}
++}

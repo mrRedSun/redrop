@@ -11,7 +11,7 @@ import { browserTimers } from '@redrop/render-workers/lifecycle'
 import { mountPanelFeatures } from '@redrop/share/panel'
 import { toggleTheme } from '@redrop/share/theme'
 import { commentStore } from './comments.ts'
-import { mountCmdSwitcher, mountVersionSync } from './hero-controls.ts'
+import { mountCmdSwitcher, mountExampleFilter, mountVersionSync, scheduleIslands } from './hero-controls.ts'
 import { localFeedback } from './local-feedback.ts'
 
 const doc = document
@@ -48,36 +48,22 @@ for (const button of doc.querySelectorAll<HTMLButtonElement>('[data-mk-copy]')) 
   })
 }
 
-// Hero CLI switcher: reveals the extra artifact tabs and switches the command
-// and its server-rendered output panel with full keyboard support.
+// Hero CLI switcher (/) and category filter bar (/examples).
 mountCmdSwitcher(doc)
+mountExampleFilter(doc)
 
-// The hero's info panel, with the panel's own times, feedback form and
-// version list. Relative times count from the fixtures' "now".
-const panel = mountPanelFeatures(doc, null, {
-  win: window, fetch: localFeedback(doc, now), timers: browserTimers, now, page: () => '/',
-})
+// The hero's info panel (present on /, absent on /examples).
+if (doc.getElementById('rd-info')) {
+  const panel = mountPanelFeatures(doc, null, {
+    win: window, fetch: localFeedback(doc, now), timers: browserTimers, now, page: () => '/',
+  })
+  mountVersionSync(doc, panel)
+}
 
-// An older version in the panel (or a rollback from HistoryIsland) updates the
-// version notice, report snapshot, viewer metadata, panel version info, and
-// feedback form target version together.
-mountVersionSync(doc, panel)
-
-// The live components, once.
-let started = false
-const islands = [...doc.querySelectorAll('[data-mk-island]')]
-const start = () => {
-  if (started) return
-  started = true
-  observer?.disconnect()
+// The live components, once, and only on pages that declare data islands.
+scheduleIslands(doc, window, () => {
   // No dependencies: the islands' styles are in this entry's stylesheet.
   import('./islands.tsx').then(module => module.mountIslands(doc, comments), () => {
     // A failed chunk leaves the server-rendered fallbacks.
   })
-}
-const observer = 'IntersectionObserver' in window
-  ? new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) start() }, { rootMargin: '800px 0px' })
-  : null
-for (const island of islands) observer?.observe(island)
-if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(start, { timeout: 4000 })
-else setTimeout(start, 2000)
+})

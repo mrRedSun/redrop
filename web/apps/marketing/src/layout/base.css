@@ -56,6 +56,7 @@ body.mk {
   font-family: var(--font-mono);
 }
 .mk-lead-block code,
+.mk-lead code,
 .mk-hero-facts code,
 .mk-kind-card p code,
 .mk-pillars code,

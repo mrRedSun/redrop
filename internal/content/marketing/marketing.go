@@ -27,7 +27,7 @@ import (
 // Prefix is the URL path the link preview image is served under.
 const Prefix = "/__redrop/marketing/"
 
-//go:embed fixtures/guide.json fixtures/change.diff fixtures/replies.gen.json fixtures/dashboard.json images/og.png
+//go:embed fixtures/guide.json fixtures/change.diff fixtures/replies.gen.json fixtures/dashboard.json fixtures/examples.json images/og.png
 var files embed.FS
 
 // Image is the link preview image.
@@ -97,6 +97,33 @@ type Quote struct {
 	Suffix string `json:"suffix"`
 }
 
+// ExampleCategory groups entries in the /examples gallery filter bar.
+type ExampleCategory struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// Example describes one redrop artifact type shown on the /examples gallery.
+type Example struct {
+	ID           string `json:"id"`
+	Category     string `json:"category"`
+	Title        string `json:"title"`
+	Summary      string `json:"summary"`
+	Kind         string `json:"kind"`
+	Badge        string `json:"badge"`
+	Lifetime     string `json:"lifetime"`
+	Command      string `json:"command"`
+	FallbackHref string `json:"fallback_href,omitempty"`
+	FallbackText string `json:"fallback_text,omitempty"`
+	Note         string `json:"note,omitempty"`
+}
+
+// ExamplesCatalog is the committed /examples gallery catalog.
+type ExamplesCatalog struct {
+	Categories []ExampleCategory `json:"categories"`
+	Examples   []Example         `json:"examples"`
+}
+
 // Fixtures is everything the page renders, decoded once.
 type Fixtures struct {
 	Guide     string          // guide.json as published, byte for byte
@@ -105,6 +132,7 @@ type Fixtures struct {
 	Dashboard Dashboard
 	// DashboardJSON is dashboard.json as committed, for the page's data island.
 	DashboardJSON json.RawMessage
+	Examples      ExamplesCatalog
 }
 
 var (
@@ -167,7 +195,20 @@ func loadFixtures() (Fixtures, error) {
 	if err := json.Compact(&compact, board); err != nil {
 		return Fixtures{}, err
 	}
-	return Fixtures{Guide: string(guide), Diff: string(diff), Replies: replies, Dashboard: d, DashboardJSON: compact.Bytes()}, nil
+	examplesRaw, err := read("examples.json")
+	if err != nil {
+		return Fixtures{}, err
+	}
+	var cat ExamplesCatalog
+	edec := json.NewDecoder(bytes.NewReader(examplesRaw))
+	edec.DisallowUnknownFields()
+	if err := edec.Decode(&cat); err != nil {
+		return Fixtures{}, fmt.Errorf("examples.json: %w", err)
+	}
+	if len(cat.Categories) == 0 || len(cat.Examples) == 0 {
+		return Fixtures{}, fmt.Errorf("examples.json needs categories and examples")
+	}
+	return Fixtures{Guide: string(guide), Diff: string(diff), Replies: replies, Dashboard: d, DashboardJSON: compact.Bytes(), Examples: cat}, nil
 }
 
 func loadImage() (Image, error) {
