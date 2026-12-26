@@ -4,7 +4,7 @@
 # proposes updates to both together.
 
 # --- Dashboard and separate share build (both embedded into the server) ---
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 COPY web/packages/design/package.json ./packages/design/package.json
